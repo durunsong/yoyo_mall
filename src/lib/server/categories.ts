@@ -20,30 +20,25 @@ function mapCategory(category: {
 }
 
 export async function getTopCategories(limit = 8): Promise<CategorySummary[]> {
-  try {
-    const categories = await prisma.category.findMany({
-      where: { isActive: true },
-      include: {
-        _count: {
-          select: { products: true },
+  const categories = await prisma.category.findMany({
+    where: { isActive: true },
+    include: {
+      _count: {
+        select: { products: true },
+      },
+    },
+    orderBy: [
+      {
+        products: {
+          _count: 'desc',
         },
       },
-      orderBy: [
-        {
-          products: {
-            _count: 'desc',
-          },
-        },
-        { sortOrder: 'asc' },
-      ],
-      take: limit,
-    });
+      { sortOrder: 'asc' },
+    ],
+    take: limit,
+  });
 
-    return categories.map(mapCategory);
-  } catch (error) {
-    console.warn('[catalog] Falling back to an empty top category list:', error);
-    return [];
-  }
+  return categories.map(mapCategory);
 }
 
 export async function getActiveCategories(): Promise<CategorySummary[]> {

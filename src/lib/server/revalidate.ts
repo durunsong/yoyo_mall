@@ -16,4 +16,7 @@ export async function revalidateProductPages() {
   );
 }
 
-
+export async function revalidateHome() {
+  revalidatePath('/en-US');
+  revalidatePath('/zh-CN');
+}

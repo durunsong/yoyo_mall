@@ -133,7 +133,7 @@ function SortableModuleItem({
 
       <Switch checked={module.enabled} onCheckedChange={onToggle} />
 
-      <Button variant="outline" size="sm" onClick={onEdit}>
+      <Button aria-label={`编辑${moduleInfo.name}`} variant="outline" size="sm" onClick={onEdit}>
         <Settings className="h-4 w-4" />
       </Button>
 
@@ -167,7 +167,7 @@ function ModuleEditDialog({
   if (!module) return null;
 
   const handleSave = () => {
-    onSave(config);
+    onSave(Array.isArray(config.productIds) ? { ...config, productIds: config.productIds.map((id: string) => id.trim()).filter(Boolean) } : config);
     onClose();
   };
 
@@ -211,6 +211,14 @@ function ModuleEditDialog({
                 </SelectContent>
               </Select>
             </div>
+            {['featured', 'custom', 'manual'].includes(config.type) && (
+              <div>
+                <Label htmlFor="home-product-ids">精选商品 ID（按展示顺序，用英文逗号分隔）</Label>
+                <Input id="home-product-ids" value={config.productIds?.join(',') ?? ''}
+                  onChange={event => setConfig({ ...config, productIds: event.target.value.split(',') })} />
+                <p className="text-sm text-muted-foreground">仅展示已发布且可售的商品，留空不展示精选区。</p>
+              </div>
+            )}
             {config.type === 'category' && (
               <div>
                 <Label htmlFor="categoryId">选择分类</Label>
@@ -577,8 +585,8 @@ export default function HomeConfigPage() {
       case 'product-section':
         return {
           id: `config-${Date.now()}`,
-          title: '热销商品',
-          subtitle: '精选好货，品质保证',
+          title: '精选商品',
+          subtitle: '',
           type: 'featured',
           limit: 10,
           layout: 'grid',

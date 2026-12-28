@@ -1,3 +1,4 @@
+import { revalidateHome } from '@/lib/server/revalidate';
 import { NextRequest, NextResponse } from 'next/server';
 import { auth } from '@/lib/auth';
 import prisma from '@/lib/prisma';
@@ -103,20 +104,12 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // 先将所有配置设为非激活状态
-    await prisma.homeConfig.updateMany({
-      where: { isActive: true },
-      data: { isActive: false },
-    });
+    const [, newConfig] = await prisma.$transaction([
+      prisma.homeConfig.updateMany({ where: { isActive: true }, data: { isActive: false } }),
+      prisma.homeConfig.create({ data: { isActive: true, modules } }),
+    ]);
 
-    // 创建新配置
-    const newConfig = await prisma.homeConfig.create({
-      data: {
-        isActive: true,
-        modules: modules as any,
-      },
-    });
-
+    await revalidateHome();
     return NextResponse.json({
       success: true,
       data: {
@@ -181,6 +174,7 @@ export async function PUT(request: NextRequest) {
       },
     });
 
+    await revalidateHome();
     return NextResponse.json({
       success: true,
       data: {
