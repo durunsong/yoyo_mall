@@ -12,7 +12,7 @@ import { useCartStore } from '@/store/cart-store';
 import { useWishlistStore } from '@/store/wishlist-store';
 import { useAuthModal } from '@/hooks/use-auth-modal';
 import { toast } from 'sonner';
-import { addProductToServerCart } from '@/lib/cart/client';
+import { addToCart } from '@/lib/cart/sync';
 import { createTranslator, type TranslationDictionary } from '@/lib/i18n/dictionary';
 import type { HomepageProduct } from '@/types/product';
 
@@ -61,7 +61,7 @@ export function DealsPageClient({
     }, 0);
   }, [discountedProducts]);
 
-  const { addItem, openCart } = useCartStore();
+  const { openCart } = useCartStore();
   const { data: session } = useSession();
   const { openModal } = useAuthModal();
   const wishlistStore = useWishlistStore();
@@ -78,21 +78,9 @@ export function DealsPageClient({
 
     setCartLoadingId(product.id);
     try {
-      const serverItem = await addProductToServerCart(product.id) as { id?: string } | undefined;
-      if (serverItem) {
-        addItem({
-          id: serverItem.id,
-          productId: product.id,
-          quantity: 1,
-          price: product.price,
-          name: product.name,
-          image: product.image || product.images?.[0]?.url || 'https://next-static-oss.oss-cn-shanghai.aliyuncs.com/placeholder.png',
-        });
-        toast.success(tProduct('toast.addSuccess'));
-        openCart();
-      } else {
-        toast.error(tProduct('toast.addFailed'));
-      }
+      await addToCart(product.id);
+      toast.success(tProduct('toast.addSuccess'));
+      openCart();
     } catch (error) {
       console.error('Add to cart failed:', error);
       toast.error(tProduct('toast.networkError'));

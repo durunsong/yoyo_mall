@@ -17,7 +17,7 @@ import {
 } from 'lucide-react';
 import { useSession } from 'next-auth/react';
 import { toast } from 'sonner';
-import { addProductToServerCart } from '@/lib/cart/client';
+import { addToCart } from '@/lib/cart/sync';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
@@ -109,7 +109,7 @@ export function HomePageClient({
     [categories, fallbackCategories, iconSequence],
   );
 
-  const { addItem, openCart } = useCartStore();
+  const { openCart } = useCartStore();
   const wishlistStore = useWishlistStore();
   const { data: session } = useSession();
   const { openModal } = useAuthModal();
@@ -125,7 +125,7 @@ export function HomePageClient({
 
   const hasProducts = featuredProducts.length > 0 || newArrivalProducts.length > 0;
 
-  const handleAddToCart = async (product: { id: string; name: string; price: number; image?: string }) => {
+  const handleAddToCart = async (product: { id: string; name: string; price: number; currency: string; image?: string }) => {
     if (cartLoadingId) return;
     if (!session?.user) {
       openModal('login');
@@ -135,21 +135,9 @@ export function HomePageClient({
 
     setCartLoadingId(product.id);
     try {
-      const serverItem = await addProductToServerCart(product.id) as { id?: string } | undefined;
-      if (serverItem) {
-        addItem({
-          id: serverItem.id,
-          productId: product.id,
-          quantity: 1,
-          price: product.price,
-          name: product.name,
-          image: product.image || 'https://next-static-oss.oss-cn-shanghai.aliyuncs.com/placeholder.png',
-        });
-        toast.success(tHome('toast.addSuccess'));
-        openCart();
-      } else {
-        toast.error(tHome('toast.addFailed'));
-      }
+      await addToCart(product.id);
+      toast.success(tHome('toast.addSuccess'));
+      openCart();
     } catch (error) {
       console.error('Add to cart failed:', error);
       toast.error(tHome('toast.networkError'));

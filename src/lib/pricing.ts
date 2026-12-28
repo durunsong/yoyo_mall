@@ -17,12 +17,14 @@ export type ShippingZonePricing = {
 };
 
 export type ShippingCalcOptions = {
+  currency?: string;
   zone?: ShippingZonePricing | null;
   totalWeightKg?: number;
   fuelSurcharge?: number;
 };
 
 export type DutyCalcOptions = {
+  currency?: string;
   rate?: number;
   minDeclaredValue?: number;
 };
@@ -38,6 +40,12 @@ export type CheckoutTotals = CheckoutTotalsInput & { discount: number; total: nu
 
 export function roundCurrency(value: number) {
   return Number(value.toFixed(2));
+}
+
+// All order rates have at most 4 decimals; shipping uses two 2-decimal factors.
+// Keep that full precision for JPY so the order can reject fractional units.
+export function priceComponent(value: number, currency?: string) {
+  return currency === 'JPY' ? Number(value.toFixed(4)) : roundCurrency(value);
 }
 
 export function calculateCheckoutTotals({
@@ -83,14 +91,14 @@ export function calculateShippingAmount(
   const fuelSurcharge = options.zone.fuelSurcharge ?? options.fuelSurcharge ?? 0;
 
   const amount = baseFee + perKgFee * totalWeight + fuelSurcharge;
-  return roundCurrency(amount);
+  return priceComponent(amount, options.currency);
 }
 
-export function calculateTaxAmount(subtotal: number, rate: number = TAX_RATE) {
+export function calculateTaxAmount(subtotal: number, rate: number = TAX_RATE, currency?: string) {
   if (rate <= 0) {
     return 0;
   }
-  return roundCurrency(subtotal * rate);
+  return priceComponent(subtotal * rate, currency);
 }
 
 export function calculateDutyAmount(
@@ -106,13 +114,13 @@ export function calculateDutyAmount(
     return 0;
   }
 
-  return roundCurrency(declaredValue * rate);
+  return priceComponent(declaredValue * rate, options.currency);
 }
 
-export function calculateInsuranceAmount(declaredValue: number, rate = 0.01) {
+export function calculateInsuranceAmount(declaredValue: number, rate = 0.01, currency?: string) {
   if (!declaredValue || rate <= 0) {
     return 0;
   }
 
-  return roundCurrency(declaredValue * rate);
+  return priceComponent(declaredValue * rate, currency);
 }

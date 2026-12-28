@@ -98,6 +98,7 @@ export interface Notification {
 
 // 购物车项目类型
 export interface CartItem {
+  currency?: string;
   id: string;
   productId: string;
   variantId?: string;

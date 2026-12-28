@@ -54,6 +54,18 @@ export function resolveStripePaymentTransition(
   };
 }
 
+// 货币映射
+export const SUPPORTED_CURRENCIES = {
+  USD: 'usd',
+  EUR: 'eur',
+  GBP: 'gbp',
+  JPY: 'jpy',
+  CNY: 'cny',
+} as const;
+
+export class InvalidPaymentAmount extends Error {}
+
+// Keep the scale of historical payments separate from the new-checkout allowlist.
 const ZERO_DECIMAL_CURRENCIES = new Set([
   'bif',
   'clp',
@@ -73,10 +85,36 @@ const ZERO_DECIMAL_CURRENCIES = new Set([
   'xpf',
 ]);
 
+const HISTORICAL_CURRENCIES = new Set(Intl.supportedValuesOf('currency'));
+
+function stripeScale(currency: string) {
+  return ZERO_DECIMAL_CURRENCIES.has(currency.toLowerCase()) ? 1 : 100;
+}
+
+export function isCheckoutAmount(amount: number, currency: string): boolean {
+  return Object.hasOwn(SUPPORTED_CURRENCIES, currency.toUpperCase()) && isStripeAmount(amount, currency);
+}
+
+// Check the round trip, not whether amount * 100 is integral (e.g. 0.29).
+export function isStripeAmount(amount: number, currency: string): boolean {
+  if (!HISTORICAL_CURRENCIES.has(currency.toUpperCase())) return false;
+  const scale = stripeScale(currency);
+  const minor = Math.round(amount * scale);
+  return amount >= 0 && Number.isSafeInteger(minor) && minor / scale === amount;
+}
+
+export function fromStripeMinorUnits(amount: number, currency: string): number {
+  if (!Number.isSafeInteger(amount) || !isStripeAmount(amount / stripeScale(currency), currency)) {
+    throw new InvalidPaymentAmount('支付币种或金额精度无效');
+  }
+  return amount / stripeScale(currency);
+}
+
 export function toStripeMinorUnits(amount: number, currency: string): number {
-  return Math.round(
-    amount * (ZERO_DECIMAL_CURRENCIES.has(currency.toLowerCase()) ? 1 : 100),
-  );
+  if (!isStripeAmount(amount, currency)) {
+    throw new InvalidPaymentAmount('支付币种或金额精度无效');
+  }
+  return Math.round(amount * stripeScale(currency));
 }
 
 export function isPaymentIntentAmountMatching({
@@ -91,6 +129,7 @@ export function isPaymentIntentAmountMatching({
   storedCurrency: string;
 }): boolean {
   return (
+    isStripeAmount(storedAmount, storedCurrency) &&
     stripeAmountInMinorUnits ===
       toStripeMinorUnits(storedAmount, storedCurrency) &&
     stripeCurrency.toLowerCase() === storedCurrency.toLowerCase()

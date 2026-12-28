@@ -19,7 +19,6 @@ import {
   Tag,
   X,
   ShoppingBag,
-  LoaderCircle,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -27,9 +26,10 @@ import { Input } from '@/components/ui/input';
 import { Separator } from '@/components/ui/separator';
 import { Badge } from '@/components/ui/badge';
 import { useStaticTranslations } from '@/hooks/use-i18n';
+import { CartStatus, useCartLine, useCartStatus } from '@/components/cart/cart-sync';
 import { useCartStore } from '@/store/cart-store';
 import { toast } from 'sonner';
-import { useSystemSettings, getCurrencySymbol } from '@/hooks/use-system-settings';
+import { formatCurrency, cartCurrency } from '@/lib/currency';
 import {
   calculateShippingAmount,
   calculateTaxAmount,
@@ -46,16 +46,12 @@ export default function CartPage() {
   
   const {
     items,
-    updateQuantity,
-    removeItem,
-    _hasHydrated,
     coupon,
     applyCoupon,
     clearCoupon,
   } = useCartStore();
   const [couponInput, setCouponInput] = useState('');
   const [applyingCoupon, setApplyingCoupon] = useState(false);
-  const [updatingItems, setUpdatingItems] = useState<Set<string>>(new Set());
   
   useEffect(() => {
     if (coupon?.code) {
@@ -65,9 +61,8 @@ export default function CartPage() {
     }
   }, [coupon]);
 
-  // 获取系统设置的货币符号
-  const { settings } = useSystemSettings();
-  const currencySymbol = getCurrencySymbol(settings.defaultCurrency);
+  const currency = cartCurrency(items);
+  const money = (amount: number) => currency ? formatCurrency(amount, currency) : '—';
 
   // 计算总价
   const subtotal = items.reduce(
@@ -133,89 +128,12 @@ export default function CartPage() {
     toast.success(t('couponRemoved'));
   };
 
-  // 更新数量
-  const handleUpdateQuantity = async (itemId: string, productId: string, newQuantity: number) => {
-    if (newQuantity < 1) return;
-    
-    if (!session?.user) {
-      toast.error(tProduct('toast.loginRequired'));
-      return;
-    }
-
-    // 标记为正在更新
-    setUpdatingItems(prev => new Set(prev).add(itemId));
-
-    try {
-      const response = await fetch(`/api/cart/${itemId}`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ quantity: newQuantity }),
-      });
-
-      const data = await response.json();
-
-      if (!response.ok || !data.success) {
-        throw new Error(data.message || t('updateFailed'));
-      }
-
-      // 更新本地store
-      updateQuantity(itemId, newQuantity);
-      
-      if (newQuantity === 0) {
-        toast.success(t('itemRemoved'));
-      }
-    } catch (error) {
-      console.error('更新购物车失败:', error);
-      toast.error(error instanceof Error ? error.message : t('updateFailed'));
-    } finally {
-      // 移除更新标记
-      setUpdatingItems(prev => {
-        const next = new Set(prev);
-        next.delete(itemId);
-        return next;
-      });
-    }
-  };
-
-  // 删除商品
-  const handleRemoveItem = async (itemId: string, productName: string) => {
-    if (!session?.user) {
-      toast.error(tProduct('toast.loginRequired'));
-      return;
-    }
-
-    // 标记为正在更新
-    setUpdatingItems(prev => new Set(prev).add(itemId));
-
-    try {
-      const response = await fetch(`/api/cart/${itemId}`, {
-        method: 'DELETE',
-      });
-
-      const data = await response.json();
-
-      if (!response.ok || !data.success) {
-        throw new Error(data.message || t('removeFailed'));
-      }
-
-      // 更新本地store
-      removeItem(itemId);
-      toast.success(t('itemRemoved'));
-    } catch (error) {
-      console.error('删除购物车商品失败:', error);
-      toast.error(error instanceof Error ? error.message : t('removeFailed'));
-    } finally {
-      // 移除更新标记
-      setUpdatingItems(prev => {
-        const next = new Set(prev);
-        next.delete(itemId);
-        return next;
-      });
-    }
-  };
+  const changeLine = useCartLine();
+  const syncStatus = useCartStatus();
 
   // 结算
   const handleCheckout = () => {
+    if (useCartStore.getState().syncStatus !== 'ready') return;
     if (items.length === 0) {
       toast.error(t('empty'));
       return;
@@ -223,26 +141,7 @@ export default function CartPage() {
     router.push('/checkout');
   };
 
-  // 空购物车状态 - 等待水合完成后再判断
-  if (!_hasHydrated) {
-    // 显示加载状态
-    return (
-      <div className="min-h-screen bg-gray-50">
-        <div className="container mx-auto px-4 py-16">
-          <div className="mx-auto max-w-md text-center">
-            <div className="mb-6 flex justify-center">
-              <div className="rounded-full bg-gray-100 p-6">
-                <LoaderCircle className="h-12 w-12 animate-spin text-slate-400" aria-hidden="true" />
-              </div>
-            </div>
-            <h2 className="mb-2 text-2xl font-bold text-gray-900">
-              {t('loading')}
-            </h2>
-          </div>
-        </div>
-      </div>
-    );
-  }
+  if (syncStatus !== 'ready') return <CartStatus />;
 
   if (items.length === 0) {
     return (
@@ -292,7 +191,6 @@ export default function CartPage() {
               <CardContent className="p-6">
                 <div className="space-y-4">
                   {items.map((item) => {
-                    const isUpdating = updatingItems.has(item.id);
                     
                     return (
                       <div key={item.id}>
@@ -334,9 +232,9 @@ export default function CartPage() {
                                   size="icon"
                                   className="h-8 w-8"
                                   onClick={() =>
-                                    handleUpdateQuantity(item.id, item.productId, item.quantity - 1)
+                                    changeLine(item.id, item.quantity - 1)
                                   }
-                                  disabled={isUpdating || item.quantity <= 1}
+                                  disabled={item.quantity <= 1}
                                 >
                                   <Minus className="h-4 w-4" />
                                 </Button>
@@ -348,9 +246,8 @@ export default function CartPage() {
                                   size="icon"
                                   className="h-8 w-8"
                                   onClick={() =>
-                                    handleUpdateQuantity(item.id, item.productId, item.quantity + 1)
+                                    changeLine(item.id, item.quantity + 1)
                                   }
-                                  disabled={isUpdating}
                                 >
                                   <Plus className="h-4 w-4" />
                                 </Button>
@@ -358,14 +255,13 @@ export default function CartPage() {
 
                               <div className="flex items-center gap-4">
                                 <span className="text-lg font-bold text-blue-600">
-                                  {currencySymbol}{(item.price * item.quantity).toFixed(2)}
+                                  {item.currency ? formatCurrency(item.price * item.quantity, item.currency) : '—'}
                                 </span>
                                 <Button
                                   variant="ghost"
                                   size="icon"
                                   className="text-red-600 hover:bg-red-50 hover:text-red-700"
-                                  onClick={() => handleRemoveItem(item.id, item.name)}
-                                  disabled={isUpdating}
+                                  onClick={() => changeLine(item.id, 0)}
                                 >
                                   <Trash2 className="h-4 w-4" />
                                 </Button>
@@ -411,7 +307,7 @@ export default function CartPage() {
                           {coupon.code}
                         </Badge>
                         <span className="text-sm text-green-700">
-                          -{currencySymbol}{coupon.discount.toFixed(2)}
+                          -{money(coupon.discount)}
                         </span>
                       </div>
                       <Button
@@ -452,38 +348,38 @@ export default function CartPage() {
                 <CardContent className="space-y-3">
                   <div className="flex justify-between text-gray-600">
                     <span>{tCommon('subtotal')}</span>
-                    <span>{currencySymbol}{subtotal.toFixed(2)}</span>
+                    <span>{money(subtotal)}</span>
                   </div>
                   <div className="flex justify-between text-gray-600">
                     <span>{tCommon('shipping')}</span>
-                    <span>{shipping === 0 ? t('freeLabel') : `${currencySymbol}${shipping.toFixed(2)}`}</span>
+                    <span>{shipping === 0 ? t('freeLabel') : money(shipping)}</span>
                   </div>
                   <div className="flex justify-between text-gray-600">
                     <span>{tCommon('tax')}</span>
-                    <span>{currencySymbol}{tax.toFixed(2)}</span>
+                    <span>{money(tax)}</span>
                   </div>
                   {coupon && (
                     <div className="flex justify-between text-green-600">
                       <span>{t('couponDiscount')}</span>
-                      <span>-{currencySymbol}{coupon.discount.toFixed(2)}</span>
+                      <span>-{money(coupon.discount)}</span>
                     </div>
                   )}
                   <Separator />
                   <div className="flex justify-between text-lg font-bold text-gray-900">
                     <span>{tCommon('total')}</span>
-                    <span>{currencySymbol}{total.toFixed(2)}</span>
+                    <span>{money(total)}</span>
                   </div>
                   <Button
                     className="w-full"
                     size="lg"
                     onClick={handleCheckout}
-                    disabled={items.length === 0}
+                    disabled={!currency || items.length === 0}
                   >
-                    {t('proceedToCheckout')}
+                    {currency ? t('proceedToCheckout') : t('currencyMismatch')}
                     <ArrowRight className="ml-2 h-5 w-5" />
                   </Button>
                   <p className="text-center text-xs text-gray-500">
-                    {t('freeShippingNote', { amount: `${currencySymbol}${shippingThreshold}` })}
+                    {t('freeShippingNote', { amount: money(shippingThreshold) })}
                   </p>
                 </CardContent>
               </Card>

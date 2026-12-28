@@ -20,7 +20,7 @@ import type { HomepageProduct } from '@/types/product';
 import type { CategorySummary } from '@/types/category';
 import type { ProductListPagination, ProductListQuery } from '@/lib/server/products';
 import { buildProductQueryString } from '@/lib/products/query';
-import { addProductToServerCart } from '@/lib/cart/client';
+import { addToCart } from '@/lib/cart/sync';
 
 interface ProductsPageClientProps {
   initialProducts: HomepageProduct[];
@@ -47,7 +47,7 @@ export function ProductsPageClient({
   const { data: session } = useSession();
   const wishlistStore = useWishlistStore();
   const { openModal } = useAuthModal();
-  const { addItem, openCart } = useCartStore();
+  const { openCart } = useCartStore();
 
   const [keyword, setKeyword] = useState(initialQuery.search ?? '');
   const [activeCategory, setActiveCategory] = useState(initialQuery.category ?? 'all');
@@ -124,7 +124,7 @@ export function ProductsPageClient({
     }
   };
 
-  const handleAddToCart = async (product: { id: string; name: string; price: number; image?: string }) => {
+  const handleAddToCart = async (product: { id: string; name: string; price: number; currency: string; image?: string }) => {
     if (cartLoadingId) return;
     if (!session?.user) {
       openModal('login');
@@ -134,21 +134,9 @@ export function ProductsPageClient({
 
     setCartLoadingId(product.id);
     try {
-      const serverItem = await addProductToServerCart(product.id) as { id?: string } | undefined;
-      if (serverItem) {
-        addItem({
-          id: serverItem.id,
-          productId: product.id,
-          quantity: 1,
-          price: product.price,
-          name: product.name,
-          image: product.image || 'https://next-static-oss.oss-cn-shanghai.aliyuncs.com/placeholder.png',
-        });
-        toast.success(t('toast.addSuccess'));
-        openCart();
-      } else {
-        toast.error(t('toast.addFailed'));
-      }
+      await addToCart(product.id);
+      toast.success(t('toast.addSuccess'));
+      openCart();
     } catch (error) {
       console.error('Add to cart failed:', error);
       toast.error(t('toast.networkError'));

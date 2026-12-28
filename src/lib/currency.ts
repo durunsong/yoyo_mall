@@ -26,11 +26,11 @@ export function formatCurrency(
   options: Intl.NumberFormatOptions = {},
 ) {
   const normalized = normalizeCurrency(currency);
+  if (!/^[A-Z]{3}$/.test(normalized)) return `${normalized} ${value}`;
   const formatter = new Intl.NumberFormat('en', {
     style: 'currency',
     currency: normalized,
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
+    ...(normalized === 'JPY' && !Number.isInteger(value) ? { maximumFractionDigits: 2 } : {}),
     ...options,
   });
   return formatter.format(value);
@@ -55,3 +55,9 @@ export function convertCurrency(
   return Number(converted.toFixed(precision));
 }
 
+export function cartCurrency(items: ReadonlyArray<{ currency?: string }>): string | null {
+  const currency = items[0]?.currency?.toUpperCase();
+  return currency && items.every(item => item.currency?.toUpperCase() === currency)
+    ? currency
+    : null;
+}

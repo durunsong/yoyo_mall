@@ -1,4 +1,4 @@
-import { useCartStore } from './cart-store';
+import { cartStatusFor, useCartStore } from './cart-store';
 
 describe('cart store', () => {
   beforeEach(() => {
@@ -38,4 +38,16 @@ describe('cart store', () => {
     useCartStore.getState().closeCart();
     expect(useCartStore.getState().isOpen).toBe(false);
   });
+});
+
+it('keeps variants apart and hides a prior session while a new one loads', () => {
+  const store = useCartStore.getState();
+  store.clearCart();
+  for (const variantId of ['red', 'blue']) {
+    store.addItem({ productId: 'product', name: 'A', image: '', price: 10, quantity: 1, variantId });
+  }
+  expect(useCartStore.getState().items).toHaveLength(2);
+  useCartStore.setState({ owner: 'a', syncStatus: 'ready' });
+  expect(cartStatusFor('b')).toBe('loading');
+  expect(cartStatusFor('a')).toBe('ready');
 });
