@@ -1,54 +1,111 @@
+'use client';
+
 import Link from 'next/link';
-
-const pageTitles = {
-  about: '关于 Yobuy',
-  contact: '联系我们',
-  careers: '加入我们',
-  news: 'Yobuy 动态',
-  help: '帮助中心',
-  support: '服务保障',
-  shipping: '配送说明',
-  returns: '退换货政策',
-  faq: '常见问题',
-  terms: '服务条款',
-  privacy: '隐私政策',
-  cookies: 'Cookie 政策',
-  disclaimer: '免责声明',
-} as const;
-
-export type StoreInfoSlug = keyof typeof pageTitles;
-
-export function StoreInfoPage({ slug }: { slug: StoreInfoSlug }) {
-  return (
-    <main className="bg-muted/30">
-      <div className="container mx-auto max-w-4xl px-4 py-12 sm:py-16">
-        <article className="rounded-xl border bg-background p-6 shadow-sm sm:p-10">
-          <header className="max-w-2xl">
-            <h1 className="text-3xl font-bold tracking-tight text-foreground sm:text-4xl">
-              {pageTitles[slug]}
-            </h1>
-            <p className="mt-4 text-base leading-7 text-muted-foreground">
-              本页面入口已开放，正式内容由 Yobuy 运营团队配置后发布。
-            </p>
-          </header>
-
-          <section className="mt-10 border-t pt-8">
-            <h2 className="text-lg font-semibold text-foreground">需要帮助？</h2>
-            <p className="mt-2 leading-7 text-muted-foreground">
-              在正式内容发布前，请通过 support@yoyomall.com 联系客服，并附上订单号或商品链接（如适用）。
-            </p>
-          </section>
-
-          <footer className="mt-10 border-t pt-6">
-            <Link
-              className="text-sm font-medium text-primary underline-offset-4 hover:underline"
-              href="/products"
-            >
-              返回商品列表
-            </Link>
-          </footer>
-        </article>
+import { useFooterConfig } from '@/hooks/use-footer-config';
+import { useStaticTranslations, type Locale } from '@/hooks/use-i18n';
+import {
+  serviceLinks,
+  serviceTitle,
+  type StoreInfoSlug,
+} from '@/lib/navigation/support';
+import { Button } from '@/components/ui/button';
+export type { StoreInfoSlug } from '@/lib/navigation/support';
+function ServiceDetails({
+  slug,
+  locale,
+}: {
+  slug: StoreInfoSlug;
+  locale: Locale;
+}) {
+  const { data, failed, retry } = useFooterConfig();
+  const zh = locale === 'zh-CN';
+  if (failed)
+    return (
+      <div role="alert">
+        <p>
+          {zh ? '服务信息加载失败。' : 'Could not load service information.'}
+        </p>
+        <Button className="mt-4" onClick={retry}>
+          {zh ? '重试' : 'Try again'}
+        </Button>
       </div>
-    </main>
+    );
+  if (!data) return <p role="status">{zh ? '正在加载…' : 'Loading…'}</p>;
+  if (slug === 'contact')
+    return data.contacts?.length ? (
+      <ul>
+        {data.contacts.map(({ id, type, value }) => {
+          const href =
+            type === 'email'
+              ? `mailto:${value}`
+              : type === 'phone'
+                ? `tel:${value.replace(/[^+\d]/g, '')}`
+                : null;
+          return (
+            <li key={id}>
+              {href ? (
+                <a className="underline" href={href}>
+                  {value}
+                </a>
+              ) : (
+                value
+              )}
+            </li>
+          );
+        })}
+      </ul>
+    ) : (
+      <p>
+        {zh
+          ? '暂无经核实的联系方式。'
+          : 'No verified contact details are available.'}
+      </p>
+    );
+  const paragraphs = data.policies?.[locale]?.[slug];
+  return paragraphs?.length ? (
+    paragraphs.map((text, index) => (
+      <p className="whitespace-pre-line" key={index}>
+        {text}
+      </p>
+    ))
+  ) : (
+    <p>
+      {zh ? '暂无中文版本。' : 'This information is not available in English.'}
+    </p>
+  );
+}
+export function StoreInfoPage({ slug }: { slug: StoreInfoSlug }) {
+  const { locale } = useStaticTranslations('layout');
+  const zh = locale === 'zh-CN';
+  return (
+    <article className="mx-auto max-w-3xl px-5 py-12 [overflow-wrap:anywhere]">
+      <h1 className="mb-6 text-3xl font-semibold tracking-tight">
+        {serviceTitle(slug, locale)}
+      </h1>
+      {slug !== 'support' && slug !== 'help' && (
+        <div className="space-y-4 leading-7">
+          <ServiceDetails slug={slug} locale={locale} />
+        </div>
+      )}
+      <nav
+        className="mt-8 grid gap-2 border-t pt-5"
+        aria-label={serviceTitle('support', locale)}
+      >
+        {serviceLinks(locale)
+          .filter(link => link.href !== `/${slug}`)
+          .map(link => (
+            <Link
+              className="py-2 underline underline-offset-4"
+              key={link.href}
+              href={link.href}
+            >
+              {link.name}
+            </Link>
+          ))}
+        <Link className="text-muted-foreground py-2" href="/products">
+          {zh ? '返回商品列表' : 'Back to products'}
+        </Link>
+      </nav>
+    </article>
   );
 }

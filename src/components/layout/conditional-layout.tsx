@@ -2,6 +2,7 @@
 
 import { usePathname } from 'next/navigation';
 import { ShadcnHeader } from './shadcn-header';
+import { FooterConfigProvider } from '@/hooks/use-footer-config';
 import { Footer } from './footer';
 import { FloatingToolbar } from './floating-toolbar';
 import { CartDrawer } from '@/components/cart/cart-drawer';
@@ -26,8 +27,10 @@ export function ConditionalLayout({ children }: ConditionalLayoutProps) {
   return (
     <div className="relative flex min-h-screen flex-col overflow-x-hidden">
       <ShadcnHeader />
-      <main className="flex-1 w-full overflow-x-hidden">{children}</main>
-      <Footer />
+      <FooterConfigProvider>
+        <main className="flex-1 w-full overflow-x-hidden">{children}</main>
+        <Footer />
+      </FooterConfigProvider>
       {/* 浮动工具栏 */}
       <FloatingToolbar />
       <CartDrawer />

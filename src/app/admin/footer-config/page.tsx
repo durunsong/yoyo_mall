@@ -92,6 +92,7 @@ interface FooterSocial {
 
 export default function FooterConfigPage() {
   const [sections, setSections] = useState<FooterSection[]>([]);
+  const [blockers, setBlockers] = useState<string[] | null>(null);
   const [contacts, setContacts] = useState<FooterContact[]>([]);
   const [socials, setSocials] = useState<FooterSocial[]>([]);
   const [loading, setLoading] = useState(true);
@@ -116,6 +117,7 @@ export default function FooterConfigPage() {
   const loadData = async () => {
     try {
       setLoading(true);
+      setBlockers(null);
       
       // 并行加载所有数据
       const [sectionsRes, contactsRes, socialsRes] = await Promise.all([
@@ -131,6 +133,7 @@ export default function FooterConfigPage() {
       
       if (contactsRes.ok) {
         const data = await contactsRes.json();
+        setBlockers(data.blockers ?? null);
         setContacts(data.contacts || data.data || []);
       }
       
@@ -419,6 +422,16 @@ export default function FooterConfigPage() {
           </div>
         </CardHeader>
       </Card>
+
+      <section className="rounded-lg border p-4" aria-label="服务资料发布核对">
+        <h2 className="font-semibold">服务资料发布核对</h2>
+        {!blockers ? <Button onClick={loadData}>资料读取失败，重新核对</Button> : blockers.length ? (
+          <>
+            <p className="my-2">发布验收阻断：请核对中英文政策及有效联系方式，联系信息更新后需重新确认。</p>
+            <ul className="list-disc pl-6">{blockers.map(reason => <li key={reason}>{reason}</li>)}</ul>
+          </>
+        ) : <p>必要资料齐全，请按审批记录复核前台内容。</p>}
+      </section>
 
       {/* 标签页导航 */}
       <Tabs value={activeTab} onValueChange={setActiveTab}>

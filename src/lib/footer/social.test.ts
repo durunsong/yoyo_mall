@@ -5,6 +5,7 @@ describe('filterUsableSocialLinks', () => {
     expect(
       filterUsableSocialLinks([
         { name: 'Facebook', href: '#' },
+        { name: 'Facebook', href: 'https://facebook.com' },
         { name: 'Instagram', href: 'https://instagram.com/yobuy' },
         { name: 'Twitter', href: '  ' },
       ]),
