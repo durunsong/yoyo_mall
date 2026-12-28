@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { Prisma } from '@prisma/client';
 import { auth } from '@/lib/auth';
 import { prisma } from '@/lib/prisma';
-import { isStripeAmount } from '@/lib/payments/stripe-transition';
+import { isCheckoutAmount } from '@/lib/payments/stripe-transition';
 import { CouponError, validateCouponAndCalculateDiscount } from '@/lib/coupon';
 import {
   TAX_RATE,
@@ -44,7 +44,7 @@ const createOrderSchema = z.object({
       z.object({
         productId: z.string().min(1),
         variantId: z.string().optional(),
-        quantity: z.number().min(1).max(100),
+        quantity: z.number().int().min(1).max(100),
         unitPrice: z.number().min(0),
       }),
     )
@@ -250,8 +250,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const normalizedCountryCode =
-      shippingAddress.country?.toUpperCase() ?? 'CN';
+    const normalizedCountryCode = shippingAddress.country.trim().toUpperCase();
 
     const market = await prisma.marketConfig.findUnique({
       where: { countryCode: normalizedCountryCode },
@@ -345,7 +344,7 @@ export async function POST(request: NextRequest) {
       const actualPrice = Number(variant?.price ?? product.price);
 
       // 验证价格（防止前端价格被篡改）
-      if (product.currency.toUpperCase() !== currency || !isStripeAmount(actualPrice, currency)) {
+      if (product.currency.toUpperCase() !== currency || !isCheckoutAmount(actualPrice, currency)) {
         return NextResponse.json(
           { success: false, error: 'INVALID_CURRENCY', message: '商品币种或金额精度与结算市场不符' },
           { status: 400 },
@@ -460,16 +459,18 @@ export async function POST(request: NextRequest) {
     const dutyRate = market?.dutyRate ? Number(market.dutyRate) : undefined;
     const declaredValue = subtotal;
 
-    const taxAmount = calculateTaxAmount(subtotal, taxRate);
+    const taxAmount = calculateTaxAmount(subtotal, taxRate, currency);
     const shippingAmount = calculateShippingAmount(subtotal, {
+      currency,
       zone: shippingZonePricing,
       totalWeightKg: totalWeight,
     });
     const dutyAmount = calculateDutyAmount(declaredValue, {
+      currency,
       rate: dutyRate,
       minDeclaredValue: shippingZonePricing?.freeShippingThreshold,
     });
-    const insuranceAmount = calculateInsuranceAmount(declaredValue);
+    const insuranceAmount = calculateInsuranceAmount(declaredValue, undefined, currency);
     let discountAmount = 0;
     let appliedCouponCode: string | null = null;
     if (data.couponCode) {
@@ -477,6 +478,7 @@ export async function POST(request: NextRequest) {
         const { discountAmount: couponDiscount, coupon } =
           await validateCouponAndCalculateDiscount({
             code: data.couponCode,
+            currency,
             subtotal,
             shippingAmount,
           });
@@ -503,7 +505,7 @@ export async function POST(request: NextRequest) {
     );
 
     const amounts = [subtotal, taxAmount, shippingAmount, dutyAmount, insuranceAmount, discountAmount, totalAmount];
-    if (!amounts.every(amount => isStripeAmount(amount, currency))) {
+    if (!amounts.every(amount => isCheckoutAmount(amount, currency))) {
       return NextResponse.json(
         { success: false, error: 'INVALID_AMOUNT', message: '订单金额不符合结算币种精度' },
         { status: 400 },

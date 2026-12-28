@@ -7,7 +7,7 @@ import {
   createPaymentIntent,
   getOrCreateStripeCustomer,
 } from '@/lib/stripe';
-import { isPaymentIntentAmountMatching, isStripeAmount } from '@/lib/payments/stripe-transition';
+import { isPaymentIntentAmountMatching, isCheckoutAmount } from '@/lib/payments/stripe-transition';
 
 // 创建支付意图验证
 const createPaymentIntentSchema = z.object({
@@ -69,7 +69,7 @@ export async function POST(request: NextRequest) {
     }
 
     const amount = Number(order.totalAmount);
-    if (!isStripeAmount(amount, order.currency) || amount <= 0) {
+    if (!isCheckoutAmount(amount, order.currency) || amount <= 0) {
       return NextResponse.json(
         { success: false, error: 'INVALID_AMOUNT', message: '订单币种或金额无效' },
         { status: 400 },

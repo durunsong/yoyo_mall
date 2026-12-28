@@ -65,13 +65,39 @@ export const SUPPORTED_CURRENCIES = {
 
 export class InvalidPaymentAmount extends Error {}
 
+// Keep the scale of historical payments separate from the new-checkout allowlist.
+const ZERO_DECIMAL_CURRENCIES = new Set([
+  'bif',
+  'clp',
+  'djf',
+  'gnf',
+  'jpy',
+  'kmf',
+  'krw',
+  'mga',
+  'pyg',
+  'rwf',
+  'ugx',
+  'vnd',
+  'vuv',
+  'xaf',
+  'xof',
+  'xpf',
+]);
+
+const HISTORICAL_CURRENCIES = new Set(Intl.supportedValuesOf('currency'));
+
 function stripeScale(currency: string) {
-  return currency.toUpperCase() === 'JPY' ? 1 : 100;
+  return ZERO_DECIMAL_CURRENCIES.has(currency.toLowerCase()) ? 1 : 100;
+}
+
+export function isCheckoutAmount(amount: number, currency: string): boolean {
+  return Object.hasOwn(SUPPORTED_CURRENCIES, currency.toUpperCase()) && isStripeAmount(amount, currency);
 }
 
 // Check the round trip, not whether amount * 100 is integral (e.g. 0.29).
 export function isStripeAmount(amount: number, currency: string): boolean {
-  if (!Object.hasOwn(SUPPORTED_CURRENCIES, currency.toUpperCase())) return false;
+  if (!HISTORICAL_CURRENCIES.has(currency.toUpperCase())) return false;
   const scale = stripeScale(currency);
   const minor = Math.round(amount * scale);
   return amount >= 0 && Number.isSafeInteger(minor) && minor / scale === amount;

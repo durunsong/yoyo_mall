@@ -5,7 +5,7 @@
 
 import Stripe from 'stripe';
 import type { OrderStatus } from '@prisma/client';
-import { fromStripeMinorUnits, isStripeAmount, toStripeMinorUnits } from '@/lib/payments/stripe-transition';
+import { fromStripeMinorUnits, isCheckoutAmount, isStripeAmount, toStripeMinorUnits } from '@/lib/payments/stripe-transition';
 
 // 配置缺失时延迟到支付动作返回错误，避免构建阶段加载 API 路由就失败。
 export const stripe = process.env.STRIPE_SECRET_KEY
@@ -46,7 +46,7 @@ export async function createPaymentIntent({
     return { success: false, error: STRIPE_NOT_CONFIGURED };
   }
 
-  if (!isStripeAmount(amount, currency) || amount <= 0) {
+  if (!isCheckoutAmount(amount, currency) || amount <= 0) {
     return { success: false, error: '支付币种或金额无效' };
   }
   try {

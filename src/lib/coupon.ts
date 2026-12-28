@@ -4,7 +4,7 @@
  */
 
 import prisma from '@/lib/prisma';
-import { calculateShippingAmount, roundCurrency } from '@/lib/pricing';
+import { calculateShippingAmount, priceComponent } from '@/lib/pricing';
 
 export type CouponErrorCode =
   | 'INVALID_COUPON'
@@ -22,12 +22,14 @@ interface CouponValidationOptions {
   code: string;
   subtotal: number;
   shippingAmount?: number;
+  currency?: string;
 }
 
 export async function validateCouponAndCalculateDiscount({
   code,
   subtotal,
   shippingAmount = calculateShippingAmount(subtotal),
+  currency,
 }: CouponValidationOptions) {
   const normalizedCode = code.trim().toUpperCase();
 
@@ -78,7 +80,7 @@ export async function validateCouponAndCalculateDiscount({
 
   switch (coupon.type) {
     case 'PERCENTAGE':
-      discountAmount = roundCurrency((subtotal * value) / 100);
+      discountAmount = (subtotal * value) / 100;
       break;
     case 'FIXED_AMOUNT':
       discountAmount = Math.min(value, subtotal);
@@ -92,7 +94,7 @@ export async function validateCouponAndCalculateDiscount({
 
   return {
     coupon,
-    discountAmount: roundCurrency(discountAmount),
+    discountAmount: priceComponent(discountAmount, currency),
     shippingAmount,
   };
 }

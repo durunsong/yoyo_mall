@@ -36,4 +36,4 @@
 - **AC2** 零小数币种的非法小数、未支持币种、商品与市场币种冲突在发起支付前失败，不静默取整或换符号。
 - **AC3** 自动测试覆盖创建、确认、退款适配器和回调匹配；变更默认币种不改变历史账单。
 
-本项交付独立回归；跨项 E2E 由 [#27 verify-shopping-fulfillment-e2e](../verify-shopping-fulfillment-e2e/proposal.md) 在全部前置完成后验收。
+本项交付独立回归；跨项 E2E 由 [#27 verify-shopping-fulfillment-e2e](https://github.com/durunsong/yoyo_mall/issues/27) 在全部前置完成后验收。

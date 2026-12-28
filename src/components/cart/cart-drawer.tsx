@@ -14,6 +14,7 @@ import {
   SheetHeader,
   SheetTitle,
 } from '@/components/ui/sheet';
+import { useStaticTranslations } from '@/hooks/use-i18n';
 import { useCartStore } from '@/store/cart-store';
 import { formatCurrency, cartCurrency } from '@/lib/currency';
 
@@ -27,6 +28,7 @@ export function CartDrawer() {
   const updateQuantity = useCartStore((state) => state.updateQuantity);
   const removeItem = useCartStore((state) => state.removeItem);
   const [pendingId, setPendingId] = useState<string | null>(null);
+  const { t } = useStaticTranslations('cart');
   const currency = cartCurrency(items);
   const money = (amount: number) => currency ? formatCurrency(amount, currency) : '—';
   const itemCount = items.reduce((total, item) => total + item.quantity, 0);
@@ -187,8 +189,8 @@ export function CartDrawer() {
               </div>
               <p className="mb-4 text-xs text-muted-foreground">税费和配送费将在结算时根据收货地址计算。</p>
               <Button className="h-11 w-full justify-between" asChild onClick={closeCart}>
-                <Link href={currency ? "/checkout" : "/cart"}>
-                  {currency ? "去结算" : "请先核对购物车币种"}
+                <Link href={currency ? '/checkout' : '/cart'}>
+                  {t(currency ? 'proceedToCheckout' : 'currencyMismatch')}
                   <ArrowRight className="h-4 w-4" />
                 </Link>
               </Button>

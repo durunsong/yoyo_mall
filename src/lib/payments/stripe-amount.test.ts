@@ -30,3 +30,8 @@ it.each([['JPY', 500.5], ['USD', 12.999], ['XYZ', 1], ['USD', 0], ['USD', Number
     expect(stripe!.paymentIntents.create).not.toHaveBeenCalled();
   },
 );
+
+it('does not open new KRW payments for a historical currency', async () => {
+  const { createPaymentIntent } = await import('@/lib/stripe');
+  expect((await createPaymentIntent({ orderId: 'old', amount: 100, currency: 'KRW' })).success).toBe(false);
+});

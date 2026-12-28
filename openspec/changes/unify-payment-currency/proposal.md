@@ -26,5 +26,5 @@
 
 - 涉及：src/lib/stripe.ts、src/lib/payments/{stripe-transition,refund}.ts、src/lib/currency.ts、src/app/api/orders/route.ts、商品卡和结算金额展示。
 - 直接前置：无，可独立开始。
-- 本项交付独立回归；跨项 E2E 由 [#27 verify-shopping-fulfillment-e2e](../verify-shopping-fulfillment-e2e/proposal.md) 在全部前置完成后验收。
-- [批次索引](../../shopping-fulfillment.md) · [设计与验收](design.md) · [任务](tasks.md)
+- 本项交付独立回归；跨项 E2E 由 [#27 verify-shopping-fulfillment-e2e](https://github.com/durunsong/yoyo_mall/issues/27) 在全部前置完成后验收。
+- [批次索引](https://github.com/durunsong/yoyo_mall/issues/2) · [设计与验收](design.md) · [任务](tasks.md)

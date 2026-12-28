@@ -17,3 +17,11 @@ it('rejects fractional yen, preserves exact cents and only refunds the balance',
   expect(getRefundMinorUnits(undefined, 500, 200, 'JPY')).toBe(300);
   expect(() => getRefundMinorUnits(301, 500, 200, 'JPY')).toThrow();
 });
+
+it('retains historic zero-decimal refund precision', () => {
+  expect(getRefundMinorUnits(100, 1500, 0, 'KRW')).toBe(100);
+});
+
+it.each([-1, 0.1, 501])('rejects invalid prior refund metadata %s', previous => {
+  expect(() => getRefundMinorUnits(undefined, 500, previous, 'JPY')).toThrow();
+});

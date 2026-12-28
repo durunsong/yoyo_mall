@@ -1,4 +1,4 @@
-import { toStripeMinorUnits } from './stripe-transition';
+import { InvalidPaymentAmount, toStripeMinorUnits } from './stripe-transition';
 
 export function getRefundMinorUnits(
   requestedAmount: number | undefined,
@@ -6,6 +6,13 @@ export function getRefundMinorUnits(
   refundedMinorUnits: number,
   currency = 'USD',
 ): number {
+  if (
+    !Number.isSafeInteger(totalMinorUnits) || totalMinorUnits <= 0 ||
+    !Number.isSafeInteger(refundedMinorUnits) || refundedMinorUnits < 0 ||
+    refundedMinorUnits > totalMinorUnits
+  ) {
+    throw new InvalidPaymentAmount('原支付或累计退款金额异常，需核对账单');
+  }
   const remaining = totalMinorUnits - refundedMinorUnits;
   const amount =
     requestedAmount === undefined

@@ -77,3 +77,17 @@ describe('resolveStripePaymentTransition', () => {
     ).toBe(false);
   });
 });
+
+it('matches prior zero-decimal payments without opening new markets', () => {
+  expect(isPaymentIntentAmountMatching({
+    storedAmount: 1500, storedCurrency: 'KRW', stripeCurrency: 'krw', stripeAmountInMinorUnits: 1500,
+  })).toBe(true);
+});
+
+it('matches a historical two-decimal market without allowing an unknown code', () => {
+  for (const currency of ['CAD', 'XYZ']) {
+    expect(isPaymentIntentAmountMatching({
+      storedAmount: 12.99, storedCurrency: currency, stripeCurrency: currency, stripeAmountInMinorUnits: 1299,
+    })).toBe(currency === 'CAD');
+  }
+});

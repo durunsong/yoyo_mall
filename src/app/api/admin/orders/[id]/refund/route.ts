@@ -42,6 +42,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
         status: 'COMPLETED',
         providerTransactionId: { not: null },
       },
+      include: { order: { select: { currency: true, totalAmount: true } } },
       orderBy: { createdAt: 'desc' },
     });
 
@@ -56,16 +57,27 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
       );
     }
 
+    if (
+      !payment.amount.equals(payment.order.totalAmount) ||
+      payment.currency.toUpperCase() !== payment.order.currency.toUpperCase()
+    ) {
+      return NextResponse.json(
+        { success: false, error: 'PAYMENT_AMOUNT_MISMATCH', message: '支付金额或币种与原订单不符' },
+        { status: 409 },
+      );
+    }
     const existingMetadata =
       typeof payment.metadata === 'object' &&
       payment.metadata !== null &&
       !Array.isArray(payment.metadata)
         ? payment.metadata
         : {};
-    const refundedMinorUnits =
-      typeof existingMetadata.refundedAmount === 'number'
-        ? existingMetadata.refundedAmount
-        : 0;
+    const refundedMinorUnits = existingMetadata.refundedAmount === undefined
+      ? 0
+      : existingMetadata.refundedAmount;
+    if (typeof refundedMinorUnits !== 'number') {
+      throw new InvalidPaymentAmount('累计退款金额异常，需核对账单');
+    }
     const totalMinorUnits = toStripeMinorUnits(
       Number(payment.amount),
       payment.currency,
