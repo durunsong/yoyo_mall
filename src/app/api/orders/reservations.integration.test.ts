@@ -66,6 +66,121 @@ integration('order line reservations on disposable PostgreSQL', () => {
     return { apply, record, lines: () => prisma.orderItem.findMany({ where: { orderId: order.id } }) };
   }
 
+  async function couponBuyer(code: string) {
+    const { user, address } = await customer();
+    const product = await sku(3);
+    await prisma.cartItem.create({
+      data: { productId: product.id, userId: user.id, quantity: 1 },
+    });
+    const send = (quoteId?: string) => {
+      (auth as jest.Mock).mockResolvedValueOnce({ user });
+      return POST(
+        new NextRequest('http://localhost/api/orders', {
+          method: 'POST',
+          body: JSON.stringify({
+            quoteId,
+            items: [line(product)],
+            shippingAddress: { ...address, email: user.email },
+            paymentMethod: 'CREDIT_CARD',
+            couponCode: code,
+          }),
+        }),
+      );
+    };
+    const { quote } = await (await send()).json();
+    return {
+      send: () => send(quote.id),
+      inventory: () => inventory(product.inventory!.id),
+    };
+  }
+  async function limited() {
+    const code = randomUUID().toUpperCase();
+    await prisma.coupon.create({
+      data: {
+        code,
+        name: code,
+        type: 'FIXED_AMOUNT',
+        value: 1,
+        usageLimit: 2,
+        usageCount: 1,
+      },
+    });
+    return {
+      code,
+      read: () => prisma.coupon.findUniqueOrThrow({ where: { code } }),
+    };
+  }
+  it('grants the last slot to one order, including replay of the same confirmation', async () => {
+    const { code, read } = await limited();
+    const a = await couponBuyer(code);
+    const b = await couponBuyer(code);
+    const replies = await Promise.all([a.send(), a.send(), b.send()]);
+    expect(replies.filter(r => r.status === 201)).toHaveLength(1);
+    const winner = replies.find(r => r.status === 201)!;
+    const buyer = winner === replies[2] ? b : a;
+    const repeat = await buyer.send();
+    expect(repeat.status).toBe(200);
+    expect((await repeat.json()).data.id).toBe(
+      (await winner.clone().json()).data.id,
+    );
+    expect(
+      (await a.inventory()).reservedQuantity +
+        (await b.inventory()).reservedQuantity,
+    ).toBe(1);
+    expect(await prisma.order.count({ where: { couponCode: code } })).toBe(1);
+    const sale = await payment(winner);
+    const hold = () =>
+      prisma.couponRedemption.findUniqueOrThrow({
+        where: { orderId: sale.record.orderId },
+      });
+    await sale.apply('processing');
+    expect((await hold()).status).toBe('HELD');
+    expect((await read()).usageCount).toBe(1);
+    await sale.apply();
+    await sale.apply();
+    expect((await hold()).status).toBe('REDEEMED');
+    expect((await read()).usageCount).toBe(2);
+  });
+  it('rolls back holds with failed writes, releases once on cancellation and pauses safely', async () => {
+    const { code, read } = await limited();
+    const a = await couponBuyer(code);
+    const b = await couponBuyer(code);
+    process.env.PAUSE_COUPON_HOLDS = '1';
+    try {
+      expect((await a.send()).status).toBe(409);
+    } finally {
+      delete process.env.PAUSE_COUPON_HOLDS;
+    }
+    await prisma.$executeRawUnsafe(
+      `ALTER TABLE order_items ADD CONSTRAINT test_reject_coupon_line CHECK(false) NOT VALID`,
+    );
+    try {
+      expect((await a.send()).ok).toBe(false);
+    } finally {
+      await prisma.$executeRawUnsafe(
+        'ALTER TABLE order_items DROP CONSTRAINT test_reject_coupon_line',
+      );
+    }
+    expect((await a.inventory()).reservedQuantity).toBe(0);
+    const sale = await payment(await b.send());
+    await sale.apply('canceled');
+    await sale.apply('canceled');
+    expect((await read()).usageCount).toBe(1);
+    expect((await a.send()).status).toBe(201);
+  });
+  it('never backfills or increments legacy coupon counters without a hold', async () => {
+    const { code, read } = await limited();
+    const sale = await payment(
+      await create(await customer(), line(await sku(2))),
+    );
+    await prisma.order.update({
+      where: { id: sale.record.orderId },
+      data: { couponCode: code, checkoutAttemptId: null },
+    });
+    await sale.apply();
+    expect((await read()).usageCount).toBe(1);
+  });
+
   it('uses the original holds after the catalog flags change', async () => {
     const buyer = await customer();
     const [stock, preorder, digital] = await Promise.all([sku(2), sku(0, true, true), sku(0, false)]);

@@ -280,6 +280,8 @@ function Checkout({ resumeOrderId }: { resumeOrderId: string | null }) {
             throw new Error(t('toast.orderFailed'));
           }
           setReview(undefined);
+          if (orderData.error === 'COUPON_MIN_AMOUNT') return toast.error(t('quote.minimum'));
+          if (orderData.error === 'COUPON_LIMIT_REACHED') return toast.error(t('quote.exhausted'));
           if (orderData.error?.includes('COUPON')) return toast.error(t('quote.invalid'));
           if (orderData.error === 'CART_CHANGED') return toast.error(t('toast.cartChanged'));
           if (orderData.error === 'INVALID_CURRENCY') return toast.error(t('currencyMismatch'));
@@ -298,7 +300,7 @@ function Checkout({ resumeOrderId }: { resumeOrderId: string | null }) {
           tax: Number(orderData.data.taxAmount),
           duty: Number(orderData.data.dutyAmount ?? 0),
           insurance: Number(orderData.data.insuranceAmount ?? 0),
-          discount: Number(orderData.data.discountAmount ?? appliedCoupon?.discount ?? 0),
+          discount: Number(orderData.data.discountAmount ?? 0),
           total: Number(orderData.data.totalAmount ?? total),
         });
       }

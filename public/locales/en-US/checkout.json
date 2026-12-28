@@ -6,6 +6,8 @@
     "changed": "Quote changed or expired. Review again. Previous total: {{amount}}",
     "coupon": "Coupon code",
     "invalid": "Check the coupon or remove it to continue.",
+    "minimum": "This cart no longer meets the coupon minimum.",
+    "exhausted": "All uses of this coupon are taken.",
     "expires": "Valid until {{time}}"
   },
   "currencyMismatch": "Check item currencies and check out one currency at a time.",

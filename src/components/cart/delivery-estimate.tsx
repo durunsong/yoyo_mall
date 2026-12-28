@@ -14,14 +14,27 @@ type Item = { productId: string; variantId?: string; quantity: number };
 export function DeliveryEstimate({
   items,
   couponCode,
+  initialCountry = '',
+  onCountryChange,
 }: {
   items: Item[];
   couponCode?: string;
+  initialCountry?: string;
+  onCountryChange?: (country: string) => void;
 }) {
   const { t } = useStaticTranslations('checkout');
-  const [country, setCountry] = useState('');
+  const [country, setCountry] = useState(initialCountry);
   const [destinations, setDestinations] = useState<Destination[]>([]);
-  const [answer, setAnswer] = useState<{ body: string; estimate?: Totals }>();
+  const [answer, setAnswer] = useState<{
+    body: string;
+    estimate?: Totals;
+    error?: string;
+    preview?: {
+      currency: string;
+      discountAmount: number;
+      coupon: { type: string };
+    };
+  }>();
   const body = JSON.stringify({
     country,
     items: items.map(({ productId, variantId, quantity }) => ({
@@ -43,24 +56,28 @@ export function DeliveryEstimate({
     return () => controller.abort();
   }, []);
   useEffect(() => {
-    if (!country) return;
+    if (!country && !couponCode) return;
     const controller = new AbortController();
-    fetch('/api/orders/estimate', {
+    fetch(country ? '/api/orders/estimate' : '/api/coupons/validate', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body,
+      body: country ? body : JSON.stringify({ code: couponCode }),
       signal: controller.signal,
     })
       .then(r => r.json())
-      .then(({ estimate }) => {
-        if (!controller.signal.aborted) setAnswer({ body, estimate });
+      .then(({ estimate, error, data }) => {
+        if (!controller.signal.aborted)
+          setAnswer({ body, estimate, error, preview: data });
       })
       .catch(() => {
         if (!controller.signal.aborted) setAnswer({ body });
       });
     return () => controller.abort();
-  }, [body, country]);
-  const estimate = answer?.body === body ? answer.estimate : undefined;
+  }, [body, country, couponCode]);
+  const current = answer?.body === body ? answer : undefined;
+  const estimate = current?.estimate;
+  const error = current?.error;
+  const preview = current?.preview;
   return (
     <div className="space-y-2 text-sm">
       <label className="block">
@@ -68,7 +85,10 @@ export function DeliveryEstimate({
         <select
           className="mt-2 block w-full rounded-md border p-2"
           value={country}
-          onChange={event => setCountry(event.target.value)}
+          onChange={event => {
+            setCountry(event.target.value);
+            onCountryChange?.(event.target.value);
+          }}
         >
           <option value="">{t('shipping.choose')}</option>
           {destinations.map(row => (
@@ -79,18 +99,31 @@ export function DeliveryEstimate({
         </select>
       </label>
       <div role="status">
-        {country &&
-          (!estimate ? (
-            answer?.body === body ? (
-              t('shipping.unsupported')
+        {(country || couponCode) &&
+          (!current ? (
+            t('actions.processing')
+          ) : error === 'COUPON_MIN_AMOUNT' ? (
+            t('quote.minimum')
+          ) : error === 'COUPON_LIMIT_REACHED' ? (
+            t('quote.exhausted')
+          ) : error?.includes('COUPON') ? (
+            t('quote.invalid')
+          ) : !country && preview ? (
+            preview.coupon.type === 'FREE_SHIPPING' ? (
+              t('quote.estimate')
             ) : (
-              t('actions.processing')
+              <p>
+                {t('summary.discount')}{' '}
+                {formatCurrency(-preview.discountAmount, preview.currency)}
+              </p>
             )
-          ) : (
+          ) : estimate ? (
             <>
               <p>{estimate.delivery}</p>
               <QuoteBreakdown totals={estimate} />
             </>
+          ) : (
+            t('shipping.unsupported')
           ))}
       </div>
     </div>

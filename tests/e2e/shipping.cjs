@@ -111,6 +111,20 @@ const base = 'http://127.0.0.1:35004';
     assert.equal((await changed).ok(), true);
     await estimate.selectOption('US');
     await a.getByText(/\$114/).first().waitFor();
+    const minimum = randomUUID().toUpperCase();
+    await prisma.coupon.create({ data: { code: minimum, name: minimum, type: 'FIXED_AMOUNT', minimumAmount: 75, value: 7 } });
+    await a.getByPlaceholder('Enter coupon code').fill(minimum);
+    await a.getByRole('button', { name: 'Apply', exact: true }).click();
+    await a.getByText(/\$107/).first().waitFor();
+    const cart = a.locator('main');
+    await cart.getByRole('button', { name: 'Decrease quantity' }).click();
+    await cart.getByText('This cart no longer meets the coupon minimum.').first().waitFor();
+    assert.equal(await cart.getByText(/-\$7/).count(), 0);
+    await cart.getByRole('button', { name: 'Increase quantity' }).click();
+    await cart.getByText(/\$107/).first().waitFor();
+    await cart.getByRole('button', { name: 'Remove coupon' }).click();
+    await cart.getByText(/\$114/).first().waitFor();
+    console.log('cart threshold coupon 114 → 107 → ineligible → 107 → 114');
     await a
       .locator('main')
       .getByRole('button', { name: 'Proceed to Checkout' })

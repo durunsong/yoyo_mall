@@ -122,6 +122,8 @@ integration('cart → order → payment → refund (PostgreSQL and test Stripe t
       const confirmed = await (await confirm(post({ paymentId, paymentIntentId }))).json();
       expect(confirmed.data.payment).toMatchObject({ amount: total, status: 'COMPLETED' });
       expect((await send('payment_intent.succeeded', mockIntent)).ok).toBe(true);
+      expect(await prisma.coupon.findUniqueOrThrow({ where: { code: couponCode } })).toMatchObject({ usageCount: 1 });
+      expect(await prisma.couponRedemption.findUniqueOrThrow({ where: { orderId: created.id } })).toMatchObject({ status: 'REDEEMED' });
       const charge = { payment_intent: paymentIntentId, amount: minor, currency: wrong, amount_refunded: minor };
       expect((await send('charge.refunded', charge)).ok).toBe(false);
       (auth as jest.Mock).mockResolvedValue({ user: { id: 'operator', role: 'ADMIN' } });
@@ -137,6 +139,7 @@ integration('cart → order → payment → refund (PostgreSQL and test Stripe t
       expect(settled.currency).toBe(currency);
       expect(Number(settled.totalAmount)).toBe(price);
       expect(settled.status).toBe('REFUNDED');
+      expect((await prisma.coupon.findUniqueOrThrow({ where: { code: couponCode } })).usageCount).toBe(1);
       expect((await refund(post({}), { params })).status).toBe(409);
     },
   );

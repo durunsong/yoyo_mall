@@ -1,3 +1,4 @@
+import { settleCoupon } from './coupon-holds';
 import { Prisma } from '@prisma/client';
 import type { PaymentStatus } from '@prisma/client';
 import {
@@ -143,11 +144,10 @@ export async function applyStripePaymentTransition(
       }
     }
 
-    if (transition.paymentStatus === 'COMPLETED' && payment.order.couponCode) {
-      await tx.coupon.updateMany({
-        where: { code: payment.order.couponCode },
-        data: { usageCount: { increment: 1 } },
-      });
+    if (transition.paymentStatus === 'COMPLETED') {
+      await settleCoupon(tx, payment.orderId, 'REDEEMED');
+    } else if (transition.paymentStatus === 'CANCELLED') {
+      await settleCoupon(tx, payment.orderId, 'RELEASED');
     }
   }
 

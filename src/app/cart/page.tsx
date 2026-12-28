@@ -38,6 +38,7 @@ export default function CartPage() {
   const { openModal } = useAuthModal();
   const { data: session } = useSession();
   const { t } = useStaticTranslations('cart');
+  const { t: tCheckout } = useStaticTranslations('checkout');
   const { t: tCommon } = useStaticTranslations('common');
   const { t: tProduct } = useStaticTranslations('product');
   
@@ -47,6 +48,7 @@ export default function CartPage() {
     applyCoupon,
     clearCoupon,
   } = useCartStore();
+  const [estimateCountry, setEstimateCountry] = useState('');
   const [couponInput, setCouponInput] = useState('');
   const [applyingCoupon, setApplyingCoupon] = useState(false);
   
@@ -78,6 +80,7 @@ export default function CartPage() {
       return;
     }
 
+    const owner = useCartStore.getState().owner;
     setApplyingCoupon(true);
     try {
       const response = await fetch('/api/coupons/validate', {
@@ -88,13 +91,15 @@ export default function CartPage() {
 
       const data = await response.json();
 
+      if (owner !== useCartStore.getState().owner) return;
       if (!response.ok || !data.success) {
-        throw new Error(data.message || t('invalidCoupon'));
+        if (data.error === 'COUPON_MIN_AMOUNT') return toast.error(tCheckout('quote.minimum'));
+        if (data.error === 'COUPON_LIMIT_REACHED') return toast.error(tCheckout('quote.exhausted'));
+        return toast.error(t('invalidCoupon'));
       }
 
       applyCoupon({
         code: data.data.coupon.code,
-        discount: data.data.discountAmount,
       });
       setCouponInput(data.data.coupon.code);
       toast.success(t('couponApplied'));
@@ -297,14 +302,12 @@ export default function CartPage() {
                         <Badge variant="default" className="bg-green-600">
                           {coupon.code}
                         </Badge>
-                        <span className="text-sm text-green-700">
-                          -{money(coupon.discount)}
-                        </span>
                       </div>
                       <Button
                         variant="ghost"
                         size="icon"
                         className="h-6 w-6"
+                        aria-label={t('removeCoupon')}
                         onClick={handleRemoveCoupon}
                       >
                         <X className="h-4 w-4" />
@@ -313,6 +316,7 @@ export default function CartPage() {
                   ) : (
                     <div className="flex gap-2">
                       <Input
+                        aria-label={t('couponCode')}
                         value={couponInput}
                         onChange={(e) => setCouponInput(e.target.value)}
                         placeholder={t('enterCouponCode')}
@@ -341,7 +345,7 @@ export default function CartPage() {
                     <span>{tCommon('subtotal')}</span>
                     <span>{money(subtotal)}</span>
                   </div>
-                  <DeliveryEstimate items={items} couponCode={coupon?.code} />
+                  <DeliveryEstimate items={items} couponCode={coupon?.code} initialCountry={estimateCountry} onCountryChange={setEstimateCountry} />
                   <Button
                     className="w-full"
                     size="lg"

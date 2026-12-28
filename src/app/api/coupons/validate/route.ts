@@ -80,6 +80,7 @@ export async function POST(request: NextRequest) {
             : null,
         },
         discountAmount,
+        currency,
         subtotal,
         shippingAmount,
       },
