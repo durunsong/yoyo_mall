@@ -137,6 +137,7 @@ export async function initializeStripe(order: Checkout) {
       paymentId: existing.id,
       paymentIntentId: id,
       clientSecret: data.clientSecret,
+      stripeStatus: data.status,
     };
   }
   const intent = await begin(order);
@@ -193,5 +194,5 @@ export async function initializeStripe(order: Checkout) {
     });
     return payment.id;
   });
-  return { paymentId, paymentIntentId, clientSecret };
+  return { paymentId, paymentIntentId, clientSecret, stripeStatus: intent.status };
 }

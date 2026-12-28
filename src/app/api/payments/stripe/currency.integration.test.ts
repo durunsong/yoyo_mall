@@ -27,7 +27,7 @@ jest.mock('stripe', () => {
 });
 
 let mockUser: string;
-let mockIntent: { id: string; amount: number; currency: string; status: string; created: number };
+let mockIntent: { id: string; amount: number; amount_received: number; currency: string; status: string; created: number };
 const post = (body: object) => new NextRequest('http://localhost/api', {
   method: 'POST', body: JSON.stringify(body), headers: { 'content-type': 'application/json' },
 });
@@ -108,7 +108,7 @@ integration('cart → order → payment → refund (PostgreSQL and test Stripe t
       const { paymentId, paymentIntentId } = payment;
       const address = await prisma.address.findUniqueOrThrow({ where: { id: body.shippingAddressId } });
       await prisma.marketConfig.update({ where: { countryCode: address.country }, data: { currency: 'EUR' } });
-      mockIntent = { id: paymentIntentId, amount: minor, currency: currency.toLowerCase(), status: 'succeeded', created: 1 };
+      mockIntent = { id: paymentIntentId, amount: minor, amount_received: minor, currency: currency.toLowerCase(), status: 'succeeded', created: 1 };
       // A cached client secret may refer to a legacy intent charged at 100x.
       const retry = () => initialize(post({ orderId: created.id }));
       mockIntent.amount = minor * 100;

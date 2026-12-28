@@ -314,6 +314,10 @@ function Checkout({ resumeOrderId }: { resumeOrderId: string | null }) {
       const data = await response.json();
       
       if (response.ok && data.success && data.data?.clientSecret) {
+        if (['processing', 'succeeded', 'requires_capture'].includes(data.data.stripeStatus)) {
+          router.replace(`/account/orders/${orderId}`);
+          return;
+        }
         setClientSecret(data.data.clientSecret);
         setPaymentId(data.data.paymentId ?? null);
         setPaymentIntentId(data.data.paymentIntentId ?? null);
@@ -349,7 +353,14 @@ function Checkout({ resumeOrderId }: { resumeOrderId: string | null }) {
         throw new Error(t('toast.orderFailed'));
       }
 
-      setOrderResult(confirmationData.data.order);
+      const { payment, order } = confirmationData.data;
+      if (payment.status !== 'COMPLETED' || order.id !== pendingOrderId ||
+          !['CONFIRMED', 'PROCESSING', 'SHIPPED', 'DELIVERED'].includes(order.status)) {
+        router.replace(`/account/orders/${pendingOrderId}`);
+        return;
+      }
+      toast.success(t('toast.paymentSuccess'));
+      setOrderResult(order);
       setCurrentStep(CheckoutStep.REVIEW);
       clearCart();
       clearCoupon();
@@ -749,7 +760,6 @@ function PaymentForm({
       if (error) {
         toast.error(error.message || t('toast.paymentFailed'));
       } else {
-        toast.success(t('toast.paymentSuccess'));
         await onSuccess();
       }
     } catch (error) {

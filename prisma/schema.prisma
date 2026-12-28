@@ -626,7 +626,21 @@ model PaymentInitialization {
   @@map("payment_initializations")
 }
 
+model PaymentReview {
+  id                    String   @id @default(cuid())
+  providerTransactionId String
+  reason                String
+  createdAt             DateTime @default(now())
+  lastSeen              DateTime @updatedAt
+  resolvedAt            DateTime?
+
+  @@unique([providerTransactionId, reason])
+  @@map("payment_reviews")
+}
+
 model Payment {
+  paidAt                DateTime?
+  receivedMinor         Decimal?      @db.Decimal(12, 0)
   initialization        PaymentInitialization?
   id                    String        @id @default(cuid())
   orderId               String

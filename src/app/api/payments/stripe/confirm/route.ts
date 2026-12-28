@@ -1,12 +1,12 @@
+import { Prisma } from '@prisma/client';
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
-import { Prisma } from '@prisma/client';
 import { auth } from '@/lib/auth';
 import { prisma } from '@/lib/prisma';
 import { fromStripeMinorUnits } from '@/lib/payments/stripe-transition';
 import { confirmPayment } from '@/lib/stripe';
 import {
-  applyStripePaymentTransition,
+  reconcileStripePayment,
   StripePaymentTransitionError,
 } from '@/lib/payments/apply-stripe-transition';
 
@@ -33,22 +33,11 @@ export async function POST(request: NextRequest) {
     // 获取支付记录
     const payment = await prisma.payment.findFirst({
       where: {
+        provider: 'stripe',
         id: paymentId,
         providerTransactionId: paymentIntentId,
       },
-      include: {
-        order: {
-          include: {
-            user: { select: { id: true, email: true, name: true } },
-            items: {
-              include: {
-                product: { select: { name: true, trackInventory: true } },
-                variant: { select: { name: true } },
-              },
-            },
-          },
-        },
-      },
+      include: { order: { select: { userId: true, orderNumber: true } } },
     });
 
     if (!payment) {
@@ -83,7 +72,6 @@ export async function POST(request: NextRequest) {
           success: false,
           error: 'STRIPE_ERROR',
           message: '获取支付状态失败',
-          details: stripeResult.error,
         },
         { status: 500 },
       );
@@ -101,35 +89,14 @@ export async function POST(request: NextRequest) {
     }
 
     const stripePayment = stripeResult.data;
-    const result = await prisma.$transaction(
-      async tx =>
-        applyStripePaymentTransition(tx, {
-          paymentId: payment.id,
-          paymentIntentId,
-          eventType: `payment_intent.${stripePayment.status === 'requires_payment_method' ? 'requires_payment_method' : stripePayment.status}`,
-          stripeStatus: stripePayment.status,
-          stripeAmountInMinorUnits: stripePayment.amount,
-          stripeCurrency: stripePayment.currency,
-          lastPaymentError: undefined,
-        }),
-      {
-        isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
-      },
-    );
-
-    const amount = fromStripeMinorUnits(stripePayment.amount, stripePayment.currency);
-    console.log('支付状态更新成功:', {
-      paymentId: payment.id,
-      orderId: payment.orderId,
-      orderNumber: payment.order.orderNumber,
-      stripeStatus: stripePayment.status,
-      newPaymentStatus: result.paymentStatus,
-      newOrderStatus: result.orderStatus,
-      amount,
-      currency: stripePayment.currency,
-      userId: session.user.id,
+    const result = await reconcileStripePayment({
+      paymentId, paymentIntentId, observedId: stripePayment.id, ownerId: session.user.id,
+      metadata: stripePayment.metadata, receivedMinor: stripePayment.amount_received,
+      eventType: `payment_intent.${stripePayment.status}`, stripeStatus: stripePayment.status,
+      stripeAmountInMinorUnits: stripePayment.amount, stripeCurrency: stripePayment.currency,
+      lastPaymentError: stripePayment.errorCode,
     });
-
+    const amount = fromStripeMinorUnits(stripePayment.amount, stripePayment.currency);
     return NextResponse.json({
       success: true,
       message: '支付状态确认成功',
@@ -150,7 +117,7 @@ export async function POST(request: NextRequest) {
           status: stripePayment.status,
           created: new Date(stripePayment.created * 1000),
         },
-        nextSteps: getNextSteps(stripePayment.status),
+        nextSteps: getNextSteps(result.paymentStatus === 'PENDING' ? stripePayment.status : result.paymentStatus.toLowerCase()),
       },
     });
   } catch (error) {
@@ -199,7 +166,7 @@ export async function POST(request: NextRequest) {
 // 根据支付状态返回后续步骤提示
 function getNextSteps(stripeStatus: string) {
   const steps: Record<string, string[]> = {
-    succeeded: [
+    completed: [
       '支付成功！',
       '订单已确认，我们将尽快为您发货',
       '您可以在订单历史中查看订单详情',
@@ -214,7 +181,7 @@ function getNextSteps(stripeStatus: string) {
       '请按照提示完成验证步骤',
       '验证完成后支付将自动处理',
     ],
-    canceled: [
+    cancelled: [
       '支付已取消',
       '订单将被取消，库存已释放',
       '如需重新购买，请重新下单',
