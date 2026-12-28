@@ -284,7 +284,7 @@ function Checkout({ resumeOrderId }: { resumeOrderId: string | null }) {
         if (!orderResponse.ok || !orderData.success || !orderData.data?.id) {
           if (orderData.error === 'SHIPPING_CHANGED') return toast.error(t('shipping.changed'));
           if (orderData.error === 'INVALID_SHIPPING') return reportInvalid(orderData.field || 'country');
-          throw new Error(orderData.message || t('toast.orderFailed'));
+          throw new Error(t('toast.orderFailed'));
         }
 
         orderId = orderData.data.id;
@@ -317,7 +317,7 @@ function Checkout({ resumeOrderId }: { resumeOrderId: string | null }) {
         setPaymentIntentId(data.data.paymentIntentId ?? null);
         setCurrentStep(CheckoutStep.PAYMENT);
       } else {
-        throw new Error(data.message || t('toast.createPaymentFailed'));
+        throw new Error(t('toast.createPaymentFailed'));
       }
     } catch (error) {
       console.error('Payment intent error:', error);
@@ -344,7 +344,7 @@ function Checkout({ resumeOrderId }: { resumeOrderId: string | null }) {
 
       const confirmationData = await confirmationResponse.json();
       if (!confirmationResponse.ok || !confirmationData.success) {
-        throw new Error(confirmationData.message || t('toast.orderFailed'));
+        throw new Error(t('toast.orderFailed'));
       }
 
       setOrderResult(confirmationData.data.order);

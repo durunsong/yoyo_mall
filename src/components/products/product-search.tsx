@@ -5,6 +5,7 @@
 
 'use client';
 
+import { useStaticTranslations } from '@/hooks/use-i18n';
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Search, X } from 'lucide-react';
@@ -19,10 +20,11 @@ interface ProductSearchProps {
 }
 
 export default function ProductSearch({ 
-  placeholder = '搜索商品...', 
+  placeholder,
   onSearch,
   className = '', 
 }: ProductSearchProps) {
+  const { t } = useStaticTranslations('navigation');
   const router = useRouter();
   const [searchValue, setSearchValue] = useState('');
 
@@ -46,8 +48,8 @@ export default function ProductSearch({
     >
       <Input
         type="text"
-        placeholder={placeholder}
-        aria-label={placeholder}
+        placeholder={placeholder ?? t('searchPlaceholder')}
+        aria-label={placeholder ?? t('searchPlaceholder')}
         autoComplete="off"
         value={searchValue}
         onChange={(e) => setSearchValue(e.target.value)}
@@ -63,7 +65,7 @@ export default function ProductSearch({
             router.push('/products');
           }}
           className="absolute right-11 top-1/2 inline-flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          aria-label="清空搜索"
+          aria-label={t('clearSearch')}
         >
           <X className="h-4 w-4" aria-hidden="true" />
         </button>
@@ -74,7 +76,7 @@ export default function ProductSearch({
         variant="ghost"
         size="icon"
         className="absolute right-1 top-1/2 h-8 w-8 -translate-y-1/2 hover:bg-accent"
-        aria-label="搜索"
+        aria-label={t('search')}
       >
         <Search className="h-4 w-4" aria-hidden="true" />
       </Button>

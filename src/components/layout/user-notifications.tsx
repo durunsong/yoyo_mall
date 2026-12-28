@@ -6,6 +6,7 @@
 'use client';
 
 import { useState, useEffect } from 'react';
+import { useStaticTranslations } from '@/hooks/use-i18n';
 import { useRouter } from 'next/navigation';
 import { useSession } from 'next-auth/react';
 import { Bell, Package, Heart, Gift, Loader2, X } from 'lucide-react';
@@ -51,6 +52,7 @@ const notificationColors: Record<NotificationType, string> = {
 };
 
 export function UserNotifications() {
+  const { t, locale } = useStaticTranslations('navigation');
   const router = useRouter();
   const { data: session } = useSession();
   const [open, setOpen] = useState(false);
@@ -185,10 +187,11 @@ export function UserNotifications() {
     const hours = Math.floor(diff / 3600000);
     const days = Math.floor(diff / 86400000);
 
-    if (minutes < 60) return `${minutes}分钟前`;
-    if (hours < 24) return `${hours}小时前`;
-    if (days < 7) return `${days}天前`;
-    return dateObj.toLocaleDateString();
+    const relative = new Intl.RelativeTimeFormat(locale);
+    if (minutes < 60) return relative.format(-minutes, 'minute');
+    if (hours < 24) return relative.format(-hours, 'hour');
+    if (days < 7) return relative.format(-days, 'day');
+    return dateObj.toLocaleDateString(locale);
   };
 
   // 未登录时不显示
@@ -205,7 +208,7 @@ export function UserNotifications() {
           variant="ghost" 
           size="icon" 
           className="relative hover:bg-gray-100 transition-colors border-none focus:outline-none focus-visible:outline-none focus-visible:ring-0 focus-visible:ring-offset-0"
-          aria-label="通知"
+          aria-label={t('notifications')}
         >
           <Bell className="h-4 w-4" />
           {unreadCount > 0 && (
@@ -223,10 +226,10 @@ export function UserNotifications() {
         <div className="flex items-center justify-between px-4 py-3 shadow-sm">
           <div className="flex items-center gap-2">
             <Bell className="h-4 w-4 text-gray-600" />
-            <h3 className="font-semibold text-sm">通知</h3>
+            <h3 className="font-semibold text-sm">{t('notifications')}</h3>
             {unreadCount > 0 && (
               <Badge variant="secondary" className="text-xs">
-                {unreadCount} 条未读
+                {t('unread', { count: unreadCount })}
               </Badge>
             )}
           </div>
@@ -237,7 +240,7 @@ export function UserNotifications() {
               onClick={markAllAsRead} 
               className="h-7 text-xs hover:bg-gray-200"
             >
-              全部已读
+              {t('markAll')}
             </Button>
           )}
         </div>
@@ -246,13 +249,13 @@ export function UserNotifications() {
         <div className="max-h-96 overflow-y-auto">
           {loading ? (
             <div className="py-12 text-center">
-              <Loader2 className="mx-auto h-8 w-8 animate-spin text-foreground" aria-label="加载中" />
-              <p className="text-sm text-gray-500 mt-2">加载中...</p>
+              <Loader2 className="mx-auto h-8 w-8 animate-spin text-foreground" aria-label={t('loading')} />
+              <p className="text-sm text-gray-500 mt-2">{t('loading')}</p>
             </div>
           ) : notifications.length === 0 ? (
             <div className="py-12 text-center">
               <Bell className="h-12 w-12 text-gray-300 mx-auto mb-2" />
-              <p className="text-sm text-gray-500">暂无通知</p>
+              <p className="text-sm text-gray-500">{t('emptyNotifications')}</p>
             </div>
           ) : (
             notifications.map(notification => {
@@ -329,7 +332,7 @@ export function UserNotifications() {
                   setOpen(false);
                 }}
               >
-                查看所有通知
+                {t('showAll')}
               </Button>
             </div>
           </>

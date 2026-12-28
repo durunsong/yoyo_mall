@@ -90,11 +90,12 @@ export function PaginationControls({
   const pageNumbers = getPageNumbers();
 
   return (
-    <Pagination>
+    <Pagination aria-label={t('pagesLabel')}>
       <PaginationContent>
         {/* 上一页按钮 */}
         <PaginationItem>
           <PaginationPrevious
+            aria-label={t('pagination.previous')}
             onClick={() => {
               if (currentPage > 1) {
                 onPageChange(currentPage - 1);
@@ -131,6 +132,7 @@ export function PaginationControls({
         {/* 下一页按钮 */}
         <PaginationItem>
           <PaginationNext
+            aria-label={t('pagination.next')}
             onClick={() => {
               if (currentPage < totalPages) {
                 onPageChange(currentPage + 1);

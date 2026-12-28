@@ -1,20 +1,17 @@
+import { storefrontLocale } from '@/lib/server/storefront-locale';
 import Link from 'next/link';
 import { Package } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { getActiveCategories } from '@/lib/server/categories';
-import { getSystemSettings } from '@/lib/server/system-settings';
 import { getDictionaries } from '@/lib/server/translations';
 import { createTranslator } from '@/lib/i18n/dictionary';
 
 export const dynamic = 'force-dynamic';
 
 export default async function CategoriesPage() {
-  const [categories, settings] = await Promise.all([
-    getActiveCategories(),
-    getSystemSettings(),
-  ]);
-  const locale = settings.defaultLanguage || 'en-US';
+  const categories = await getActiveCategories();
+  const locale = await storefrontLocale();
   const dictionaries = await getDictionaries(locale, ['common']);
   const t = createTranslator(dictionaries.common);
 
@@ -23,7 +20,7 @@ export default async function CategoriesPage() {
       <div className="container mx-auto px-4 py-8">
         <div className="mb-8">
           <p className="text-sm uppercase tracking-widest text-blue-600">
-            {t('categories')}
+            {t('categoryHeading')}
           </p>
           <h1 className="mb-3 text-3xl font-bold text-gray-900">
             {t('categoriesDescription')}

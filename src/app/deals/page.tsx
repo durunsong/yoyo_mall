@@ -1,3 +1,4 @@
+import { storefrontLocale } from '@/lib/server/storefront-locale';
 import { DealsPageClient } from '@/components/products/deals-page-client';
 import { getDiscountedProducts } from '@/lib/server/products';
 import { getSystemSettings } from '@/lib/server/system-settings';
@@ -11,7 +12,7 @@ export default async function DealsPage() {
     getSystemSettings(),
     getDiscountedProducts(20),
   ]);
-  const locale = settings.defaultLanguage || 'en-US';
+  const locale = await storefrontLocale();
   const dictionaries = await getDictionaries(locale, ['common', 'product']);
 
   return (

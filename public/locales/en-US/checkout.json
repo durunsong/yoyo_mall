@@ -7,6 +7,7 @@
     "review": "Order Review"
   },
   "actions": {
+    "processing": "Processing…",
     "continueToPayment": "Continue to Payment",
     "viewOrders": "View Order Details"
   },
@@ -60,6 +61,7 @@
     "payAmount": "Pay {{amount}}"
   },
   "review": {
+    "orderNumberLabel": "Order number",
     "title": "Order Confirmation",
     "successTitle": "Payment successful!",
     "successDescription": "Your order has been confirmed. We'll ship it out as soon as possible.",

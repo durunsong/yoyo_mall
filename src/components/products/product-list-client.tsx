@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState, useTransition } from 'react';
 import { useRouter, useSearchParams, usePathname } from 'next/navigation';
+import { useStaticTranslations } from '@/hooks/use-i18n';
 import { useSession } from 'next-auth/react';
 import { Filter, Search } from 'lucide-react';
 import { toast } from 'sonner';
@@ -39,6 +40,7 @@ export function ProductsPageClient({
   initialQuery,
   translations,
 }: ProductsPageClientProps) {
+  const { t: fallback } = useStaticTranslations('common');
   const t = useMemo(() => createTranslator(translations), [translations]);
   const router = useRouter();
   const pathname = usePathname() ?? '/products';
@@ -193,7 +195,7 @@ export function ProductsPageClient({
           }
           toast.success(t('toast.wishlistAdded'));
         } else {
-          toast.error(data.error || data.message || t('toast.wishlistFailed'));
+          toast.error(t('toast.wishlistFailed'));
         }
       }
     } catch (error) {
@@ -221,6 +223,8 @@ export function ProductsPageClient({
               <div className="relative">
                 <Search className="pointer-events-none absolute left-3 top-1/2 z-10 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
                 <Input
+                  aria-label={t('searchPlaceholder')}
+                  clearLabel={t('clearInput')}
                   clearable
                   value={keyword}
                   onChange={(e) => setKeyword(e.target.value)}
@@ -237,7 +241,7 @@ export function ProductsPageClient({
             <div className="flex items-center gap-2">
               <span className="text-sm text-muted-foreground">{t('sort') || 'Sort by'}:</span>
               <Select value={sort} onValueChange={handleSortChange}>
-                <SelectTrigger className="w-[180px]">
+                <SelectTrigger aria-label={t('sort')} className="w-[180px]">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -276,7 +280,7 @@ export function ProductsPageClient({
             ))}
             {(keyword || activeCategory !== 'all' || sort !== 'default') && (
               <Button variant="ghost" size="sm" onClick={handleResetFilters} disabled={isPending}>
-                {t('resetFilters') || 'Reset filters'}
+                {t('resetFilters') || fallback('clearFilters')}
               </Button>
             )}
           </div>
@@ -341,7 +345,7 @@ export function ProductsPageClient({
             <Search className="h-8 w-8" aria-hidden="true" />
           </div>
           <h3 className="mb-2 text-lg font-semibold text-gray-900">
-            {t('noProducts') || 'No products found'}
+            {t('noProducts') || fallback('emptyResults')}
           </h3>
           <p className="text-gray-600">{t('tryDifferentFilters')}</p>
         </div>
