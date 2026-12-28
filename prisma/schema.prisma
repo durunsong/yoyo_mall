@@ -539,6 +539,11 @@ model Inventory {
 
 // 订单模型
 model Order {
+  cancelAfter DateTime?
+  cancellationStartedAt DateTime?
+  cancellationBy String?
+  cancellationError String?
+  @@index([status, cancelAfter])
   cartCleanedAt DateTime?
   resumedPayment Boolean @default(false)
   couponRedemption CouponRedemption?

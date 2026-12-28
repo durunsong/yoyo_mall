@@ -1,3 +1,4 @@
+import { deadline } from '@/lib/payments/cancellation';
 import { historicalItem } from '@/lib/server/order-item';
 import { holdCoupon } from '@/lib/payments/coupon-holds';
 import { createHash } from 'node:crypto';
@@ -331,6 +332,7 @@ export async function POST(request: NextRequest) {
         // 创建订单
         const newOrder = await tx.order.create({
           data: {
+            cancelAfter: deadline(),
             checkoutAttemptId, checkoutDigest: digest,
             orderNumber: generateOrderNumber(),
             userId: session.user.id,

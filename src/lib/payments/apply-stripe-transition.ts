@@ -191,7 +191,7 @@ export async function applyStripePaymentTransition(
             : ['PENDING', 'PROCESSING'],
       },
     },
-    data: { status: transition.orderStatus },
+    data: { status: transition.orderStatus, ...(transition.inventoryAction !== 'NONE' ? { cancellationError: null } : {}) },
   });
   if (changed.count !== 1) throw conflict();
   if (transition.inventoryAction !== 'NONE') {
