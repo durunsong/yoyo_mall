@@ -1,3 +1,4 @@
+import { optionQuery, productOptions } from '@/lib/server/variants';
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 
@@ -11,9 +12,9 @@ export async function GET(
   try {
     const { id } = await params;
     const product = await prisma.product.findUnique({
-      where: { id },
+      where: { id, status: 'PUBLISHED' },
       select: {
-        id: true,
+        id: true, trackInventory: true, variants: optionQuery, _count: { select: { variants: true } },
         price: true,
         comparePrice: true,
         updatedAt: true,
@@ -39,13 +40,14 @@ export async function GET(
       ? Math.max(0, product.inventory.quantity - product.inventory.reservedQuantity)
       : 0;
     const lowStockThreshold = product.inventory?.lowStockThreshold ?? 10;
-    const inStock = product.allowOutOfStock || availableQuantity > 0;
+    const inStock = !product.trackInventory || product.allowOutOfStock || availableQuantity > 0;
     const isLowStock = !product.allowOutOfStock && availableQuantity > 0 && availableQuantity <= lowStockThreshold;
 
     return NextResponse.json(
       {
         success: true,
         data: {
+          ...productOptions(product),
           price: Number(product.price),
           comparePrice: product.comparePrice ? Number(product.comparePrice) : null,
           availableQuantity,

@@ -1,3 +1,4 @@
+import { optionImage } from '@/lib/server/variants';
 import { createHash } from 'node:crypto';
 import type { Prisma } from '@prisma/client';
 import { NextResponse } from 'next/server';
@@ -37,7 +38,7 @@ async function review(
   const products = await db.product.findMany({
     where: { id: { in: items.map(i => i.productId) }, status: 'PUBLISHED' },
     include: {
-      images: { orderBy: { sortOrder: 'asc' }, take: 1 },
+      images: { orderBy: { sortOrder: 'asc' } }, _count: { select: { variants: true } },
       inventory: true,
       variants: { where: { isActive: true }, include: { inventory: true } },
     },
@@ -52,7 +53,7 @@ async function review(
       existing.find(
         r => r.productId === item.productId && r.variantId === item.variantId,
       )?.quantity ?? 0;
-    if (!product || (item.variantId && !variant))
+    if (!product || (item.variantId ? !variant : product._count.variants > 0))
       return {
         ...item,
         available: 0,
@@ -69,7 +70,7 @@ async function review(
       name: variant ? `${product.name} · ${variant.name}` : product.name,
       currency: product.currency,
       price: Number(variant?.price ?? product.price),
-      image: product.images[0]?.url ?? '',
+      image: optionImage(product.images, variant?.imageId) ?? '',
       current,
       available: Math.max(0, Math.min(100, limit) - current),
     };

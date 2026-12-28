@@ -1,3 +1,4 @@
+import { optionImage } from '@/lib/server/variants';
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { availableUnits, writeCart } from '@/lib/cart/write';
@@ -30,8 +31,7 @@ export async function GET(request: NextRequest) {
         product: {
           include: {
             images: {
-              select: { url: true, alt: true },
-              take: 1,
+              select: { id: true, url: true, alt: true },
               orderBy: { sortOrder: 'asc' },
             },
             inventory: {
@@ -77,7 +77,7 @@ export async function GET(request: NextRequest) {
           id: item.product.id,
           name: item.product.name,
           slug: item.product.slug,
-          image: item.product.images[0]?.url || null,
+          image: optionImage(item.product.images, item.variant?.imageId) ?? null,
           status: item.product.status,
         },
         variant: item.variant ? {
@@ -123,7 +123,7 @@ export async function POST(request: NextRequest) {
     const { productId, variantId, quantity } = addToCartSchema.parse(await request.json());
     return await writeCart(userId, async tx => {
       const product = await tx.product.findUnique({
-        where: { id: productId }, include: { inventory: true },
+        where: { id: productId }, include: { inventory: true, _count: { select: { variants: true } } },
       });
       if (!product) {
         return NextResponse.json({ success: false, error: 'PRODUCT_NOT_FOUND', message: '商品不存在' }, { status: 404 });
@@ -131,6 +131,7 @@ export async function POST(request: NextRequest) {
       if (product.status !== 'PUBLISHED') {
         return NextResponse.json({ success: false, error: 'PRODUCT_NOT_AVAILABLE', message: '商品暂不可购买' }, { status: 400 });
       }
+      if (!variantId && product._count.variants) return NextResponse.json({ success: false, error: 'VARIANT_REQUIRED' }, { status: 400 });
       const variant = variantId ? await tx.productVariant.findFirst({
         where: { id: variantId, productId, isActive: true }, include: { inventory: true },
       }) : null;

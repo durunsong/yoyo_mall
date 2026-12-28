@@ -5,7 +5,7 @@ import { addProductToServerCart } from './client';
 
 type ServerLine = Pick<CartItem, 'id' | 'productId' | 'price' | 'quantity' | 'currency' | 'variantId'> & {
   product: { name: string; image?: string };
-  variant?: { attributes?: CartItem['attributes'] };
+  variant?: { name?: string; sku?: string; attributes?: CartItem['attributes'] };
 };
 
 const state = useCartStore.getState;
@@ -81,7 +81,7 @@ async function readCart(session: number, confirmation?: string) {
     const items: CartItem[] = payload.data.items.map((line: ServerLine) => ({
       id: line.id, productId: line.productId, variantId: line.variantId ?? undefined,
       quantity: line.quantity, price: Number(line.price), currency: line.currency,
-      name: line.product.name, image: line.product.image || '', attributes: line.variant?.attributes,
+      name: line.variant ? `${line.product.name} · ${line.variant.name} (${line.variant.sku})` : line.product.name, image: line.product.image || '', attributes: line.variant?.attributes,
     }));
     if (session !== generation || id !== readId) return false;
     if (invalidated) return false;

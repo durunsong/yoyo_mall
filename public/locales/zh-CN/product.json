@@ -1,4 +1,8 @@
 {
+  "chooseVariant": "选择规格",
+  "optionChanged": "所选规格已不可购买，请重新选择。",
+  "missingImage": "暂无商品图片",
+  "thumbnail": "查看图片 {{index}}",
   "clearInput": "清空搜索",
   "feedback": {
     "loadFailed": "加载评价失败",

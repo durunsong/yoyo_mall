@@ -94,6 +94,23 @@ integration('order review with disposable PostgreSQL', () => {
     };
     return { key, body, send, untouched, line, product };
   }
+  it('requires an explicit option and snapshots both chosen SKUs and their prices', async () => {
+    const { product, send, line, untouched } = await fixture();
+    const variants = await Promise.all([40, 60].map(price => prisma.productVariant.create({ data: {
+      productId: product.id, name: String(price), sku: randomUUID(), price, inventory: { create: { quantity: 2 } },
+    } })));
+    expect((await send()).error).toBe('VARIANT_REQUIRED');
+    await untouched();
+    await prisma.cartItem.delete({ where: { id: line.id } });
+    const items = variants.map(v => ({ productId: product.id, variantId: v.id, quantity: 1 }));
+    await prisma.cartItem.createMany({ data: items.map(item => ({ ...item, userId: line.userId })) });
+    const { quote } = await send({ items });
+    expect(quote.subtotal).toBe(100);
+    const order = await send({ items, quoteId: quote.id });
+    const rows = await prisma.orderItem.findMany({ where: { orderId: order.data.id }, orderBy: { unitPrice: 'asc' } });
+    expect(rows.map(row => Number(row.unitPrice))).toEqual([40, 60]);
+    for (const [i, row] of rows.entries()) expect(row.productSnapshot).toMatchObject({ sku: variants[i].sku, variant: { id: variants[i].id } });
+  });
   it('requires confirmation even at exact free and weight boundaries; does not reprice old orders', async () => {
     const { send, untouched, key } = await fixture();
     const first = await send();

@@ -1,4 +1,8 @@
 {
+  "chooseVariant": "Choose an option",
+  "optionChanged": "This option is no longer available. Choose another.",
+  "missingImage": "Image unavailable",
+  "thumbnail": "View image {{index}}",
   "clearInput": "Clear search",
   "feedback": {
     "loadFailed": "Could not load reviews.",

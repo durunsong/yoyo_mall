@@ -83,6 +83,7 @@ interface Order {
     quantity: number;
     unitPrice: number;
     totalPrice: number;
+    productSnapshot?: { sku?: string; image?: string; variant?: { name: string; sku: string } };
     product: {
       id: string;
       name: string;
@@ -370,9 +371,9 @@ export default function OrderDetailPage({
                         <TableCell>
                           <div className="flex items-center gap-3">
                             <div className="relative h-12 w-12 overflow-hidden rounded border">
-                              {item.product.images?.[0]?.url ? (
+                              {item.productSnapshot?.image || item.product.images?.[0]?.url ? (
                                 <Image
-                                  src={item.product.images[0].url}
+                                  src={item.productSnapshot?.image || item.product.images?.[0]?.url || ''}
                                   alt={item.product.name}
                                   fill
                                   className="object-cover"
@@ -387,6 +388,7 @@ export default function OrderDetailPage({
                               <div className="font-medium">
                                 {item.product.name}
                               </div>
+                              <span>{item.productSnapshot?.variant?.name} {item.productSnapshot?.variant?.sku ?? item.productSnapshot?.sku}</span>
                             </div>
                           </div>
                         </TableCell>

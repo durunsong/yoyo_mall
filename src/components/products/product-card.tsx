@@ -23,6 +23,7 @@ interface ProductCardProps {
     reviews?: number | Array<{ rating: number }>;
     inStock?: boolean;
     featured?: boolean;
+    requiresVariant?: boolean;
   };
   onAddToCart?: (product: { id: string; name: string; price: number; currency: string; image?: string }) => void | Promise<void>;
   onAddToWishlist?: (productId: string) => void;
@@ -101,8 +102,10 @@ export default function ProductCard({
             <Heart className={isWishlisted ? 'fill-current' : ''} />
           </Button>
 
-          <div className="absolute inset-x-0 bottom-0 p-3 opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
-            <Button
+          <div className="absolute inset-x-0 bottom-0 p-3 md:opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
+            {product.requiresVariant ? <Button asChild className="w-full shadow-md">
+              <Link href={`/products/${product.id}#options`}>{t('chooseVariant')}</Link>
+            </Button> : <Button
               type="button"
               className="w-full shadow-md"
               disabled={!inStock || addToCartLoading}
@@ -116,7 +119,7 @@ export default function ProductCard({
             >
               {addToCartLoading ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <ShoppingCart className="mr-2 h-4 w-4" />}
               {addToCartLoading ? t('addingToCart') : t('addToCart')}
-            </Button>
+            </Button>}
           </div>
         </div>
 

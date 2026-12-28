@@ -46,6 +46,8 @@ const PLACEHOLDER_IMAGE =
   'https://next-static-oss.oss-cn-shanghai.aliyuncs.com/placeholder.png';
 
 interface RealtimeProductSnapshot {
+  variants: ProductDetailData['variants'];
+  requiresVariant: boolean;
   price: number;
   comparePrice: number | null;
   availableQuantity: number;
@@ -128,41 +130,59 @@ export function ProductDetailClient({
     thumbnailRefs.current = [];
   }, [product.id]);
 
-useEffect(() => {
-  let isActive = true;
-
-  const fetchRealtimePayload = async () => {
-    try {
-      const response = await fetch(`/api/products/${product.id}/realtime`, {
-        cache: 'no-store',
-      });
-      if (!response.ok) {
-        throw new Error('Failed to fetch realtime data');
+  const [optionId, setOptionId] = useState('');
+  const [mustReselect, setMustReselect] = useState(false);
+  const [showBar, setShowBar] = useState(false);
+  const [brokenImage, setBrokenImage] = useState('');
+  const purchase = useRef<HTMLDivElement>(null);
+  const adding = useRef(false);
+  const options = realtimeData?.variants ?? product.variants;
+  const requiresOption = realtimeData?.requiresVariant ?? product.requiresVariant;
+  const selected = options.find(option => option.id === optionId);
+  useEffect(() => {
+    const node = purchase.current;
+    if (!node) return;
+    // A jump from below the viewport to above it need not trigger an intersection change.
+    const position = () => setShowBar(node.getBoundingClientRect().bottom <= 0);
+    position();
+    window.addEventListener('scroll', position, { passive: true });
+    window.addEventListener('resize', position);
+    return () => {
+      window.removeEventListener('scroll', position);
+      window.removeEventListener('resize', position);
+    };
+  }, []);
+  useEffect(() => {
+    let controller: AbortController | undefined;
+    let timer: number | undefined;
+    const refresh = async () => {
+      controller?.abort();
+      const { signal } = controller = new AbortController();
+      try {
+        const response = await fetch(`/api/products/${product.id}/realtime`, { cache: 'no-store', signal });
+        if (!response.ok) throw Error('Unavailable');
+        const { data } = await response.json();
+        if (!signal.aborted) { setRealtimeData(data); setRealtimeError(null); }
+      } catch {
+        if (!signal.aborted) setRealtimeError('REFRESH_FAILED');
       }
-      const payload = await response.json();
-      if (!payload?.success || !payload?.data) {
-        throw new Error(payload?.message || 'Realtime payload invalid');
-      }
-      if (isActive) {
-        setRealtimeData(payload.data as RealtimeProductSnapshot);
-        setRealtimeError(null);
-      }
-    } catch (error) {
-      if (isActive) {
-        console.error('实时库存刷新失败:', error);
-        setRealtimeError('REFRESH_FAILED');
-      }
+    };
+    const stop = () => { controller?.abort(); window.clearInterval(timer); };
+    const resume = () => {
+      stop();
+      if (document.hidden) return;
+      void refresh();
+      timer = window.setInterval(refresh, 30_000);
+    };
+    resume();
+    document.addEventListener('visibilitychange', resume);
+    return () => { stop(); document.removeEventListener('visibilitychange', resume); };
+  }, [product.id]);
+  useEffect(() => {
+    if (optionId && (!selected?.inStock || (product.trackInventory && !product.allowOutOfStock && selected.availableQuantity < quantity))) {
+      setOptionId(''); setQuantity(1); setMustReselect(true); setSelectedImage(0);
     }
-  };
-
-  fetchRealtimePayload();
-  const interval = window.setInterval(fetchRealtimePayload, 30_000);
-
-  return () => {
-    isActive = false;
-    window.clearInterval(interval);
-  };
-}, [product.id]);
+  }, [optionId, selected, product.trackInventory, product.allowOutOfStock, quantity]);
 
   const imageList =
     product.images && product.images.length > 0
@@ -290,18 +310,12 @@ useEffect(() => {
   const shareConfig = settings.productDetailConfig.share;
   const reviewsConfig = settings.productDetailConfig.reviews;
   const fallbackAvailableQuantity = product.availableQuantity ?? product.inventory?.quantity ?? 0;
-  const fallbackLowStockThreshold = product.inventory?.lowStockThreshold ?? 10;
-  const derivedPrice = realtimeData?.price ?? Number(product.price);
-  const derivedComparePrice = realtimeData?.comparePrice ?? (product.comparePrice ?? null);
-  const derivedAvailableQuantity =
-    realtimeData?.availableQuantity ?? fallbackAvailableQuantity;
-  const derivedInStock =
-    realtimeData?.inStock ??
-    (product.inStock ?? (derivedAvailableQuantity > 0 || product.allowOutOfStock));
-  const derivedLowStock =
-    realtimeData?.isLowStock ??
-    (product.isLowStock ??
-      (derivedAvailableQuantity > 0 && derivedAvailableQuantity <= fallbackLowStockThreshold));
+  const derivedPrice = selected?.price ?? realtimeData?.price ?? Number(product.price);
+  const derivedComparePrice = selected ? selected.comparePrice : (realtimeData ?? product).comparePrice;
+  const derivedAvailableQuantity = selected?.availableQuantity ?? (requiresOption ? 0 : realtimeData?.availableQuantity ?? fallbackAvailableQuantity);
+  const derivedInStock = !realtimeError && (requiresOption ? !!selected?.inStock : (realtimeData?.inStock ?? product.inStock));
+  const derivedLowStock = selected?.isLowStock ?? (!requiresOption && (realtimeData?.isLowStock ?? product.isLowStock));
+  const unlimited = product.allowOutOfStock || !product.trackInventory;
   const derivedDiscountPercent =
     derivedComparePrice && derivedComparePrice > derivedPrice
       ? Math.round(((derivedComparePrice - derivedPrice) / derivedComparePrice) * 100)
@@ -317,17 +331,19 @@ useEffect(() => {
       : '');
 
   const handleAddToCart = async () => {
-    if (!derivedInStock) return;
-    if (addingToCart) return;
+    if (!derivedInStock || (!unlimited && quantity > derivedAvailableQuantity)) return;
+    if (adding.current) return;
+    adding.current = true;
     setAddingToCart(true);
     try {
-      await addToCart(product.id, quantity);
+      await addToCart(product.id, quantity, selected?.id);
       toast.success(tProduct('addedToCart') || '已添加到购物车');
       openCart();
     } catch (error) {
       console.error('Failed to add to cart:', error);
       toast.error(tProduct('addToCartFailed') || '添加失败');
     } finally {
+      adding.current = false;
       setAddingToCart(false);
     }
   };
@@ -464,15 +480,15 @@ useEffect(() => {
   };
 
   const handleQuantityChange = (delta: number) => {
-    if (product.allowOutOfStock) {
-      setQuantity((prev) => Math.max(1, Math.min(999, prev + delta)));
+    if (unlimited) {
+      setQuantity((prev) => Math.max(1, Math.min(100, prev + delta)));
       return;
     }
     const currentAvailable = derivedAvailableQuantity;
     const newQuantity = quantity + delta;
     if (newQuantity < 1) return;
     if (currentAvailable === 0) return;
-    if (newQuantity <= currentAvailable) {
+    if (newQuantity <= Math.min(100, currentAvailable)) {
       setQuantity(newQuantity);
     }
   };
@@ -483,6 +499,11 @@ useEffect(() => {
 
   return (
     <div className="min-h-screen bg-gray-50">
+      {showBar && <div className="fixed inset-x-0 bottom-0 z-30 flex items-center justify-between gap-2 border-t bg-white p-3 pb-[max(12px,env(safe-area-inset-bottom))] shadow-lg md:hidden">
+        <span className="truncate text-sm">{selected?.name ?? product.name} · {formatCurrency(derivedPrice, product.currency)}</span>
+        {requiresOption && !selected ? <Button asChild><a href="#options">{tProduct('chooseVariant')}</a></Button> :
+          <Button type="button" onClick={handleAddToCart} disabled={!derivedInStock || addingToCart || (!unlimited && quantity > derivedAvailableQuantity)}>{tProduct('addToCart')}</Button>}
+      </div>}
       <div className="container mx-auto px-4 py-8">
         <nav className="mb-6 flex items-center gap-2 text-sm text-gray-600">
           <Link href="/" className="hover:text-gray-900">
@@ -529,6 +550,8 @@ useEffect(() => {
                             const direction = index > selectedImage ? 'left' : 'right';
                             goToImage(index, direction);
                           }}
+                          aria-label={tProduct('thumbnail', { index: index + 1 })}
+                          aria-pressed={selectedImage === index}
                           onMouseEnter={() => handleThumbnailHover(index)}
                           onMouseLeave={handleThumbnailLeave}
                           className="relative h-[80px] w-[80px] shrink-0 overflow-hidden transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-black cursor-pointer"
@@ -543,6 +566,7 @@ useEffect(() => {
                         >
                           <Image
                             src={image.url || PLACEHOLDER_IMAGE}
+                            sizes="80px"
                             alt={image.alt || `${product.name} ${index + 1}`}
                             fill
                             className="object-cover"
@@ -575,8 +599,10 @@ useEffect(() => {
                           priority
                         />
                       )}
-                      <Image
+                      {!product.images.length || primaryImageUrl === brokenImage ? <span className="absolute inset-0 grid place-items-center text-sm text-gray-500">{tProduct('missingImage')}</span> : <Image
                         key={`main-${selectedImage}`}
+                        sizes="(min-width: 1280px) 540px, (min-width: 768px) 46vw, 100vw"
+                        onError={() => setBrokenImage(primaryImageUrl)}
                         src={primaryImageUrl}
                         alt={primaryImageAlt}
                         fill
@@ -588,7 +614,7 @@ useEffect(() => {
                             : ''
                         }`}
                         priority
-                      />
+                      />}
                       <span className="sr-only">{tProduct('previewImage') || '预览图片'}</span>
                       {derivedDiscountPercent !== null && (
                         <Badge variant="destructive" className="absolute left-4 top-4 z-10">
@@ -642,9 +668,11 @@ useEffect(() => {
                         priority
                       />
                     )}
-                    <Image
+                    {!product.images.length || primaryImageUrl === brokenImage ? <span className="absolute inset-0 grid place-items-center text-sm text-gray-500">{tProduct('missingImage')}</span> : <Image
                       key={`main-${selectedImage}`}
-                      src={primaryImageUrl}
+                      sizes="(min-width: 1280px) 540px, (min-width: 768px) 46vw, 100vw"
+                        onError={() => setBrokenImage(primaryImageUrl)}
+                        src={primaryImageUrl}
                       alt={primaryImageAlt}
                       fill
                       className={`absolute inset-0 object-cover ${
@@ -655,7 +683,7 @@ useEffect(() => {
                           : ''
                       }`}
                       priority
-                    />
+                    />}
                     <span className="sr-only">{tProduct('previewImage') || '预览图片'}</span>
                     {derivedDiscountPercent !== null && (
                       <Badge variant="destructive" className="absolute left-4 top-4 z-10">
@@ -721,6 +749,8 @@ useEffect(() => {
                             const direction = index > selectedImage ? 'left' : 'right';
                             goToImage(index, direction);
                           }}
+                          aria-label={tProduct('thumbnail', { index: index + 1 })}
+                          aria-pressed={selectedImage === index}
                           onMouseEnter={() => handleThumbnailHover(index)}
                           onMouseLeave={handleThumbnailLeave}
                           className="relative h-20 w-20 shrink-0 overflow-hidden transition-transform duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-black"
@@ -735,6 +765,7 @@ useEffect(() => {
                         >
                           <Image
                             src={image.url || PLACEHOLDER_IMAGE}
+                            sizes="80px"
                             alt={image.alt || `${product.name} ${index + 1}`}
                             fill
                             className="object-cover"
@@ -819,8 +850,23 @@ useEffect(() => {
               )}
             </div>
 
+            {requiresOption && <fieldset id="options" className="scroll-mt-24 space-y-3" disabled={addingToCart}>
+              <legend className="font-medium">{tProduct('chooseVariant')}</legend>
+              <div className="flex flex-wrap gap-2">
+                {options.map(option => <Button key={option.id} variant={option.id === optionId ? 'default' : 'outline'}
+                  type="button" className="h-auto min-h-11 max-w-full whitespace-normal" aria-pressed={option.id === optionId}
+                  disabled={!option.inStock} onClick={() => {
+                    setOptionId(option.id); setQuantity(1); setMustReselect(false);
+                    setSelectedImage(Math.max(0, product.images.findIndex(image => image.id === option.imageId)));
+                  }}>
+                  {option.name} · {formatCurrency(option.price, product.currency)} {!option.inStock && tProduct('outOfStock')}
+                </Button>)}
+              </div>
+              {selected && <p className="text-sm">{selected.sku} · {selected.attributes.map(a => `${a.name}: ${a.value}`).join(' / ')}</p>}
+              {mustReselect && <p role="alert">{tProduct('optionChanged')}</p>}
+            </fieldset>}
             <div className="flex items-center gap-2 rounded-md bg-white p-3 shadow-sm">
-              {derivedInStock ? (
+              {requiresOption && !selected && options.some(v => v.inStock) ? tProduct('chooseVariant') : derivedInStock ? (
                 <>
                   <Check className="h-5 w-5 text-green-600" />
                   <span className="text-sm font-medium text-green-600">
@@ -868,8 +914,7 @@ useEffect(() => {
                     aria-label={tProduct('increase')}
                     onClick={() => handleQuantityChange(1)}
                     disabled={
-                      !product.allowOutOfStock &&
-                      (derivedAvailableQuantity === 0 || quantity >= derivedAvailableQuantity)
+                      quantity >= 100 || (!unlimited && quantity >= derivedAvailableQuantity)
                     }
                   >
                     <Plus className="h-4 w-4" />
@@ -883,12 +928,12 @@ useEffect(() => {
               </div>
             </div>
 
-            <div className="flex gap-3">
+            <div ref={purchase} className="flex gap-3">
               <Button
                 size="lg"
                 className="flex-1"
                 onClick={handleAddToCart}
-                disabled={!derivedInStock || addingToCart}
+                disabled={!derivedInStock || addingToCart || (!unlimited && quantity > derivedAvailableQuantity)}
               >
                 {addingToCart ? <Loader2 className="mr-2 h-5 w-5 animate-spin" /> : <ShoppingCart className="mr-2 h-5 w-5" />}
                 {addingToCart ? (tProduct('addingToCart') || '正在加入...') : (tProduct('addToCart') || 'Add to Cart')}
@@ -944,7 +989,7 @@ useEffect(() => {
                       <p className="text-sm text-gray-600">
                         {tProduct('freeShippingDesc') || fallback('deliveryNote')}
                       </p>
-                      <DeliveryEstimate items={[{ productId: product.id, quantity }]} />
+                      {(!requiresOption || selected) && <DeliveryEstimate items={[{ productId: product.id, variantId: selected?.id, quantity }]} />}
                     </div>
                   </div>
                   <div className="flex items-start gap-3">
@@ -999,7 +1044,7 @@ useEffect(() => {
                       <dl className="grid gap-4 sm:grid-cols-2">
                         <div>
                           <dt className="font-medium text-gray-900">SKU</dt>
-                          <dd className="mt-1 text-gray-600">{product.sku}</dd>
+                          <dd className="mt-1 text-gray-600">{selected?.sku ?? product.sku}</dd>
                         </div>
                         <div>
                           <dt className="font-medium text-gray-900">
@@ -1007,6 +1052,8 @@ useEffect(() => {
                           </dt>
                           <dd className="mt-1 text-gray-600">{product.category.name}</dd>
                         </div>
+                        {!!product.materials?.length && <div><dt>{tProduct('material')}</dt><dd>{product.materials.join(', ')}</dd></div>}
+                        {product.packageDimensions && <div><dt>{tProduct('dimensions')}</dt><dd>{product.packageDimensions}</dd></div>}
                       </dl>
                     </CardContent>
                   </Card>
