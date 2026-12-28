@@ -1,3 +1,5 @@
+import type { Locale } from '@/lib/i18n/locale';
+import { siteOrigin, productUrl } from '@/lib/site-url';
 /**
  * SEO 元数据组件
  * 用于设置页面的 SEO 信息
@@ -21,16 +23,16 @@ export function generateSEOMetadata({
   title,
   description,
   keywords = [],
-  ogImage = '/images/og-default.jpg',
+  ogImage,
   canonicalUrl,
   noindex = false,
 }: SEOMetadataProps): Metadata {
   const siteName = 'Yobuy';
-  const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || 'https://yoyomall.com';
+  const baseUrl = siteOrigin();
   
   const fullTitle = title.includes(siteName) ? title : `${title} - ${siteName}`;
   const url = canonicalUrl || baseUrl;
-  const imageUrl = ogImage.startsWith('http') ? ogImage : `${baseUrl}${ogImage}`;
+  const imageUrl = ogImage ? new URL(ogImage, baseUrl).href : undefined;
 
   return {
     title: fullTitle,
@@ -43,14 +45,7 @@ export function generateSEOMetadata({
       description,
       url,
       siteName,
-      images: [
-        {
-          url: imageUrl,
-          width: 1200,
-          height: 630,
-          alt: title,
-        },
-      ],
+      images: imageUrl ? [{ url: imageUrl, alt: title }] : [],
       locale: 'zh_CN',
       type: 'website',
     },
@@ -60,7 +55,7 @@ export function generateSEOMetadata({
       card: 'summary_large_image',
       title: fullTitle,
       description,
-      images: [imageUrl],
+      images: imageUrl ? [imageUrl] : [],
       creator: '@yoyomall',
     },
 
@@ -80,10 +75,6 @@ export function generateSEOMetadata({
     // Canonical URL
     alternates: {
       canonical: url,
-      languages: {
-        'zh-CN': `${url}?lang=zh-CN`,
-        'en-US': `${url}?lang=en-US`,
-      },
     },
 
     // Verification
@@ -108,41 +99,33 @@ export function generateSEOMetadata({
  * 商品 SEO 元数据
  */
 export function generateProductSEO(product: {
+  id: string;
   name: string;
   description: string;
   price: number;
   currency: string;
   images: string[];
-  category?: string;
-  sku?: string;
+  locale: Locale;
+  inStock: boolean;
 }): Metadata {
-  const siteName = 'Yobuy';
-  const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || 'https://yoyomall.com';
-
-  const title = `${product.name} - ${siteName}`;
-  const description = product.description || `购买 ${product.name}，价格：${product.currency} ${product.price}`;
-  
-  const keywords = [
-    product.name,
-    product.category || '',
-    '在线购物',
-    '跨境电商',
-  ].filter(Boolean);
-
+  const { id, locale, name, currency, price } = product;
+  const title = locale === 'zh-CN' ? `${name} · 商品详情` : `${name} · Product details`;
+  const canonical = productUrl(id, locale);
+  const base = generateSEOMetadata({
+    title, canonicalUrl: canonical, ogImage: product.images[0],
+    description: product.description || `${title} · ${currency} ${price}`,
+  });
   return {
-    ...generateSEOMetadata({
-      title,
-      description,
-      keywords,
-      ogImage: product.images[0],
-    }),
-    
-    // 商品特定的结构化数据
+    ...base,
+    title,
+    openGraph: { ...base.openGraph, locale: locale.replace('-', '_') },
+    alternates: { canonical, languages: {
+      'zh-CN': productUrl(id, 'zh-CN'), 'en-US': productUrl(id, 'en-US'),
+    } },
     other: {
-      'product:price:amount': product.price.toString(),
-      'product:price:currency': product.currency,
-      'product:condition': 'new',
-      'product:availability': 'in stock',
+      'product:price:amount': price.toString(),
+      'product:price:currency': currency,
+      'product:availability': product.inStock ? 'in stock' : 'out of stock',
     },
   };
 }

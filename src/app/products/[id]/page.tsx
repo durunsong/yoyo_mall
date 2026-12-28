@@ -1,5 +1,7 @@
 import { storefrontLocale } from '@/lib/server/storefront-locale';
-import { headers } from 'next/headers';
+import { cache } from 'react';
+import { generateProductSEO } from '@/components/seo/seo-metadata';
+import { productUrl, siteOrigin } from '@/lib/site-url';
 import { notFound } from 'next/navigation';
 import { ProductDetailClient } from '@/components/products/product-detail-client';
 import { getProductDetail, getRelatedProducts } from '@/lib/server/products';
@@ -13,9 +15,25 @@ interface ProductDetailPageProps {
 
 export const dynamic = 'force-dynamic';
 
-export default async function ProductDetailPage({ params }: ProductDetailPageProps) {
+const readProduct = cache(getProductDetail);
+
+export async function generateMetadata({ params }: ProductDetailPageProps) {
   const { id } = await params;
-  const product = await getProductDetail(id);
+  const product = await readProduct(id);
+  if (!product) notFound();
+  return generateProductSEO({
+    ...product,
+    locale: await storefrontLocale(),
+    images: product.images.map(image => image.url),
+    description: product.shortDesc || product.description || '',
+  });
+}
+
+export default async function ProductDetailPage({
+  params,
+}: ProductDetailPageProps) {
+  const { id } = await params;
+  const product = await readProduct(id);
 
   if (!product) {
     notFound();
@@ -34,26 +52,46 @@ export default async function ProductDetailPage({ params }: ProductDetailPagePro
         })
       : [];
 
-  const headersList = await headers();
-  const protocol = headersList.get('x-forwarded-proto') ?? 'http';
-  const host =
-    headersList.get('host') ??
-    process.env.VERCEL_URL ??
-    process.env.NEXT_PUBLIC_APP_HOST ??
-    'localhost:3000';
-  const shareUrl = `${protocol}://${host}/products/${product.id}`;
-
+  const shareUrl = productUrl(product.id, locale);
+  const offer = (p: { sku: string; price: number; inStock: boolean }) => ({
+    '@type': 'Offer',
+    url: shareUrl,
+    sku: p.sku,
+    price: p.price,
+    priceCurrency: product.currency,
+    availability: `https://schema.org/${p.inStock ? 'InStock' : 'OutOfStock'}`,
+  });
+  const structured = {
+    '@context': 'https://schema.org',
+    '@type': 'Product',
+    name: product.name,
+    url: shareUrl,
+    sku: product.sku,
+    description: product.shortDesc || product.description || undefined,
+    image: product.images.map(image => new URL(image.url, siteOrigin()).href),
+    offers: product.requiresVariant
+      ? product.variants.map(offer)
+      : offer(product),
+  };
   return (
-    <ProductDetailClient
-      product={product}
-      relatedProducts={relatedProducts}
-      settings={settings}
-      translations={{
-        product: translations.product,
-        common: translations.common,
-      }}
-      shareUrl={shareUrl}
-      sessionUser={session?.user ?? null}
-    />
+    <>
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{
+          __html: JSON.stringify(structured).replace(/</g, '\\u003c'),
+        }}
+      />
+      <ProductDetailClient
+        product={product}
+        relatedProducts={relatedProducts}
+        settings={settings}
+        translations={{
+          product: translations.product,
+          common: translations.common,
+        }}
+        shareUrl={shareUrl}
+        sessionUser={session?.user ?? null}
+      />
+    </>
   );
 }

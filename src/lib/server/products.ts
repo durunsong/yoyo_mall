@@ -248,16 +248,11 @@ async function mapProductDetail(product: RawProductDetail): Promise<ProductDetai
 }
 
 export async function getProductDetail(productId: string): Promise<ProductDetailData | null> {
-  try {
-    const product = await prisma.product.findUnique({
-      where: { id: productId, status: 'PUBLISHED' },
-      include: productDetailInclude,
-    });
-    return product ? await mapProductDetail(product) : null;
-  } catch (error) {
-    console.warn('[catalog] Falling back to an unavailable product detail:', error);
-    return null;
-  }
+  const product = await prisma.product.findUnique({
+    where: { id: productId, status: 'PUBLISHED' },
+    include: productDetailInclude,
+  });
+  return product ? mapProductDetail(product) : null;
 }
 
 export async function getRelatedProducts(options: {

@@ -1,39 +1,25 @@
-/**
- * 动态生成 robots.txt
- * 控制搜索引擎爬虫行为
- */
+import type { MetadataRoute } from 'next';
+import { siteOrigin } from '@/lib/site-url';
 
-import { MetadataRoute } from 'next';
-
+export const dynamic = 'force-dynamic';
 export default function robots(): MetadataRoute.Robots {
-  const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || 'https://yoyomall.com';
-
+  const origin = siteOrigin();
   return {
-    rules: [
-      {
-        userAgent: '*',
-        allow: '/',
-        disallow: [
-          '/api/',
-          '/admin/',
-          '/account/',
-          '/checkout/',
-          '/cart/',
-          '/_next/',
-          '/static/',
-        ],
-      },
-      {
-        userAgent: 'Googlebot',
-        allow: '/',
-        disallow: ['/api/', '/admin/', '/account/'],
-      },
-    ],
-    sitemap: `${baseUrl}/sitemap.xml`,
-    host: baseUrl,
+    rules: {
+      userAgent: '*',
+      allow: '/',
+      disallow: [
+        '/api/',
+        '/admin',
+        '/account',
+        '/checkout',
+        '/cart',
+        '/payment',
+        '/orders',
+        '/wishlist',
+      ],
+    },
+    sitemap: `${origin}/sitemap.xml`,
+    host: origin,
   };
 }
-
-
-
-

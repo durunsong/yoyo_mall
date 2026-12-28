@@ -73,7 +73,9 @@ const base = 'http://127.0.0.1:35006';
     await a.locator(`html[lang="${locale}"]`).waitFor();
     await a.waitForFunction(
       title => document.title.includes(title),
-      locale === 'en-US' ? 'Online Store' : '跨境电商',
+      new URL(a.url()).pathname.startsWith('/products/')
+        ? locale === 'en-US' ? 'Product details' : '商品详情'
+        : locale === 'en-US' ? 'Online Store' : '跨境电商',
     );
     assert.doesNotMatch(
       await a.locator('body').innerText(),

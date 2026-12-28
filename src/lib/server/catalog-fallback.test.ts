@@ -45,3 +45,10 @@ describe('catalog reads', () => {
     await expect(getActiveCategories()).rejects.toThrow();
   });
 });
+
+test('only missing products yield null; storage failures can be retried', async () => {
+  const { getProductDetail } = await import('./products');
+  jest.mocked(prisma.product.findUnique).mockResolvedValueOnce(null).mockRejectedValueOnce(Error('offline'));
+  await expect(getProductDetail('gone')).resolves.toBeNull();
+  await expect(getProductDetail('retry')).rejects.toThrow('offline');
+});
