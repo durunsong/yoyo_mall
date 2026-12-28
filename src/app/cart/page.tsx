@@ -30,12 +30,7 @@ import { CartStatus, useCartLine, useCartStatus } from '@/components/cart/cart-s
 import { useCartStore } from '@/store/cart-store';
 import { toast } from 'sonner';
 import { formatCurrency, cartCurrency } from '@/lib/currency';
-import {
-  calculateShippingAmount,
-  calculateTaxAmount,
-  calculateCheckoutTotals,
-  SHIPPING_FREE_THRESHOLD,
-} from '@/lib/pricing';
+import { DeliveryEstimate } from '@/components/cart/delivery-estimate';
 
 export default function CartPage() {
   const router = useRouter();
@@ -69,16 +64,6 @@ export default function CartPage() {
     (sum, item) => sum + item.price * item.quantity,
     0,
   );
-  const shippingThreshold = SHIPPING_FREE_THRESHOLD;
-  const shipping = calculateShippingAmount(subtotal);
-  const tax = calculateTaxAmount(subtotal);
-  const { discount, total } = calculateCheckoutTotals({
-    subtotal,
-    shipping,
-    tax,
-    discount: coupon?.discount,
-  });
-
   // 应用优惠券
   const handleApplyCoupon = async () => {
     if (!couponInput.trim()) {
@@ -353,25 +338,7 @@ export default function CartPage() {
                     <span>{tCommon('subtotal')}</span>
                     <span>{money(subtotal)}</span>
                   </div>
-                  <div className="flex justify-between text-gray-600">
-                    <span>{tCommon('shipping')}</span>
-                    <span>{shipping === 0 ? t('freeLabel') : money(shipping)}</span>
-                  </div>
-                  <div className="flex justify-between text-gray-600">
-                    <span>{tCommon('tax')}</span>
-                    <span>{money(tax)}</span>
-                  </div>
-                  {coupon && (
-                    <div className="flex justify-between text-green-600">
-                      <span>{t('couponDiscount')}</span>
-                      <span>-{money(coupon.discount)}</span>
-                    </div>
-                  )}
-                  <Separator />
-                  <div className="flex justify-between text-lg font-bold text-gray-900">
-                    <span>{tCommon('total')}</span>
-                    <span>{money(total)}</span>
-                  </div>
+                  <DeliveryEstimate items={items} couponCode={coupon?.code} />
                   <Button
                     className="w-full"
                     size="lg"
@@ -381,9 +348,7 @@ export default function CartPage() {
                     {currency ? t('proceedToCheckout') : t('currencyMismatch')}
                     <ArrowRight className="ml-2 h-5 w-5" />
                   </Button>
-                  <p className="text-center text-xs text-gray-500">
-                    {t('freeShippingNote', { amount: money(shippingThreshold) })}
-                  </p>
+
                 </CardContent>
               </Card>
 

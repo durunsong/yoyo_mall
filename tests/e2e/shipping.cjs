@@ -12,12 +12,12 @@ async function seed() {
   const product = await prisma.product.create({
     data: {
       name: 'A',
-      price: 12,
+      price: 50, weight: 0.1,
       sku: key,
       slug: key,
       status: 'PUBLISHED',
       category: { create: { name: key, slug: key } },
-      inventory: { create: { quantity: 4, reservedQuantity: 1 } },
+      inventory: { create: { quantity: 6, reservedQuantity: 1 } },
     },
   });
   return product.id;
@@ -43,7 +43,8 @@ const base = 'http://127.0.0.1:35004';
       countryCode: 'US',
       countryName: 'Test',
       currency: 'USD',
-      shippingZones: { create: { code: randomUUID(), name: 'Local test' } },
+      taxRate: 0.08, dutyRate: 0.05, dutyThreshold: 0, insuranceRate: 0.01, quoteTtlSeconds: 300,
+      shippingZones: { create: { code: randomUUID(), name: 'Local test', baseFee: 4, freeShippingThreshold: 100, maxWeight: 0.2 } },
     },
   });
   const product = '/products/' + id;
@@ -98,15 +99,18 @@ const base = 'http://127.0.0.1:35004';
         json: { success: false, message: 'Test service offline' },
       });
     });
-    assert.equal(
-      (
-        await ctx.request.post('/api/cart', {
-          data: { productId: id, quantity: 1 },
-        })
-      ).ok(),
-      true,
-    );
+    const estimate = a.getByRole('combobox', { name: /Estimate only/ });
+    await estimate.selectOption('US');
+    await a.getByText('Local test', { exact: true }).waitFor();
+    const added = a.waitForResponse(r => r.url() === base + '/api/cart' && r.request().method() === 'POST');
+    await a.getByRole('button', { name: 'Add to Cart', exact: true }).first().click();
+    assert.equal((await added).ok(), true);
     await a.goto('/cart', { waitUntil: 'domcontentloaded' });
+    const changed = a.waitForResponse(r => r.request().method() === 'PUT' && r.url().includes('/api/cart/'));
+    await a.locator('main').getByRole('button', { name: 'Increase quantity' }).click();
+    assert.equal((await changed).ok(), true);
+    await estimate.selectOption('US');
+    await a.getByText(/\$114/).first().waitFor();
     await a
       .locator('main')
       .getByRole('button', { name: 'Proceed to Checkout' })
@@ -119,19 +123,38 @@ const base = 'http://127.0.0.1:35004';
     await a.locator('#addressLine2').fill('Suite C');
     assert.equal(await saved.inputValue(), '');
     await a.locator('#phone').fill('abc');
-    const proceed = a.getByRole('button', { name: 'Continue to Payment' });
+    const proceed = a.getByRole('button', { name: 'Review total' });
     await proceed.click();
     await a.locator('#phone[aria-invalid="true"]:focus').waitFor();
     assert.equal(await a.locator('#addressLine2').inputValue(), 'Suite C');
     await a.locator('#phone').fill('2025550101');
     await a.locator('#email').fill('notify@example.invalid');
+    const confirm = a.getByRole('button', { name: 'Confirm and continue to payment' });
+    const code = randomUUID().toUpperCase();
+    await prisma.coupon.create({ data: { code, name: code, type: 'FIXED_AMOUNT', value: 5 } });
+    await a.locator('#checkoutCoupon').fill(code);
+    await proceed.click();
+    await confirm.waitFor();
+    await a.getByText(/\$109/).first().waitFor();
+    await a.locator('#checkoutCoupon').fill('');
+    await proceed.click();
+    await confirm.waitFor();
+    await a.getByText(/\$114/).first().waitFor();
+    await prisma.checkoutQuote.updateMany({ where: { userId: (await prisma.address.findUniqueOrThrow({ where: { id: first } })).userId }, data: { expiresAt: new Date(0) } });
+    const expired = a.waitForResponse(r => r.url() === base + '/api/orders' && r.request().method() === 'POST');
+    await confirm.click();
+    assert.equal((await (await expired).json()).error, 'QUOTE_CHANGED');
+    await a.getByText(/Quote changed or expired.*114/).waitFor();
+    assert.equal((await prisma.inventory.findUniqueOrThrow({ where: { productId: id } })).reservedQuantity, 1);
     const created = a.waitForResponse(
       r => r.url() === base + '/api/orders' && r.request().method() === 'POST',
     );
-    await proceed.click();
+    await confirm.click();
     const response = await created;
     assert.equal(response.status(), 201);
     const orderId = (await response.json()).data.id;
+    assert.equal(Number((await prisma.order.findUniqueOrThrow({ where: { id: orderId } })).totalAmount), 114);
+    console.log('detail → cart quantity → coupon 109 → no coupon 114 → expiry → reconfirm 114 OK');
     const resume = a.getByRole('button', { name: 'Pay original order' });
     await resume.waitFor();
     assert.equal(
@@ -186,10 +209,12 @@ const base = 'http://127.0.0.1:35004';
       .click();
     await saved.waitFor();
     assert.equal(await saved.inputValue(), first);
+    await proceed.click();
+    await confirm.waitFor();
     const fresh = a.waitForResponse(
       r => r.url() === base + '/api/orders' && r.request().method() === 'POST',
     );
-    await proceed.click();
+    await confirm.click();
     const newOrder = await fresh;
     assert.equal(newOrder.status(), 201);
     assert.notEqual((await newOrder.json()).data.id, orderId);

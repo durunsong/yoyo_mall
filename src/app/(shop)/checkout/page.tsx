@@ -26,6 +26,7 @@ import { Label } from '@/components/ui/label';
 import { Separator } from '@/components/ui/separator';
 import { useStaticTranslations } from '@/hooks/use-i18n';
 import type { CartItem } from '@/types';
+import { QuoteBreakdown } from '@/components/cart/delivery-estimate';
 import { CartStatus } from '@/components/cart/cart-sync';
 import { verifyCheckoutCart, withCartLock } from '@/lib/cart/sync';
 import { useCartStore } from '@/store/cart-store';
@@ -33,11 +34,12 @@ import { formatCurrency, cartCurrency } from '@/lib/currency';
 import { toast } from 'sonner';
 import { loadStripe } from '@stripe/stripe-js';
 import { Elements, PaymentElement, useStripe, useElements } from '@stripe/react-stripe-js';
-import {
-  calculateShippingAmount,
-  calculateTaxAmount,
-  calculateCheckoutTotals,
-} from '@/lib/pricing';
+import { calculateCheckoutTotals } from '@/lib/pricing';
+
+type Quote = ReturnType<typeof calculateCheckoutTotals> & {
+  currency: string; delivery: string; id: string; expiresAt: string;
+  prices: { unitPrice: number }[];
+};
 
 // Stripe Promise
 const stripePromise = loadStripe(
@@ -223,19 +225,15 @@ function Checkout({ resumeOrderId }: { resumeOrderId: string | null }) {
     (sum, item) => sum + item.price * item.quantity,
     0,
   );
-  const shipping = calculateShippingAmount(subtotal);
-  const tax = calculateTaxAmount(subtotal);
-  const totals = calculateCheckoutTotals({
-    subtotal,
-    shipping,
-    tax,
-    discount: appliedCoupon?.discount,
+  const [couponCode, setCouponCode] = useState(appliedCoupon?.code ?? '');
+  const [review, setReview] = useState<{ selection: string; quote: Quote; previous?: number }>();
+  const selection = JSON.stringify({
+    items: items.map(({ productId, variantId, quantity }) => ({ productId, variantId: variantId ?? undefined, quantity })),
+    shippingAddressId: shippingAddressId ?? undefined, shippingAddress, setDefault,
+    paymentMethod: 'CREDIT_CARD', couponCode: couponCode.trim() || undefined,
   });
-  const displayedTotals = serverTotals ?? {
-    ...totals,
-    duty: 0,
-    insurance: 0,
-  };
+  const quote = !pendingOrderId && review?.selection === selection ? review.quote : undefined;
+  const displayedTotals = serverTotals ?? quote ?? calculateCheckoutTotals({ subtotal, shipping: 0, tax: 0 });
   const { discount, total } = displayedTotals;
 
   // 进入支付步骤
@@ -260,29 +258,27 @@ function Checkout({ resumeOrderId }: { resumeOrderId: string | null }) {
       let orderId = pendingOrderId;
       if (!orderId) {
         const orderResponse = await withCartLock(async () => {
-          if (!await verifyCheckoutCart(session.user.id, items)) throw new Error(t('toast.cartChanged'));
+          if (!await verifyCheckoutCart(session.user.id, items)) {
+            setReview(undefined);
+            throw new Error(t('toast.cartChanged'));
+          }
           return fetch('/api/orders', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              items: items.map(item => ({
-                productId: item.productId,
-                variantId: item.variantId ?? undefined,
-                quantity: item.quantity,
-                unitPrice: Number(item.price),
-              })),
-              shippingAddressId: shippingAddressId ?? undefined,
-              shippingAddress,
-              setDefault,
-              paymentMethod: 'CREDIT_CARD',
-              couponCode: appliedCoupon?.code,
-            }),
+            body: JSON.stringify({ ...JSON.parse(selection), quoteId: quote?.id }),
           });
         });
 
         const orderData = await orderResponse.json();
         if (!orderResponse.ok || !orderData.success || !orderData.data?.id) {
-          if (orderData.error === 'SHIPPING_CHANGED') return toast.error(t('shipping.changed'));
+          if (orderData.quote) {
+            setReview({ selection, quote: orderData.quote, previous: review?.quote.total });
+            return;
+          }
+          setReview(undefined);
+          if (orderData.error?.includes('COUPON')) return toast.error(t('quote.invalid'));
+          if (orderData.error === 'CART_CHANGED') return toast.error(t('toast.cartChanged'));
+          if (orderData.error === 'INVALID_CURRENCY') return toast.error(t('currencyMismatch'));
           if (orderData.error === 'INVALID_SHIPPING') return reportInvalid(orderData.field || 'country');
           throw new Error(t('toast.orderFailed'));
         }
@@ -294,8 +290,8 @@ function Checkout({ resumeOrderId }: { resumeOrderId: string | null }) {
         setServerTotals({
           currency: orderData.data.currency,
           subtotal: Number(orderData.data.subtotal ?? subtotal),
-          shipping: Number(orderData.data.shippingAmount ?? shipping),
-          tax: Number(orderData.data.taxAmount ?? tax),
+          shipping: Number(orderData.data.shippingAmount),
+          tax: Number(orderData.data.taxAmount),
           duty: Number(orderData.data.dutyAmount ?? 0),
           insurance: Number(orderData.data.insuranceAmount ?? 0),
           discount: Number(orderData.data.discountAmount ?? appliedCoupon?.discount ?? 0),
@@ -514,9 +510,16 @@ function Checkout({ resumeOrderId }: { resumeOrderId: string | null }) {
                       {invalidField && <p role="alert" className="text-destructive sm:col-span-2">
                         {invalidField === 'savedAddress' ? t('shipping.stale') : invalidField === 'country' ? t('shipping.unsupported') : t('shipping.invalid')}
                       </p>}
+                      <Label htmlFor="checkoutCoupon">{t('quote.coupon')}</Label>
+                      <Input id="checkoutCoupon" value={couponCode} onChange={event => setCouponCode(event.target.value)} />
                     </fieldset>
                   )}
 
+                  {quote && <div role="status" className="space-y-1 rounded-lg border p-4">
+                    {review?.previous !== undefined && <p className="font-medium">{t('quote.changed', { amount: money(review.previous) })}</p>}
+                    <p>{quote.delivery} · {t('quote.expires', { time: new Date(quote.expiresAt).toLocaleTimeString() })}</p>
+                    <QuoteBreakdown totals={quote} />
+                  </div>}
                   <Button
                     className="w-full"
                     size="lg"
@@ -530,7 +533,7 @@ function Checkout({ resumeOrderId }: { resumeOrderId: string | null }) {
                       </>
                     ) : (
                       <>
-                        {pendingOrderId ? t('shipping.resume') : t('actions.continueToPayment')}
+                        {pendingOrderId ? t('shipping.resume') : quote ? t('quote.confirm') : t('quote.review')}
                         <ChevronRight className="ml-2 h-5 w-5" />
                       </>
                     )}
@@ -614,7 +617,7 @@ function Checkout({ resumeOrderId }: { resumeOrderId: string | null }) {
                 <CardContent className="space-y-4">
                   {/* 商品列表 */}
                   <div className="max-h-64 space-y-3 overflow-y-auto">
-                    {items.map((item) => (
+                    {items.map((item, index) => (
                       <div key={item.id} className="flex gap-3">
                         <div className="relative h-16 w-16 overflow-hidden rounded-md bg-gray-100">
                           <Image
@@ -632,7 +635,7 @@ function Checkout({ resumeOrderId }: { resumeOrderId: string | null }) {
                             {t('summary.quantityLabel', { count: item.quantity })}
                           </p>
                           <p className="text-sm font-medium">
-                            {item.currency ? formatCurrency(item.price * item.quantity, item.currency) : '—'}
+                            {item.currency ? formatCurrency((quote?.prices[index]?.unitPrice ?? item.price) * item.quantity, item.currency) : '—'}
                           </p>
                         </div>
                       </div>
@@ -643,6 +646,7 @@ function Checkout({ resumeOrderId }: { resumeOrderId: string | null }) {
 
                   {/* 价格明细 */}
                   <div className="space-y-2">
+                    {!serverTotals && !quote && <p>{t('quote.estimate')}</p>}
                     {discount > 0 && (
                       <div className="flex justify-between text-sm text-emerald-700">
                         <span>{t('summary.discount')}</span>
@@ -658,13 +662,13 @@ function Checkout({ resumeOrderId }: { resumeOrderId: string | null }) {
                     <div className="flex justify-between text-sm">
                       <span className="text-gray-600">{t('summary.shipping')}</span>
                       <span>
-                        {money(displayedTotals.shipping)}
+                        {serverTotals || quote ? money(displayedTotals.shipping) : '—'}
                       </span>
                     </div>
                     <div className="flex justify-between text-sm">
                       <span className="text-gray-600">{t('summary.tax')}</span>
                       <span>
-                        {money(displayedTotals.tax)}
+                        {serverTotals || quote ? money(displayedTotals.tax) : '—'}
                       </span>
                     </div>
                     {displayedTotals.duty > 0 && (

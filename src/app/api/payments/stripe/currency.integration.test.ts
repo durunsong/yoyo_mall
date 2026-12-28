@@ -51,8 +51,8 @@ integration('cart → order → payment → refund (PostgreSQL and test Stripe t
       addressLine1: 'Test', phone: '2025550100', city: 'Test', state: 'Test', postalCode: '00000',
     } });
     await prisma.marketConfig.create({ data: {
-      countryCode: address.country, countryName: 'Test', currency: marketCurrency, taxRate: 0, dutyRate: 0,
-      shippingZones: { create: { code: key, name: 'Test', freeShippingThreshold: 1 } },
+      countryCode: address.country, countryName: 'Test', currency: marketCurrency, taxRate: 0, dutyRate: 0, insuranceRate: 0.01, quoteTtlSeconds: 300,
+      shippingZones: { create: { code: key, name: 'Test', freeShippingThreshold: 1, baseFee: 0 } },
     } });
     const product = await prisma.product.create({ data: {
       currency, name: 'Test', sku: key, slug: key, status: 'PUBLISHED', price,
@@ -64,6 +64,7 @@ integration('cart → order → payment → refund (PostgreSQL and test Stripe t
   it.each([['JPY', 500, 'USD'], ['JPY', 500.5, 'JPY'], ['XYZ', 1, 'XYZ']] as const)(
     'blocks %s %s in %s before reservation', async (currency, price, market) => {
       const body = await fixture(currency, price, market);
+      await prisma.cartItem.create({ data: { userId: mockUser, productId: body.items[0].productId, quantity: 1 } });
       const response = await order(post(body));
       expect(response.status).toBe(400);
       expect(await prisma.order.count({ where: { userId: mockUser } })).toBe(0);
@@ -73,6 +74,7 @@ integration('cart → order → payment → refund (PostgreSQL and test Stripe t
 
   it('rejects fractional yen freight even when two-decimal rounding would hide it', async () => {
     const body = await fixture('JPY', 500);
+    await prisma.cartItem.create({ data: { userId: mockUser, productId: body.items[0].productId, quantity: 1 } });
     const product = await prisma.product.update({ where: { id: body.items[0].productId }, data: { weight: 0.1 } });
     await prisma.shippingZone.update({ where: { code: product.sku }, data: {
       freeShippingThreshold: 1000, baseFee: 10, perKgFee: 0.01,
@@ -92,7 +94,8 @@ integration('cart → order → payment → refund (PostgreSQL and test Stripe t
       // Offset the existing insurance with a real coupon, without changing production pricing.
       const couponCode = randomUUID().toUpperCase();
       await prisma.coupon.create({ data: { code: couponCode, name: 'Test', type: 'FIXED_AMOUNT', value: insurance } });
-      const { data: created } = await (await order(post({ ...body, couponCode }))).json();
+      const { quote } = await (await order(post({ ...body, couponCode }))).json();
+      const { data: created } = await (await order(post({ ...body, couponCode, quoteId: quote.id }))).json();
       const total = price;
       expect(created.currency).toBe(currency);
       expect(Number(created.totalAmount)).toBe(total);

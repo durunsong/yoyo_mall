@@ -45,13 +45,14 @@ integration('shipping confirmation on disposable PostgreSQL', () => {
       data: {
         countryCode: address.country,
         countryName: 'Test',
-        shippingZones: { create: { code: key, name: 'Test' } },
+        dutyRate: 0, taxRate: 0, insuranceRate: 0, quoteTtlSeconds: 300,
+        shippingZones: { create: { code: key, name: 'Test', baseFee: 0 } },
       },
     });
     const product = await prisma.product.create({
       data: {
         name: 'Test',
-        price: 10,
+        price: 10, weight: 0.5,
         sku: key,
         slug: key,
         currency: 'USD',
@@ -61,7 +62,8 @@ integration('shipping confirmation on disposable PostgreSQL', () => {
       },
     });
     const shippingAddress = { ...address, email: 'notify@example.invalid' };
-    const submit = (values: object) => {
+    await prisma.cartItem.create({ data: { userId: user.id, productId: product.id, quantity: 1 } });
+    const request = (values: object) => {
       (auth as jest.Mock).mockResolvedValueOnce({ user });
       return POST(
         new NextRequest('http://localhost/api/orders', {
@@ -73,6 +75,12 @@ integration('shipping confirmation on disposable PostgreSQL', () => {
           }),
         }),
       );
+    };
+    const submit = async (values: object) => {
+      const first = await request(values);
+      if (first.status !== 409) return first;
+      const { quote } = await first.clone().json();
+      return quote ? request({ ...values, quoteId: quote.id }) : first;
     };
     const read = async (id: string, admin = false, viewer = user) => {
       (auth as jest.Mock).mockResolvedValueOnce({

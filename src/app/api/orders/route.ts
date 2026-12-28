@@ -1,21 +1,13 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { Prisma } from '@prisma/client';
-import { confirmShipping, resolveShipping, InvalidShipping, orderShipping, selectShippingZone } from '@/lib/server/order-shipping';
+import { confirmShipping, resolveShipping, InvalidShipping, orderShipping } from '@/lib/server/order-shipping';
 import { shippingSchema } from '@/lib/shipping-address';
 import { auth } from '@/lib/auth';
 import { prisma } from '@/lib/prisma';
-import { requiresHold, reserveLine, StockUnavailable } from '@/lib/payments/reservations';
-import { isCheckoutAmount } from '@/lib/payments/stripe-transition';
-import { CouponError, validateCouponAndCalculateDiscount } from '@/lib/coupon';
-import {
-  TAX_RATE,
-  calculateShippingAmount,
-  calculateTaxAmount,
-  calculateDutyAmount,
-  calculateInsuranceAmount,
-  roundCurrency,
-} from '@/lib/pricing';
+import { reserveLine, StockUnavailable } from '@/lib/payments/reservations';
+import { CouponError } from '@/lib/coupon';
+import { checkCart, priceBasket, PricingError, quoteLines, reviewQuote } from '@/lib/server/checkout-quote';
 
 // 订单查询参数验证
 const orderQuerySchema = z.object({
@@ -42,16 +34,8 @@ const orderQuerySchema = z.object({
 
 // 创建订单验证
 const createOrderSchema = z.object({
-  items: z
-    .array(
-      z.object({
-        productId: z.string().min(1),
-        variantId: z.string().optional(),
-        quantity: z.number().int().min(1).max(100),
-        unitPrice: z.number().min(0),
-      }),
-    )
-    .min(1, '订单必须包含至少一个商品'),
+  items: quoteLines,
+  quoteId: z.string().uuid().optional(),
   shippingAddressId: z.string().min(1).optional(),
   shippingAddress: shippingSchema,
   setDefault: z.boolean().optional(),
@@ -236,256 +220,20 @@ export async function POST(request: NextRequest) {
     const body = await request.json();
     const data = createOrderSchema.parse(body);
 
-    const quote = await resolveShipping(prisma, session.user.id, data);
-    const { market } = quote;
-    const currency = market.currency.toUpperCase();
-
-    // 验证账单地址（如果提供）
-    let billingAddress = null;
-    if (data.billingAddressId) {
-      billingAddress = await prisma.address.findFirst({
-        where: {
-          id: data.billingAddressId,
-          userId: session.user.id,
-        },
-      });
-
-      if (!billingAddress) {
-        return NextResponse.json(
-          {
-            success: false,
-            error: 'BILLING_ADDRESS_NOT_FOUND',
-            message: '账单地址不存在',
-          },
-          { status: 400 },
-        );
-      }
-    }
-
-    // 验证商品并计算价格
-    let subtotal = 0;
-    let totalWeight = 0;
-    const validatedItems: any[] = [];
-
-    for (const item of data.items) {
-      const product = await prisma.product.findUnique({
-        where: { id: item.productId },
-        include: {
-          inventory: true,
-          images: {
-            select: { url: true },
-            orderBy: { sortOrder: 'asc' },
-            take: 1,
-          },
-          variants: {
-            where: {
-              id: item.variantId || undefined,
-              isActive: item.variantId ? true : undefined,
-            },
-            include: {
-              inventory: true,
-              attributes: true,
-            },
-          },
-        },
-      });
-
-      if (!product || product.status !== 'PUBLISHED') {
-        return NextResponse.json(
-          {
-            success: false,
-            error: 'PRODUCT_NOT_AVAILABLE',
-            message: `商品 ${item.productId} 不可用`,
-          },
-          { status: 400 },
-        );
-      }
-
-      if (item.variantId && product.variants.length === 0) {
-        return NextResponse.json(
-          {
-            success: false,
-            error: 'VARIANT_NOT_FOUND',
-            message: '商品规格不存在或已下架',
-          },
-          { status: 400 },
-        );
-      }
-
-      const variant = item.variantId ? product.variants[0] : null;
-      const actualPrice = Number(variant?.price ?? product.price);
-
-      // 验证价格（防止前端价格被篡改）
-      if (product.currency.toUpperCase() !== currency || !isCheckoutAmount(actualPrice, currency)) {
-        return NextResponse.json(
-          { success: false, error: 'INVALID_CURRENCY', message: '商品币种或金额精度与结算市场不符' },
-          { status: 400 },
-        );
-      }
-      if (actualPrice !== item.unitPrice) {
-        return NextResponse.json(
-          {
-            success: false,
-            error: 'PRICE_MISMATCH',
-            message: '商品价格已变更，请重新确认',
-          },
-          { status: 400 },
-        );
-      }
-
-      // 检查库存
-      const inventory = variant ? variant.inventory : product.inventory;
-      const availableQuantity = inventory
-        ? inventory.quantity - inventory.reservedQuantity
-        : 0;
-
-      if (
-        requiresHold(product) &&
-        availableQuantity < item.quantity
-      ) {
-        return NextResponse.json(
-          {
-            success: false,
-            error: 'INSUFFICIENT_STOCK',
-            message: `商品 ${product.name} 库存不足，仅剩 ${availableQuantity} 件`,
-            productName: product.name,
-            availableQuantity,
-          },
-          { status: 400 },
-        );
-      }
-
-      const lineTotal = actualPrice * item.quantity;
-      subtotal += lineTotal;
-      const productWeight = product.weight ? Number(product.weight) : 0.5;
-      totalWeight += productWeight * item.quantity;
-
-      validatedItems.push({
-        ...item,
-        unitPrice: actualPrice,
-        totalPrice: lineTotal,
-        productSnapshot: {
-          id: product.id,
-          name: product.name,
-          sku: product.sku,
-          price: actualPrice,
-          currency,
-          image: product.images?.[0]?.url,
-          weight: product.weight ? Number(product.weight) : null,
-          originCountry: product.originCountry,
-          hsCode: product.hsCode,
-          materials: product.materials,
-          variant: variant
-            ? {
-                id: variant.id,
-                name: variant.name,
-                sku: variant.sku,
-                attributes: variant.attributes,
-              }
-            : null,
-        },
-      });
-    }
-
-    subtotal = roundCurrency(subtotal);
-
-    if (market?.minOrderAmount) {
-      const minOrderAmount = Number(market.minOrderAmount);
-      if (subtotal < minOrderAmount) {
-        return NextResponse.json(
-          {
-            success: false,
-            error: 'ORDER_BELOW_MINIMUM',
-            message: `当前市场最低下单金额为 ${minOrderAmount}`,
-            minOrderAmount,
-          },
-          { status: 400 },
-        );
-      }
-    }
-
-    const shippingZone = selectShippingZone(market, totalWeight);
-    const shippingZonePricing = shippingZone
-      ? {
-          baseFee: shippingZone.baseFee
-            ? Number(shippingZone.baseFee)
-            : undefined,
-          perKgFee: shippingZone.perKgFee
-            ? Number(shippingZone.perKgFee)
-            : undefined,
-          freeShippingThreshold: shippingZone.freeShippingThreshold
-            ? Number(shippingZone.freeShippingThreshold)
-            : undefined,
-          fuelSurcharge: shippingZone.fuelSurcharge
-            ? Number(shippingZone.fuelSurcharge)
-            : undefined,
-          maxWeight: shippingZone.maxWeight
-            ? Number(shippingZone.maxWeight)
-            : undefined,
-        }
-      : undefined;
-
-    const taxRate = market?.taxRate ? Number(market.taxRate) : TAX_RATE;
-    const dutyRate = market?.dutyRate ? Number(market.dutyRate) : undefined;
-    const declaredValue = subtotal;
-
-    const taxAmount = calculateTaxAmount(subtotal, taxRate, currency);
-    const shippingAmount = calculateShippingAmount(subtotal, {
-      currency,
-      zone: shippingZonePricing,
-      totalWeightKg: totalWeight,
-    });
-    const dutyAmount = calculateDutyAmount(declaredValue, {
-      currency,
-      rate: dutyRate,
-      minDeclaredValue: shippingZonePricing?.freeShippingThreshold,
-    });
-    const insuranceAmount = calculateInsuranceAmount(declaredValue, undefined, currency);
-    let discountAmount = 0;
-    let appliedCouponCode: string | null = null;
-    if (data.couponCode) {
-      try {
-        const { discountAmount: couponDiscount, coupon } =
-          await validateCouponAndCalculateDiscount({
-            code: data.couponCode,
-            currency,
-            subtotal,
-            shippingAmount,
-          });
-        discountAmount = couponDiscount;
-        appliedCouponCode = coupon.code;
-      } catch (error) {
-        if (error instanceof CouponError) {
-          return NextResponse.json(
-            { success: false, error: error.code, message: error.message },
-            { status: 400 },
-          );
-        }
-        throw error;
-      }
-    }
-
-    const totalAmount = roundCurrency(
-      subtotal +
-        taxAmount +
-        shippingAmount +
-        dutyAmount +
-        insuranceAmount -
-        discountAmount,
-    );
-
-    const amounts = [subtotal, taxAmount, shippingAmount, dutyAmount, insuranceAmount, discountAmount, totalAmount];
-    if (!amounts.every(amount => isCheckoutAmount(amount, currency))) {
-      return NextResponse.json(
-        { success: false, error: 'INVALID_AMOUNT', message: '订单金额不符合结算币种精度' },
-        { status: 400 },
-      );
-    }
-
-    // 使用数据库事务创建订单
-    const order = await prisma.$transaction(
+    const userId = session.user.id;
+    const result = await prisma.$transaction(
       async tx => {
-        const confirmed = await confirmShipping(tx, session.user.id, data, quote, totalWeight);
+        const { market } = await resolveShipping(tx, userId, data);
+        if (data.billingAddressId && !(await tx.address.findFirst({ where: { userId, id: data.billingAddressId } }))) {
+          throw new PricingError('BILLING_ADDRESS_NOT_FOUND');
+        }
+        await checkCart(tx, userId, data.items);
+        const basket = await priceBasket(tx, market, data.items, data.couponCode);
+        const quote = await reviewQuote(tx, userId, data, market, basket);
+        if (quote) return { quote };
+        const confirmed = await confirmShipping(tx, userId, data);
+        const { currency, subtotal, tax: taxAmount, shipping: shippingAmount, discount: discountAmount,
+          total: totalAmount, duty: dutyAmount, insurance: insuranceAmount } = basket.totals;
         // 创建订单
         const newOrder = await tx.order.create({
           data: {
@@ -498,21 +246,21 @@ export async function POST(request: NextRequest) {
             shippingAmount,
             discountAmount,
             totalAmount,
-            declaredValue,
+            declaredValue: subtotal,
             dutyAmount,
             importTaxAmount: taxAmount,
             insuranceAmount,
-            couponCode: appliedCouponCode,
+            couponCode: basket.coupon?.code,
             ...confirmed,
             billingAddressId: data.billingAddressId,
             notes: data.notes,
-            marketId: market?.id,
-            shippingZoneId: shippingZone?.id,
+            marketId: market.id,
+            shippingZoneId: basket.zone.id,
           },
         });
 
         const lines: Prisma.OrderItemCreateManyInput[] = [];
-        for (const item of validatedItems) {
+        for (const item of basket.lines) {
           const reservation = await reserveLine(tx, item);
           lines.push({
             orderId: newOrder.id,
@@ -527,21 +275,17 @@ export async function POST(request: NextRequest) {
         }
         await tx.orderItem.createMany({ data: lines });
 
-        return newOrder;
+        return { order: newOrder };
       },
       {
         isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
       },
     );
 
-    console.log('订单创建成功:', {
-      orderId: order.id,
-      orderNumber: order.orderNumber,
-      userId: session.user.id,
-      totalAmount,
-      itemCount: validatedItems.length,
-    });
-
+    if (result.quote) {
+      return NextResponse.json({ success: false, error: data.quoteId ? 'QUOTE_CHANGED' : 'QUOTE_REQUIRED', quote: result.quote }, { status: 409 });
+    }
+    const { order } = result;
     return NextResponse.json(
       {
         success: true,
@@ -564,8 +308,9 @@ export async function POST(request: NextRequest) {
       { status: 201 },
     );
   } catch (error) {
-    if (error instanceof InvalidShipping && error.field === 'quote') {
-      return NextResponse.json({ success: false, error: 'SHIPPING_CHANGED' }, { status: 409 });
+    if (error instanceof CouponError || error instanceof PricingError) {
+      const code = error instanceof CouponError ? error.code : error.message;
+      return NextResponse.json({ success: false, error: code }, { status: code === 'CART_CHANGED' ? 409 : 400 });
     }
     if (error instanceof InvalidShipping) {
       return NextResponse.json({ success: false, error: error.message, field: error.field }, { status: 400 });

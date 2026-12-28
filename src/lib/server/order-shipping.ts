@@ -44,8 +44,15 @@ export async function resolveShipping(
     )
       throw new InvalidShipping('savedAddress');
   }
+  const market = await resolveMarket(db, shippingAddress.country);
+  if (market.requiresPostalCode && !shippingAddress.postalCode)
+    throw new InvalidShipping('postalCode');
+  return { market };
+}
+
+export async function resolveMarket(db: Client, country: string) {
   const market = await db.marketConfig.findFirst({
-    where: { countryCode: shippingAddress.country, ...deliverable },
+    where: { countryCode: country, ...deliverable },
     include: {
       shippingZones: {
         where: { enabled: true },
@@ -54,9 +61,7 @@ export async function resolveShipping(
     },
   });
   if (!market) throw new InvalidShipping('country');
-  if (market.requiresPostalCode && !shippingAddress.postalCode)
-    throw new InvalidShipping('postalCode');
-  return { market };
+  return market;
 }
 
 export function selectShippingZone(
@@ -74,20 +79,7 @@ export async function confirmShipping(
   tx: Client,
   userId: string,
   selection: Selection,
-  quote: Awaited<ReturnType<typeof resolveShipping>>,
-  weight: number,
 ) {
-  const { market } = await resolveShipping(tx, userId, selection);
-  const zone = selectShippingZone(market, weight);
-  const previous = selectShippingZone(quote.market, weight);
-  if (
-    market.id !== quote.market.id ||
-    market.updatedAt.getTime() !== quote.market.updatedAt.getTime() ||
-    zone.id !== previous.id ||
-    zone.updatedAt.getTime() !== previous.updatedAt.getTime()
-  ) {
-    throw new InvalidShipping('quote');
-  }
   const snapshot = selection.shippingAddress;
   let id = selection.shippingAddressId;
   if (selection.setDefault) {

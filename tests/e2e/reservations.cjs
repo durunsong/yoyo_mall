@@ -16,7 +16,7 @@ const {
 async function seed() {
   await prisma.marketConfig.upsert({
     where: { countryCode: 'US' },
-    create: { countryCode: 'US', countryName: 'Test', currency: 'USD', shippingZones: { create: { code: randomUUID(), name: 'Test' } } },
+    create: { countryCode: 'US', countryName: 'Test', currency: 'USD', taxRate: 0, dutyRate: 0, insuranceRate: 0, quoteTtlSeconds: 300, shippingZones: { create: { code: randomUUID(), name: 'Test', baseFee: 0 } } },
     update: {},
   });
   return Promise.all(
@@ -98,10 +98,12 @@ const base = 'http://127.0.0.1:35007';
       postalCode: '90210',
     }))
       await page.locator('#' + key).fill(value);
+    await page.getByRole('button', { name: 'Review total' }).click();
+    await page.getByRole('button', { name: 'Confirm and continue to payment' }).waitFor();
     const result = page.waitForResponse(
       r => r.url() === base + '/api/orders' && r.request().method() === 'POST',
     );
-    await page.getByRole('button', { name: 'Continue to Payment' }).click();
+    await page.getByRole('button', { name: 'Confirm and continue to payment' }).click();
     const response = await result;
     assert.equal(response.status(), 201);
     const { data: order } = await response.json();

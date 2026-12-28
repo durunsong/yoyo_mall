@@ -262,6 +262,16 @@ model CurrencyRate {
   @@map("currency_rates")
 }
 
+// One active review per customer. No addresses or raw coupon codes stored here.
+model CheckoutQuote {
+  id          String   @id
+  userId      String   @unique
+  fingerprint String
+  expiresAt   DateTime
+
+  @@map("checkout_quotes")
+}
+
 model MarketConfig {
   id                   String            @id @default(cuid())
   countryCode          String            @unique
@@ -271,6 +281,9 @@ model MarketConfig {
   measurementSystem    MeasurementSystem @default(METRIC)
   taxRate              Decimal?          @db.Decimal(5, 4)
   dutyRate             Decimal?          @db.Decimal(5, 4)
+  dutyThreshold        Decimal?          @db.Decimal(10, 2)
+  insuranceRate        Decimal?          @db.Decimal(5, 4)
+  quoteTtlSeconds      Int?
   minOrderAmount       Decimal?          @db.Decimal(10, 2)
   restrictedCategories String[]          @default([])
   requiresNationalId   Boolean           @default(false)
