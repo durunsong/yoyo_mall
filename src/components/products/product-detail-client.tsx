@@ -318,11 +318,6 @@ useEffect(() => {
   const handleAddToCart = async () => {
     if (!derivedInStock) return;
     if (addingToCart) return;
-    if (!effectiveSessionUser) {
-      openModal('login');
-      toast.info(tProduct('addToCartLogin') || '请先登录后再添加到购物车');
-      return;
-    }
     setAddingToCart(true);
     try {
       await addToCart(product.id, quantity);
@@ -397,11 +392,6 @@ useEffect(() => {
     image?: string;
   }) => {
     if (cartLoadingId) return;
-    if (!effectiveSessionUser) {
-      openModal('login');
-      toast.info(tProduct('addToCartLogin') || '请先登录后再添加到购物车');
-      return;
-    }
     setCartLoadingId(item.id);
     try {
       await addToCart(item.id);

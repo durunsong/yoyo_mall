@@ -17,7 +17,8 @@ interface CartState {
     discount: number;
   } | null;
   isOpen: boolean;
-  syncStatus: 'loading' | 'ready' | 'syncing' | 'error';
+  review?: import('@/lib/cart/guest').Review;
+  syncStatus: 'loading' | 'review' | 'ready' | 'syncing' | 'error';
   owner: string | null;
 
   // 计算属性

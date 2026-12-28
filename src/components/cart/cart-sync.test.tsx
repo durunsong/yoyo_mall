@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { act, render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { useCartStore } from '@/store/cart-store';
 import { CartSync, CartStatus } from './cart-sync';
@@ -5,7 +6,7 @@ import { changeCartLine, refreshCart, addToCart } from '@/lib/cart/sync';
 
 let mockUser = 'a';
 jest.mock('next-auth/react', () => ({
-  useSession: () => ({ status: 'authenticated', data: { user: { id: mockUser } } }),
+  useSession: () => ({ status: mockUser ? 'authenticated' : 'unauthenticated', data: mockUser ? { user: { id: mockUser } } : null }),
 }));
 jest.mock('@/hooks/use-i18n', () => ({ useStaticTranslations: () => ({ t: (key: string) => key }) }));
 const originalFetch = global.fetch;
@@ -81,4 +82,36 @@ it('refetches a cross-tab update arriving during the post-write snapshot', async
   release(response(2));
   await update;
   await waitFor(() => expect(state().items[0].quantity).toBe(3));
+});
+
+
+it('stores only guest selection, restores it, and isolates the pending review across accounts', async () => {
+  const original = Object.getOwnPropertyDescriptor(crypto, 'randomUUID');
+  Object.defineProperty(crypto, 'randomUUID', { configurable: true, value: randomUUID });
+  mockUser = '';
+  api.mockImplementation(async (url, init) => {
+    if (url === '/api/cart') return response(0);
+    const { items } = JSON.parse(init.body);
+    return { ok: true, json: async () => ({ state: 'review', version: 'v1', items: items.map((item: object) => ({ ...item, name: 'Guest A', price: 12, currency: 'USD', available: 9, image: '' })) }) };
+  });
+  const view = render(<CartSync />);
+  await act(async () => { await addToCart('a', 2, 'red'); });
+  expect(state().items[0]).toMatchObject({ variantId: 'red', quantity: 2 });
+  const draft = JSON.parse(localStorage.getItem('yoyo:guest')!);
+  expect(draft.items).toEqual([{ productId: 'a', variantId: 'red', quantity: 2 }]);
+  view.unmount();
+  const restored = render(<CartSync />);
+  await waitFor(() => expect(state().items[0]?.quantity).toBe(2));
+  mockUser = 'a';
+  restored.rerender(<CartSync />);
+  await screen.findByText(/Guest A/);
+  mockUser = 'b';
+  restored.rerender(<CartSync />);
+  await waitFor(() => expect(state().syncStatus).toBe('ready'));
+  expect(screen.queryByText(/Guest A/)).toBeNull();
+  expect(state().items).toEqual([]);
+  expect(localStorage.getItem('yoyo:guest')).toBeNull();
+  localStorage.removeItem('yoyo:guest:a');
+  if (original) Object.defineProperty(crypto, 'randomUUID', original);
+  else Reflect.deleteProperty(crypto, 'randomUUID');
 });
