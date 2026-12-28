@@ -23,22 +23,33 @@
 | A | [#9 提供可信的配送退换和联系入口](https://github.com/durunsong/yoyo_mall/issues/9) | [publish-store-service-information](changes/publish-store-service-information/proposal.md) | 无 | [任务](changes/publish-store-service-information/tasks.md) | [PR #34](https://github.com/durunsong/yoyo_mall/pull/34) |
 | A | [#10 修复账户切换时的设置页渲染](https://github.com/durunsong/yoyo_mall/issues/10) | [stabilize-account-settings-rendering](changes/stabilize-account-settings-rendering/proposal.md) | 无 | [任务](changes/stabilize-account-settings-rendering/tasks.md) | [PR #29](https://github.com/durunsong/yoyo_mall/pull/29) |
 | B | [#11 在下单前确认含税费和配送的统一报价](https://github.com/durunsong/yoyo_mall/issues/11) | [confirm-checkout-quote](changes/confirm-checkout-quote/proposal.md) | #3、#4、#5 | [任务](changes/confirm-checkout-quote/tasks.md) | [PR #36](https://github.com/durunsong/yoyo_mall/pull/36) |
-| B | [#12 支持游客加购与登录合并](https://github.com/durunsong/yoyo_mall/issues/12) | [merge-guest-cart-on-login](changes/merge-guest-cart-on-login/proposal.md) | #5 | [任务](changes/merge-guest-cart-on-login/tasks.md) | 待关联 |
-| B | [#13 打通规格选购与移动端购买操作](https://github.com/durunsong/yoyo_mall/issues/13) | [enable-variant-purchasing](changes/enable-variant-purchasing/proposal.md) | #3、#5、#7 | [任务](changes/enable-variant-purchasing/tasks.md) | 待关联 |
-| B | [#14 按真实分类和条件找到商品](https://github.com/durunsong/yoyo_mall/issues/14) | [improve-catalog-discovery](changes/improve-catalog-discovery/proposal.md) | #6 | [任务](changes/improve-catalog-discovery/tasks.md) | 待关联 |
-| B | [#15 开放首评并统一公开评价统计](https://github.com/durunsong/yoyo_mall/issues/15) | [unify-published-product-reviews](changes/unify-published-product-reviews/proposal.md) | #6 | [任务](changes/unify-published-product-reviews/tasks.md) | 待关联 |
-| B | [#16 让商品分享和搜索索引指向有效页面](https://github.com/durunsong/yoyo_mall/issues/16) | [align-product-search-indexing](changes/align-product-search-indexing/proposal.md) | #6 | [任务](changes/align-product-search-indexing/tasks.md) | 待关联 |
-| C | [#17 让重复提交只生成一张有效订单](https://github.com/durunsong/yoyo_mall/issues/17) | [deduplicate-checkout-attempts](changes/deduplicate-checkout-attempts/proposal.md) | #7、#11 | [任务](changes/deduplicate-checkout-attempts/tasks.md) | 待关联 |
-| C | [#18 锁定优惠券名额并在变更后重新计价](https://github.com/durunsong/yoyo_mall/issues/18) | [reserve-coupon-redemptions](changes/reserve-coupon-redemptions/proposal.md) | #7、#11 | [任务](changes/reserve-coupon-redemptions/tasks.md) | 待关联 |
-| C | [#19 在账户中查全订单并核对金额](https://github.com/durunsong/yoyo_mall/issues/19) | [complete-order-history](changes/complete-order-history/proposal.md) | #3、#6 | [任务](changes/complete-order-history/tasks.md) | 待关联 |
-| D | [#20 确保支付重试和回调以落库结果为准](https://github.com/durunsong/yoyo_mall/issues/20) | [reconcile-payment-transitions](changes/reconcile-payment-transitions/proposal.md) | #17、#18 | [任务](changes/reconcile-payment-transitions/tasks.md) | 待关联 |
-| D | [#21 按独立退款操作核对部分退款与全退](https://github.com/durunsong/yoyo_mall/issues/21) | [reconcile-refund-operations](changes/reconcile-refund-operations/proposal.md) | #3、#17 | [任务](changes/reconcile-refund-operations/tasks.md) | 待关联 |
-| E | [#22 恢复支付回跳和补付并保护新购物车](https://github.com/durunsong/yoyo_mall/issues/22) | [recover-checkout-payment-results](changes/recover-checkout-payment-results/proposal.md) | #5、#19、#20 | [任务](changes/recover-checkout-payment-results/tasks.md) | 待关联 |
-| E | [#23 在取消或超时后安全释放预留](https://github.com/durunsong/yoyo_mall/issues/23) | [release-cancelled-order-reservations](changes/release-cancelled-order-reservations/proposal.md) | #7、#18、#20 | [任务](changes/release-cancelled-order-reservations/tasks.md) | 待关联 |
-| F | [#24 用可追溯的发货与售后动作替代手改状态](https://github.com/durunsong/yoyo_mall/issues/24) | [enforce-order-fulfillment-actions](changes/enforce-order-fulfillment-actions/proposal.md) | #4、#19、#21、#23 | [任务](changes/enforce-order-fulfillment-actions/tasks.md) | 待关联 |
-| F | [#25 按币种核对实收、退款与有效销量](https://github.com/durunsong/yoyo_mall/issues/25) | [reconcile-commerce-analytics](changes/reconcile-commerce-analytics/proposal.md) | #19、#20、#21 | [任务](changes/reconcile-commerce-analytics/tasks.md) | 待关联 |
-| F | [#26 记录从商品曝光到支付退款的购买漏斗](https://github.com/durunsong/yoyo_mall/issues/26) | [track-shopping-funnel](changes/track-shopping-funnel/proposal.md) | #13、#20、#21、#22 | [任务](changes/track-shopping-funnel/tasks.md) | 待关联 |
-| G | [#27 验收购物到退款全链路 E2E](https://github.com/durunsong/yoyo_mall/issues/27) | [verify-shopping-fulfillment-e2e](changes/verify-shopping-fulfillment-e2e/proposal.md) | #3–#26 全部 | [任务](changes/verify-shopping-fulfillment-e2e/tasks.md) | 待关联 |
+| B | [#12 支持游客加购与登录合并](https://github.com/durunsong/yoyo_mall/issues/12) | [merge-guest-cart-on-login](changes/merge-guest-cart-on-login/proposal.md) | #5 | [任务](changes/merge-guest-cart-on-login/tasks.md) | [PR #37](https://github.com/durunsong/yoyo_mall/pull/37) |
+| B | [#13 打通规格选购与移动端购买操作](https://github.com/durunsong/yoyo_mall/issues/13) | [enable-variant-purchasing](changes/enable-variant-purchasing/proposal.md) | #3、#5、#7 | [任务](changes/enable-variant-purchasing/tasks.md) | [PR #38](https://github.com/durunsong/yoyo_mall/pull/38) |
+| B | [#14 按真实分类和条件找到商品](https://github.com/durunsong/yoyo_mall/issues/14) | [improve-catalog-discovery](changes/improve-catalog-discovery/proposal.md) | #6 | [任务](changes/improve-catalog-discovery/tasks.md) | [PR #39](https://github.com/durunsong/yoyo_mall/pull/39) |
+| B | [#15 开放首评并统一公开评价统计](https://github.com/durunsong/yoyo_mall/issues/15) | [unify-published-product-reviews](changes/unify-published-product-reviews/proposal.md) | #6 | [任务](changes/unify-published-product-reviews/tasks.md) | [PR #40](https://github.com/durunsong/yoyo_mall/pull/40) |
+| B | [#16 让商品分享和搜索索引指向有效页面](https://github.com/durunsong/yoyo_mall/issues/16) | [align-product-search-indexing](changes/align-product-search-indexing/proposal.md) | #6 | [任务](changes/align-product-search-indexing/tasks.md) | [PR #41](https://github.com/durunsong/yoyo_mall/pull/41) |
+| C | [#17 让重复提交只生成一张有效订单](https://github.com/durunsong/yoyo_mall/issues/17) | [deduplicate-checkout-attempts](changes/deduplicate-checkout-attempts/proposal.md) | #7、#11 | [任务](changes/deduplicate-checkout-attempts/tasks.md) | [PR #42](https://github.com/durunsong/yoyo_mall/pull/42) |
+| C | [#18 锁定优惠券名额并在变更后重新计价](https://github.com/durunsong/yoyo_mall/issues/18) | [reserve-coupon-redemptions](changes/reserve-coupon-redemptions/proposal.md) | #7、#11 | [任务](changes/reserve-coupon-redemptions/tasks.md) | [PR #43](https://github.com/durunsong/yoyo_mall/pull/43) |
+| C | [#19 在账户中查全订单并核对金额](https://github.com/durunsong/yoyo_mall/issues/19) | [complete-order-history](changes/complete-order-history/proposal.md) | #3、#6 | [任务](changes/complete-order-history/tasks.md) | [PR #44](https://github.com/durunsong/yoyo_mall/pull/44) |
+| D | [#20 确保支付重试和回调以落库结果为准](https://github.com/durunsong/yoyo_mall/issues/20) | [reconcile-payment-transitions](changes/reconcile-payment-transitions/proposal.md) | #17、#18 | [任务](changes/reconcile-payment-transitions/tasks.md) | [PR #45](https://github.com/durunsong/yoyo_mall/pull/45) |
+| D | [#21 按独立退款操作核对部分退款与全退](https://github.com/durunsong/yoyo_mall/issues/21) | [reconcile-refund-operations](changes/reconcile-refund-operations/proposal.md) | #3、#17 | [任务](changes/reconcile-refund-operations/tasks.md) | [PR #46](https://github.com/durunsong/yoyo_mall/pull/46) |
+| E | [#22 恢复支付回跳和补付并保护新购物车](https://github.com/durunsong/yoyo_mall/issues/22) | [recover-checkout-payment-results](changes/recover-checkout-payment-results/proposal.md) | #5、#19、#20 | [任务](changes/recover-checkout-payment-results/tasks.md) | [PR #47](https://github.com/durunsong/yoyo_mall/pull/47) |
+| E | [#23 在取消或超时后安全释放预留](https://github.com/durunsong/yoyo_mall/issues/23) | [release-cancelled-order-reservations](changes/release-cancelled-order-reservations/proposal.md) | #7、#18、#20 | [任务](changes/release-cancelled-order-reservations/tasks.md) | [PR #48](https://github.com/durunsong/yoyo_mall/pull/48) |
+| F | [#24 用可追溯的发货与售后动作替代手改状态](https://github.com/durunsong/yoyo_mall/issues/24) | [enforce-order-fulfillment-actions](changes/enforce-order-fulfillment-actions/proposal.md) | #4、#19、#21、#23 | [任务](changes/enforce-order-fulfillment-actions/tasks.md) | [PR #49](https://github.com/durunsong/yoyo_mall/pull/49) |
+| F | [#25 按币种核对实收、退款与有效销量](https://github.com/durunsong/yoyo_mall/issues/25) | [reconcile-commerce-analytics](changes/reconcile-commerce-analytics/proposal.md) | #19、#20、#21 | [任务](changes/reconcile-commerce-analytics/tasks.md) | [PR #50](https://github.com/durunsong/yoyo_mall/pull/50) |
+| F | [#26 记录从商品曝光到支付退款的购买漏斗](https://github.com/durunsong/yoyo_mall/issues/26) | [track-shopping-funnel](changes/track-shopping-funnel/proposal.md) | #13、#20、#21、#22 | [任务](changes/track-shopping-funnel/tasks.md) | [PR #51](https://github.com/durunsong/yoyo_mall/pull/51) |
+| G | [#27 验收购物到退款全链路 E2E](https://github.com/durunsong/yoyo_mall/issues/27) | [verify-shopping-fulfillment-e2e](changes/verify-shopping-fulfillment-e2e/proposal.md) | #3–#26 全部 | [任务](changes/verify-shopping-fulfillment-e2e/tasks.md) | [PR #52](https://github.com/durunsong/yoyo_mall/pull/52) |
+
+## 分支合并顺序
+
+表中直接前置是业务依赖。所有 PR 均以 `main` 为目标，部分分支已经包含前置代码。为避免重复审查，按以下子 Issue 编号依次合入，并在每次合入后核对下一个 PR 的剩余差异：
+
+1. #3、#5 已合入。#10 独立；主线为 #7 → #4 → #6。
+2. #6 后分三路：#8 → #12、#11、#9。#11 和 #12 均完成后，合入 #13 → #14 → #15。
+3. #15 后并行处理 #16 和 #17 → #18 → #19 → #20 → #21 → #22 → #23。
+4. #23 和 #9 均完成后，合入 #24 → #25 → #26。最后核对 #10、#16、#26 和其余前置，再验收 #27。
+
+#9 和 #27 仍为草稿，正式资料和渠道验证见[验收记录](changes/verify-shopping-fulfillment-e2e/evidence.md)。
 
 ## 共享模块和验收归属
 

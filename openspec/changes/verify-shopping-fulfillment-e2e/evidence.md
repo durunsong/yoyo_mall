@@ -4,6 +4,8 @@
 
 ## 集成版本
 
+[验收代码与脚本 `14210984c73c2b49adf170855b664cf328d5571c`](https://github.com/durunsong/yoyo_mall/commit/14210984c73c2b49adf170855b664cf328d5571c) 对应 [PR #52](https://github.com/durunsong/yoyo_mall/pull/52)。后续仅回填[批次索引](../../shopping-fulfillment.md)与本记录，不改变实测代码。
+
 目标 `main`：`bd920c7d980e4eabe607c62f9de1fdca589d7f06`。集成提交 `d52e07d46f137fddb6c2332467f3ac35778c1315`，与 `3e8a8072b736b0aecf941bafb67fc062d7d7f396` 树相同，额外包含 #20 两项联调勾选的提交。验收脚本和本记录在 `codex/27-verify-shopping-fulfillment-e2e`。逐项比对远端提交、Git 祖先关系及任务文件，24/24 已纳入，不代表已合入 main。
 
 | 子项 | 分支与提交 | 完整 SHA | 记录 |
