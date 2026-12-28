@@ -24,8 +24,8 @@
 
 ## 4. 集成验证
 
-- [ ] 4.1 直接测试 applyStripePaymentTransition 以及 confirm、webhook 两个真实路由，隔离数据库核对响应与落库；与 #21 合并后重放支付及退款事件，保留签名验证和两类分发。执行 `pnpm exec jest --runInBand` 和 `pnpm type-check`，记录命令、实际结果和未验原因。
-- [ ] 4.2 按 [Design](design.md#context) 的入口复跑 AC1–AC3，逐条附脱敏结果并交给 #27；阻断项不标通过。
+- [x] 4.1 直接测试 applyStripePaymentTransition 以及 confirm、webhook 两个真实路由，隔离数据库核对响应与落库；与 #21 合并后重放支付及退款事件，保留签名验证和两类分发。执行 `pnpm exec jest --runInBand` 和 `pnpm type-check`，记录命令、实际结果和未验原因。
+- [x] 4.2 按 [Design](design.md#context) 的入口复跑 AC1–AC3，逐条附脱敏结果并交给 #27；阻断项不标通过。
 
 ## 本地验收
 
