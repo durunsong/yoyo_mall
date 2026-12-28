@@ -47,6 +47,9 @@
     "cancelOrder": "取消订单"
   },
   "detail": {
+    "noTracking": "暂无可核实的物流单号",
+    "contactOrder": "联系售后，订单号",
+    "noContact": "暂无已核实的售后联系方式。",
     "title": "订单详情",
     "itemsTitle": "商品清单",
     "legacy": "旧单无快照，显示当前地址簿记录。",

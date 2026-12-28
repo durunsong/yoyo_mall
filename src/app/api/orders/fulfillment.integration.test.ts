@@ -1,0 +1,157 @@
+/** @jest-environment node */
+import { randomUUID } from 'node:crypto';
+import { NextRequest } from 'next/server';
+import { auth } from '@/lib/auth';
+import { prisma } from '@/lib/prisma';
+import { sendEmail } from '@/lib/resend';
+import { PUT as admin } from '../admin/orders/[id]/route';
+import { PUT as general, GET as detail } from './[id]/route';
+jest.mock('@/lib/auth', () => ({ auth: jest.fn() }));
+jest.mock('@/lib/resend', () => ({ sendEmail: jest.fn() }));
+const suite =
+  process.env.YOYO_FULFILLMENT_TEST === '1' ? describe : describe.skip;
+suite('fulfillment actions', () => {
+  beforeAll(() => {
+    const db = new URL(process.env.DATABASE_URL!);
+    if (db.hostname !== '127.0.0.1' || db.pathname !== '/yoyo_fulfillment_test')
+      throw Error('test only');
+  });
+  afterAll(() => prisma.$disconnect());
+  async function seed(paid = true) {
+    const email = randomUUID() + '@example.invalid';
+    const order = await prisma.order.create({
+      data: {
+        user: { create: { email } },
+        shippingAddressSnapshot: {
+          firstName: 'Test',
+          lastName: 'User',
+          phone: '2025550100',
+          email,
+          addressLine1: 'Frozen Road',
+          city: 'Test',
+          state: 'CA',
+          country: 'US',
+          postalCode: '90210',
+        },
+        orderNumber: randomUUID(),
+        subtotal: 10,
+        totalAmount: 10,
+        status: paid ? 'CONFIRMED' : 'PENDING',
+        payments: {
+          create: {
+            amount: 10,
+            currency: 'USD',
+            provider: 'stripe',
+            paymentMethod: 'CREDIT_CARD',
+            status: paid ? 'COMPLETED' : 'PENDING',
+            receivedMinor: paid ? 1000 : null,
+          },
+        },
+      },
+    });
+    (auth as jest.Mock).mockResolvedValue({
+      user: { id: 'staff', role: 'ADMIN' },
+    });
+    const params = Promise.resolve({ id: order.id });
+    const send = (data: object, handler = admin) =>
+      handler(
+        new NextRequest('http://localhost/api', {
+          method: 'PUT',
+          body: JSON.stringify(data),
+        }),
+        { params },
+      );
+    const ship = {
+      action: 'SHIP',
+      operationId: randomUUID(),
+      carrier: 'Local',
+      trackingNumber: randomUUID(),
+      reason: 'packed',
+    };
+    return { order, params, send, ship };
+  }
+  it('rejects direct status changes on both paths and accepts note-only writes', async () => {
+    const a = await seed();
+    for (const h of [admin, general]) {
+      for (const status of [
+        'SHIPPED',
+        'REFUNDED',
+        'DELIVERED',
+        'CONFIRMED',
+        'PROCESSING',
+      ])
+        expect((await a.send({ status }, h)).status).toBe(409);
+      expect((await a.send({ notes: 'test' }, h)).ok).toBe(true);
+    }
+  });
+  it('blocks unpaid, missing address, invalid fields, insufficient role, and refunded orders', async () => {
+    const a = await seed(false);
+    expect((await a.send(a.ship)).status).toBe(409);
+    const b = await seed();
+    expect((await b.send({ ...b.ship, carrier: ' ' })).status).toBe(400);
+    await prisma.order.update({
+      where: { id: b.order.id },
+      data: { shippingAddressSnapshot: {} },
+    });
+    expect((await b.send(b.ship)).status).toBe(409);
+    const c = await seed();
+    await prisma.order.update({
+      where: { id: c.order.id },
+      data: { status: 'REFUNDED' },
+    });
+    expect((await c.send(c.ship)).status).toBe(409);
+    (auth as jest.Mock).mockResolvedValue({
+      user: { id: 'buyer', role: 'USER' },
+    });
+    expect((await a.send(a.ship)).status).toBe(403);
+  });
+  it('commits one shipment before notification, retries failure only, projects tracking to buyer then records delivery', async () => {
+    const { send, ship, order, params } = await seed();
+    const notify = sendEmail as jest.Mock;
+    notify
+      .mockReset()
+      .mockResolvedValueOnce({ success: false })
+      .mockResolvedValue({ success: true });
+    expect(
+      (
+        await send({
+          action: 'PREPARE',
+          operationId: randomUUID(),
+          reason: 'picking',
+        })
+      ).ok,
+    ).toBe(true);
+    const pair = await Promise.all([send(ship), send(ship)]);
+    expect(pair.every(r => r.ok)).toBe(true);
+    expect(notify).toHaveBeenCalledTimes(1);
+    const shipments = await prisma.shipment.findMany({
+      where: { orderId: order.id },
+    });
+    expect(shipments).toHaveLength(1);
+    expect(shipments[0]).toMatchObject({
+      notification: 'FAILED',
+      status: 'SHIPPED',
+      trackingNumber: ship.trackingNumber,
+    });
+    expect((await send({ ...ship, trackingNumber: 'other' })).status).toBe(409);
+    const retry = { action: 'NOTIFY', shipmentId: shipments[0].id };
+    await Promise.all([send(retry), send(retry)]);
+    await send(retry);
+    expect(notify).toHaveBeenCalledTimes(2);
+    expect(
+      (
+        await send({
+          action: 'DELIVER',
+          operationId: randomUUID(),
+          reason: 'carrier confirmed',
+        })
+      ).ok,
+    ).toBe(true);
+    (auth as jest.Mock).mockResolvedValue({ user: { id: order.userId } });
+    const r = await detail(new NextRequest('http://localhost/api'), { params });
+    expect((await r.json()).data).toMatchObject({
+      status: 'DELIVERED',
+      shipments: [{ trackingNumber: ship.trackingNumber, status: 'DELIVERED' }],
+    });
+  });
+});

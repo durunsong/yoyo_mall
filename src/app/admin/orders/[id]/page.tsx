@@ -5,6 +5,7 @@
 
 'use client';
 
+import { Fulfillment, type ShipmentView } from './fulfillment';
 import { RefundForm } from './refund-form';
 import type { refundSummary } from '@/lib/payments/refund-ledger';
 import { formatCurrency } from '@/lib/currency';
@@ -21,13 +22,6 @@ import {
 } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
 import {
   Table,
   TableBody,
@@ -63,6 +57,8 @@ type OrderStatus =
 
 // 订单接口
 interface Order {
+  shipments: ShipmentView[];
+  actions: { id:string; operator:string; result:string; reason:string; createdAt:string }[];
   currency: string;
   id: string;
   orderNumber: string;
@@ -289,26 +285,10 @@ export default function OrderDetailPage({
               {getStatusText(order.status)}
             </Badge>
             {order.status === 'PENDING' && <Button disabled={updating} variant="outline" onClick={() => handleUpdateStatus('CANCELLED')}>核对并取消订单</Button>}
-            <Select
-              value={order.status}
-              onValueChange={value => handleUpdateStatus(value as OrderStatus)}
-              disabled={updating}
-            >
-              <SelectTrigger className="w-40">
-                <SelectValue placeholder="更新状态" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="PENDING">待处理</SelectItem>
-                <SelectItem value="CONFIRMED">已确认</SelectItem>
-                <SelectItem value="PROCESSING">处理中</SelectItem>
-                <SelectItem value="SHIPPED">已发货</SelectItem>
-                <SelectItem value="DELIVERED">已送达</SelectItem>
-                <SelectItem value="REFUNDED">已退款</SelectItem>
-              </SelectContent>
-            </Select>
           </div>
         </div>
 
+        <Fulfillment order={order} refresh={fetchOrderDetail} />
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
           {/* 左侧主要内容 */}
           <div className="space-y-6 lg:col-span-2">

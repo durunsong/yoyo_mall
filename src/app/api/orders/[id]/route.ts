@@ -1,4 +1,4 @@
-import { cancelResponse } from '@/lib/server/cancel-order';
+import { updateOrder } from '@/lib/server/fulfillment';
 import { historicalItem } from '@/lib/server/order-item';
 import { orderShipping } from '@/lib/server/order-shipping';
 import { NextRequest, NextResponse } from 'next/server';
@@ -125,53 +125,7 @@ export async function PUT(
     }
 
     const { id } = await params;
-    const body = await request.json();
-    const { status, notes } = body;
-    if (status === 'CANCELLED') return await cancelResponse(id, session.user.id);
-
-    // 验证状态值
-    const validStatuses = ['PENDING', 'CONFIRMED', 'PROCESSING', 'SHIPPED', 'DELIVERED', 'CANCELLED', 'REFUNDED'];
-    if (status && !validStatuses.includes(status)) {
-      return NextResponse.json(
-        { success: false, error: 'INVALID_STATUS', message: '无效的订单状态' },
-        { status: 400 },
-      );
-    }
-
-    const order = await prisma.order.update({
-      where: { id },
-      data: {
-        ...(status && { status }),
-        ...(notes && { notes }),
-      },
-      include: {
-        shippingAddress: true,
-        user: {
-          select: { id: true, email: true, name: true },
-        },
-        items: {
-          include: {
-            product: {
-              select: { name: true },
-            },
-          },
-        },
-      },
-    });
-
-    console.log('订单状态更新成功:', {
-      orderId: order.id,
-      orderNumber: order.orderNumber,
-      oldStatus: order.status,
-      newStatus: status,
-      adminId: session.user.id,
-    });
-
-    return NextResponse.json({
-      success: true,
-      message: '订单状态更新成功',
-      data: orderShipping(order),
-    });
+    return await updateOrder(id, session.user.id, await request.json().catch(() => null), false);
   } catch (error) {
     console.error('更新订单状态失败:', error);
     return NextResponse.json(

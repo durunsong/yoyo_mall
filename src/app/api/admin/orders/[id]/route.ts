@@ -1,4 +1,4 @@
-import { cancelResponse } from '@/lib/server/cancel-order';
+import { updateOrder } from '@/lib/server/fulfillment';
 import { refundSummary } from '@/lib/payments/refund-ledger';
 import { orderShipping } from '@/lib/server/order-shipping';
 import { NextRequest, NextResponse } from 'next/server';
@@ -7,19 +7,6 @@ import { auth } from '@/lib/auth';
 import { prisma } from '@/lib/prisma';
 
 type RouteParams = { params: Promise<{ id: string }> };
-
-const updateSchema = z.object({
-  status: z.enum([
-    'PENDING',
-    'CONFIRMED',
-    'PROCESSING',
-    'SHIPPED',
-    'DELIVERED',
-    'CANCELLED',
-    'REFUNDED',
-  ]),
-  notes: z.string().max(500).optional(),
-});
 
 async function ensureAdmin() {
   const session = await auth();
@@ -96,9 +83,11 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
           },
           orderBy: { createdAt: 'desc' },
         },
+        actions: { orderBy: { createdAt: 'desc' } },
         shipments: {
           select: {
             id: true,
+            notification: true,
             trackingNumber: true,
             carrier: true,
             method: true,
@@ -162,31 +151,7 @@ export async function PUT(request: NextRequest, { params }: RouteParams) {
         { status: 403 },
       );
     }
-    const body = await request.json();
-    const data = updateSchema.parse(body);
-    if (data.status === 'CANCELLED') return await cancelResponse(id, session.user.id);
-
-    const order = await prisma.order.update({
-      include: { shippingAddress: true },
-      where: { id },
-      data: {
-        status: data.status,
-        notes: data.notes,
-      },
-    });
-
-    console.log('管理员更新订单状态:', {
-      orderId: order.id,
-      orderNumber: order.orderNumber,
-      adminId: session.user.id,
-      newStatus: data.status,
-    });
-
-    return NextResponse.json({
-      success: true,
-      message: '订单状态更新成功',
-      data: orderShipping(order),
-    });
+    return await updateOrder(id, session.user.id, await request.json().catch(() => null), true);
   } catch (error) {
     if (error instanceof z.ZodError) {
       return NextResponse.json(

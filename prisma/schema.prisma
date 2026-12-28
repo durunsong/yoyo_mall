@@ -539,6 +539,7 @@ model Inventory {
 
 // 订单模型
 model Order {
+  actions OrderAction[]
   cancelAfter DateTime?
   cancellationStartedAt DateTime?
   cancellationBy String?
@@ -693,7 +694,30 @@ model Payment {
 }
 
 // 物流信息
+model OrderAction {
+  id String @id
+  orderId String
+  order Order @relation(fields: [orderId], references: [id])
+  operator String
+  action String
+  reason String
+  result OrderStatus
+  createdAt DateTime @default(now())
+  @@index([orderId])
+  @@map("order_actions")
+}
+
+enum ShipmentNotice {
+  PENDING
+  SENDING
+  FAILED
+  SENT
+}
+
 model Shipment {
+  operationId      String?        @unique
+  notification     ShipmentNotice?
+  notifiedAt       DateTime?
   id               String         @id @default(cuid())
   orderId          String
   trackingNumber   String?

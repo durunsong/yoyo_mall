@@ -84,6 +84,7 @@ export async function GET(request: NextRequest) {
               email: true,
             },
           },
+          payments: { select: { status: true } },
           items: {
             include: {
               product: {
