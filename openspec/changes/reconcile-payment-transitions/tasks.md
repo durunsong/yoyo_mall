@@ -25,7 +25,7 @@
 ## 4. 集成验证
 
 - [x] 4.1 直接测试 applyStripePaymentTransition 以及 confirm、webhook 两个真实路由，隔离数据库核对响应与落库；与 #21 合并后重放支付及退款事件，保留签名验证和两类分发。执行 `pnpm exec jest --runInBand` 和 `pnpm type-check`，记录命令、实际结果和未验原因。
-- [ ] 4.2 按 [Design](design.md#context) 的入口复跑 AC1–AC3，逐条附脱敏结果并交给 #27；阻断项不标通过。
+- [x] 4.2 按 [Design](design.md#context) 的入口复跑 AC1–AC3，逐条附脱敏结果并交给 #27；阻断项不标通过。
 
 ## 本地验收
 
@@ -36,3 +36,5 @@ main `bd920c7` + #19 `d8ceb5b`，Node 22 / PostgreSQL 18.1 / Next 16.3.3。`stri
 - AC3：券更新故障导致整笔回滚，确认与回调并发重放均成功，仅一次核销。签名失败 400，无写入。新增迁移仅隔离库演练，Prisma diff 无差异。`pnpm exec jest --runInBand --silent` 分库共 145 通过，`pnpm type-check`、Prisma validate、`pnpm build`、双语 532 及缺键注入通过；`pnpm exec eslint src --no-fix` 0 错误、275 警告。Chrome 通过 shipping、reservations、cart-sync、history、variant-selection。#21 共同回归及前台完整换卡链路未据此勾选。
 
 #21 联调：支付与退款共用 webhook，回归命令与结果见 [退款验证](../reconcile-refund-operations/tasks.md)。
+
+#22 联调：Chrome 从账户补付进入结算，SDK 替身先换卡失败，原页面再提交后仅查单，延迟入账后显示订单号；结合上方真实路由并发、事务失败和重放证据核对 AC1–AC3。渠道实测不在此替代。

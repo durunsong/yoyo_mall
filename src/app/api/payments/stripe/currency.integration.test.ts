@@ -96,6 +96,8 @@ integration('cart → order → payment → refund (PostgreSQL and test Stripe t
       await prisma.coupon.create({ data: { code: couponCode, name: 'Test', type: 'FIXED_AMOUNT', value: insurance } });
       const { quote } = await (await order(post({ ...body, couponCode }))).json();
       const { data: created } = await (await order(post({ ...body, couponCode, quoteId: quote.id }))).json();
+      const purchased = await prisma.orderItem.findFirstOrThrow({ where: { orderId: created.id } });
+      expect(purchased.sourceCartItemId).toBe(recovered.data.items[0].id);
       const total = price;
       expect(created.currency).toBe(currency);
       expect(Number(created.totalAmount)).toBe(total);

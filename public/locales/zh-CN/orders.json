@@ -40,6 +40,7 @@
     "total": "总计"
   },
   "actions": {
+    "checkPayment": "查询付款进度",
     "payNow": "立即付款",
     "trackShipment": "查看物流",
     "reviewProduct": "评价商品",

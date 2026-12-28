@@ -1,4 +1,16 @@
 {
+  "result": {
+    "processing": "Checking payment status",
+    "missing": "Order unavailable",
+    "login": "Sign in",
+    "retry": "Check again",
+    "declined": "Payment not completed. Review your payment method.",
+    "timeout": "Unable to check payment. Do not pay again.",
+    "cancelled": "Order cancelled",
+    "refunded": "Payment refunded",
+    "cleanup": "Your payment is complete. Retry updating your cart.",
+    "review": "Please review your cart. Items have been kept."
+  },
   "quote": {
     "estimate": "Estimate only · choose a destination to calculate fees.",
     "review": "Review total",

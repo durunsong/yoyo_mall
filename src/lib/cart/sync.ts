@@ -99,6 +99,11 @@ export async function withCartLock<T>(action: () => Promise<T>): Promise<T> {
   return navigator.locks ? navigator.locks.request('yoyo-cart', action) : action();
 }
 
+export async function refreshAfterPurchase() {
+  channel?.postMessage('refresh');
+  await refreshCart();
+}
+
 export async function refreshCart() {
   const session = generation;
   if (pending) return false;

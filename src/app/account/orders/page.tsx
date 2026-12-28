@@ -33,6 +33,7 @@ import { normalizeMoney } from '@/lib/money';
 interface Order {
   id: string;
   orderNumber: string;
+  payments?: { status: string }[];
   status: string;
   totalAmount: number;
   currency: string;
@@ -443,13 +444,17 @@ export default function OrdersPage() {
 
                   {/* 订单操作按钮 */}
                   <div className="mt-4 flex gap-2">
-                    {order.status === 'PENDING' && (
+                    {order.status === 'PENDING' && (order.payments?.some(row => row.status === 'PROCESSING') ? (
+                      <Button variant="outline" size="sm" asChild>
+                        <Link href={`/checkout/success?orderId=${order.id}`}>{t('actions.checkPayment')}</Link>
+                      </Button>
+                    ) : (
                       <Button variant="outline" size="sm" asChild>
                         <Link href={`/checkout?orderId=${order.id}`}>
                           {t('actions.payNow')}
                         </Link>
                       </Button>
-                    )}
+                    ))}
                     {order.status === 'SHIPPED' && (
                       <Button variant="outline" size="sm" asChild>
                         <Link href={detailHref(order.id)} onClick={() => remember(order.id)}>

@@ -321,7 +321,7 @@ export async function POST(request: NextRequest) {
         if (data.billingAddressId && !(await tx.address.findFirst({ where: { userId, id: data.billingAddressId } }))) {
           throw new PricingError('BILLING_ADDRESS_NOT_FOUND');
         }
-        await checkCart(tx, userId, data.items);
+        const sourceCart = await checkCart(tx, userId, data.items);
         const basket = await priceBasket(tx, market, data.items, data.couponCode);
         const quote = await reviewQuote(tx, userId, data, market, basket);
         if (quote) return { quote };
@@ -360,6 +360,7 @@ export async function POST(request: NextRequest) {
           const reservation = await reserveLine(tx, item);
           lines.push({
             orderId: newOrder.id,
+            sourceCartItemId: sourceCart.find(row => row.productId === item.productId && row.variantId === (item.variantId ?? null))?.id,
             productId: item.productId,
             variantId: item.variantId,
             quantity: item.quantity,

@@ -8,6 +8,7 @@ import { isCheckoutAmount } from '@/lib/payments/stripe-transition';
 // 创建支付意图验证
 const createPaymentIntentSchema = z.object({
   orderId: z.string().min(1, '订单ID不能为空'),
+  resume: z.boolean().optional(),
   returnUrl: z.string().url('返回URL格式不正确').optional(),
 });
 
@@ -23,7 +24,7 @@ export async function POST(request: NextRequest) {
     }
 
     const body = await request.json();
-    const { orderId } = createPaymentIntentSchema.parse(body);
+    const { orderId, resume } = createPaymentIntentSchema.parse(body);
 
     // 获取订单详情
     const order = await prisma.order.findFirst({
@@ -70,6 +71,10 @@ export async function POST(request: NextRequest) {
         { success: false, error: 'INVALID_AMOUNT', message: '订单币种或金额无效' },
         { status: 400 },
       );
+    }
+    if (resume) {
+      const marked = await prisma.order.updateMany({ where: { id: orderId, userId: session.user.id, status: 'PENDING' }, data: { resumedPayment: true } });
+      if (!marked.count) return NextResponse.json({ success: false, error: 'INVALID_ORDER_STATUS' }, { status: 409 });
     }
     const payment = await initializeStripe(order);
     return NextResponse.json({

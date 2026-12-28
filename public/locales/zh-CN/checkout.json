@@ -1,4 +1,16 @@
 {
+  "result": {
+    "processing": "正在查询付款状态",
+    "missing": "无法查看该订单",
+    "login": "重新登录",
+    "retry": "重新查询",
+    "declined": "尚未完成付款，请核对支付方式。",
+    "timeout": "暂时无法核对付款，请勿重复支付。",
+    "cancelled": "订单已取消",
+    "refunded": "已退款",
+    "cleanup": "已完成付款，请重试更新购物车。",
+    "review": "已保留商品，请核对购物车。"
+  },
   "quote": {
     "estimate": "仅为估算，选择目的地后计算费用。",
     "review": "核对费用",

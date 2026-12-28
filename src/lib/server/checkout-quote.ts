@@ -39,6 +39,7 @@ export async function checkCart(db: Client, userId: string, lines: Lines) {
   ) {
     throw new PricingError('CART_CHANGED');
   }
+  return cart;
 }
 
 export async function priceBasket(
