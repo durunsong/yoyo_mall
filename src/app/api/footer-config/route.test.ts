@@ -14,18 +14,38 @@ import prisma from '@/lib/prisma';
 import { GET } from '@/app/api/footer-config/route';
 
 describe('GET /api/footer-config', () => {
-  it('returns empty public configuration when storage is unavailable', async () => {
-    jest.mocked(prisma.footerSection.findMany).mockRejectedValueOnce(
-      new Error('DATABASE_URL is missing'),
-    );
+  it('returns a retryable error when storage is unavailable', async () => {
+    jest
+      .mocked(prisma.footerSection.findMany)
+      .mockRejectedValueOnce(new Error('DATABASE_URL is missing'));
 
-    const response = await GET({ url: 'http://localhost/api/footer-config' } as NextRequest);
+    const response = await GET({
+      url: 'http://localhost/api/footer-config',
+    } as NextRequest);
 
+    expect(response.status).toBe(503);
+    await expect(response.json()).resolves.not.toHaveProperty('contacts');
+  });
+  it('does not publish unverified contacts or empty sections', async () => {
+    jest
+      .mocked(prisma.footerSection.findMany)
+      .mockResolvedValueOnce([{ links: [] }] as never);
+    jest.mocked(prisma.footerSocial.findMany).mockResolvedValueOnce([]);
+    jest
+      .mocked(prisma.footerContact.findMany)
+      .mockResolvedValueOnce([
+        {
+          id: 'seed',
+          value: 'support@yoyomall.com',
+          type: 'email',
+          isActive: true,
+        },
+      ] as never);
+    const response = await GET({} as NextRequest);
     expect(response.status).toBe(200);
-    await expect(response.json()).resolves.toEqual({
-      sections: [],
+    await expect(response.json()).resolves.toMatchObject({
       contacts: [],
-      socials: [],
+      sections: [],
     });
   });
 });
