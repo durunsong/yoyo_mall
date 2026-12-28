@@ -1,3 +1,4 @@
+import { acceptsReviews } from '@/lib/server/reviews';
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { Prisma } from '@prisma/client';
@@ -100,6 +101,7 @@ export async function GET(request: NextRequest) {
                   id: true,
                   name: true,
                   slug: true,
+                  status: true,
                   images: {
                     select: { url: true, alt: true },
                     take: 1,
@@ -171,9 +173,17 @@ export async function GET(request: NextRequest) {
       hasPrev: query.page > 1,
     };
 
+    const enabled = orders.some(order => order.status === 'DELIVERED') && await acceptsReviews().catch(() => false);
     return NextResponse.json({
       success: true,
-      data: orders.map(orderShipping),
+      data: orders.map(order => ({
+        ...orderShipping(order),
+        items: order.items.map(item => ({
+          ...item,
+          reviewHref: enabled && order.status === 'DELIVERED' && item.product?.status === 'PUBLISHED'
+            ? `/products/${encodeURIComponent(item.product.id)}?tab=reviews#reviews` : null,
+        })),
+      })),
       pagination,
       filters: {
         status: query.status,

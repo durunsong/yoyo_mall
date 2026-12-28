@@ -6,13 +6,15 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { auth } from '@/lib/auth';
 import { prisma } from '@/lib/prisma';
+import { acceptsReviews, published, reviewStats } from '@/lib/server/reviews';
+import { Prisma } from '@prisma/client';
 import { z } from 'zod';
 
 /**
  * 创建评价验证schema
  */
 const createReviewSchema = z.object({
-  rating: z.number().min(1).max(5),
+  rating: z.number().int().min(1).max(5),
   title: z.string().min(1).max(200).optional(),
   content: z.string().min(1).max(2000).optional(),
   images: z.array(z.string().url()).max(5).optional(),
@@ -30,21 +32,22 @@ export async function GET(
 
     // 解析查询参数
     const { searchParams } = new URL(request.url);
-    const page = parseInt(searchParams.get('page') || '1');
-    const limit = parseInt(searchParams.get('limit') || '10');
-    const rating = searchParams.get('rating');
-    const sortBy = searchParams.get('sortBy') || 'createdAt';
-    const sortOrder = searchParams.get('sortOrder') || 'desc';
-
-    // 构建筛选条件
-    const where: any = {
-      productId,
-      isPublished: true,
-    };
-
-    if (rating) {
-      where.rating = parseInt(rating);
-    }
+    const input = z
+      .object({
+        page: z.coerce.number().int().min(1).max(21474836).default(1),
+        limit: z.coerce.number().int().min(1).max(100).default(10),
+        rating: z.coerce.number().int().min(1).max(5).optional(),
+        sortBy: z.enum(['createdAt', 'rating']).default('createdAt'),
+        sortOrder: z.enum(['asc', 'desc']).default('desc'),
+      })
+      .safeParse(Object.fromEntries(searchParams));
+    if (!input.success)
+      return NextResponse.json(
+        { success: false, error: 'INVALID_FILTER' },
+        { status: 400 },
+      );
+    const { page, limit, rating, sortBy, sortOrder } = input.data;
+    const where = { productId, ...published, rating };
 
     // 计算分页
     const skip = (page - 1) * limit;
@@ -55,7 +58,7 @@ export async function GET(
         where,
         skip,
         take: limit,
-        orderBy: { [sortBy]: sortOrder },
+        orderBy: [{ [sortBy]: sortOrder }, { id: 'desc' }],
         include: {
           user: {
             select: {
@@ -67,46 +70,8 @@ export async function GET(
         },
       }),
       prisma.review.count({ where }),
-      // 获取评分统计
-      prisma.review.groupBy({
-        by: ['rating'],
-        where: {
-          productId,
-          isPublished: true,
-        },
-        _count: {
-          rating: true,
-        },
-      }),
+      reviewStats([productId]),
     ]);
-
-    // 计算平均评分
-    const allReviews = await prisma.review.findMany({
-      where: {
-        productId,
-        isPublished: true,
-      },
-      select: {
-        rating: true,
-      },
-    });
-
-    const averageRating = allReviews.length > 0
-      ? allReviews.reduce((sum, r) => sum + r.rating, 0) / allReviews.length
-      : 0;
-
-    // 统计各星级数量
-    const ratingDistribution = {
-      5: 0,
-      4: 0,
-      3: 0,
-      2: 0,
-      1: 0,
-    };
-
-    stats.forEach((stat) => {
-      ratingDistribution[stat.rating as keyof typeof ratingDistribution] = stat._count.rating;
-    });
 
     return NextResponse.json({
       success: true,
@@ -119,11 +84,7 @@ export async function GET(
           totalPages: Math.ceil(total / limit),
           hasMore: page < Math.ceil(total / limit),
         },
-        statistics: {
-          averageRating: Number(averageRating.toFixed(1)),
-          totalReviews: allReviews.length,
-          ratingDistribution,
-        },
+        statistics: stats.get(productId),
       },
     });
   } catch (error) {
@@ -167,32 +128,21 @@ export async function POST(
       );
     }
 
+    if (!(await acceptsReviews()))
+      return NextResponse.json(
+        { success: false, error: 'REVIEWS_DISABLED' },
+        { status: 403 },
+      );
     // 验证商品是否存在
     const product = await prisma.product.findUnique({
-      where: { id: productId },
+      where: { id: productId, status: 'PUBLISHED' },
+      select: { id: true },
     });
 
     if (!product) {
       return NextResponse.json(
         { success: false, error: '商品不存在' },
         { status: 404 },
-      );
-    }
-
-    // 检查用户是否已经评价过
-    const existingReview = await prisma.review.findUnique({
-      where: {
-        productId_userId: {
-          productId,
-          userId: user.id,
-        },
-      },
-    });
-
-    if (existingReview) {
-      return NextResponse.json(
-        { success: false, error: '您已经评价过该商品' },
-        { status: 400 },
       );
     }
 
@@ -211,41 +161,43 @@ export async function POST(
     const body = await request.json();
     const validatedData = createReviewSchema.parse(body);
 
-    // 创建评价
-    const review = await prisma.review.create({
-      data: {
-        productId,
-        userId: user.id,
-        rating: validatedData.rating,
-        title: validatedData.title,
-        content: validatedData.content,
-        images: validatedData.images || [],
-        isVerified: !!hasPurchased, // 购买过的用户标记为已验证
-        isPublished: true,
-      },
-      include: {
-        user: {
-          select: {
-            id: true,
-            name: true,
-            avatar: true,
-          },
+    const include = {
+      user: { select: { id: true, name: true, avatar: true } },
+    };
+    try {
+      const review = await prisma.review.create({
+        data: {
+          ...validatedData,
+          images: validatedData.images ?? [],
+          productId,
+          userId: user.id,
+          isVerified: !!hasPurchased,
+          isPublished: true,
         },
-      },
-    });
-
-    console.log('用户创建评价:', {
-      userId: user.id,
-      productId,
-      reviewId: review.id,
-      rating: review.rating,
-    });
-
-    return NextResponse.json({
-      success: true,
-      message: '评价发表成功',
-      data: review,
-    });
+        include,
+      });
+      return NextResponse.json({ success: true, data: review });
+    } catch (error) {
+      if (
+        !(error instanceof Prisma.PrismaClientKnownRequestError) ||
+        error.code !== 'P2002'
+      )
+        throw error;
+      const existing = await prisma.review.findUnique({
+        where: { productId_userId: { productId, userId: user.id } },
+        include,
+      });
+      if (!existing?.isPublished)
+        return NextResponse.json(
+          { success: false, error: 'REVIEW_UNAVAILABLE' },
+          { status: 409 },
+        );
+      return NextResponse.json({
+        success: true,
+        replayed: true,
+        data: existing,
+      });
+    }
   } catch (error) {
     console.error('创建评价失败:', error);
 
@@ -268,5 +220,3 @@ export async function POST(
     );
   }
 }
-
-

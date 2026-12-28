@@ -1,4 +1,5 @@
 import 'server-only';
+import { published, reviewStats } from './reviews';
 
 import { optionQuery, productOptions } from './variants';
 import { Prisma } from '@prisma/client';
@@ -15,10 +16,6 @@ const homepageProductInclude = Prisma.validator<Prisma.ProductInclude>()({
   inventory: {
     select: { quantity: true, reservedQuantity: true, lowStockThreshold: true },
   },
-  reviews: {
-    select: { rating: true },
-    take: 10,
-  },
 });
 
 const productDetailInclude = Prisma.validator<Prisma.ProductInclude>()({
@@ -34,6 +31,7 @@ const productDetailInclude = Prisma.validator<Prisma.ProductInclude>()({
     select: { quantity: true, reservedQuantity: true, lowStockThreshold: true },
   },
   reviews: {
+    where: published,
     include: {
       user: {
         select: { id: true, name: true, avatar: true },
@@ -43,7 +41,7 @@ const productDetailInclude = Prisma.validator<Prisma.ProductInclude>()({
     take: 20,
   },
   _count: {
-    select: { reviews: true, variants: true },
+    select: { variants: true },
   },
 });
 
@@ -88,19 +86,18 @@ export interface ProductListResult {
   };
 }
 
-function mapHomepageProduct(product: RawHomepageProduct): HomepageProduct {
+async function mapCards(products: RawHomepageProduct[]) {
+  const stats = await reviewStats(products.map(product => product.id));
+  return products.map(product => mapHomepageProduct(product, stats.get(product.id)!));
+}
+
+function mapHomepageProduct(product: RawHomepageProduct, stats: {averageRating: number; totalReviews: number}): HomepageProduct {
   const availableQuantity = product.inventory
     ? Math.max(0, product.inventory.quantity - product.inventory.reservedQuantity)
     : 0;
 
   const { variants, requiresVariant } = productOptions(product);
   const inStock = requiresVariant ? variants.some(v => v.inStock) : !product.trackInventory || product.allowOutOfStock || availableQuantity > 0;
-
-  const averageRating =
-    product.reviews.length > 0
-      ? product.reviews.reduce((sum, review) => sum + review.rating, 0) /
-        product.reviews.length
-      : 0;
 
   return {
     id: product.id,
@@ -113,8 +110,8 @@ function mapHomepageProduct(product: RawHomepageProduct): HomepageProduct {
     shortDesc: product.shortDesc,
     image: product.images[0]?.url,
     images: product.images,
-    rating: Number(averageRating.toFixed(1)),
-    reviews: product.reviews.length,
+    rating: stats.averageRating,
+    reviews: stats.totalReviews,
     inStock,
     availableQuantity,
     allowOutOfStock: product.allowOutOfStock,
@@ -148,14 +145,11 @@ export async function getHomepageProducts(limit = 10, ids?: string[]): Promise<H
       ...(ids && { id: { in: ids } }),
       ...availableProducts(),
     },
-    include: {
-      ...homepageProductInclude,
-      reviews: { ...homepageProductInclude.reviews, where: { isPublished: true } },
-    },
+    include: homepageProductInclude,
     orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
     take: limit,
   });
-  return products.map(mapHomepageProduct);
+  return await mapCards(products);
 }
 
 export async function getDiscountedProducts(limit = 20): Promise<HomepageProduct[]> {
@@ -185,14 +179,14 @@ export async function getDiscountedProducts(limit = 20): Promise<HomepageProduct
       })
       .slice(0, limit);
 
-    return discounted.map(mapHomepageProduct);
+    return await mapCards(discounted);
   } catch (error) {
     console.warn('[catalog] Falling back to an empty deals product list:', error);
     return [];
   }
 }
 
-function mapProductDetail(product: RawProductDetail): ProductDetailData {
+async function mapProductDetail(product: RawProductDetail): Promise<ProductDetailData> {
   const availableQuantity = product.inventory
     ? Math.max(0, product.inventory.quantity - product.inventory.reservedQuantity)
     : 0;
@@ -200,11 +194,7 @@ function mapProductDetail(product: RawProductDetail): ProductDetailData {
   const options = productOptions(product);
   const inStock = options.requiresVariant ? options.variants.some(v => v.inStock) : !product.trackInventory || product.allowOutOfStock || availableQuantity > 0;
   const isLowStock = !product.allowOutOfStock && availableQuantity > 0 && availableQuantity <= lowStockThreshold;
-  const averageRating =
-    product.reviews.length > 0
-      ? product.reviews.reduce((sum, review) => sum + review.rating, 0) / product.reviews.length
-      : 0;
-
+  const stats = (await reviewStats([product.id])).get(product.id)!;
   return {
     id: product.id,
     name: product.name,
@@ -240,8 +230,8 @@ function mapProductDetail(product: RawProductDetail): ProductDetailData {
     allowOutOfStock: product.allowOutOfStock,
     inStock,
     isLowStock,
-    averageRating: Number(averageRating.toFixed(1)),
-    reviewCount: product._count.reviews,
+    averageRating: stats.averageRating,
+    reviewCount: stats.totalReviews,
     reviews: product.reviews.map((review) => ({
       id: review.id,
       rating: review.rating,
@@ -263,7 +253,7 @@ export async function getProductDetail(productId: string): Promise<ProductDetail
       where: { id: productId, status: 'PUBLISHED' },
       include: productDetailInclude,
     });
-    return product ? mapProductDetail(product) : null;
+    return product ? await mapProductDetail(product) : null;
   } catch (error) {
     console.warn('[catalog] Falling back to an unavailable product detail:', error);
     return null;
@@ -287,7 +277,7 @@ export async function getRelatedProducts(options: {
       take: options.limit,
     });
 
-    return products.map(mapHomepageProduct);
+    return await mapCards(products);
   } catch (error) {
     console.warn('[catalog] Falling back to an empty related product list:', error);
     return [];
@@ -380,7 +370,7 @@ export async function getProductList(query: ProductListQuery): Promise<ProductLi
 
     return {
       status: invalid ? 'invalid-category' : 'ready',
-      products: products.map(mapHomepageProduct),
+      products: await mapCards(products),
       pagination,
       appliedFilters: {
         search: query.search,

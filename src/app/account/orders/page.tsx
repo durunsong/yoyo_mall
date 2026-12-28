@@ -41,7 +41,8 @@ interface Order {
     id: string;
     quantity: number;
     unitPrice: number;
-    product: {
+    reviewHref: string | null;
+    product: null | {
       id: string;
       name: string;
       images: { url: string; alt: string }[];
@@ -185,7 +186,7 @@ export default function OrdersPage() {
     const matchesSearch =
       order.orderNumber.toLowerCase().includes(lowerCaseQuery) ||
       order.items.some((item) =>
-        item.product.name.toLowerCase().includes(lowerCaseQuery),
+        item.product?.name.toLowerCase().includes(lowerCaseQuery),
       );
 
     return matchesSearch;
@@ -432,10 +433,10 @@ export default function OrdersPage() {
                         <div className="relative h-16 w-16 overflow-hidden rounded-md bg-gray-100">
                           <Image
                             src={
-                              item.product.images?.[0]?.url ||
+                              item.product?.images?.[0]?.url ||
                               'https://via.placeholder.com/64'
                             }
-                            alt={item.product.name}
+                            alt={item.product?.name ?? t('detail.unknownProduct')}
                             fill
                             className="object-cover"
                           />
@@ -443,11 +444,16 @@ export default function OrdersPage() {
                         <div className="flex flex-1 items-center justify-between">
                           <div>
                             <p className="font-medium text-gray-900 line-clamp-1">
-                              {item.product.name}
+                              {item.product?.name ?? t('detail.unknownProduct')}
                             </p>
                             <p className="text-sm text-gray-600">
                               {t('order.quantity', { count: item.quantity })}
                             </p>
+                            {item.reviewHref && (
+                              <Link href={item.reviewHref} className="text-sm text-primary underline" aria-label={`${t('actions.reviewProduct')}: ${item.product?.name}`}>
+                                {t('actions.reviewProduct')}
+                              </Link>
+                            )}
                           </div>
                           <p className="font-medium text-gray-900">
                             {formatCurrency(item.unitPrice * item.quantity, order.currency)}
@@ -470,13 +476,6 @@ export default function OrdersPage() {
                       <Button variant="outline" size="sm" asChild>
                         <Link href={`/account/orders/${order.id}`}>
                           {t('actions.trackShipment')}
-                        </Link>
-                      </Button>
-                    )}
-                    {order.status === 'DELIVERED' && (
-                      <Button variant="outline" size="sm" asChild>
-                        <Link href={`/account/orders/${order.id}`}>
-                          {t('actions.reviewProduct')}
                         </Link>
                       </Button>
                     )}

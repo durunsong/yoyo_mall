@@ -1,3 +1,4 @@
+import { published, reviewStats } from '@/lib/server/reviews';
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { auth } from '@/lib/auth';
@@ -65,6 +66,7 @@ export async function GET(
           select: { quantity: true, reservedQuantity: true, lowStockThreshold: true },
         },
         reviews: {
+            where: published,
           include: {
             user: {
               select: { id: true, name: true, avatar: true },
@@ -74,7 +76,7 @@ export async function GET(
           take: 10,
         },
         _count: {
-          select: { reviews: true },
+          select: { reviews: { where: published } },
         },
       },
     });
@@ -87,9 +89,7 @@ export async function GET(
     }
 
     // 计算平均评分
-    const averageRating = product.reviews.length > 0
-      ? product.reviews.reduce((acc, review) => acc + review.rating, 0) / product.reviews.length
-      : 0;
+    const { averageRating } = (await reviewStats([id])).get(id)!;
 
     // 计算库存信息
     const availableQuantity = product.inventory

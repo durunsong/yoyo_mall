@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
 import Image from 'next/image';
 import {
   Heart,
@@ -308,6 +309,7 @@ export function ProductDetailClient({
   const recommendationLimit = settings.productDetailConfig.recommendations.limit;
   const recommendationsEnabled = settings.productDetailConfig.recommendations.enabled;
   const shareConfig = settings.productDetailConfig.share;
+  const reviewTab = useSearchParams()?.get('tab') === 'reviews';
   const reviewsConfig = settings.productDetailConfig.reviews;
   const fallbackAvailableQuantity = product.availableQuantity ?? product.inventory?.quantity ?? 0;
   const derivedPrice = selected?.price ?? realtimeData?.price ?? Number(product.price);
@@ -1015,7 +1017,7 @@ export function ProductDetailClient({
             </Card>
 
             <div className="space-y-6">
-              <Tabs defaultValue="description">
+              <Tabs key={String(reviewTab)} defaultValue={reviewTab && reviewsConfig.enabled ? 'reviews' : 'description'}>
                 <TabsList>
                   <TabsTrigger value="description">
                     {tProduct('description') || 'Description'}
@@ -1061,15 +1063,9 @@ export function ProductDetailClient({
 
                 {reviewsConfig.enabled && (
                   <TabsContent value="reviews" className="mt-6">
-                    {hasReviews ? (
+                    <div id="reviews" className="scroll-mt-24">
                       <ProductReviews productId={product.id} />
-                    ) : (
-                      <Card>
-                        <CardContent className="p-6 text-sm text-gray-500">
-                          {tProduct('noReviewsYet') || tProduct('noReviews') || fallback('noFeedback')}
-                        </CardContent>
-                      </Card>
-                    )}
+                    </div>
                   </TabsContent>
                 )}
               </Tabs>
