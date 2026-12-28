@@ -2,12 +2,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { auth } from '@/lib/auth';
 import { prisma } from '@/lib/prisma';
-import {
-  confirmPayment,
-  createPaymentIntent,
-  getOrCreateStripeCustomer,
-} from '@/lib/stripe';
-import { isPaymentIntentAmountMatching, isCheckoutAmount } from '@/lib/payments/stripe-transition';
+import { initializeStripe, InitializationError } from '@/lib/payments/initialize-stripe';
+import { isCheckoutAmount } from '@/lib/payments/stripe-transition';
 
 // 创建支付意图验证
 const createPaymentIntentSchema = z.object({
@@ -27,7 +23,7 @@ export async function POST(request: NextRequest) {
     }
 
     const body = await request.json();
-    const { orderId, returnUrl } = createPaymentIntentSchema.parse(body);
+    const { orderId } = createPaymentIntentSchema.parse(body);
 
     // 获取订单详情
     const order = await prisma.order.findFirst({
@@ -75,149 +71,13 @@ export async function POST(request: NextRequest) {
         { status: 400 },
       );
     }
-    const matchesOrder = (intent: { amount: number; currency: string }) =>
-      isPaymentIntentAmountMatching({
-        stripeAmountInMinorUnits: intent.amount,
-        stripeCurrency: intent.currency,
-        storedAmount: amount,
-        storedCurrency: order.currency,
-      });
-    const mismatch = () => NextResponse.json(
-      { success: false, error: 'PAYMENT_AMOUNT_MISMATCH', message: '支付金额或币种与订单不符，请联系支持' },
-      { status: 409 },
-    );
-
-    // 检查是否已有未完成的支付记录
-    const existingPayment = await prisma.payment.findFirst({
-      where: {
-        orderId: order.id,
-        status: { in: ['PENDING', 'PROCESSING'] },
-      },
-    });
-
-    if (existingPayment && existingPayment.providerTransactionId) {
-      // Older intents can have the correct local total but the wrong Stripe units.
-      if (!existingPayment.amount.equals(order.totalAmount) ||
-          existingPayment.currency.toUpperCase() !== order.currency.toUpperCase()) return mismatch();
-      const existingIntent = await confirmPayment(existingPayment.providerTransactionId);
-      if (existingIntent.data && !matchesOrder(existingIntent.data)) return mismatch();
-      const clientSecret = existingIntent.data?.clientSecret;
-      if (!clientSecret) {
-        return NextResponse.json(
-          {
-            success: false,
-            error: 'PAYMENT_INTENT_UNAVAILABLE',
-            message: '支付意图缺少客户端密钥，请重试',
-          },
-          { status: 409 },
-        );
-      }
-
-      return NextResponse.json({
-        success: true,
-        message: '使用现有支付意图',
-        data: {
-          clientSecret,
-          paymentId: existingPayment.id,
-          paymentIntentId: existingPayment.providerTransactionId,
-          amount: Number(order.totalAmount),
-          currency: order.currency,
-        },
-      });
-    }
-
-    // 获取或创建Stripe客户
-    const customerResult = await getOrCreateStripeCustomer({
-      userId: session.user.id,
-      email: order.user.email!,
-      name: order.user.name || undefined,
-    });
-
-    if (!customerResult.success || !customerResult.data) {
-      return NextResponse.json(
-        {
-          success: false,
-          error: 'CUSTOMER_CREATION_FAILED',
-          message: '创建支付客户失败',
-        },
-        { status: 500 },
-      );
-    }
-
-    // 创建支付意图
-    const paymentIntentResult = await createPaymentIntent({
-      amount: Number(order.totalAmount),
-      currency: order.currency.toLowerCase(),
-      orderId: order.id,
-      customerId: customerResult.data.id,
-      metadata: {
-        userId: session.user.id,
-        orderNumber: order.orderNumber,
-        itemCount: order.items.length.toString(),
-      },
-      idempotencyKey: `order:${order.id}`,
-    });
-
-    if (!paymentIntentResult.success || !paymentIntentResult.data) {
-      return NextResponse.json(
-        {
-          success: false,
-          error: 'PAYMENT_INTENT_FAILED',
-          message: '创建支付意图失败',
-          details: paymentIntentResult.error,
-        },
-        { status: 500 },
-      );
-    }
-
-    if (!matchesOrder(paymentIntentResult.data)) return mismatch();
-    if (!paymentIntentResult.data.clientSecret) {
-      return NextResponse.json(
-        {
-          success: false,
-          error: 'PAYMENT_INTENT_UNAVAILABLE',
-          message: '支付意图缺少客户端密钥，请重试',
-        },
-        { status: 502 },
-      );
-    }
-
-    // 在数据库中记录支付记录
-    const payment = await prisma.payment.create({
-      data: {
-        orderId: order.id,
-        paymentMethod: 'CREDIT_CARD',
-        provider: 'stripe',
-        providerTransactionId: paymentIntentResult.data.paymentIntentId,
-        amount: Number(order.totalAmount),
-        currency: order.currency,
-        status: 'PENDING',
-        metadata: {
-          clientSecret: paymentIntentResult.data.clientSecret,
-          customerId: customerResult.data.id,
-          returnUrl,
-        },
-      },
-    });
-
-    console.log('支付意图创建成功:', {
-      orderId: order.id,
-      orderNumber: order.orderNumber,
-      paymentId: payment.id,
-      paymentIntentId: paymentIntentResult.data.paymentIntentId,
-      amount: Number(order.totalAmount),
-      currency: order.currency,
-      userId: session.user.id,
-    });
-
+    const payment = await initializeStripe(order);
     return NextResponse.json({
       success: true,
-      message: '支付意图创建成功',
+      message: '支付意图已就绪',
       data: {
-        clientSecret: paymentIntentResult.data.clientSecret,
-        paymentId: payment.id,
-        paymentIntentId: paymentIntentResult.data.paymentIntentId,
-        amount: Number(order.totalAmount),
+        ...payment,
+        amount,
         currency: order.currency,
         order: {
           id: order.id,
@@ -233,7 +93,10 @@ export async function POST(request: NextRequest) {
       },
     });
   } catch (error) {
-    console.error('创建支付意图失败:', error);
+    if (error instanceof InitializationError) return NextResponse.json(
+      { success: false, error: error.code }, { status: error.status },
+    );
+    console.error('创建支付意图失败:', error instanceof Error ? error.name : 'unknown');
 
     if (error instanceof z.ZodError) {
       return NextResponse.json(

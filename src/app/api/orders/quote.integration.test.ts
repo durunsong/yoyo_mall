@@ -111,6 +111,84 @@ integration('order review with disposable PostgreSQL', () => {
     expect(rows.map(row => Number(row.unitPrice))).toEqual([40, 60]);
     for (const [i, row] of rows.entries()) expect(row.productSnapshot).toMatchObject({ sku: variants[i].sku, variant: { id: variants[i].id } });
   });
+  it('replays concurrent two-line purchases; changes must be confirmed again and new purchases remain valid', async () => {
+    const { send, line, body, product } = await fixture();
+    const second = await prisma.product.create({
+      data: {
+        name: 'Second',
+        sku: randomUUID(),
+        slug: randomUUID(),
+        price: 10,
+        status: 'PUBLISHED',
+        categoryId: product.categoryId,
+        weight: 0,
+        inventory: { create: { quantity: 10 } },
+      },
+    });
+    await prisma.cartItem.create({
+      data: { userId: line.userId, productId: second.id, quantity: 1 },
+    });
+    const items = [...body.items, { productId: second.id, quantity: 1 }];
+    const { quote } = await send({ items });
+    const input = { items, quoteId: quote.id };
+    const copies = await Promise.all([send(input), send(input), send(input)]);
+    const id = copies.find(c => c.success)?.data.id;
+    expect(id).toBeTruthy();
+    for (const copy of copies) expect(copy.data?.id).toBe(id);
+    expect(
+      (await send({ ...input, items: [...items].reverse() })).data.id,
+    ).toBe(id);
+    process.env.PAUSE_CHECKOUT_ATTEMPTS = '1';
+    try {
+      expect((await send(input)).data.id).toBe(id);
+      expect((await send({ items })).status).toBe(503);
+    } finally {
+      delete process.env.PAUSE_CHECKOUT_ATTEMPTS;
+    }
+    expect(await prisma.order.count({ where: { userId: line.userId } })).toBe(
+      1,
+    );
+    expect(
+      (
+        await prisma.inventory.findMany({
+          where: { productId: { in: [product.id, second.id] } },
+        })
+      )
+        .map(r => r.reservedQuantity)
+        .sort(),
+    ).toEqual([1, 2]);
+    for (const change of [
+      { shippingAddress: { ...body.shippingAddress, city: 'Other' } },
+      { couponCode: 'other' },
+      { items: [items[1]] },
+    ])
+      expect(await send({ ...input, ...change })).toMatchObject({
+        status: 409,
+        error: 'ATTEMPT_CHANGED',
+      });
+    const next = await send({ items });
+    const again = await send({ items, quoteId: next.quote.id });
+    expect(again.status).toBe(201);
+    expect(again.data.id).not.toBe(id);
+    (auth as jest.Mock).mockResolvedValue({ user: { id: randomUUID() } });
+    expect((await send(input)).data).toBeUndefined();
+  });
+  it('rolls back attempt, quote consumption and reservations on a failed line write', async () => {
+    const { send, untouched } = await fixture();
+    const { quote } = await send();
+    await prisma.$executeRawUnsafe(
+      `ALTER TABLE order_items ADD CONSTRAINT test_reject_items CHECK (false) NOT VALID`,
+    );
+    try {
+      expect((await send({ quoteId: quote.id })).success).toBe(false);
+      await untouched();
+    } finally {
+      await prisma.$executeRawUnsafe(
+        `ALTER TABLE order_items DROP CONSTRAINT test_reject_items`,
+      );
+    }
+    expect((await send({ quoteId: quote.id })).status).toBe(201);
+  });
   it('requires confirmation even at exact free and weight boundaries; does not reprice old orders', async () => {
     const { send, untouched, key } = await fixture();
     const first = await send();

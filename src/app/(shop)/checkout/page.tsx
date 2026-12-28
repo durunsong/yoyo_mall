@@ -275,6 +275,10 @@ function Checkout({ resumeOrderId }: { resumeOrderId: string | null }) {
             setReview({ selection, quote: orderData.quote, previous: review?.quote.total });
             return;
           }
+          // Unknown outcome: keep the confirmed key until we recover the original order.
+          if (orderResponse.status >= 500 || orderData.error === 'TRANSACTION_CONFLICT') {
+            throw new Error(t('toast.orderFailed'));
+          }
           setReview(undefined);
           if (orderData.error?.includes('COUPON')) return toast.error(t('quote.invalid'));
           if (orderData.error === 'CART_CHANGED') return toast.error(t('toast.cartChanged'));
