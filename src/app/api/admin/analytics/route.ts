@@ -4,6 +4,7 @@
  */
 
 import { NextRequest, NextResponse } from 'next/server';
+import { commerceReport } from '@/lib/server/commerce-report';
 import { auth } from '@/lib/auth';
 import { prisma } from '@/lib/prisma';
 
@@ -37,7 +38,38 @@ export async function GET(request: NextRequest) {
     // 解析查询参数
     const { searchParams } = new URL(request.url);
     const period = searchParams.get('period') || '30'; // 默认30天
-    const days = parseInt(period);
+    const days = Number(period);
+    const ambiguous = ['from', 'to'].some(
+      key =>
+        searchParams.has(key) &&
+        !/^\d{4}-\d{2}-\d{2}(?:T.+(?:Z|[+-]\d{2}:\d{2}))?$/.test(
+          searchParams.get(key) ?? '',
+        ),
+    );
+    const to = new Date(searchParams.get('to') ?? Date.now());
+    const from = new Date(searchParams.get('from') ?? +to - days * 86400000);
+    if (
+      ambiguous ||
+      !Number.isInteger(days) ||
+      days < 1 ||
+      days > 366 ||
+      !(from < to) ||
+      +to - +from > 366 * 86400000
+    ) {
+      return NextResponse.json(
+        { success: false, error: 'INVALID_PERIOD' },
+        { status: 400 },
+      );
+    }
+    const commerce = await commerceReport(from, to);
+    // Legacy revenue series has only one numeric slot. Never combine currencies in it.
+    const currency =
+      (
+        await prisma.systemSettings.findUnique({
+          where: { id: 'global' },
+          select: { defaultCurrency: true },
+        })
+      )?.defaultCurrency ?? 'USD';
 
     // 计算日期范围
     const now = new Date();
@@ -61,8 +93,7 @@ export async function GET(request: NextRequest) {
       recentOrders,
       recentUsers,
       
-      // 热门商品
-      topProducts,
+
       
       // 最近订单
       latestOrders,
@@ -73,7 +104,7 @@ export async function GET(request: NextRequest) {
       // 总营收（只统计已完成订单）
       prisma.order.aggregate({
         where: {
-          status: 'DELIVERED',
+          status: 'DELIVERED', currency,
         },
         _sum: {
           totalAmount: true,
@@ -122,7 +153,7 @@ export async function GET(request: NextRequest) {
         },
         select: {
           id: true,
-          totalAmount: true,
+          totalAmount: true, currency: true,
           status: true,
           createdAt: true,
         },
@@ -145,23 +176,6 @@ export async function GET(request: NextRequest) {
         },
       }),
       
-      // 热门商品（按订单数量排序）
-      prisma.orderItem.groupBy({
-        by: ['productId'],
-        _count: {
-          productId: true,
-        },
-        _sum: {
-          quantity: true,
-        },
-        orderBy: {
-          _count: {
-            productId: 'desc',
-          },
-        },
-        take: 10,
-      }),
-      
       // 最近10个订单
       prisma.order.findMany({
         take: 10,
@@ -170,7 +184,7 @@ export async function GET(request: NextRequest) {
         },
         select: {
           id: true,
-          orderNumber: true,
+          orderNumber: true, currency: true,
           status: true,
           totalAmount: true,
           createdAt: true,
@@ -202,7 +216,7 @@ export async function GET(request: NextRequest) {
       const dateKey = order.createdAt.toISOString().split('T')[0];
       if (ordersChart[dateKey]) {
         ordersChart[dateKey].count++;
-        if (order.status === 'DELIVERED') {
+        if (order.status === 'DELIVERED' && order.currency === currency) {
           ordersChart[dateKey].revenue += Number(order.totalAmount);
         }
       }
@@ -233,45 +247,36 @@ export async function GET(request: NextRequest) {
       }));
 
     // 获取热门商品详情
-    const topProductIds = topProducts
-      .map((p) => p.productId)
-      .filter((id): id is string => Boolean(id));
-    const topProductsDetails = topProductIds.length
-      ? await prisma.product.findMany({
-          where: {
-            id: {
-              in: topProductIds,
-            },
-          },
-          select: {
-            id: true,
-            name: true,
-            price: true,
-            images: {
-              select: {
-                url: true,
-              },
-              take: 1,
-              orderBy: { sortOrder: 'asc' },
-            },
-          },
-        })
-      : [];
-
-    // 合并热门商品数据
-    const topProductsData = topProducts.map((p) => {
-      const product = topProductsDetails.find((pd) => pd.id === p.productId);
+    const ranked = commerce.groups
+      .flatMap(group =>
+        group.products.map(product => ({
+          ...product,
+          currency: group.currency,
+        })),
+      )
+      .sort((a, b) => b.units - a.units)
+      .slice(0, 10);
+    const details = await prisma.product.findMany({
+      where: { id: { in: ranked.map(row => row.id) } },
+      select: {
+        id: true,
+        price: true,
+        images: { take: 1, select: { url: true } },
+      },
+    });
+    const topProductsData = ranked.map(row => {
+      const product = details.find(item => item.id === row.id);
       return {
-        id: p.productId,
-        name: product?.name || '未知商品',
-        price: product?.price || 0,
-        image: product?.images[0]?.url || null,
-        orderCount: p._count.productId,
-        totalQuantity: p._sum.quantity || 0,
+        currency: row.currency,
+        id: row.id,
+        name: row.name,
+        orderCount: row.orders,
+        totalQuantity: row.units,
+        price: product?.price ?? 0,
+        image: product?.images[0]?.url ?? null,
       };
     });
 
-    // 计算同比增长（与上一个周期对比）
     const previousPeriodStart = new Date(startDate);
     previousPeriodStart.setDate(previousPeriodStart.getDate() - days);
     
@@ -299,7 +304,7 @@ export async function GET(request: NextRequest) {
             gte: previousPeriodStart,
             lt: startDate,
           },
-          status: 'DELIVERED',
+          status: 'DELIVERED', currency,
         },
         _sum: {
           totalAmount: true,
@@ -311,7 +316,7 @@ export async function GET(request: NextRequest) {
     const currentPeriodOrders = recentOrders.length;
     const currentPeriodUsers = recentUsers.length;
     const currentPeriodRevenue = recentOrders
-      .filter((o) => o.status === 'DELIVERED')
+      .filter((o) => o.status === 'DELIVERED' && o.currency === currency)
       .reduce((sum, o) => sum + Number(o.totalAmount), 0);
 
     const ordersGrowth = previousOrders > 0 
@@ -328,7 +333,9 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({
       success: true,
       data: {
+        commerce,
         overview: {
+          currency,
           totalOrders,
           totalRevenue: Number(totalRevenue._sum.totalAmount || 0),
           totalUsers,

@@ -244,9 +244,6 @@ useEffect(() => {
     processing:
       statusCounts.CONFIRMED + statusCounts.PROCESSING + statusCounts.SHIPPED,
     completed: statusCounts.DELIVERED,
-    totalRevenue: orders
-      .filter((o) => o.status === 'DELIVERED')
-      .reduce((sum, o) => sum + o.totalAmount, 0),
   };
 
   if (loading) {
@@ -306,12 +303,12 @@ useEffect(() => {
           </Card>
           <Card>
             <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-              <CardTitle className="text-sm font-medium">总营收</CardTitle>
+              <CardTitle className="text-sm font-medium">原币实收与退款</CardTitle>
               <DollarSign className="h-4 w-4 text-green-600" />
             </CardHeader>
             <CardContent>
               <div className="text-2xl font-bold">
-                ${stats.totalRevenue.toFixed(2)}
+                <button className="text-sm underline" onClick={() => router.push('/admin/analytics')}>查看分币种明细</button>
               </div>
             </CardContent>
           </Card>
