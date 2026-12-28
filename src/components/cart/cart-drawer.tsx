@@ -1,5 +1,6 @@
 'use client';
 
+import { useAuthModal } from '@/hooks/use-auth-modal';
 import Image from 'next/image';
 import Link from 'next/link';
 import { ArrowRight, Minus, Plus, ShoppingBag, Trash2 } from 'lucide-react';
@@ -21,6 +22,8 @@ const PLACEHOLDER_IMAGE =
   'https://next-static-oss.oss-cn-shanghai.aliyuncs.com/placeholder.png';
 
 export function CartDrawer() {
+  const { openModal } = useAuthModal();
+  const owner = useCartStore(state => state.owner);
   const items = useCartStore((state) => state.items);
   const isOpen = useCartStore((state) => state.isOpen);
   const closeCart = useCartStore((state) => state.closeCart);
@@ -133,12 +136,14 @@ export function CartDrawer() {
                 <span className="tabular-nums">{money(subtotal)}</span>
               </div>
               <p className="mb-4 text-xs text-muted-foreground">{t('feesNote')}</p>
-              <Button className="h-11 w-full justify-between" asChild onClick={closeCart}>
+              {!owner ? <Button className="h-11 w-full" onClick={() => { closeCart(); openModal('login'); }}>
+                {t('proceedToCheckout')}
+              </Button> : <Button className="h-11 w-full justify-between" asChild onClick={closeCart}>
                 <Link href={currency ? '/checkout' : '/cart'}>
                   {t(currency ? 'proceedToCheckout' : 'currencyMismatch')}
                   <ArrowRight className="h-4 w-4" />
                 </Link>
-              </Button>
+              </Button>}
               <Button variant="ghost" className="mt-2 w-full" onClick={closeCart}>
                 {t('continueShopping')}
               </Button>

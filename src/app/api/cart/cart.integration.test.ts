@@ -3,6 +3,8 @@ import { randomUUID } from 'node:crypto';
 import { NextRequest } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { auth } from '@/lib/auth';
+import { POST as sync } from './sync/route';
+import { POST as order } from '../orders/route';
 import { POST, GET } from './route';
 import { PUT, DELETE } from './[itemId]/route';
 
@@ -30,6 +32,56 @@ integration('cart routes on disposable PostgreSQL', () => {
     const add = (variantId?: string, quantity = 1) => POST(request({ productId: product.id, variantId, quantity }));
     return { add, user, product };
   }
+
+  it('reviews the exact draft before merging and replays a lost response only once', async () => {
+    const { user, product, add } = await fixture();
+    const [a, b] = product.variants;
+    await prisma.inventory.update({ where: { variantId: a.id }, data: { quantity: 3 } });
+    expect((await add(a.id)).ok).toBe(true);
+    const items = [a, b].map((v, i) => ({ productId: product.id, variantId: v.id, quantity: 2 - i }));
+    const input = { batchId: randomUUID(), items };
+    const preview = await (await sync(request(input))).json();
+    expect(preview.state).toBe('review');
+    expect(await prisma.cartItem.count({ where: { userId: user.id } })).toBe(1);
+    await prisma.productVariant.update({ where: { id: a.id }, data: { price: 13 } });
+    const updated = await (await sync(request({ ...input, confirmation: preview.version }))).json();
+    expect(updated.state).toBe('review');
+    expect(updated.items[0].price).toBe(13);
+    const send = async () => (await sync(request({ ...input, confirmation: updated.version }))).json();
+    const results = await Promise.all([send(), send()]);
+    expect(results[0].state).toBe('merged');
+    expect(results[1]).toEqual(results[0]);
+    const old = process.env.PAUSE_GUEST_CART_MERGE;
+    try {
+      process.env.PAUSE_GUEST_CART_MERGE = '1';
+      expect(await send()).toEqual(results[0]);
+      expect((await sync(request({ ...input, batchId: randomUUID() }))).status).toBe(503);
+    } finally {
+      if (old === undefined) delete process.env.PAUSE_GUEST_CART_MERGE;
+      else process.env.PAUSE_GUEST_CART_MERGE = old;
+    }
+    expect((await sync(request({ ...input, items: [items[0]] }))).status).toBe(409);
+    const rows = await prisma.cartItem.findMany({ where: { userId: user.id } });
+    expect(rows.map(r => r.quantity).sort()).toEqual([1, 3]);
+    const other = await fixture();
+    expect((await sync(request(input))).status).toBe(409);
+    expect(await prisma.cartItem.count({ where: { userId: other.user.id } })).toBe(0);
+  });
+  it('previews guests without writing, blocks checkout and refuses unavailable or excessive batches atomically', async () => {
+    const { user, product } = await fixture();
+    const items = [{ productId: product.id, variantId: product.variants[0].id, quantity: 3 }, { productId: randomUUID(), quantity: 1 }];
+    (auth as jest.Mock).mockResolvedValue(null);
+    expect((await order(request({ items }))).status).toBe(401);
+    const input = { batchId: randomUUID(), items };
+    expect((await sync(request(input))).status).toBe(401);
+    const guest = await (await sync(request({ ...input, preview: true }))).json();
+    expect(guest.items.map((row: { available: number }) => row.available)).toEqual([2, 0]);
+    (auth as jest.Mock).mockResolvedValue({ user });
+    const review = await (await sync(request(input))).json();
+    expect((await (await sync(request({ ...input, confirmation: review.version }))).json()).state).toBe('review');
+    expect(await prisma.cartItem.count({ where: { userId: user.id } })).toBe(0);
+    expect((await sync(request({ items: [{ id: product.id, quantity: 1, variantId: product.variants[0].id }] }))).ok).toBe(true);
+  });
 
   it('serializes concurrent adds, caps at available stock and separates variants', async () => {
     const { add, product, user } = await fixture();

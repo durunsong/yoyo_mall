@@ -102,7 +102,8 @@ function SortableBannerItem({
         )}
       </div>
 
-      <Switch checked={banner.isActive} onCheckedChange={onToggle} />
+      <Button variant="outline" size="sm" onClick={onEdit}>编辑</Button>
+      <Switch aria-label={`启用 ${banner.altText || '轮播图'}`} checked={banner.isActive} onCheckedChange={onToggle} />
 
       <Button variant="outline" size="sm" onClick={onDelete}>
         <Trash2 className="h-4 w-4 text-red-500" />

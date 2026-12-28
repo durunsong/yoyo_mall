@@ -1,3 +1,4 @@
+import { claimDraft, finishDraft, guestKey, inspectDraft, lineKey, loadDraft, saveDraft, type Draft } from './guest';
 import { useCartStore } from '@/store/cart-store';
 import type { CartItem } from '@/types';
 import { addProductToServerCart } from './client';
@@ -21,8 +22,18 @@ export function connectCart(owner: string | null, loading: boolean) {
   queue = Promise.resolve();
   pending = 0;
   invalidated = false;
-  set({ owner, items: [], coupon: null, isOpen: false, syncStatus: owner || loading ? 'loading' : 'ready' });
-  if (!owner) return;
+  set({ owner, review: undefined, items: [], coupon: null, isOpen: false, syncStatus: owner || loading ? 'loading' : 'ready' });
+  if (loading) return;
+  if (!owner) {
+    const restore = () => { void refreshCart(); };
+    const changed = (event: StorageEvent) => { if (event.key === guestKey) restore(); };
+    window.addEventListener('storage', changed);
+    restore();
+    return () => {
+      if (generation === session) generation++;
+      window.removeEventListener('storage', changed);
+    };
+  }
   const refresh = () => {
     if (!pending) void refreshCart();
     else invalidated = true;
@@ -41,9 +52,29 @@ export function connectCart(owner: string | null, loading: boolean) {
   };
 }
 
-async function readCart(session: number) {
+async function readCart(session: number, confirmation?: string) {
   const id = ++readId;
   try {
+    const owner = state().owner;
+    if (!owner) {
+      const draft = loadDraft(null);
+      const review = draft && await inspectDraft(draft, true);
+      if (session !== generation || id !== readId) return false;
+      set({ items: review?.items ?? [], syncStatus: 'ready' });
+      return true;
+    }
+    let draft = claimDraft(owner);
+    while (draft) {
+      const review = await inspectDraft(draft, false, confirmation);
+      if (session !== generation || id !== readId) return false;
+      if (review) {
+        set({ review, syncStatus: 'review' });
+        return false;
+      }
+      finishDraft(owner, draft.batchId);
+      draft = loadDraft(owner);
+      confirmation = undefined;
+    }
     const response = await fetch('/api/cart', { cache: 'no-store' });
     const payload = await response.json();
     if (!response.ok || !payload?.success || !Array.isArray(payload.data?.items)) throw Error('Invalid cart');
@@ -54,7 +85,7 @@ async function readCart(session: number) {
     }));
     if (session !== generation || id !== readId) return false;
     if (invalidated) return false;
-    set({ items, syncStatus: pending > 1 ? 'syncing' : 'ready' });
+    set({ items, review: undefined, syncStatus: pending > 1 ? 'syncing' : 'ready' });
     return true;
   } catch {
     if (session === generation && id === readId) set({ syncStatus: 'error' });
@@ -70,7 +101,7 @@ export async function withCartLock<T>(action: () => Promise<T>): Promise<T> {
 
 export async function refreshCart() {
   const session = generation;
-  if (!state().owner || pending) return false;
+  if (pending) return false;
   set({ syncStatus: state().items.length ? 'syncing' : 'loading' });
   return withCartLock(() => session === generation && !pending ? readCart(session) : Promise.resolve(false));
 }
@@ -87,7 +118,7 @@ export async function verifyCheckoutCart(owner: string, items: CartItem[]) {
 // Never replay a POST: the server may already have incremented the line.
 function enqueue(write: () => Promise<unknown>) {
   const session = generation;
-  if (!state().owner || state().syncStatus === 'error') return Promise.reject(Error('购物车尚未同步'));
+  if (!state().owner || state().syncStatus === 'error' || state().review) return Promise.reject(Error('购物车尚未同步'));
   readId++;
   pending++;
   set({ syncStatus: 'syncing' });
@@ -113,11 +144,58 @@ function enqueue(write: () => Promise<unknown>) {
   return task;
 }
 
+export function respondToDraft(action: 'confirm' | 'discard' | 'adjust', index?: number, quantity?: number) {
+  const session = generation;
+  const { owner, review } = state();
+  if (!owner || !review || state().syncStatus !== 'review') return;
+  set({ syncStatus: 'syncing' });
+  return withCartLock(async () => {
+    if (session !== generation) return;
+    try {
+      const draft = loadDraft(owner);
+      if (draft?.batchId === review.batchId) {
+        if (action === 'discard') finishDraft(owner, draft.batchId);
+        if (action === 'adjust' && index !== undefined && quantity !== undefined) {
+          draft.items[index].quantity = quantity;
+          const items = draft.items.filter(row => row.quantity > 0);
+          if (items.length) saveDraft(owner, items);
+          else finishDraft(owner, draft.batchId);
+        }
+      }
+      await readCart(session, action === 'confirm' ? review.version : undefined);
+      channel?.postMessage('refresh');
+    } catch { if (session === generation) set({ syncStatus: 'error' }); }
+  });
+}
+
+function changeGuest(update: (items: Draft['items']) => void) {
+  const session = generation;
+  return withCartLock(async () => {
+    if (session !== generation || state().owner || state().syncStatus !== 'ready') throw Error('Cart not ready');
+    const items = loadDraft(null)?.items ?? [];
+    update(items);
+    saveDraft(null, items);
+    if (!await readCart(session)) throw Error('Cart not refreshed');
+  });
+}
+
 export function addToCart(productId: string, quantity = 1, variantId?: string) {
+  if (!state().owner) return changeGuest(items => {
+    const row = { productId, variantId, quantity };
+    const match = items.find(item => lineKey(row) === lineKey(item));
+    if (match) match.quantity += quantity;
+    else items.push(row);
+  });
   return enqueue(() => addProductToServerCart(productId, quantity, fetch, variantId));
 }
 
 export function changeCartLine(id: string, quantity: number) {
+  if (!state().owner) return changeGuest(items => {
+    const index = items.findIndex(row => lineKey(row) === id);
+    if (index < 0) throw Error('Cart changed');
+    if (quantity) items[index].quantity = quantity;
+    else items.splice(index, 1);
+  });
   return enqueue(async () => {
     const item = state().items.find(row => row.id === id);
     if (!item) throw Error('购物车已变化');

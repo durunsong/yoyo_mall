@@ -1,5 +1,6 @@
 jest.mock('@/lib/prisma', () => ({
   prisma: {
+    inventory: { fields: { reservedQuantity: 'reservedQuantity' } },
     product: {
       findMany: jest.fn(),
       count: jest.fn(),
@@ -19,9 +20,11 @@ import { getActiveCategories, getTopCategories } from '@/lib/server/categories';
 describe('catalog reads', () => {
   beforeEach(() => jest.clearAllMocks());
 
-  it('returns an empty homepage when product storage is unavailable', async () => {
+  it('distinguishes a failed homepage query from a genuinely empty shelf', async () => {
     jest.mocked(prisma.product.findMany).mockRejectedValueOnce(new Error('DATABASE_URL is missing'));
 
+    await expect(getHomepageProducts()).rejects.toThrow();
+    jest.mocked(prisma.product.findMany).mockResolvedValueOnce([]);
     await expect(getHomepageProducts()).resolves.toEqual([]);
   });
 
@@ -35,10 +38,10 @@ describe('catalog reads', () => {
     });
   });
 
-  it('returns empty category collections when category storage is unavailable', async () => {
+  it('propagates home category failures but keeps the catalog fallback', async () => {
     jest.mocked(prisma.category.findMany).mockRejectedValue(new Error('DATABASE_URL is missing'));
 
-    await expect(getTopCategories()).resolves.toEqual([]);
+    await expect(getTopCategories()).rejects.toThrow();
     await expect(getActiveCategories()).resolves.toEqual([]);
   });
 });

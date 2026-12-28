@@ -1,4 +1,13 @@
 {
+  "guest": {
+    "review": "Review guest items",
+    "check": "Prices have been refreshed. Check each item before adding it to this account.",
+    "unavailable": "Unavailable",
+    "current": "Already in your cart: {{count}}",
+    "limit": "You can add up to {{count}} more. Reduce the quantity or remove the item.",
+    "merge": "Merge into my cart",
+    "discard": "Discard guest items"
+  },
   "drawerDescription": "View and manage items in your cart",
   "removeNamed": "Remove {{name}}",
   "decrease": "Decrease quantity",

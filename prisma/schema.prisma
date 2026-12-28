@@ -683,6 +683,15 @@ model WishlistItem {
 }
 
 // 购物车
+model CartMerge {
+  batchId   String   @id
+  userId    String
+  selection String
+  createdAt DateTime @default(now())
+
+  @@map("cart_merges")
+}
+
 model CartItem {
   id        String   @id @default(cuid())
   userId    String
