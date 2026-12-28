@@ -7,10 +7,7 @@ import {
   createPaymentIntent,
   getOrCreateStripeCustomer,
 } from '@/lib/stripe';
-import { isPaymentIntentAmountMatching } from '@/lib/payments/stripe-transition';
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
+import { isPaymentIntentAmountMatching, isStripeAmount } from '@/lib/payments/stripe-transition';
 
 // 创建支付意图验证
 const createPaymentIntentSchema = z.object({
@@ -71,6 +68,25 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    const amount = Number(order.totalAmount);
+    if (!isStripeAmount(amount, order.currency) || amount <= 0) {
+      return NextResponse.json(
+        { success: false, error: 'INVALID_AMOUNT', message: '订单币种或金额无效' },
+        { status: 400 },
+      );
+    }
+    const matchesOrder = (intent: { amount: number; currency: string }) =>
+      isPaymentIntentAmountMatching({
+        stripeAmountInMinorUnits: intent.amount,
+        stripeCurrency: intent.currency,
+        storedAmount: amount,
+        storedCurrency: order.currency,
+      });
+    const mismatch = () => NextResponse.json(
+      { success: false, error: 'PAYMENT_AMOUNT_MISMATCH', message: '支付金额或币种与订单不符，请联系支持' },
+      { status: 409 },
+    );
+
     // 检查是否已有未完成的支付记录
     const existingPayment = await prisma.payment.findFirst({
       where: {
@@ -80,54 +96,12 @@ export async function POST(request: NextRequest) {
     });
 
     if (existingPayment && existingPayment.providerTransactionId) {
-      const existingMetadata = isRecord(existingPayment.metadata)
-        ? existingPayment.metadata
-        : {};
-      let clientSecret =
-        typeof existingMetadata.clientSecret === 'string'
-          ? existingMetadata.clientSecret
-          : null;
-
-      if (!clientSecret) {
-        const existingIntent = await confirmPayment(
-          existingPayment.providerTransactionId,
-        );
-        if (!existingIntent.success || !existingIntent.data) {
-          return NextResponse.json(
-            {
-              success: false,
-              error: 'PAYMENT_INTENT_UNAVAILABLE',
-              message: '支付意图已失效，请重新发起支付',
-            },
-            { status: 409 },
-          );
-        }
-        if (
-          !isPaymentIntentAmountMatching({
-            stripeAmountInMinorUnits: existingIntent.data.amount,
-            storedAmount: Number(order.totalAmount),
-            stripeCurrency: existingIntent.data.currency,
-            storedCurrency: order.currency,
-          })
-        ) {
-          return NextResponse.json(
-            {
-              success: false,
-              error: 'PAYMENT_AMOUNT_MISMATCH',
-              message: '支付金额已变化，请重新下单',
-            },
-            { status: 409 },
-          );
-        }
-        clientSecret = existingIntent.data.clientSecret;
-        if (clientSecret) {
-          await prisma.payment.update({
-            where: { id: existingPayment.id },
-            data: { metadata: { ...existingMetadata, clientSecret } },
-          });
-        }
-      }
-
+      // Older intents can have the correct local total but the wrong Stripe units.
+      if (!existingPayment.amount.equals(order.totalAmount) ||
+          existingPayment.currency.toUpperCase() !== order.currency.toUpperCase()) return mismatch();
+      const existingIntent = await confirmPayment(existingPayment.providerTransactionId);
+      if (existingIntent.data && !matchesOrder(existingIntent.data)) return mismatch();
+      const clientSecret = existingIntent.data?.clientSecret;
       if (!clientSecret) {
         return NextResponse.json(
           {
@@ -196,6 +170,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    if (!matchesOrder(paymentIntentResult.data)) return mismatch();
     if (!paymentIntentResult.data.clientSecret) {
       return NextResponse.json(
         {

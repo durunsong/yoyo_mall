@@ -4,7 +4,7 @@ import { auth } from '@/lib/auth';
 import { prisma } from '@/lib/prisma';
 import { createRefund } from '@/lib/stripe';
 import { getRefundMinorUnits } from '@/lib/payments/refund';
-import { toStripeMinorUnits } from '@/lib/payments/stripe-transition';
+import { InvalidPaymentAmount, toStripeMinorUnits } from '@/lib/payments/stripe-transition';
 
 const refundSchema = z.object({
   amount: z.number().positive().optional(),
@@ -145,7 +145,8 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
     }
     if (
       error instanceof Error &&
-      (error.message === '退款金额必须大于0' ||
+      (error instanceof InvalidPaymentAmount ||
+        error.message === '退款金额必须大于0' ||
         error.message === '退款金额超过可退金额')
     ) {
       return NextResponse.json(

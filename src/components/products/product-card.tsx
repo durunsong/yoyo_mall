@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { Heart, Loader2, ShoppingCart, Star } from 'lucide-react';
 
 import { useStaticTranslations } from '@/hooks/use-i18n';
-import { useSystemSettings, getCurrencySymbol } from '@/hooks/use-system-settings';
+import { formatCurrency } from '@/lib/currency';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -14,6 +14,7 @@ interface ProductCardProps {
     id: string;
     name: string;
     price: number;
+    currency: string;
     originalPrice?: number;
     image?: string;
     images?: Array<{ url: string }>;
@@ -22,7 +23,7 @@ interface ProductCardProps {
     inStock?: boolean;
     featured?: boolean;
   };
-  onAddToCart?: (product: { id: string; name: string; price: number; image?: string }) => void | Promise<void>;
+  onAddToCart?: (product: { id: string; name: string; price: number; currency: string; image?: string }) => void | Promise<void>;
   onAddToWishlist?: (productId: string) => void;
   isWishlisted?: boolean;
   wishlistLoading?: boolean;
@@ -40,8 +41,6 @@ export default function ProductCard({
   className = '',
 }: ProductCardProps) {
   const { t } = useStaticTranslations('common');
-  const { settings } = useSystemSettings();
-  const currencySymbol = getCurrencySymbol(settings.defaultCurrency);
   const primaryImage = product.image || product.images?.[0]?.url;
   const reviewCount = Array.isArray(product.reviews) ? product.reviews.length : product.reviews ?? 0;
   const inStock = product.inStock ?? true;
@@ -104,6 +103,7 @@ export default function ProductCard({
                 id: product.id,
                 name: product.name,
                 price: product.price,
+                currency: product.currency,
                 image: primaryImage,
               })}
             >
@@ -130,10 +130,10 @@ export default function ProductCard({
           ) : <div className="h-5" aria-hidden="true" />}
 
           <div className="mt-auto flex items-baseline gap-2">
-            <span className="text-xl font-bold tabular-nums text-primary">{currencySymbol}{product.price.toFixed(2)}</span>
+            <span className="text-xl font-bold tabular-nums text-primary">{formatCurrency(product.price, product.currency)}</span>
             {product.originalPrice && product.originalPrice > product.price && (
               <>
-                <span className="text-sm tabular-nums text-muted-foreground line-through">{currencySymbol}{product.originalPrice.toFixed(2)}</span>
+                <span className="text-sm tabular-nums text-muted-foreground line-through">{formatCurrency(product.originalPrice, product.currency)}</span>
                 <span className="text-xs font-medium text-rose-600">-{Math.round((1 - product.price / product.originalPrice) * 100)}%</span>
               </>
             )}

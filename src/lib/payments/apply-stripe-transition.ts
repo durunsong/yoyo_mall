@@ -71,6 +71,12 @@ export async function applyStripePaymentTransition(
   if (
     !isPaymentIntentAmountMatching({
       stripeAmountInMinorUnits,
+      storedAmount: Number(payment.order.totalAmount),
+      stripeCurrency,
+      storedCurrency: payment.order.currency,
+    }) ||
+    !isPaymentIntentAmountMatching({
+      stripeAmountInMinorUnits,
       storedAmount: Number(payment.amount),
       stripeCurrency,
       storedCurrency: payment.currency,

@@ -85,6 +85,7 @@ export function DealsPageClient({
           productId: product.id,
           quantity: 1,
           price: product.price,
+          currency: product.currency,
           name: product.name,
           image: product.image || product.images?.[0]?.url || 'https://next-static-oss.oss-cn-shanghai.aliyuncs.com/placeholder.png',
         });

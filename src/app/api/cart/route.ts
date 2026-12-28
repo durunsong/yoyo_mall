@@ -78,6 +78,7 @@ export async function GET(request: NextRequest) {
         variantId: item.variantId,
         quantity: item.quantity,
         price,
+        currency: item.product.currency,
         lineTotal,
         product: {
           id: item.product.id,

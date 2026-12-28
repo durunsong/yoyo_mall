@@ -1,5 +1,7 @@
 'use client';
 
+import { formatCurrency } from '@/lib/currency';
+
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
@@ -119,7 +121,7 @@ export default function OrderDetailPage() {
     );
   }
 
-  const money = (value: number | string) => `${order.currency === 'USD' ? '$' : `${order.currency} `}${normalizeMoney(value).toFixed(2)}`;
+  const money = (value: number | string) => formatCurrency(normalizeMoney(value), order.currency);
   const address = order.shippingAddress;
 
   return (

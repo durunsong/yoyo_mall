@@ -6,6 +6,8 @@
 
 'use client';
 
+import { formatCurrency } from '@/lib/currency';
+
 import { useEffect, useState } from 'react';
 import { AdminLayout } from '@/components/admin/admin-layout';
 import {
@@ -502,11 +504,11 @@ useEffect(() => {
                           </TableCell>
                           <TableCell>
                             <div className="font-medium">
-                              ${order.totalAmount.toFixed(2)}
+                              {formatCurrency(order.totalAmount, order.currency)}
                             </div>
                             {order.discountAmount > 0 && (
                               <div className="text-sm text-gray-500">
-                                优惠 -${order.discountAmount.toFixed(2)}
+                                优惠 -{formatCurrency(order.discountAmount, order.currency)}
                               </div>
                             )}
                           </TableCell>
@@ -627,10 +629,10 @@ useEffect(() => {
                           {item.productSnapshot?.name || '商品'}
                         </p>
                         <p className="text-sm text-gray-600">
-                          数量: {item.quantity} × ${item.unitPrice.toFixed(2)}
+                          数量: {item.quantity} × {formatCurrency(item.unitPrice, selectedOrder.currency)}
                         </p>
                       </div>
-                      <div className="font-medium">${item.totalPrice.toFixed(2)}</div>
+                      <div className="font-medium">{formatCurrency(item.totalPrice, selectedOrder.currency)}</div>
                     </div>
                   ))}
                 </div>
@@ -640,25 +642,25 @@ useEffect(() => {
               <div className="space-y-2 rounded-lg bg-gray-50 p-4">
                 <div className="flex justify-between text-sm">
                   <span className="text-gray-600">小计</span>
-                  <span>${selectedOrder.subtotal.toFixed(2)}</span>
+                  <span>{formatCurrency(selectedOrder.subtotal, selectedOrder.currency)}</span>
                 </div>
                 <div className="flex justify-between text-sm">
                   <span className="text-gray-600">运费</span>
-                  <span>${selectedOrder.shippingAmount.toFixed(2)}</span>
+                  <span>{formatCurrency(selectedOrder.shippingAmount, selectedOrder.currency)}</span>
                 </div>
                 <div className="flex justify-between text-sm">
                   <span className="text-gray-600">税费</span>
-                  <span>${selectedOrder.taxAmount.toFixed(2)}</span>
+                  <span>{formatCurrency(selectedOrder.taxAmount, selectedOrder.currency)}</span>
                 </div>
                 {selectedOrder.discountAmount > 0 && (
                   <div className="flex justify-between text-sm text-green-600">
                     <span>优惠</span>
-                    <span>-${selectedOrder.discountAmount.toFixed(2)}</span>
+                    <span>-{formatCurrency(selectedOrder.discountAmount, selectedOrder.currency)}</span>
                   </div>
                 )}
                 <div className="flex justify-between border-t pt-2 font-semibold">
                   <span>总计</span>
-                  <span>${selectedOrder.totalAmount.toFixed(2)}</span>
+                  <span>{formatCurrency(selectedOrder.totalAmount, selectedOrder.currency)}</span>
                 </div>
               </div>
             </div>

@@ -24,7 +24,7 @@ import {
 import { toast } from 'sonner';
 import { useCartStore } from '@/store/cart-store';
 import { useStaticTranslations } from '@/hooks/use-i18n';
-import { useSystemSettings, getCurrencySymbol } from '@/hooks/use-system-settings';
+import { formatCurrency } from '@/lib/currency';
 import { addProductToServerCart } from '@/lib/cart/client';
 import Image from 'next/image';
 import Link from 'next/link';
@@ -38,6 +38,7 @@ interface WishlistItem {
     name: string;
     slug: string;
     price: number;
+    currency: string;
     comparePrice: number | null;
     images: Array<{
       url: string;
@@ -58,8 +59,7 @@ export default function WishlistPage() {
   const { addItem, openCart } = useCartStore();
   const { t } = useStaticTranslations('account');
   const { t: tCommon } = useStaticTranslations('common');
-  const { settings } = useSystemSettings();
-  const currencySymbol = getCurrencySymbol(settings?.defaultCurrency || 'USD');
+
 
   const [wishlistItems, setWishlistItems] = useState<WishlistItem[]>([]);
   const [loading, setLoading] = useState(true);
@@ -146,6 +146,7 @@ export default function WishlistPage() {
         id: serverItem?.id,
         productId: item.product.id,
         quantity: 1,
+        currency: item.product.currency,
         price: parseFloat(item.product.price.toString()),
         name: item.product.name,
         image: item.product.images?.[0]?.url || 'https://next-static-oss.oss-cn-shanghai.aliyuncs.com/placeholder.png',
@@ -163,11 +164,6 @@ export default function WishlistPage() {
         return next;
       });
     }
-  };
-
-  // 格式化价格
-  const formatPrice = (price: number) => {
-    return `${currencySymbol}${price.toFixed(2)}`;
   };
 
   // 计算折扣
@@ -291,11 +287,11 @@ export default function WishlistPage() {
                   {/* 价格 */}
                   <div className="mt-2 flex items-center gap-2">
                     <span className="text-lg font-bold text-gray-900">
-                      {formatPrice(item.product.price)}
+                      {formatCurrency(item.product.price, item.product.currency)}
                     </span>
                     {item.product.comparePrice && (
                       <span className="text-sm text-gray-500 line-through">
-                        {formatPrice(item.product.comparePrice)}
+                        {formatCurrency(item.product.comparePrice, item.product.currency)}
                       </span>
                     )}
                   </div>

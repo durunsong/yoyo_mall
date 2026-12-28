@@ -25,7 +25,7 @@ import { Label } from '@/components/ui/label';
 import { Separator } from '@/components/ui/separator';
 import { useStaticTranslations } from '@/hooks/use-i18n';
 import { useCartStore } from '@/store/cart-store';
-import { useSystemSettings, getCurrencySymbol } from '@/hooks/use-system-settings';
+import { formatCurrency, cartCurrency } from '@/lib/currency';
 import { toast } from 'sonner';
 import { loadStripe } from '@stripe/stripe-js';
 import { Elements, PaymentElement, useStripe, useElements } from '@stripe/react-stripe-js';
@@ -74,6 +74,7 @@ export default function CheckoutPage() {
   const [paymentIntentId, setPaymentIntentId] = useState<string | null>(null);
   const [resumeLoading, setResumeLoading] = useState(Boolean(resumeOrderId));
   const [serverTotals, setServerTotals] = useState<{
+    currency: string;
     subtotal: number;
     shipping: number;
     tax: number;
@@ -113,8 +114,8 @@ export default function CheckoutPage() {
     }),
     [t],
   );
-  const { settings } = useSystemSettings();
-  const currencySymbol = getCurrencySymbol(settings.defaultCurrency);
+  const currency = serverTotals?.currency ?? cartCurrency(items);
+  const money = (amount: number) => currency ? formatCurrency(amount, currency) : '—';
 
   const ensureShippingAddressId = async () => {
     if (shippingAddressId) {
@@ -228,6 +229,7 @@ export default function CheckoutPage() {
             productId: item.productId,
             quantity: Number(item.quantity),
             price: Number(item.unitPrice),
+            currency: pendingOrder.currency,
             name: item.product?.name ?? item.productSnapshot?.name ?? t('detail.unknownProduct'),
             image: item.product?.images?.[0]?.url ?? item.productSnapshot?.image ?? '',
             variantId: item.variantId ?? undefined,
@@ -235,6 +237,7 @@ export default function CheckoutPage() {
           });
         });
         setServerTotals({
+          currency: pendingOrder.currency,
           subtotal: Number(pendingOrder.subtotal),
           shipping: Number(pendingOrder.shippingAmount),
           tax: Number(pendingOrder.taxAmount),
@@ -313,6 +316,7 @@ export default function CheckoutPage() {
   // 进入支付步骤
   const handleProceedToPayment = async () => {
     if (creatingCheckout) return;
+    if (!currency) return toast.error(t('currencyMismatch'));
     if (!validateAddress()) return;
 
     if (!session?.user) {
@@ -356,6 +360,7 @@ export default function CheckoutPage() {
         orderId = orderData.data.id;
         setPendingOrderId(orderId);
         setServerTotals({
+          currency: orderData.data.currency,
           subtotal: Number(orderData.data.subtotal ?? subtotal),
           shipping: Number(orderData.data.shippingAmount ?? shipping),
           tax: Number(orderData.data.taxAmount ?? tax),
@@ -649,8 +654,7 @@ export default function CheckoutPage() {
                   <Elements stripe={stripePromise} options={{ clientSecret }}>
                     <PaymentForm
                       onSuccess={handlePaymentSuccess}
-                      totalAmount={total}
-                      currencySymbol={currencySymbol}
+                      formattedAmount={money(total)}
                       creatingOrder={creatingOrder}
                     />
                   </Elements>
@@ -730,8 +734,7 @@ export default function CheckoutPage() {
                             {t('summary.quantityLabel', { count: item.quantity })}
                           </p>
                           <p className="text-sm font-medium">
-                            {currencySymbol}
-                            {(item.price * item.quantity).toFixed(2)}
+                            {item.currency ? formatCurrency(item.price * item.quantity, item.currency) : '—'}
                           </p>
                         </div>
                       </div>
@@ -745,48 +748,44 @@ export default function CheckoutPage() {
                     {discount > 0 && (
                       <div className="flex justify-between text-sm text-emerald-700">
                         <span>{t('summary.discount')}</span>
-                        <span>-{currencySymbol}{discount.toFixed(2)}</span>
+                        <span>-{money(discount)}</span>
                       </div>
                     )}
                     <div className="flex justify-between text-sm">
                       <span className="text-gray-600">{t('summary.subtotal')}</span>
                       <span>
-                        {currencySymbol}
-                        {displayedTotals.subtotal.toFixed(2)}
+                        {money(displayedTotals.subtotal)}
                       </span>
                     </div>
                     <div className="flex justify-between text-sm">
                       <span className="text-gray-600">{t('summary.shipping')}</span>
                       <span>
-                        {currencySymbol}
-                        {displayedTotals.shipping.toFixed(2)}
+                        {money(displayedTotals.shipping)}
                       </span>
                     </div>
                     <div className="flex justify-between text-sm">
                       <span className="text-gray-600">{t('summary.tax')}</span>
                       <span>
-                        {currencySymbol}
-                        {displayedTotals.tax.toFixed(2)}
+                        {money(displayedTotals.tax)}
                       </span>
                     </div>
                     {displayedTotals.duty > 0 && (
                       <div className="flex justify-between text-sm">
                         <span className="text-gray-600">{t('summary.duty')}</span>
-                        <span>{currencySymbol}{displayedTotals.duty.toFixed(2)}</span>
+                        <span>{money(displayedTotals.duty)}</span>
                       </div>
                     )}
                     {displayedTotals.insurance > 0 && (
                       <div className="flex justify-between text-sm">
                         <span className="text-gray-600">{t('summary.insurance')}</span>
-                        <span>{currencySymbol}{displayedTotals.insurance.toFixed(2)}</span>
+                        <span>{money(displayedTotals.insurance)}</span>
                       </div>
                     )}
                     <Separator />
                     <div className="flex justify-between text-lg font-bold">
                       <span>{t('summary.total')}</span>
                       <span>
-                        {currencySymbol}
-                        {total.toFixed(2)}
+                        {money(total)}
                       </span>
                     </div>
                   </div>
@@ -811,13 +810,11 @@ export default function CheckoutPage() {
 // 支付表单组件
 function PaymentForm({
   onSuccess,
-  totalAmount,
-  currencySymbol,
+  formattedAmount,
   creatingOrder,
 }: {
   onSuccess: () => Promise<void>;
-  totalAmount: number;
-  currencySymbol: string;
+  formattedAmount: string;
   creatingOrder: boolean;
 }) {
   const stripe = useStripe();
@@ -873,7 +870,7 @@ function PaymentForm({
         {processing || creatingOrder
           ? t('payment.processing')
           : t('payment.payAmount', {
-              amount: `${currencySymbol}${totalAmount.toFixed(2)}`,
+              amount: formattedAmount,
             })}
       </Button>
     </form>

@@ -29,7 +29,7 @@ import { Badge } from '@/components/ui/badge';
 import { useStaticTranslations } from '@/hooks/use-i18n';
 import { useCartStore } from '@/store/cart-store';
 import { toast } from 'sonner';
-import { useSystemSettings, getCurrencySymbol } from '@/hooks/use-system-settings';
+import { formatCurrency, cartCurrency } from '@/lib/currency';
 import {
   calculateShippingAmount,
   calculateTaxAmount,
@@ -65,9 +65,8 @@ export default function CartPage() {
     }
   }, [coupon]);
 
-  // 获取系统设置的货币符号
-  const { settings } = useSystemSettings();
-  const currencySymbol = getCurrencySymbol(settings.defaultCurrency);
+  const currency = cartCurrency(items);
+  const money = (amount: number) => currency ? formatCurrency(amount, currency) : '—';
 
   // 计算总价
   const subtotal = items.reduce(
@@ -358,7 +357,7 @@ export default function CartPage() {
 
                               <div className="flex items-center gap-4">
                                 <span className="text-lg font-bold text-blue-600">
-                                  {currencySymbol}{(item.price * item.quantity).toFixed(2)}
+                                  {item.currency ? formatCurrency(item.price * item.quantity, item.currency) : '—'}
                                 </span>
                                 <Button
                                   variant="ghost"
@@ -411,7 +410,7 @@ export default function CartPage() {
                           {coupon.code}
                         </Badge>
                         <span className="text-sm text-green-700">
-                          -{currencySymbol}{coupon.discount.toFixed(2)}
+                          -{money(coupon.discount)}
                         </span>
                       </div>
                       <Button
@@ -452,38 +451,38 @@ export default function CartPage() {
                 <CardContent className="space-y-3">
                   <div className="flex justify-between text-gray-600">
                     <span>{tCommon('subtotal')}</span>
-                    <span>{currencySymbol}{subtotal.toFixed(2)}</span>
+                    <span>{money(subtotal)}</span>
                   </div>
                   <div className="flex justify-between text-gray-600">
                     <span>{tCommon('shipping')}</span>
-                    <span>{shipping === 0 ? t('freeLabel') : `${currencySymbol}${shipping.toFixed(2)}`}</span>
+                    <span>{shipping === 0 ? t('freeLabel') : money(shipping)}</span>
                   </div>
                   <div className="flex justify-between text-gray-600">
                     <span>{tCommon('tax')}</span>
-                    <span>{currencySymbol}{tax.toFixed(2)}</span>
+                    <span>{money(tax)}</span>
                   </div>
                   {coupon && (
                     <div className="flex justify-between text-green-600">
                       <span>{t('couponDiscount')}</span>
-                      <span>-{currencySymbol}{coupon.discount.toFixed(2)}</span>
+                      <span>-{money(coupon.discount)}</span>
                     </div>
                   )}
                   <Separator />
                   <div className="flex justify-between text-lg font-bold text-gray-900">
                     <span>{tCommon('total')}</span>
-                    <span>{currencySymbol}{total.toFixed(2)}</span>
+                    <span>{money(total)}</span>
                   </div>
                   <Button
                     className="w-full"
                     size="lg"
                     onClick={handleCheckout}
-                    disabled={items.length === 0}
+                    disabled={!currency || items.length === 0}
                   >
-                    {t('proceedToCheckout')}
+                    {currency ? t('proceedToCheckout') : t('currencyMismatch')}
                     <ArrowRight className="ml-2 h-5 w-5" />
                   </Button>
                   <p className="text-center text-xs text-gray-500">
-                    {t('freeShippingNote', { amount: `${currencySymbol}${shippingThreshold}` })}
+                    {t('freeShippingNote', { amount: money(shippingThreshold) })}
                   </p>
                 </CardContent>
               </Card>

@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { Prisma } from '@prisma/client';
 import { auth } from '@/lib/auth';
 import { prisma } from '@/lib/prisma';
+import { fromStripeMinorUnits } from '@/lib/payments/stripe-transition';
 import { confirmPayment } from '@/lib/stripe';
 import {
   applyStripePaymentTransition,
@@ -116,6 +117,7 @@ export async function POST(request: NextRequest) {
       },
     );
 
+    const amount = fromStripeMinorUnits(stripePayment.amount, stripePayment.currency);
     console.log('支付状态更新成功:', {
       paymentId: payment.id,
       orderId: payment.orderId,
@@ -123,7 +125,7 @@ export async function POST(request: NextRequest) {
       stripeStatus: stripePayment.status,
       newPaymentStatus: result.paymentStatus,
       newOrderStatus: result.orderStatus,
-      amount: stripePayment.amount / 100,
+      amount,
       currency: stripePayment.currency,
       userId: session.user.id,
     });
@@ -135,7 +137,7 @@ export async function POST(request: NextRequest) {
         payment: {
           id: result.paymentId,
           status: result.paymentStatus,
-          amount: stripePayment.amount / 100,
+          amount,
           currency: stripePayment.currency,
         },
         order: {

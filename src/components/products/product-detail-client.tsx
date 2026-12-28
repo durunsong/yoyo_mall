@@ -33,7 +33,7 @@ import { useAuthModal } from '@/hooks/use-auth-modal';
 import ProductCard from '@/components/products/product-card';
 import { ProductReviews } from '@/components/products/product-reviews';
 import { ShareMenu } from '@/components/common/share-menu';
-import { getCurrencySymbol } from '@/hooks/use-system-settings';
+import { formatCurrency } from '@/lib/currency';
 import { createTranslator, type TranslationDictionary } from '@/lib/i18n/dictionary';
 import type { HomepageProduct, ProductDetailData } from '@/types/product';
 import type { SystemSettings } from '@/lib/settings/system-settings';
@@ -285,7 +285,6 @@ useEffect(() => {
   const recommendationsEnabled = settings.productDetailConfig.recommendations.enabled;
   const shareConfig = settings.productDetailConfig.share;
   const reviewsConfig = settings.productDetailConfig.reviews;
-  const currencySymbol = getCurrencySymbol(settings.defaultCurrency);
   const fallbackAvailableQuantity = product.availableQuantity ?? product.inventory?.quantity ?? 0;
   const fallbackLowStockThreshold = product.inventory?.lowStockThreshold ?? 10;
   const derivedPrice = realtimeData?.price ?? Number(product.price);
@@ -332,6 +331,7 @@ useEffect(() => {
           productId: product.id,
           quantity,
           price: derivedPrice,
+          currency: product.currency,
           name: product.name,
           image: imageUrl,
         });
@@ -405,6 +405,7 @@ useEffect(() => {
     id: string;
     name: string;
     price: number;
+    currency: string;
     image?: string;
   }) => {
     if (cartLoadingId) return;
@@ -422,6 +423,7 @@ useEffect(() => {
           productId: item.id,
           quantity: 1,
           price: item.price,
+          currency: item.currency,
           name: item.name,
           image: item.image || PLACEHOLDER_IMAGE,
         });
@@ -835,13 +837,11 @@ useEffect(() => {
             <div className="space-y-2">
               <div className="flex items-baseline gap-3">
                 <span className="text-4xl font-bold text-blue-600">
-                  {currencySymbol}
-                  {derivedPrice.toFixed(2)}
+                  {formatCurrency(derivedPrice, product.currency)}
                 </span>
                 {derivedComparePrice && (
                   <span className="text-xl text-gray-400 line-through">
-                    {currencySymbol}
-                    {derivedComparePrice.toFixed(2)}
+                    {formatCurrency(derivedComparePrice, product.currency)}
                   </span>
                 )}
               </div>

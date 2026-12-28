@@ -5,6 +5,8 @@
 
 'use client';
 
+import { formatCurrency } from '@/lib/currency';
+
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
@@ -411,7 +413,7 @@ export default function OrdersPage() {
                       <div className="text-right">
                         <p className="text-sm text-gray-600">{t('order.totalLabel')}</p>
                         <p className="text-lg font-bold text-gray-900">
-                          ${order.totalAmount.toFixed(2)}
+                          {formatCurrency(order.totalAmount, order.currency)}
                         </p>
                       </div>
                       <Link href={`/account/orders/${order.id}`}>
@@ -448,7 +450,7 @@ export default function OrdersPage() {
                             </p>
                           </div>
                           <p className="font-medium text-gray-900">
-                            ${(item.unitPrice * item.quantity).toFixed(2)}
+                            {formatCurrency(item.unitPrice * item.quantity, order.currency)}
                           </p>
                         </div>
                       </div>

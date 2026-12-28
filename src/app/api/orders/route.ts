@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { Prisma } from '@prisma/client';
 import { auth } from '@/lib/auth';
 import { prisma } from '@/lib/prisma';
+import { isStripeAmount } from '@/lib/payments/stripe-transition';
 import { CouponError, validateCouponAndCalculateDiscount } from '@/lib/coupon';
 import {
   TAX_RATE,
@@ -252,24 +253,21 @@ export async function POST(request: NextRequest) {
     const normalizedCountryCode =
       shippingAddress.country?.toUpperCase() ?? 'CN';
 
-    let market = await prisma.marketConfig.findUnique({
+    const market = await prisma.marketConfig.findUnique({
       where: { countryCode: normalizedCountryCode },
     });
 
     if (!market) {
-      market = await prisma.marketConfig.findUnique({
-        where: { countryCode: 'CN' },
-      });
+      return NextResponse.json(
+        { success: false, error: 'MARKET_NOT_FOUND', message: '该目的地尚未配置结算市场' },
+        { status: 400 },
+      );
     }
-
-    const shippingZone = market
-      ? await prisma.shippingZone.findFirst({
-          where: { marketId: market.id, enabled: true },
-          orderBy: { baseFee: 'asc' },
-        })
-      : await prisma.shippingZone.findFirst({
-          where: { code: 'CN_STANDARD' },
-        });
+    const currency = market.currency.toUpperCase();
+    const shippingZone = await prisma.shippingZone.findFirst({
+      where: { marketId: market.id, enabled: true },
+      orderBy: { baseFee: 'asc' },
+    });
 
     // 验证账单地址（如果提供）
     let billingAddress = null;
@@ -347,7 +345,13 @@ export async function POST(request: NextRequest) {
       const actualPrice = Number(variant?.price ?? product.price);
 
       // 验证价格（防止前端价格被篡改）
-      if (Math.abs(actualPrice - item.unitPrice) > 0.01) {
+      if (product.currency.toUpperCase() !== currency || !isStripeAmount(actualPrice, currency)) {
+        return NextResponse.json(
+          { success: false, error: 'INVALID_CURRENCY', message: '商品币种或金额精度与结算市场不符' },
+          { status: 400 },
+        );
+      }
+      if (actualPrice !== item.unitPrice) {
         return NextResponse.json(
           {
             success: false,
@@ -397,6 +401,7 @@ export async function POST(request: NextRequest) {
           name: product.name,
           sku: product.sku,
           price: actualPrice,
+          currency,
           image: product.images?.[0]?.url,
           weight: product.weight ? Number(product.weight) : null,
           originCountry: product.originCountry,
@@ -497,6 +502,14 @@ export async function POST(request: NextRequest) {
         discountAmount,
     );
 
+    const amounts = [subtotal, taxAmount, shippingAmount, dutyAmount, insuranceAmount, discountAmount, totalAmount];
+    if (!amounts.every(amount => isStripeAmount(amount, currency))) {
+      return NextResponse.json(
+        { success: false, error: 'INVALID_AMOUNT', message: '订单金额不符合结算币种精度' },
+        { status: 400 },
+      );
+    }
+
     // 使用数据库事务创建订单
     const order = await prisma.$transaction(
       async tx => {
@@ -506,7 +519,7 @@ export async function POST(request: NextRequest) {
             orderNumber: generateOrderNumber(),
             userId: session.user.id,
             status: 'PENDING',
-          currency: market?.currency ?? 'USD',
+            currency,
             subtotal,
             taxAmount,
             shippingAmount,
@@ -596,6 +609,7 @@ export async function POST(request: NextRequest) {
         data: {
           id: order.id,
           orderNumber: order.orderNumber,
+          currency: order.currency,
           totalAmount: order.totalAmount,
           status: order.status,
           createdAt: order.createdAt,

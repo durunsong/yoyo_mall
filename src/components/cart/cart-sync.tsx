@@ -41,6 +41,7 @@ export function CartSync() {
                 productId: item.productId,
                 name: item.product.name,
                 price: Number(item.price || 0),
+                currency: item.currency,
                 image: item.product.image || (item.product.images?.[0]?.url || ''),
                 quantity: Number(item.quantity || 1),
                 variantId: item.variantId || null,

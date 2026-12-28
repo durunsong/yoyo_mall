@@ -125,7 +125,7 @@ export function HomePageClient({
 
   const hasProducts = featuredProducts.length > 0 || newArrivalProducts.length > 0;
 
-  const handleAddToCart = async (product: { id: string; name: string; price: number; image?: string }) => {
+  const handleAddToCart = async (product: { id: string; name: string; price: number; currency: string; image?: string }) => {
     if (cartLoadingId) return;
     if (!session?.user) {
       openModal('login');
@@ -142,6 +142,7 @@ export function HomePageClient({
           productId: product.id,
           quantity: 1,
           price: product.price,
+          currency: product.currency,
           name: product.name,
           image: product.image || 'https://next-static-oss.oss-cn-shanghai.aliyuncs.com/placeholder.png',
         });

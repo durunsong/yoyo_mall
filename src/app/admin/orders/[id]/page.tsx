@@ -5,6 +5,8 @@
 
 'use client';
 
+import { formatCurrency } from '@/lib/currency';
+
 import { use, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { AdminLayout } from '@/components/admin/admin-layout';
@@ -61,6 +63,7 @@ type OrderStatus =
 
 // 订单接口
 interface Order {
+  currency: string;
   id: string;
   orderNumber: string;
   status: OrderStatus;
@@ -266,7 +269,7 @@ export default function OrderDetailPage({
 
   // 格式化金额
   const formatPrice = (price: number) => {
-    return `¥${price.toFixed(2)}`;
+    return order ? formatCurrency(price, order.currency) : '—';
   };
 
   if (loading) {

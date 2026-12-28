@@ -1,4 +1,5 @@
 {
+  "currencyMismatch": "Check item currencies and check out one currency at a time.",
   "pageTitle": "Checkout",
   "steps": {
     "shipping": "Shipping Details",

@@ -5,7 +5,7 @@
 
 import Stripe from 'stripe';
 import type { OrderStatus } from '@prisma/client';
-import { toStripeMinorUnits } from '@/lib/payments/stripe-transition';
+import { fromStripeMinorUnits, isStripeAmount, toStripeMinorUnits } from '@/lib/payments/stripe-transition';
 
 // 配置缺失时延迟到支付动作返回错误，避免构建阶段加载 API 路由就失败。
 export const stripe = process.env.STRIPE_SECRET_KEY
@@ -24,14 +24,7 @@ export const PAYMENT_METHODS = {
   GOOGLE_PAY: 'google_pay',
 } as const;
 
-// 货币映射
-export const SUPPORTED_CURRENCIES = {
-  USD: 'usd',
-  EUR: 'eur',
-  GBP: 'gbp',
-  JPY: 'jpy',
-  CNY: 'cny',
-} as const;
+export { SUPPORTED_CURRENCIES } from '@/lib/payments/stripe-transition';
 
 // 创建支付意图
 export async function createPaymentIntent({
@@ -53,13 +46,13 @@ export async function createPaymentIntent({
     return { success: false, error: STRIPE_NOT_CONFIGURED };
   }
 
+  if (!isStripeAmount(amount, currency) || amount <= 0) {
+    return { success: false, error: '支付币种或金额无效' };
+  }
   try {
-    // 将金额转换为最小货币单位（分）
-    const amountInCents = Math.round(amount * 100);
-
     const paymentIntent = await stripe.paymentIntents.create(
       {
-        amount: amountInCents,
+        amount: toStripeMinorUnits(amount, currency),
         currency: currency.toLowerCase(),
         customer: customerId,
         metadata: {
@@ -146,6 +139,11 @@ export async function createRefund({
     return { success: false, error: STRIPE_NOT_CONFIGURED };
   }
 
+  if ((amountInMinorUnits !== undefined &&
+       (!Number.isSafeInteger(amountInMinorUnits) || amountInMinorUnits <= 0)) ||
+      (amount !== undefined && (!isStripeAmount(amount, currency) || amount <= 0))) {
+    return { success: false, error: '退款金额无效' };
+  }
   try {
     const refund = await stripe.refunds.create(
       {
@@ -273,5 +271,5 @@ export function formatStripeAmount(amount: number, currency: string) {
   return new Intl.NumberFormat('en-US', {
     style: 'currency',
     currency: currency.toUpperCase(),
-  }).format(amount / 100);
+  }).format(fromStripeMinorUnits(amount, currency));
 }

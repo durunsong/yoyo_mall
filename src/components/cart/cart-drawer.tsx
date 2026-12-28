@@ -15,7 +15,7 @@ import {
   SheetTitle,
 } from '@/components/ui/sheet';
 import { useCartStore } from '@/store/cart-store';
-import { getCurrencySymbol, useSystemSettings } from '@/hooks/use-system-settings';
+import { formatCurrency, cartCurrency } from '@/lib/currency';
 
 const PLACEHOLDER_IMAGE =
   'https://next-static-oss.oss-cn-shanghai.aliyuncs.com/placeholder.png';
@@ -26,9 +26,9 @@ export function CartDrawer() {
   const closeCart = useCartStore((state) => state.closeCart);
   const updateQuantity = useCartStore((state) => state.updateQuantity);
   const removeItem = useCartStore((state) => state.removeItem);
-  const { settings } = useSystemSettings();
   const [pendingId, setPendingId] = useState<string | null>(null);
-  const currencySymbol = getCurrencySymbol(settings.defaultCurrency);
+  const currency = cartCurrency(items);
+  const money = (amount: number) => currency ? formatCurrency(amount, currency) : '—';
   const itemCount = items.reduce((total, item) => total + item.quantity, 0);
   const subtotal = items.reduce((total, item) => total + item.price * item.quantity, 0);
 
@@ -171,7 +171,7 @@ export function CartDrawer() {
                           </Button>
                         </div>
                         <span className="text-sm font-semibold tabular-nums">
-                          {currencySymbol}{(item.price * item.quantity).toFixed(2)}
+                          {item.currency ? formatCurrency(item.price * item.quantity, item.currency) : '—'}
                         </span>
                       </div>
                     </div>
@@ -183,12 +183,12 @@ export function CartDrawer() {
             <div className="border-t bg-muted/30 px-6 py-5">
               <div className="mb-4 flex items-center justify-between text-base font-semibold">
                 <span>小计</span>
-                <span className="tabular-nums">{currencySymbol}{subtotal.toFixed(2)}</span>
+                <span className="tabular-nums">{money(subtotal)}</span>
               </div>
               <p className="mb-4 text-xs text-muted-foreground">税费和配送费将在结算时根据收货地址计算。</p>
               <Button className="h-11 w-full justify-between" asChild onClick={closeCart}>
-                <Link href="/checkout">
-                  去结算
+                <Link href={currency ? "/checkout" : "/cart"}>
+                  {currency ? "去结算" : "请先核对购物车币种"}
                   <ArrowRight className="h-4 w-4" />
                 </Link>
               </Button>

@@ -3,6 +3,7 @@ import { headers } from 'next/headers';
 import Stripe from 'stripe';
 import { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
+import { isPaymentIntentAmountMatching } from '@/lib/payments/stripe-transition';
 import { verifyWebhookSignature } from '@/lib/stripe';
 import {
   applyStripePaymentTransition,
@@ -87,13 +88,29 @@ async function handleChargeRefunded(charge: Stripe.Charge) {
   await prisma.$transaction(
     async tx => {
       const payment = await tx.payment.findFirst({
-        where: { providerTransactionId: paymentIntentId },
+        where: { providerTransactionId: paymentIntentId, provider: 'stripe' },
+        include: { order: { select: { currency: true, totalAmount: true } } },
       });
       if (!payment)
         throw new StripePaymentTransitionError(
           '支付记录不存在',
           'PAYMENT_NOT_FOUND',
         );
+
+      if (
+        !isPaymentIntentAmountMatching({
+          stripeAmountInMinorUnits: charge.amount,
+          stripeCurrency: charge.currency,
+          storedAmount: Number(payment.amount),
+          storedCurrency: payment.currency,
+        }) ||
+        !payment.amount.equals(payment.order.totalAmount) ||
+        payment.currency.toUpperCase() !== payment.order.currency.toUpperCase() ||
+        !Number.isSafeInteger(charge.amount_refunded) ||
+        charge.amount_refunded < 0 || charge.amount_refunded > charge.amount
+      ) {
+        throw new StripePaymentTransitionError('退款币种或金额不匹配', 'AMOUNT_MISMATCH');
+      }
 
       const existingMetadata =
         typeof payment.metadata === 'object' &&

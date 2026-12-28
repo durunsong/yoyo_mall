@@ -1,4 +1,5 @@
 {
+  "currencyMismatch": "Check item currencies and check out one currency at a time.",
   "title": "Shopping Cart",
   "loading": "Loading your cart...",
   "empty": "Your cart is empty",
