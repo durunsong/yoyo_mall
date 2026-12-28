@@ -6,7 +6,8 @@
 
 'use client';
 
-import { useState } from 'react';
+import { shoppingAllowed } from '@/lib/performance';
+import { useState, useSyncExternalStore } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import {
@@ -35,8 +36,35 @@ const iconMap: Record<string, typeof Mail> = {
   Youtube,
 };
 
+function observePreference(notify: () => void) {
+  window.addEventListener('shopping-consent', notify);
+  return () => window.removeEventListener('shopping-consent', notify);
+}
+
 export function Footer() {
   const { t, locale } = useStaticTranslations('layout');
+  const tracking = useSyncExternalStore(observePreference, () => {
+    try { return shoppingAllowed() || sessionStorage.getItem('shopping-opt-in') === 'revoking'; }
+    catch { return false; }
+  }, () => false);
+  const [saving, setSaving] = useState(false);
+  const [trackingFailed, setFailed] = useState(false);
+  async function toggleTracking() {
+    setSaving(true);
+    setFailed(false);
+    try {
+      if (tracking) sessionStorage.setItem('shopping-opt-in', 'revoking');
+      const result = await fetch('/api/shopping-events', {
+        method: tracking ? 'DELETE' : 'POST', signal: AbortSignal.timeout(4000), referrerPolicy: 'no-referrer',
+        headers: { 'Content-Type': 'application/json' },
+        body: tracking ? undefined : JSON.stringify({ consent: true }),
+      });
+      if (!result.ok) throw Error();
+      if (tracking) sessionStorage.removeItem('shopping-opt-in');
+      else sessionStorage.setItem('shopping-opt-in', String(Date.now() + 86400000));
+      window.dispatchEvent(new Event('shopping-consent'));
+    } catch { setFailed(true); } finally { setSaving(false); }
+  }
   const services = [{ href: SUPPORT_HREF, name: serviceTitle('support', locale) }, ...serviceLinks(locale)];
   const { data: footerConfig, failed, retry } = useFooterConfig();
   const sections = footerConfig?.sections.map(section => ({
@@ -215,6 +243,14 @@ export function Footer() {
             </div>
 
             {/* Social Links */}
+            {process.env.NEXT_PUBLIC_SHOPPING_ANALYTICS === '1' && (
+              <div className="text-sm text-gray-300">
+                <button type="button" disabled={saving} onClick={toggleTracking} className="min-h-11 underline">
+                  {tracking ? t('footer.stopTracking') : t('footer.allowTracking')}
+                </button>
+                {trackingFailed && <p role="alert">{t('footer.trackingFailed')}</p>}
+              </div>
+            )}
             {socialLinks.length > 0 && (
               <div className="flex items-center space-x-4">
                 <span className="hidden text-sm text-gray-300 md:inline">

@@ -1030,3 +1030,28 @@ model FooterSocial {
 
   @@map("footer_socials")
 }
+
+model ShoppingVisit {
+  id String @id @default(uuid())
+  expiresAt DateTime
+  events ShoppingEvent[]
+  @@map("shopping_visits")
+}
+
+model ShoppingEvent {
+  key String @id
+  visitId String
+  visit ShoppingVisit @relation(fields: [visitId], references: [id], onDelete: Cascade)
+  kind String
+  source String
+  device String
+  market String
+  currency String
+  productId String?
+  variantId String?
+  attempt String?
+  at DateTime @default(now())
+  @@index([visitId, attempt])
+  @@index([at])
+  @@map("shopping_events")
+}

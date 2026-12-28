@@ -223,6 +223,7 @@ const base = 'http://127.0.0.1:35022';
       times: 1,
     });
     await go(url);
+    await main.getByText('暂时无法核对付款，请勿重复支付。').waitFor();
     await main.getByRole('button', { name: '重新查询' }).press('Enter');
     await main.getByText(key, { exact: false }).waitFor();
     await ctx.clearCookies();

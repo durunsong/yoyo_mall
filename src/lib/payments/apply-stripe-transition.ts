@@ -1,3 +1,4 @@
+import { scheduleShopping, settlement } from '@/lib/server/funnel';
 import { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
 import { settleCoupon } from './coupon-holds';
@@ -51,10 +52,12 @@ export async function recordPaymentReview(
 export async function reconcileStripePayment(input: Observation) {
   for (let attempt = 0; ; attempt++) {
     try {
-      return await prisma.$transaction(
+      const result = await prisma.$transaction(
         tx => applyStripePaymentTransition(tx, input),
         { isolationLevel: 'Serializable' },
       );
+      if (result.paymentStatus === 'COMPLETED') scheduleShopping(() => settlement(result.orderId));
+      return result;
     } catch (error) {
       if (
         error instanceof Prisma.PrismaClientKnownRequestError &&

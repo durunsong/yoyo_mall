@@ -1,5 +1,6 @@
 'use client';
 
+import { reportShopping } from '@/lib/performance';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
@@ -131,6 +132,7 @@ export function ProductDetailClient({
     thumbnailRefs.current = [];
   }, [product.id]);
 
+  useEffect(() => { reportShopping('detail', product.currency, product.id); }, [product.currency, product.id]);
   const [optionId, setOptionId] = useState('');
   const [mustReselect, setMustReselect] = useState(false);
   const [showBar, setShowBar] = useState(false);
@@ -858,6 +860,7 @@ export function ProductDetailClient({
                 {options.map(option => <Button key={option.id} variant={option.id === optionId ? 'default' : 'outline'}
                   type="button" className="h-auto min-h-11 max-w-full whitespace-normal" aria-pressed={option.id === optionId}
                   disabled={!option.inStock} onClick={() => {
+                    reportShopping('variant', product.currency, product.id, option.id);
                     setOptionId(option.id); setQuantity(1); setMustReselect(false);
                     setSelectedImage(Math.max(0, product.images.findIndex(image => image.id === option.imageId)));
                   }}>
