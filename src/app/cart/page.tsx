@@ -231,6 +231,7 @@ export default function CartPage() {
                                   variant="outline"
                                   size="icon"
                                   className="h-8 w-8"
+                                  aria-label={t('decrease')}
                                   onClick={() =>
                                     changeLine(item.id, item.quantity - 1)
                                   }
@@ -245,6 +246,7 @@ export default function CartPage() {
                                   variant="outline"
                                   size="icon"
                                   className="h-8 w-8"
+                                  aria-label={t('increase')}
                                   onClick={() =>
                                     changeLine(item.id, item.quantity + 1)
                                   }
@@ -261,6 +263,7 @@ export default function CartPage() {
                                   variant="ghost"
                                   size="icon"
                                   className="text-red-600 hover:bg-red-50 hover:text-red-700"
+                                  aria-label={t('removeNamed', { name: item.name })}
                                   onClick={() => changeLine(item.id, 0)}
                                 >
                                   <Trash2 className="h-4 w-4" />

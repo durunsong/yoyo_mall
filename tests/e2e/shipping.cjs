@@ -1,0 +1,217 @@
+const { chromium } = require('playwright');
+const assert = require('node:assert/strict');
+const { randomUUID } = require('node:crypto');
+const { PrismaClient } = require('@prisma/client');
+const db = new URL(process.env.DATABASE_URL);
+assert.equal(db.hostname, '127.0.0.1');
+assert.equal(db.pathname, '/yoyo_address_test');
+assert.equal(process.env.YOYO_ADDRESS_TEST, '1');
+const prisma = new PrismaClient();
+async function seed() {
+  const key = randomUUID();
+  const product = await prisma.product.create({
+    data: {
+      name: 'A',
+      price: 12,
+      sku: key,
+      slug: key,
+      status: 'PUBLISHED',
+      category: { create: { name: key, slug: key } },
+      inventory: { create: { quantity: 4, reservedQuantity: 1 } },
+    },
+  });
+  return product.id;
+}
+const base = 'http://127.0.0.1:35004';
+(async () => {
+  const b = await chromium.launch({ channel: 'chrome' });
+  const ctx = await b.newContext({ baseURL: base, locale: 'en-US' });
+  ctx.setDefaultTimeout(8000);
+  const localOnly = r => {
+    const u = new URL(r.request().url());
+    return u.origin === base && !u.pathname.startsWith('/_next/image')
+      ? r.continue()
+      : r.abort();
+  };
+  await ctx.route('**/*', localOnly);
+  const id = await seed();
+  const a = await ctx.newPage();
+  await prisma.marketConfig.upsert({
+    where: { countryCode: 'US' },
+    update: {},
+    create: {
+      countryCode: 'US',
+      countryName: 'Test',
+      currency: 'USD',
+      shippingZones: { create: { code: randomUUID(), name: 'Local test' } },
+    },
+  });
+  const product = '/products/' + id;
+  async function login(page, context, admin = false) {
+    const email = `${randomUUID()}@example.invalid`;
+    const password = randomUUID();
+    const registration = await context.request.post('/api/auth/register', {
+      data: { email, name: 'Shipping Test', password },
+    });
+    assert.equal(registration.status(), 201);
+    if (admin)
+      await prisma.user.update({ where: { email }, data: { role: 'ADMIN' } });
+    await page.goto(product, { waitUntil: 'domcontentloaded' });
+    await page
+      .getByRole('button', { name: /^Login$|^登录$/ })
+      .first()
+      .click();
+    await page.locator('#login-email').fill(email);
+    await page.locator('#login-password').fill(password);
+    const loaded = page.waitForResponse(
+      r => r.url() === base + '/api/cart' && r.status() === 200,
+    );
+    await page.locator('form:has(#login-email) button[type=submit]').click();
+    await loaded;
+  }
+  try {
+    await login(a, ctx);
+    const address = {
+      firstName: 'Test',
+      lastName: 'Shop',
+      addressLine1: 'Test Street',
+      country: 'US',
+      state: 'CA',
+      city: 'Test',
+      postalCode: '90210',
+      phone: '2025550100',
+    };
+    const create = async addressLine2 => {
+      const r = await ctx.request.post('/api/user/addresses', {
+        data: { ...address, addressLine2 },
+      });
+      assert.equal(r.ok(), true);
+      return (await r.json()).data.id;
+    };
+    const first = await create('Suite A');
+    const second = await create('Suite B');
+    const intents = [];
+    await a.route('**/api/payments/stripe/create-intent', r => {
+      intents.push(r.request().postDataJSON().orderId);
+      return r.fulfill({
+        status: 503,
+        json: { success: false, message: 'Test service offline' },
+      });
+    });
+    assert.equal(
+      (
+        await ctx.request.post('/api/cart', {
+          data: { productId: id, quantity: 1 },
+        })
+      ).ok(),
+      true,
+    );
+    await a.goto('/cart', { waitUntil: 'domcontentloaded' });
+    await a
+      .locator('main')
+      .getByRole('button', { name: 'Proceed to Checkout' })
+      .click();
+    await a.waitForURL('**/checkout');
+    const saved = a.locator('#savedAddress');
+    await saved.waitFor();
+    assert.equal(await saved.inputValue(), first);
+    await saved.selectOption(second);
+    await a.locator('#addressLine2').fill('Suite C');
+    assert.equal(await saved.inputValue(), '');
+    await a.locator('#phone').fill('abc');
+    const proceed = a.getByRole('button', { name: 'Continue to Payment' });
+    await proceed.click();
+    await a.locator('#phone[aria-invalid="true"]:focus').waitFor();
+    assert.equal(await a.locator('#addressLine2').inputValue(), 'Suite C');
+    await a.locator('#phone').fill('2025550101');
+    await a.locator('#email').fill('notify@example.invalid');
+    const created = a.waitForResponse(
+      r => r.url() === base + '/api/orders' && r.request().method() === 'POST',
+    );
+    await proceed.click();
+    const response = await created;
+    assert.equal(response.status(), 201);
+    const orderId = (await response.json()).data.id;
+    const resume = a.getByRole('button', { name: 'Pay original order' });
+    await resume.waitFor();
+    assert.equal(
+      (await prisma.address.findUniqueOrThrow({ where: { id: first } }))
+        .isDefault,
+      true,
+    );
+    assert.equal(
+      (
+        await ctx.request.patch('/api/user/addresses/' + second, {
+          data: { addressLine2: 'New room' },
+        })
+      ).ok(),
+      true,
+    );
+    assert.equal(
+      (await ctx.request.delete('/api/user/addresses/' + second)).ok(),
+      true,
+    );
+    const verify = async page => {
+      for (const text of ['Suite C', '2025550101', 'notify@example.invalid'])
+        await page.getByText(text, { exact: false }).first().waitFor();
+    };
+    await a.goto('/account/orders/' + orderId, {
+      waitUntil: 'domcontentloaded',
+    });
+    await verify(a);
+    console.log(
+      'real checkout, field focus, unchanged default, address mutation + customer detail OK',
+    );
+    await a.goto('/checkout?orderId=' + orderId, {
+      waitUntil: 'domcontentloaded',
+    });
+    await verify(a);
+    assert.equal(await a.locator('#phone').count(), 0);
+    const retry = a.waitForResponse(r =>
+      r.url().endsWith('/api/payments/stripe/create-intent'),
+    );
+    await resume.click();
+    await retry;
+    assert.deepEqual(intents, [orderId, orderId]);
+    await a.getByRole('button', { name: 'Review a new order in cart' }).click();
+    await a.waitForURL('**/cart');
+    const orders = (await ctx.request.get('/api/orders')).json();
+    assert.equal((await orders).data.length, 1);
+    console.log(
+      'simulated intent outage, same order twice, reconfirm returns to cart OK',
+    );
+    await a
+      .locator('main')
+      .getByRole('button', { name: 'Proceed to Checkout' })
+      .click();
+    await saved.waitFor();
+    assert.equal(await saved.inputValue(), first);
+    const fresh = a.waitForResponse(
+      r => r.url() === base + '/api/orders' && r.request().method() === 'POST',
+    );
+    await proceed.click();
+    const newOrder = await fresh;
+    assert.equal(newOrder.status(), 201);
+    assert.notEqual((await newOrder.json()).data.id, orderId);
+    console.log(
+      'separate confirmation produces another order without overwriting the original',
+    );
+    const staff = await b.newContext({ baseURL: base, locale: 'en-US' });
+    staff.setDefaultTimeout(10000);
+    await staff.route('**/*', localOnly);
+    const pick = await staff.newPage();
+    await login(pick, staff, true);
+    await pick.goto('/admin/orders/' + orderId, {
+      waitUntil: 'domcontentloaded',
+    });
+    await verify(pick);
+    console.log('admin login and picking detail OK');
+  } finally {
+    await b.close();
+  }
+})()
+  .finally(() => prisma.$disconnect())
+  .catch(error => {
+    console.error(error);
+    process.exitCode = 1;
+  });

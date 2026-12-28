@@ -1,8 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { Prisma } from '@prisma/client';
+import { confirmShipping, resolveShipping, InvalidShipping, orderShipping, selectShippingZone } from '@/lib/server/order-shipping';
+import { shippingSchema } from '@/lib/shipping-address';
 import { auth } from '@/lib/auth';
 import { prisma } from '@/lib/prisma';
+import { requiresHold, reserveLine, StockUnavailable } from '@/lib/payments/reservations';
 import { isCheckoutAmount } from '@/lib/payments/stripe-transition';
 import { CouponError, validateCouponAndCalculateDiscount } from '@/lib/coupon';
 import {
@@ -49,7 +52,9 @@ const createOrderSchema = z.object({
       }),
     )
     .min(1, '订单必须包含至少一个商品'),
-  shippingAddressId: z.string().min(1, '必须提供配送地址'),
+  shippingAddressId: z.string().min(1).optional(),
+  shippingAddress: shippingSchema,
+  setDefault: z.boolean().optional(),
   billingAddressId: z.string().optional(),
   paymentMethod: z.enum([
     'CREDIT_CARD',
@@ -184,7 +189,7 @@ export async function GET(request: NextRequest) {
 
     return NextResponse.json({
       success: true,
-      data: orders,
+      data: orders.map(orderShipping),
       pagination,
       filters: {
         status: query.status,
@@ -231,42 +236,9 @@ export async function POST(request: NextRequest) {
     const body = await request.json();
     const data = createOrderSchema.parse(body);
 
-    // 验证配送地址
-    const shippingAddress = await prisma.address.findFirst({
-      where: {
-        id: data.shippingAddressId,
-        userId: session.user.id,
-      },
-    });
-
-    if (!shippingAddress) {
-      return NextResponse.json(
-        {
-          success: false,
-          error: 'ADDRESS_NOT_FOUND',
-          message: '配送地址不存在',
-        },
-        { status: 400 },
-      );
-    }
-
-    const normalizedCountryCode = shippingAddress.country.trim().toUpperCase();
-
-    const market = await prisma.marketConfig.findUnique({
-      where: { countryCode: normalizedCountryCode },
-    });
-
-    if (!market) {
-      return NextResponse.json(
-        { success: false, error: 'MARKET_NOT_FOUND', message: '该目的地尚未配置结算市场' },
-        { status: 400 },
-      );
-    }
+    const quote = await resolveShipping(prisma, session.user.id, data);
+    const { market } = quote;
     const currency = market.currency.toUpperCase();
-    const shippingZone = await prisma.shippingZone.findFirst({
-      where: { marketId: market.id, enabled: true },
-      orderBy: { baseFee: 'asc' },
-    });
 
     // 验证账单地址（如果提供）
     let billingAddress = null;
@@ -362,14 +334,13 @@ export async function POST(request: NextRequest) {
       }
 
       // 检查库存
-      const inventory = variant?.inventory || product.inventory;
+      const inventory = variant ? variant.inventory : product.inventory;
       const availableQuantity = inventory
         ? inventory.quantity - inventory.reservedQuantity
         : 0;
 
       if (
-        product.trackInventory &&
-        !product.allowOutOfStock &&
+        requiresHold(product) &&
         availableQuantity < item.quantity
       ) {
         return NextResponse.json(
@@ -391,8 +362,6 @@ export async function POST(request: NextRequest) {
 
       validatedItems.push({
         ...item,
-        trackInventory: product.trackInventory,
-        allowOutOfStock: product.allowOutOfStock,
         unitPrice: actualPrice,
         totalPrice: lineTotal,
         productSnapshot: {
@@ -435,6 +404,7 @@ export async function POST(request: NextRequest) {
       }
     }
 
+    const shippingZone = selectShippingZone(market, totalWeight);
     const shippingZonePricing = shippingZone
       ? {
           baseFee: shippingZone.baseFee
@@ -515,6 +485,7 @@ export async function POST(request: NextRequest) {
     // 使用数据库事务创建订单
     const order = await prisma.$transaction(
       async tx => {
+        const confirmed = await confirmShipping(tx, session.user.id, data, quote, totalWeight);
         // 创建订单
         const newOrder = await tx.order.create({
           data: {
@@ -532,7 +503,7 @@ export async function POST(request: NextRequest) {
             importTaxAmount: taxAmount,
             insuranceAmount,
             couponCode: appliedCouponCode,
-            shippingAddressId: data.shippingAddressId,
+            ...confirmed,
             billingAddressId: data.billingAddressId,
             notes: data.notes,
             marketId: market?.id,
@@ -540,9 +511,10 @@ export async function POST(request: NextRequest) {
           },
         });
 
-        // 创建订单项目
-        await tx.orderItem.createMany({
-          data: validatedItems.map(item => ({
+        const lines: Prisma.OrderItemCreateManyInput[] = [];
+        for (const item of validatedItems) {
+          const reservation = await reserveLine(tx, item);
+          lines.push({
             orderId: newOrder.id,
             productId: item.productId,
             variantId: item.variantId,
@@ -550,44 +522,10 @@ export async function POST(request: NextRequest) {
             unitPrice: item.unitPrice,
             totalPrice: item.totalPrice,
             productSnapshot: item.productSnapshot,
-          })),
-        });
-
-        // 预留库存
-        for (const item of validatedItems) {
-          if (item.trackInventory && !item.allowOutOfStock) {
-            const inventory = item.variantId
-              ? await tx.inventory.findUnique({
-                  where: { variantId: item.variantId },
-                })
-              : await tx.inventory.findUnique({
-                  where: { productId: item.productId },
-                });
-
-            if (
-              !inventory ||
-              inventory.quantity - inventory.reservedQuantity < item.quantity
-            ) {
-              throw new Error('INSUFFICIENT_STOCK');
-            }
-
-            if (item.variantId) {
-              await tx.inventory.updateMany({
-                where: { variantId: item.variantId },
-                data: {
-                  reservedQuantity: { increment: item.quantity },
-                },
-              });
-            } else {
-              await tx.inventory.updateMany({
-                where: { productId: item.productId },
-                data: {
-                  reservedQuantity: { increment: item.quantity },
-                },
-              });
-            }
-          }
+            ...reservation,
+          });
         }
+        await tx.orderItem.createMany({ data: lines });
 
         return newOrder;
       },
@@ -626,7 +564,16 @@ export async function POST(request: NextRequest) {
       { status: 201 },
     );
   } catch (error) {
-    console.error('创建订单失败:', error);
+    if (error instanceof InvalidShipping && error.field === 'quote') {
+      return NextResponse.json({ success: false, error: 'SHIPPING_CHANGED' }, { status: 409 });
+    }
+    if (error instanceof InvalidShipping) {
+      return NextResponse.json({ success: false, error: error.message, field: error.field }, { status: 400 });
+    }
+    if (error instanceof z.ZodError && error.issues[0]?.path[0] === 'shippingAddress') {
+      return NextResponse.json({ success: false, error: 'INVALID_SHIPPING', field: error.issues[0].path[1] }, { status: 400 });
+    }
+    console.error('创建订单失败:', error instanceof Error ? error.name : 'UnknownError');
 
     if (
       error instanceof Prisma.PrismaClientKnownRequestError &&
@@ -642,12 +589,12 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    if (error instanceof Error && error.message === 'INSUFFICIENT_STOCK') {
+    if (error instanceof StockUnavailable) {
       return NextResponse.json(
         {
           success: false,
-          error: 'INSUFFICIENT_STOCK',
-          message: '库存刚刚发生变化，请刷新后重试',
+          error: error.code,
+          message: '商品或库存刚刚发生变化，请刷新后重试',
         },
         { status: 409 },
       );

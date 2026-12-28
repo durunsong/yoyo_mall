@@ -1,7 +1,7 @@
+import { storefrontLocale } from '@/lib/server/storefront-locale';
 import { ProductsPageClient } from '@/components/products/product-list-client';
 import { getProductList, type ProductListQuery } from '@/lib/server/products';
 import { getActiveCategories } from '@/lib/server/categories';
-import { getSystemSettings } from '@/lib/server/system-settings';
 import { getDictionaries } from '@/lib/server/translations';
 
 export const dynamic = 'force-dynamic';
@@ -41,8 +41,7 @@ export default async function ProductsPage({ searchParams }: ProductsPageProps) 
   const resolvedSearchParams = await searchParams;
   const query = parseQuery(resolvedSearchParams);
 
-  const settings = await getSystemSettings();
-  const locale = settings.defaultLanguage || 'en-US';
+  const locale = await storefrontLocale();
 
   const [productList, categories, dictionaries] = await Promise.all([
     getProductList(query),

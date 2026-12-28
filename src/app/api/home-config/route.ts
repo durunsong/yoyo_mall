@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import prisma from '@/lib/prisma';
+import { activeHomeConfig } from '@/lib/server/storefront-home';
 
 /**
  * GET /api/home-config
@@ -8,10 +8,7 @@ import prisma from '@/lib/prisma';
 export async function GET(request: NextRequest) {
   try {
     // 获取当前激活的配置
-    const activeConfig = await prisma.homeConfig.findFirst({
-      where: { isActive: true },
-      orderBy: { updatedAt: 'desc' },
-    });
+    const activeConfig = await activeHomeConfig();
 
     // 如果没有配置，返回空的默认结构
     if (!activeConfig) {

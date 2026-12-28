@@ -1,5 +1,8 @@
 /** @jest-environment node */
 
+jest.mock('next/cache', () => ({ revalidatePath: jest.fn() }));
+import { revalidatePath } from 'next/cache';
+
 jest.mock('@/lib/auth', () => ({
   auth: jest.fn().mockResolvedValue({ user: { role: 'ADMIN' } }),
 }));
@@ -37,6 +40,8 @@ describe('PATCH /api/admin/home-banners', () => {
     const response = await PATCH(request as NextRequest);
 
     expect(response.status).toBe(200);
+    expect(revalidatePath).toHaveBeenCalledWith('/zh-CN');
+    expect(revalidatePath).toHaveBeenCalledWith('/en-US');
     expect(prisma.homeBanner.update).toHaveBeenCalledWith({
       where: { id: 'banner-1' },
       data: {

@@ -54,12 +54,12 @@ import { MessageCircle } from 'lucide-react';
 import { SUPPORT_HREF } from '@/lib/navigation/support';
 
 // 导航菜单配置（去掉 Home，Logo 已可回到首页）
-const getNavItems = (t: (key: string) => string) => [
-  { key: '/products', label: t('products'), href: '/products' },
-  { key: '/categories', label: t('categories'), href: '/categories' },
-  { key: '/deals', label: t('deals'), href: '/deals' },
+const getNavItems = (tNav: (key: string) => string) => [
+  { key: '/products', label: tNav('products'), href: '/products' },
+  { key: '/categories', label: tNav('categories'), href: '/categories' },
+  { key: '/deals', label: tNav('deals'), href: '/deals' },
   // Admin 链接在渲染时按权限过滤
-  { key: '/admin', label: t('admin'), href: '/admin' },
+  { key: '/admin', label: tNav('admin'), href: '/admin' },
 ];
 
 export function ShadcnHeader() {
@@ -175,7 +175,7 @@ export function ShadcnHeader() {
                 size="icon"
                 className={`lg:hidden transition-colors ${mobileSearchOpen ? 'bg-accent text-accent-foreground' : ''}`}
                 onClick={() => setMobileSearchOpen(!mobileSearchOpen)}
-                aria-label="搜索"
+                aria-label={tNav('search')}
                 aria-expanded={mobileSearchOpen}
               >
                 <Search className="h-4 w-4" />
@@ -187,7 +187,7 @@ export function ShadcnHeader() {
                 size="icon"
                 className="relative"
                 onClick={openCart}
-                aria-label="打开购物车"
+                aria-label={tNav('openCart')}
               >
                 <ShoppingCart className="h-4 w-4" />
                 {cartCount > 0 && (
@@ -206,7 +206,7 @@ export function ShadcnHeader() {
                 size="icon"
                 className="relative md:hidden"
                 onClick={handleWishlistClick}
-                aria-label="心愿单"
+                aria-label={tNav('wishlist')}
               >
                 <Heart 
                   className={`h-4 w-4 ${wishlistCount > 0 ? 'fill-red-500 text-red-500' : ''}`} 
@@ -267,7 +267,7 @@ export function ShadcnHeader() {
               {/* 移动端菜单按钮 */}
               <Sheet open={mobileMenuOpen} onOpenChange={setMobileMenuOpen}>
                 <SheetTrigger asChild>
-                  <Button variant="ghost" size="icon" className="lg:hidden">
+                  <Button variant="ghost" size="icon" aria-label={tNav('menu')} className="lg:hidden">
                     <Menu className="h-4 w-4" />
                   </Button>
                 </SheetTrigger>
@@ -275,7 +275,7 @@ export function ShadcnHeader() {
                   <SheetHeader>
                     <SheetTitle>{tNav('menu')}</SheetTitle>
                   </SheetHeader>
-                  <div className="mt-6 space-y-4">
+                  <div className="mt-6 space-y-4 overflow-y-auto">
                     {/* 购物车和心愿单快捷按钮 */}
                     <div className="flex gap-2">
                       <Button
@@ -371,7 +371,7 @@ export function ShadcnHeader() {
                         }}
                       >
                         <MessageCircle className="mr-2 h-4 w-4 text-green-600" />
-                        在线客服
+                        {tNav('liveChat')}
                       </Button>
 
                       {/* 帮助与客服 */}
@@ -388,7 +388,7 @@ export function ShadcnHeader() {
 
                       {/* 语言切换 */}
                       <div className="flex items-center justify-between rounded-lg border p-3">
-                        <span className="text-sm font-medium">语言 / Language</span>
+                        <span className="text-sm font-medium">{tNav('language')}</span>
                         <LanguageSwitcher mode="select" />
                       </div>
                     </div>

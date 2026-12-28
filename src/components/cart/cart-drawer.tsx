@@ -38,12 +38,12 @@ export function CartDrawer() {
         <SheetHeader className="border-b px-6 py-5 text-left">
           <SheetTitle className="flex items-center gap-2 text-xl">
             <ShoppingBag className="h-5 w-5 text-primary" />
-            购物车
+            {t('title')}
             {itemCount > 0 && (
-              <span className="text-sm font-normal text-muted-foreground">{itemCount} 件商品</span>
+              <span className="text-sm font-normal text-muted-foreground">{t('itemsCount', { count: itemCount })}</span>
             )}
           </SheetTitle>
-          <SheetDescription className="sr-only">查看和管理购物车中的商品</SheetDescription>
+          <SheetDescription className="sr-only">{t('drawerDescription')}</SheetDescription>
         </SheetHeader>
 
         {syncStatus !== 'ready' ? <CartStatus /> : items.length === 0 ? (
@@ -51,10 +51,10 @@ export function CartDrawer() {
             <div className="mb-5 flex h-16 w-16 items-center justify-center rounded-full bg-muted">
               <ShoppingBag className="h-7 w-7 text-muted-foreground" />
             </div>
-            <h2 className="text-lg font-semibold">购物车还是空的</h2>
-            <p className="mt-2 max-w-xs text-sm text-muted-foreground">把喜欢的商品加入购物车，结算时会更方便。</p>
+            <h2 className="text-lg font-semibold">{t('empty')}</h2>
+            <p className="mt-2 max-w-xs text-sm text-muted-foreground">{t('emptyCartDesc')}</p>
             <Button className="mt-6" onClick={closeCart} asChild>
-              <Link href="/products">开始购物</Link>
+              <Link href="/products">{t('continueShopping')}</Link>
             </Button>
           </div>
         ) : (
@@ -86,7 +86,7 @@ export function CartDrawer() {
                           variant="ghost"
                           size="icon"
                           className="-mr-2 -mt-2 h-8 w-8 shrink-0 text-muted-foreground hover:text-destructive"
-                          aria-label={`移除 ${item.name}`}
+                          aria-label={t('removeNamed', { name: item.name })}
                           onClick={() => changeLine(item.id, 0)}
                         >
                           <Trash2 className="h-4 w-4" />
@@ -99,7 +99,7 @@ export function CartDrawer() {
                             variant="ghost"
                             size="icon"
                             className="h-8 w-8 rounded-r-none"
-                            aria-label="减少数量"
+                            aria-label={t('decrease')}
                             disabled={item.quantity <= 1}
                             onClick={() => changeLine(item.id, item.quantity - 1)}
                           >
@@ -111,7 +111,7 @@ export function CartDrawer() {
                             variant="ghost"
                             size="icon"
                             className="h-8 w-8 rounded-l-none"
-                            aria-label="增加数量"
+                            aria-label={t('increase')}
                             onClick={() => changeLine(item.id, item.quantity + 1)}
                           >
                             <Plus className="h-3.5 w-3.5" />
@@ -129,10 +129,10 @@ export function CartDrawer() {
 
             <div className="border-t bg-muted/30 px-6 py-5">
               <div className="mb-4 flex items-center justify-between text-base font-semibold">
-                <span>小计</span>
+                <span>{t('subtotal')}</span>
                 <span className="tabular-nums">{money(subtotal)}</span>
               </div>
-              <p className="mb-4 text-xs text-muted-foreground">税费和配送费将在结算时根据收货地址计算。</p>
+              <p className="mb-4 text-xs text-muted-foreground">{t('feesNote')}</p>
               <Button className="h-11 w-full justify-between" asChild onClick={closeCart}>
                 <Link href={currency ? '/checkout' : '/cart'}>
                   {t(currency ? 'proceedToCheckout' : 'currencyMismatch')}
@@ -140,7 +140,7 @@ export function CartDrawer() {
                 </Link>
               </Button>
               <Button variant="ghost" className="mt-2 w-full" onClick={closeCart}>
-                继续购物
+                {t('continueShopping')}
               </Button>
             </div>
           </>

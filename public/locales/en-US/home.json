@@ -1,4 +1,11 @@
 {
+  "unavailable": "The catalog could not be loaded.",
+  "empty": "No products are available right now.",
+  "retry": "Try again",
+  "curated": "Featured products",
+  "browse": "Shop all products",
+  "explore": "Explore",
+  "imageUnavailable": "Image unavailable",
   "toast": {
     "loginRequired": "Please sign in before adding to cart",
     "addSuccess": "Added to cart successfully",

@@ -1,5 +1,6 @@
 'use client';
 
+import { useState } from 'react';
 import Link from 'next/link';
 import { Heart, Loader2, ShoppingCart, Star } from 'lucide-react';
 
@@ -41,6 +42,7 @@ export default function ProductCard({
   className = '',
 }: ProductCardProps) {
   const { t } = useStaticTranslations('common');
+  const [brokenImage, setBrokenImage] = useState<string>();
   const primaryImage = product.image || product.images?.[0]?.url;
   const reviewCount = Array.isArray(product.reviews) ? product.reviews.length : product.reviews ?? 0;
   const inStock = product.inStock ?? true;
@@ -51,9 +53,14 @@ export default function ProductCard({
         <div className="relative">
           <Link href={`/products/${product.id}`} className="block" aria-label={product.name}>
             <div className="relative aspect-square overflow-hidden rounded-t-lg bg-muted">
-              {primaryImage ? (
+              {primaryImage && primaryImage !== brokenImage ? (
                 <img
                   src={primaryImage}
+                  ref={node => {
+                    // A failed SSR request may finish before React attaches onError.
+                    if (node?.complete && !node.naturalWidth) setBrokenImage(primaryImage);
+                  }}
+                  onError={() => setBrokenImage(primaryImage)}
                   alt={product.name}
                   className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
                   loading="lazy"
@@ -120,7 +127,7 @@ export default function ProductCard({
 
           {product.rating && product.rating > 0 ? (
             <div className="flex items-center gap-1 text-xs text-muted-foreground">
-              <span className="flex items-center" aria-label={`${product.rating} out of 5 stars`}>
+              <span className="flex items-center" aria-label={t('ratingLabel', { rating: product.rating })}>
                 {Array.from({ length: 5 }).map((_, index) => (
                   <Star key={index} className={`h-3.5 w-3.5 ${index < Math.floor(product.rating ?? 0) ? 'fill-amber-400 text-amber-400' : 'text-muted-foreground/40'}`} />
                 ))}
@@ -129,7 +136,7 @@ export default function ProductCard({
             </div>
           ) : <div className="h-5" aria-hidden="true" />}
 
-          <div className="mt-auto flex items-baseline gap-2">
+          <div className="mt-auto flex flex-wrap items-baseline gap-2">
             <span className="text-xl font-bold tabular-nums text-primary">{formatCurrency(product.price, product.currency)}</span>
             {product.originalPrice && product.originalPrice > product.price && (
               <>

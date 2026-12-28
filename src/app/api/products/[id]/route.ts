@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
+import { auth } from '@/lib/auth';
 import { prisma } from '@/lib/prisma';
 import { revalidateProductPages } from '@/lib/server/revalidate';
 
@@ -212,7 +213,13 @@ async function updateProduct(
 
     const { images, comparePrice, inventoryQuantity, lowStockThreshold, trackInventory, ...rest } = data;
 
-    const updateData: any = { ...rest };
+    if (trackInventory !== undefined && trackInventory !== existingProduct.trackInventory) {
+      const session = await auth();
+      if (!session?.user?.id || !['ADMIN', 'SUPER_ADMIN'].includes(session.user.role ?? '')) {
+        return NextResponse.json({ success: false, error: 'UNAUTHORIZED' }, { status: 403 });
+      }
+    }
+    const updateData: any = { ...rest, trackInventory };
 
     if (comparePrice !== undefined) {
       updateData.comparePrice =
@@ -272,8 +279,9 @@ async function updateProduct(
             },
           });
         } else if (existingInventory) {
-          await tx.inventory.delete({
-            where: { productId: id },
+          // 已建单仍按原库存 ID 结算，不能删除仍在持有的库存。
+          await tx.inventory.deleteMany({
+            where: { productId: id, reservedQuantity: 0 },
           });
         }
       }

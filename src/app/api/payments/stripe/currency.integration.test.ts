@@ -48,7 +48,7 @@ integration('cart → order → payment → refund (PostgreSQL and test Stripe t
     (auth as jest.Mock).mockResolvedValue({ user: { id: user.id, role: 'CUSTOMER' } });
     const address = await prisma.address.create({ data: {
       userId: user.id, country: key.toUpperCase(), firstName: 'Test', lastName: 'Shop',
-      addressLine1: 'Test', city: 'Test', state: 'Test', postalCode: '00000',
+      addressLine1: 'Test', phone: '2025550100', city: 'Test', state: 'Test', postalCode: '00000',
     } });
     await prisma.marketConfig.create({ data: {
       countryCode: address.country, countryName: 'Test', currency: marketCurrency, taxRate: 0, dutyRate: 0,
@@ -58,7 +58,7 @@ integration('cart → order → payment → refund (PostgreSQL and test Stripe t
       currency, name: 'Test', sku: key, slug: key, status: 'PUBLISHED', price,
       category: { create: { name: 'Test', slug: key } }, inventory: { create: { quantity: 1 } },
     } });
-    return { items: [{ productId: product.id, quantity: 1, unitPrice: price }], shippingAddressId: address.id, paymentMethod: 'CREDIT_CARD' };
+    return { items: [{ productId: product.id, quantity: 1, unitPrice: price }], shippingAddressId: address.id, shippingAddress: { ...address, email: user.email }, paymentMethod: 'CREDIT_CARD' };
   }
 
   it.each([['JPY', 500, 'USD'], ['JPY', 500.5, 'JPY'], ['XYZ', 1, 'XYZ']] as const)(
