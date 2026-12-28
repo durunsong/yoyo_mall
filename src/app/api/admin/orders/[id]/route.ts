@@ -1,3 +1,4 @@
+import { refundSummary } from '@/lib/payments/refund-ledger';
 import { orderShipping } from '@/lib/server/order-shipping';
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
@@ -81,6 +82,10 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
           select: {
             id: true,
             paymentMethod: true,
+            paidAt: true,
+            metadata: true,
+            receivedMinor: true,
+            refunds: { orderBy: { createdAt: 'asc' } },
             provider: true,
             providerTransactionId: true,
             amount: true,
@@ -115,6 +120,10 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
 
     const formattedOrder = {
       ...orderShipping(order),
+      payments: order.payments.map(payment => {
+        const { metadata, refunds, receivedMinor, ...publicFields } = payment;
+        return { ...publicFields, refund: refundSummary({ ...publicFields, metadata, refunds, receivedMinor }) };
+      }),
       subtotal: Number(order.subtotal),
       taxAmount: Number(order.taxAmount),
       shippingAmount: Number(order.shippingAmount),

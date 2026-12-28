@@ -163,16 +163,10 @@ export async function createRefund({
 
     return {
       success: true,
-      data: {
-        id: refund.id,
-        amount: refund.amount,
-        currency: refund.currency,
-        status: refund.status,
-        created: refund.created,
-      },
+      data: refund,
     };
   } catch (error) {
-    console.error('创建退款失败:', error);
+    console.error('创建退款失败:', error instanceof Error ? error.name : 'unknown');
     return {
       success: false,
       error: error instanceof Error ? error.message : '未知错误',

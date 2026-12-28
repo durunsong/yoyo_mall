@@ -1,0 +1,190 @@
+/** @jest-environment node */
+import { randomUUID } from 'node:crypto';
+import { NextRequest } from 'next/server';
+import { prisma } from '@/lib/prisma';
+import { auth } from '@/lib/auth';
+import { stripe } from '@/lib/stripe';
+import { POST as refund } from '@/app/api/admin/orders/[id]/refund/route';
+import { POST as webhook } from './webhook/route';
+jest.mock('@/lib/auth', () => ({ auth: jest.fn() }));
+jest.mock('next/headers', () => ({
+  headers: async () => new Headers({ 'stripe-signature': 'test' }),
+}));
+jest.mock('stripe', () => {
+  process.env.STRIPE_SECRET_KEY = 'test-only';
+  process.env.STRIPE_WEBHOOK_SECRET = 'test-only';
+  return jest.fn(() => ({
+    refunds: { create: jest.fn(), list: jest.fn() },
+    webhooks: { constructEvent: JSON.parse },
+  }));
+});
+const post = (body: object) =>
+  new NextRequest('http://localhost/api', {
+    method: 'POST',
+    body: JSON.stringify(body),
+  });
+const suite = process.env.YOYO_REFUND_TEST === '1' ? describe : describe.skip;
+suite('refund ledger via admin and webhook', () => {
+  const create = stripe!.refunds.create as jest.Mock,
+    list = stripe!.refunds.list as jest.Mock;
+  const result = (input: object) => ({
+    ...input,
+    id: randomUUID(),
+    currency: 'usd',
+    status: 'succeeded',
+    created: 1700000000,
+  });
+  beforeAll(() => {
+    const db = new URL(process.env.DATABASE_URL!);
+    if (db.hostname !== '127.0.0.1' || db.pathname !== '/yoyo_refund_test')
+      throw Error('local only');
+  });
+  afterAll(() => prisma.$disconnect());
+  async function seed() {
+    create.mockReset().mockImplementation(async input => result(input));
+    list.mockReset().mockResolvedValue({ data: [], has_more: false });
+    (auth as jest.Mock).mockResolvedValue({
+      user: { id: 'staff', role: 'ADMIN' },
+    });
+    const pi = randomUUID();
+    const order = await prisma.order.create({
+      data: {
+        orderNumber: pi,
+        status: 'CONFIRMED',
+        totalAmount: 100,
+        subtotal: 100,
+        user: { create: { email: pi + '@example.invalid' } },
+        payments: {
+          create: {
+            amount: 100,
+            currency: 'USD',
+            paidAt: new Date(1600000000000),
+            receivedMinor: 10000,
+            provider: 'stripe',
+            providerTransactionId: pi,
+            status: 'COMPLETED',
+            paymentMethod: 'CREDIT_CARD',
+          },
+        },
+      },
+      include: { payments: true },
+    });
+    const id = order.payments[0].id;
+    const send = (amount?: number, operationId = randomUUID()) =>
+      refund(post({ amount, operationId }), {
+        params: Promise.resolve({ id: order.id }),
+      });
+    const notify = (
+      object: object,
+      created = 1750000000,
+      type = 'refund.updated',
+    ) => webhook(post({ type, created, data: { object } }));
+    const read = () =>
+      prisma.payment.findUniqueOrThrow({
+        where: { id },
+        include: { refunds: true, order: true },
+      });
+    return { pi, id, send, notify, read };
+  }
+  it('separates identical amounts, rejects changed replay, converges on early full refund and ignores older events', async () => {
+    const { send, notify, read } = await seed();
+    const op = randomUUID();
+    await send(20, op);
+    await send(20);
+    expect((await (await send(20, op)).json()).data).toMatchObject({
+      refundedAmount: 4000,
+      available: 6000,
+      inFlight: 0,
+    });
+    expect(create).toHaveBeenCalledTimes(2);
+    expect((await send(21, op)).status).toBe(409);
+    create.mockImplementationOnce(async input => {
+      const data = result(input);
+      expect((await notify(data)).ok).toBe(true);
+      await notify({ ...data, status: 'pending' }, 1650000000);
+      return data;
+    });
+    expect((await (await send()).json()).data.fullyRefunded).toBe(true);
+    const p = await read();
+    expect(p.order.status).toBe('REFUNDED');
+    expect(p.refunds).toHaveLength(3);
+    expect(
+      p.refunds.find(x => Number(x.amountMinor) === 6000)?.succeededAt,
+    ).toEqual(new Date(1750000000000));
+    expect(p.paidAt).toEqual(new Date(1600000000000));
+  });
+  it('serializes balance, rejects precision and zero, reserves pending and releases only explicit failure', async () => {
+    const { send, notify, read } = await seed();
+    for (const n of [0, 1.001, 101]) expect((await send(n)).status).toBe(400);
+    expect(create).not.toHaveBeenCalled();
+    let item: object = {};
+    create.mockImplementationOnce(
+      async input => (item = { ...result(input), status: 'pending' }),
+    );
+    const responses = await Promise.all([send(70), send(70)]);
+    expect(responses.filter(r => r.ok)).toHaveLength(1);
+    expect(create).toHaveBeenCalledTimes(1);
+    expect((await read()).status).toBe('COMPLETED');
+    expect((await notify({ ...item, status: 'failed' })).ok).toBe(true);
+    expect((await send(100)).ok).toBe(true);
+  });
+  it('never resends an unknown operation; recovers a lost response via channel list, not charge totals', async () => {
+    const { send, read, notify, pi } = await seed();
+    const op = randomUUID();
+    create.mockRejectedValueOnce(Error('timeout'));
+    expect((await send(20, op)).status).toBe(202);
+    expect((await send(20, op)).status).toBe(202);
+    expect((await send(90)).ok).toBe(false);
+    const data = result(create.mock.calls[0][0]);
+    list.mockResolvedValue({ data: [data], has_more: false });
+    expect(
+      (
+        await notify(
+          {
+            payment_intent: pi,
+            amount: 10000,
+            amount_refunded: 2000,
+            currency: 'usd',
+          },
+          1720000000,
+          'charge.refunded',
+        )
+      ).ok,
+    ).toBe(true);
+    expect((await (await send(20, op)).json()).data.refundedAmount).toBe(2000);
+    expect(create).toHaveBeenCalledTimes(1);
+    expect((await read()).refunds).toHaveLength(1);
+  });
+  it('recovers after a failed commit by replaying the same channel refund', async () => {
+    const { send, read, notify } = await seed();
+    let data: object = {};
+    create.mockImplementationOnce(async input => (data = result(input)));
+    await prisma.$executeRawUnsafe(
+      'ALTER TABLE orders ADD CONSTRAINT fail_full CHECK (status::text != \'REFUNDED\') NOT VALID',
+    );
+    try {
+      expect((await send(100)).ok).toBe(false);
+      expect((await read()).status).toBe('COMPLETED');
+    } finally {
+      await prisma.$executeRawUnsafe(
+        'ALTER TABLE orders DROP CONSTRAINT fail_full',
+      );
+    }
+    expect((await notify(data)).ok).toBe(true);
+    await notify(data, 1850000000);
+    expect((await read()).refunds[0].succeededAt).toEqual(
+      new Date(1750000000000),
+    );
+  });
+  it('blocks legacy evidence and unauthorized requests', async () => {
+    const { id, send } = await seed();
+    await prisma.payment.update({
+      where: { id },
+      data: { metadata: { refundedAmount: 2000 } },
+    });
+    expect((await send(5)).status).toBe(409);
+    (auth as jest.Mock).mockResolvedValue({ user: { id: 'buyer' } });
+    expect((await send(5)).status).toBe(403);
+    expect(create).not.toHaveBeenCalled();
+  });
+});

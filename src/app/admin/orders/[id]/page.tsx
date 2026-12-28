@@ -5,6 +5,8 @@
 
 'use client';
 
+import { RefundForm } from './refund-form';
+import type { refundSummary } from '@/lib/payments/refund-ledger';
 import { formatCurrency } from '@/lib/currency';
 
 import { use, useEffect, useState } from 'react';
@@ -44,8 +46,6 @@ import {
   CheckCircle,
   XCircle,
   Truck,
-  Loader2,
-  RotateCcw,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import Image from 'next/image';
@@ -104,6 +104,8 @@ interface Order {
     country: string;
   };
   payment?: {
+    refund: ReturnType<typeof refundSummary>;
+    paidAt?: string;
     id: string;
     paymentMethod: string;
     status: string;
@@ -132,7 +134,6 @@ export default function OrderDetailPage({
   const [order, setOrder] = useState<Order | null>(null);
   const [loading, setLoading] = useState(true);
   const [updating, setUpdating] = useState(false);
-  const [refunding, setRefunding] = useState(false);
 
   // 加载订单详情
   useEffect(() => {
@@ -160,39 +161,6 @@ export default function OrderDetailPage({
       router.push('/admin/orders');
     } finally {
       setLoading(false);
-    }
-  };
-
-  const handleRefund = async () => {
-    if (!order?.payment || refunding) return;
-    const input = window.prompt('请输入退款金额，留空表示全额退款');
-    if (input === null) return;
-    const parsedAmount = input.trim() ? Number(input) : undefined;
-    if (
-      parsedAmount !== undefined &&
-      (!Number.isFinite(parsedAmount) || parsedAmount <= 0)
-    ) {
-      toast.error('退款金额无效');
-      return;
-    }
-    const amount = parsedAmount;
-
-    try {
-      setRefunding(true);
-      const response = await fetch(`/api/admin/orders/${order.id}/refund`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ amount }),
-      });
-      const data = await response.json();
-      if (!response.ok || !data.success)
-        throw new Error(data.message || '退款失败');
-      toast.success(data.message);
-      await fetchOrderDetail();
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : '退款失败');
-    } finally {
-      setRefunding(false);
     }
   };
 
@@ -543,7 +511,7 @@ export default function OrderDetailPage({
                     >
                       {order.payment.status === 'COMPLETED'
                         ? '已支付'
-                        : '未支付'}
+                        : order.payment.status === 'REFUNDED' ? '已退款' : '未支付'}
                     </Badge>
                   </div>
                   {order.payment.providerTransactionId && (
@@ -554,25 +522,13 @@ export default function OrderDetailPage({
                       </div>
                     </div>
                   )}
-                  {order.payment.status === 'COMPLETED' && (
-                    <Button
-                      variant="outline"
-                      className="w-full"
-                      onClick={handleRefund}
-                      disabled={refunding}
-                    >
-                      {refunding ? (
-                        <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                      ) : (
-                        <RotateCcw className="mr-2 h-4 w-4" />
-                      )}
-                      {refunding ? '退款处理中' : '发起退款'}
-                    </Button>
+                  {['COMPLETED','REFUNDED'].includes(order.payment.status) && order.payment.refund && (
+                    <RefundForm key={order.id} orderId={order.id} summary={order.payment.refund} refresh={fetchOrderDetail} />
                   )}
                   <div>
                     <div className="text-sm text-gray-600">支付时间</div>
                     <div className="text-sm">
-                      {formatDate(order.payment.createdAt)}
+                      {order.payment.paidAt ? formatDate(order.payment.paidAt) : '暂无确认时间'}
                     </div>
                   </div>
                 </CardContent>

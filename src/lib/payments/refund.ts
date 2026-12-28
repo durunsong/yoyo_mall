@@ -5,21 +5,27 @@ export function getRefundMinorUnits(
   totalMinorUnits: number,
   refundedMinorUnits: number,
   currency = 'USD',
+  inFlight = 0,
 ): number {
   if (
-    !Number.isSafeInteger(totalMinorUnits) || totalMinorUnits <= 0 ||
-    !Number.isSafeInteger(refundedMinorUnits) || refundedMinorUnits < 0 ||
-    refundedMinorUnits > totalMinorUnits
+    !Number.isSafeInteger(totalMinorUnits) ||
+    totalMinorUnits <= 0 ||
+    !Number.isSafeInteger(refundedMinorUnits) ||
+    refundedMinorUnits < 0 ||
+    !Number.isSafeInteger(inFlight) ||
+    inFlight < 0 ||
+    refundedMinorUnits + inFlight > totalMinorUnits
   ) {
     throw new InvalidPaymentAmount('原支付或累计退款金额异常，需核对账单');
   }
-  const remaining = totalMinorUnits - refundedMinorUnits;
+  const remaining = totalMinorUnits - refundedMinorUnits - inFlight;
   const amount =
     requestedAmount === undefined
       ? remaining
       : toStripeMinorUnits(requestedAmount, currency);
 
-  if (amount <= 0) throw new Error('退款金额必须大于0');
-  if (amount > remaining) throw new Error('退款金额超过可退金额');
+  if (amount <= 0) throw new InvalidPaymentAmount('退款金额必须大于0');
+  if (amount > remaining)
+    throw new InvalidPaymentAmount('退款金额超过可退金额');
   return amount;
 }
