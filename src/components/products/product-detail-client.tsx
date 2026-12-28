@@ -104,7 +104,6 @@ export function ProductDetailClient({
   const [selectedImage, setSelectedImage] = useState(0);
   const [quantity, setQuantity] = useState(1);
   const [wishlistLoading, setWishlistLoading] = useState(false);
-  const [shareLink, setShareLink] = useState(shareUrl);
   const [previewOpen, setPreviewOpen] = useState(false);
   const [previewIndex, setPreviewIndex] = useState(0);
   const [prevImageIndex, setPrevImageIndex] = useState<number | null>(null);
@@ -121,11 +120,6 @@ export function ProductDetailClient({
   const thumbnailRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const thumbnailListRef = useRef<HTMLDivElement | null>(null);
 
-  useEffect(() => {
-    if (typeof window !== 'undefined') {
-      setShareLink(window.location.href);
-    }
-  }, []);
 
   useEffect(() => {
     thumbnailRefs.current = [];
@@ -324,13 +318,6 @@ export function ProductDetailClient({
       : null;
   const clampedRating = Math.max(0, Math.min(5, product.averageRating));
   const hasReviews = product.reviewCount > 0;
-
-  const fallbackShareUrl =
-    shareLink ||
-    shareUrl ||
-    (settings.siteUrl
-      ? `${settings.siteUrl.replace(/\/$/, '')}/products/${product.id}`
-      : '');
 
   const handleAddToCart = async () => {
     if (!derivedInStock || (!unlimited && quantity > derivedAvailableQuantity)) return;
@@ -959,7 +946,7 @@ export function ProductDetailClient({
               </Button>
               <ShareMenu
                 shareConfig={shareConfig}
-                url={fallbackShareUrl}
+                url={shareUrl}
                 title={product.name}
                 description={product.shortDesc || ''}
                 image={primaryImageUrl}

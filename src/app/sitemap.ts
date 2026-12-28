@@ -1,81 +1,29 @@
-/**
- * 动态生成 Sitemap
- * 帮助搜索引擎索引网站内容
- */
-
-import { MetadataRoute } from 'next';
+import type { MetadataRoute } from 'next';
 import { prisma } from '@/lib/prisma';
+import { productUrl, siteOrigin } from '@/lib/site-url';
 
 export const dynamic = 'force-dynamic';
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
-  const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || 'https://yoyomall.com';
-
-  // 获取所有已发布的商品
-  const products = await prisma.product.findMany({
-    where: {
-      status: 'PUBLISHED',
-    },
-    select: {
-      id: true,
-      updatedAt: true,
-    },
-  });
-
-  // 获取所有分类
-  const categories = await prisma.category.findMany({
-    select: {
-      id: true,
-      updatedAt: true,
-    },
-  });
-
-  // 静态页面
-  const staticPages = [
-    {
-      url: baseUrl,
-      lastModified: new Date(),
-      changeFrequency: 'daily' as const,
-      priority: 1,
-    },
-    {
-      url: `${baseUrl}/products`,
-      lastModified: new Date(),
-      changeFrequency: 'daily' as const,
-      priority: 0.9,
-    },
-    {
-      url: `${baseUrl}/cart`,
-      lastModified: new Date(),
-      changeFrequency: 'weekly' as const,
-      priority: 0.7,
-    },
-    {
-      url: `${baseUrl}/account`,
-      lastModified: new Date(),
-      changeFrequency: 'weekly' as const,
-      priority: 0.6,
-    },
+  const origin = siteOrigin();
+  const select = { id: true, updatedAt: true };
+  const [products, categories] = await Promise.all([
+    prisma.product.findMany({ where: { status: 'PUBLISHED' }, select }),
+    prisma.category.findMany({ where: { isActive: true }, select }),
+  ]);
+  return [
+    ...['/', '/en-US', '/zh-CN', '/products', '/categories'].map(path => ({
+      url: origin + path,
+    })),
+    ...products.flatMap(p =>
+      (['zh-CN', 'en-US'] as const).map(locale => ({
+        url: productUrl(p.id, locale),
+        lastModified: p.updatedAt,
+      })),
+    ),
+    ...categories.map(c => ({
+      url: `${origin}/products?category=${encodeURIComponent(c.id)}`,
+      lastModified: c.updatedAt,
+    })),
   ];
-
-  // 商品页面
-  const productPages = products.map((product) => ({
-    url: `${baseUrl}/products/${product.id}`,
-    lastModified: product.updatedAt,
-    changeFrequency: 'weekly' as const,
-    priority: 0.8,
-  }));
-
-  // 分类页面
-  const categoryPages = categories.map((category) => ({
-    url: `${baseUrl}/products?category=${category.id}`,
-    lastModified: category.updatedAt,
-    changeFrequency: 'daily' as const,
-    priority: 0.7,
-  }));
-
-  return [...staticPages, ...productPages, ...categoryPages];
 }
-
-
-
