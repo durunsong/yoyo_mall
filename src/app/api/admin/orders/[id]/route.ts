@@ -1,3 +1,4 @@
+import { orderShipping } from '@/lib/server/order-shipping';
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { auth } from '@/lib/auth';
@@ -113,7 +114,7 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
     }
 
     const formattedOrder = {
-      ...order,
+      ...orderShipping(order),
       subtotal: Number(order.subtotal),
       taxAmount: Number(order.taxAmount),
       shippingAmount: Number(order.shippingAmount),
@@ -155,6 +156,7 @@ export async function PUT(request: NextRequest, { params }: RouteParams) {
     const data = updateSchema.parse(body);
 
     const order = await prisma.order.update({
+      include: { shippingAddress: true },
       where: { id },
       data: {
         status: data.status,
@@ -172,7 +174,7 @@ export async function PUT(request: NextRequest, { params }: RouteParams) {
     return NextResponse.json({
       success: true,
       message: '订单状态更新成功',
-      data: order,
+      data: orderShipping(order),
     });
   } catch (error) {
     if (error instanceof z.ZodError) {

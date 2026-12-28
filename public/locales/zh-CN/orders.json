@@ -44,6 +44,8 @@
   "detail": {
     "title": "订单详情",
     "itemsTitle": "商品清单",
+    "legacy": "旧单无快照，显示当前地址簿记录。",
+    "missing": "旧单无快照且原地址已不可用。",
     "shippingTitle": "收货信息",
     "shipmentTitle": "物流信息",
     "summaryTitle": "费用明细",

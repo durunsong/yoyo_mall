@@ -89,7 +89,10 @@ interface Order {
       images?: Array<{ url: string }>;
     };
   }>;
+  shippingAddressSource: 'snapshot' | 'addressBook' | 'missing';
   shippingAddress?: {
+    email?: string;
+    addressLine2?: string;
     firstName: string;
     lastName: string;
     phone?: string;
@@ -472,18 +475,21 @@ export default function OrderDetailPage({
                       </div>
                     </div>
                     <div>
+                      {order.shippingAddressSource === 'addressBook' && <p>旧单无快照，显示当前地址簿记录。</p>}
+                      {order.shippingAddress.email && <p className="break-all">通知邮箱：{order.shippingAddress.email}</p>}
                       <div className="text-sm text-gray-600">收货地址</div>
                       <div className="font-medium">
                         {order.shippingAddress.country}{' '}
                         {order.shippingAddress.state}{' '}
                         {order.shippingAddress.city}{' '}
                         {order.shippingAddress.addressLine1}{' '}
+                        {order.shippingAddress.addressLine2}{' '}
                         {order.shippingAddress.postalCode}
                       </div>
                     </div>
                   </>
                 ) : (
-                  <p className="text-sm text-gray-500">暂无配送信息</p>
+                  <p className="text-sm text-gray-500">旧单无快照且原地址已不可用。</p>
                 )}
               </CardContent>
             </Card>
