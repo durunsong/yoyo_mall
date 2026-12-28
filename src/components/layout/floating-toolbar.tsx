@@ -11,7 +11,7 @@ import { useRouter } from 'next/navigation';
 import { useSession } from 'next-auth/react';
 import { ShoppingCart, Heart, ArrowUp, Minus, Plus, Trash2, MessageCircle, LifeBuoy } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { CartStatus, useCartLine } from '@/components/cart/cart-sync';
+import { CartStatus, useCartLine, useCartStatus } from '@/components/cart/cart-sync';
 import { useCartStore } from '@/store/cart-store';
 import { useWishlistStore } from '@/store/wishlist-store';
 import { useAuthModal } from '@/hooks/use-auth-modal';
@@ -47,7 +47,7 @@ export function FloatingToolbar() {
   const [mounted, setMounted] = useState(false); // 确保客户端已挂载
   
   // 使用Zustand store - 确保在客户端正确读取
-  const { items, syncStatus } = useCartStore();
+  const { items } = useCartStore();
   const wishlistItems = useWishlistStore(state => state.items);
   
   // 获取系统设置的货币符号
@@ -55,7 +55,8 @@ export function FloatingToolbar() {
   const currencySymbol = getCurrencySymbol(settings.defaultCurrency);
 
   // 购物车数量 - 只在客户端水合完成后计算
-  const cartCount = mounted ? items.reduce((total, item) => total + item.quantity, 0) : 0;
+  const syncStatus = useCartStatus();
+  const cartCount = mounted && syncStatus === 'ready' ? items.reduce((total, item) => total + item.quantity, 0) : 0;
   
   // 心愿单数量 - 只在客户端渲染后计算
   const wishlistCount = mounted ? wishlistItems.length : 0;

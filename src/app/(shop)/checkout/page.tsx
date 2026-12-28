@@ -26,7 +26,7 @@ import { Separator } from '@/components/ui/separator';
 import { useStaticTranslations } from '@/hooks/use-i18n';
 import type { CartItem } from '@/types';
 import { CartStatus } from '@/components/cart/cart-sync';
-import { refreshCart } from '@/lib/cart/sync';
+import { verifyCheckoutCart, withCartLock } from '@/lib/cart/sync';
 import { useCartStore } from '@/store/cart-store';
 import { formatCurrency, cartCurrency } from '@/lib/currency';
 import { toast } from 'sonner';
@@ -334,29 +334,23 @@ export default function CheckoutPage() {
       let orderId = pendingOrderId;
       if (!orderId) {
         const ensuredAddressId = await ensureShippingAddressId();
-        const confirmed = await refreshCart();
-        const latest = useCartStore.getState();
-        if (!confirmed || latest.owner !== session.user.id || latest.syncStatus !== 'ready' ||
-            !items.length || items.length !== latest.items.length || items.some(item =>
-              !latest.items.some(line => line.id === item.id && line.quantity === item.quantity &&
-                line.price === item.price && line.currency === item.currency))) {
-          throw new Error(t('toast.cartChanged'));
-        }
-
-        const orderResponse = await fetch('/api/orders', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            items: latest.items.map(item => ({
-              productId: item.productId,
-              variantId: item.variantId ?? undefined,
-              quantity: item.quantity,
-              unitPrice: Number(item.price),
-            })),
-            shippingAddressId: ensuredAddressId,
-            paymentMethod: 'CREDIT_CARD',
-            couponCode: appliedCoupon?.code,
-          }),
+        const orderResponse = await withCartLock(async () => {
+          if (!await verifyCheckoutCart(session.user.id, items)) throw new Error(t('toast.cartChanged'));
+          return fetch('/api/orders', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              items: items.map(item => ({
+                productId: item.productId,
+                variantId: item.variantId ?? undefined,
+                quantity: item.quantity,
+                unitPrice: Number(item.price),
+              })),
+              shippingAddressId: ensuredAddressId,
+              paymentMethod: 'CREDIT_CARD',
+              couponCode: appliedCoupon?.code,
+            }),
+          });
         });
 
         const orderData = await orderResponse.json();
@@ -366,7 +360,7 @@ export default function CheckoutPage() {
 
         orderId = orderData.data.id;
         setPendingOrderId(orderId);
-        setOrderItems(latest.items);
+        setOrderItems(items);
         setServerTotals({
           currency: orderData.data.currency,
           subtotal: Number(orderData.data.subtotal ?? subtotal),

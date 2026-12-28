@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { auth } from '@/lib/auth';
-import { conflict, writeCart } from '@/lib/cart/write';
+import { availableUnits, conflict, writeCart } from '@/lib/cart/write';
 
 // 更新购物车项目验证
 const updateCartItemSchema = z.object({
@@ -76,10 +76,7 @@ export async function PUT(
       }
 
       // 检查库存
-      const inventory = cartItem.variant?.inventory || cartItem.product.inventory;
-      const availableQuantity = inventory
-        ? inventory.quantity - inventory.reservedQuantity
-        : 0;
+      const availableQuantity = availableUnits(cartItem.variant ? cartItem.variant.inventory : cartItem.product.inventory);
 
       if (cartItem.product.trackInventory &&
           !cartItem.product.allowOutOfStock &&

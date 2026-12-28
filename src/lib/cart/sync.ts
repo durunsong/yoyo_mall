@@ -62,10 +62,25 @@ async function readCart(session: number) {
   }
 }
 
+// Same-origin tabs use one lock for mutations and the checkout read/submit pair.
+// On older browsers the server quantity precondition and the final reread still apply.
+export async function withCartLock<T>(action: () => Promise<T>): Promise<T> {
+  return navigator.locks ? navigator.locks.request('yoyo-cart', action) : action();
+}
+
 export async function refreshCart() {
+  const session = generation;
   if (!state().owner || pending) return false;
   set({ syncStatus: state().items.length ? 'syncing' : 'loading' });
-  return readCart(generation);
+  return withCartLock(() => session === generation && !pending ? readCart(session) : Promise.resolve(false));
+}
+
+export async function verifyCheckoutCart(owner: string, items: CartItem[]) {
+  if (pending || owner !== state().owner || !items.length || !(await readCart(generation))) return false;
+  const latest = state();
+  return owner === latest.owner && latest.syncStatus === 'ready' && latest.items.length === items.length &&
+    items.every(item => latest.items.some(line => line.id === item.id && line.quantity === item.quantity &&
+      line.price === item.price && line.currency === item.currency && line.variantId === item.variantId));
 }
 
 // Each write is followed by an authoritative read, even if the response was lost.
@@ -76,13 +91,14 @@ function enqueue(write: () => Promise<unknown>) {
   readId++;
   pending++;
   set({ syncStatus: 'syncing' });
-  const task = queue.then(async () => {
+  const task = queue.then(() => withCartLock(async () => {
     if (generation !== session || state().syncStatus === 'error') throw Error('购物车尚未同步');
     try {
+      if (navigator.locks) channel?.postMessage('changing');
       await write();
     } finally {
       if (generation === session) {
-        channel?.postMessage('refresh');
+        if (!navigator.locks) channel?.postMessage('refresh');
         do {
           invalidated = false;
           await readCart(session);
@@ -90,15 +106,15 @@ function enqueue(write: () => Promise<unknown>) {
       }
     }
     if (generation !== session) throw Error('登录状态已改变');
-  }).finally(() => {
+  })).finally(() => {
     if (generation === session) pending--;
   });
   queue = task.catch(() => undefined);
   return task;
 }
 
-export function addToCart(productId: string, quantity = 1) {
-  return enqueue(() => addProductToServerCart(productId, quantity));
+export function addToCart(productId: string, quantity = 1, variantId?: string) {
+  return enqueue(() => addProductToServerCart(productId, quantity, fetch, variantId));
 }
 
 export function changeCartLine(id: string, quantity: number) {

@@ -13,7 +13,7 @@ import {
   SheetTitle,
 } from '@/components/ui/sheet';
 import { useStaticTranslations } from '@/hooks/use-i18n';
-import { CartStatus, useCartLine } from '@/components/cart/cart-sync';
+import { CartStatus, useCartLine, useCartStatus } from '@/components/cart/cart-sync';
 import { useCartStore } from '@/store/cart-store';
 import { formatCurrency, cartCurrency } from '@/lib/currency';
 
@@ -24,8 +24,8 @@ export function CartDrawer() {
   const items = useCartStore((state) => state.items);
   const isOpen = useCartStore((state) => state.isOpen);
   const closeCart = useCartStore((state) => state.closeCart);
-  const syncStatus = useCartStore(state => state.syncStatus);
   const changeLine = useCartLine();
+  const syncStatus = useCartStatus();
   const { t } = useStaticTranslations('cart');
   const currency = cartCurrency(items);
   const money = (amount: number) => currency ? formatCurrency(amount, currency) : '—';

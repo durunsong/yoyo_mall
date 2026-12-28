@@ -26,7 +26,7 @@ import { Input } from '@/components/ui/input';
 import { Separator } from '@/components/ui/separator';
 import { Badge } from '@/components/ui/badge';
 import { useStaticTranslations } from '@/hooks/use-i18n';
-import { CartStatus, useCartLine } from '@/components/cart/cart-sync';
+import { CartStatus, useCartLine, useCartStatus } from '@/components/cart/cart-sync';
 import { useCartStore } from '@/store/cart-store';
 import { toast } from 'sonner';
 import { formatCurrency, cartCurrency } from '@/lib/currency';
@@ -46,7 +46,6 @@ export default function CartPage() {
   
   const {
     items,
-    syncStatus,
     coupon,
     applyCoupon,
     clearCoupon,
@@ -130,6 +129,7 @@ export default function CartPage() {
   };
 
   const changeLine = useCartLine();
+  const syncStatus = useCartStatus();
 
   // 结算
   const handleCheckout = () => {

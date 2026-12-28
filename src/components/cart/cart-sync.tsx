@@ -2,7 +2,7 @@
 
 import { useEffect } from 'react';
 import { useSession } from 'next-auth/react';
-import { useCartStore } from '@/store/cart-store';
+import { cartStatusFor, useCartStore } from '@/store/cart-store';
 import { useStaticTranslations } from '@/hooks/use-i18n';
 import { toast } from 'sonner';
 import { changeCartLine, connectCart, refreshCart } from '@/lib/cart/sync';
@@ -15,8 +15,14 @@ export function CartSync() {
   return null;
 }
 
+export function useCartStatus() {
+  const { data, status } = useSession();
+  const current = useCartStore(cart => cartStatusFor(data?.user?.id ?? null, cart));
+  return status === 'loading' ? 'loading' : current;
+}
+
 export function CartStatus() {
-  const status = useCartStore(state => state.syncStatus);
+  const status = useCartStatus();
   const { t } = useStaticTranslations('cart');
   if (status === 'ready') return null;
   if (status === 'error') return (

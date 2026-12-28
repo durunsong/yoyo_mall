@@ -48,6 +48,14 @@ integration('cart routes on disposable PostgreSQL', () => {
     expect((await add(undefined, 1.5)).status).toBe(400);
   });
 
+  it('does not borrow parent stock when a variant lacks inventory', async () => {
+    const { product, add } = await fixture();
+    const variant = await prisma.productVariant.create({ data: {
+      name: 'unstocked', productId: product.id, sku: randomUUID(), price: 12,
+    } });
+    expect((await add(variant.id)).status).toBe(400);
+  });
+
   it('rejects stale quantity and delete requests without clobbering another tab', async () => {
     const { add } = await fixture();
     const { data } = await (await add()).json();

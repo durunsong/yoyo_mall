@@ -159,3 +159,7 @@ export const useCartStore = create<CartState>((set, get) => ({
       isOpen: false,
     })),
 }));
+
+export function cartStatusFor(owner: string | null, cart = useCartStore.getState()) {
+  return owner === cart.owner ? cart.syncStatus : 'loading';
+}

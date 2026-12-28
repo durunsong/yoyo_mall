@@ -2,6 +2,10 @@ import { Prisma } from '@prisma/client';
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 
+export function availableUnits(inventory: { quantity: number; reservedQuantity: number } | null) {
+  return inventory ? Math.max(0, inventory.quantity - inventory.reservedQuantity) : 0;
+}
+
 export function conflict() {
   return NextResponse.json(
     { success: false, error: 'CART_CHANGED', message: '购物车已变化，请刷新后重试' },

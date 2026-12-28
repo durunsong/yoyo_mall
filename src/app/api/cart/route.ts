@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
-import { writeCart } from '@/lib/cart/write';
+import { availableUnits, writeCart } from '@/lib/cart/write';
 import { auth } from '@/lib/auth';
 import { prisma } from '@/lib/prisma';
 
@@ -63,10 +63,7 @@ export async function GET(request: NextRequest) {
       subtotal += lineTotal;
 
       // 计算可用库存
-      const inventory = item.variant?.inventory || item.product.inventory;
-      const availableQuantity = inventory 
-        ? inventory.quantity - inventory.reservedQuantity 
-        : 0;
+      const availableQuantity = availableUnits(item.variant ? item.variant.inventory : item.product.inventory);
 
       return {
         id: item.id,
@@ -143,14 +140,14 @@ export async function POST(request: NextRequest) {
       const key = { userId, productId, variantId: variantId ?? null };
       const previous = await tx.cartItem.findFirst({ where: key });
       const next = (previous?.quantity ?? 0) + quantity;
-      const inventory = variant?.inventory ?? product.inventory;
-      const availableQuantity = inventory ? Math.max(0, inventory.quantity - inventory.reservedQuantity) : 0;
+      const availableQuantity = availableUnits(variant ? variant.inventory : product.inventory);
       if (product.trackInventory && !product.allowOutOfStock && next > availableQuantity) {
         return NextResponse.json({
           success: false, error: 'INSUFFICIENT_STOCK', message: `库存不足，仅剩 ${availableQuantity} 件`,
           availableQuantity, currentQuantity: previous?.quantity ?? 0,
         }, { status: 400 });
       }
+      // Match the existing per-line limit in PUT and order creation.
       if (next > 100) {
         return NextResponse.json({ success: false, error: 'VALIDATION_ERROR', message: '数量不能超过100' }, { status: 400 });
       }
