@@ -1,0 +1,43 @@
+const { randomUUID } = require('node:crypto');
+const assert = require('node:assert/strict');
+
+// Isolated Node fixture only. The Next server never gets Stripe configuration.
+module.exports = function offlineRefund(orderId, userId) {
+  assert.equal(process.env.YOYO_VARIANT_TEST, '1');
+  assert(!process.env.STRIPE_SECRET_KEY);
+  process.env.STRIPE_SECRET_KEY = 'offline-fixture';
+  const { stripe } = require('../../src/lib/stripe');
+  delete process.env.STRIPE_SECRET_KEY;
+  const responses = new Map();
+  stripe.refunds.create = async (input, options) => {
+    const { operationId } = input.metadata;
+    assert.equal(options.idempotencyKey, `refund:${operationId}`);
+    assert(!responses.has(operationId));
+    const result = {
+      ...input,
+      currency: 'usd',
+      id: randomUUID(),
+      status: 'succeeded',
+      created: Math.floor(Date.now() / 1000),
+    };
+    responses.set(operationId, result);
+    return result;
+  };
+  const {
+    requestRefund,
+    reconcileRefund,
+  } = require('../../src/lib/payments/refund-ledger');
+  return async amount => {
+    const operationId = randomUUID();
+    const balance = await requestRefund(orderId, userId, {
+      reason: 'requested_by_customer',
+      amount,
+      operationId,
+    });
+    assert.equal(balance.state, 'SUCCEEDED');
+    const refund = responses.get(operationId);
+    await reconcileRefund(refund, new Date());
+    await reconcileRefund({ ...refund, status: 'pending' }, new Date(0));
+    return balance;
+  };
+};

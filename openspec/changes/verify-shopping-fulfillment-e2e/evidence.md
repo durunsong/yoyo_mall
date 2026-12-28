@@ -1,0 +1,69 @@
+# 购物与履约验收记录
+
+[总览 #2](https://github.com/durunsong/yoyo_mall/issues/2) · [验收 #27](https://github.com/durunsong/yoyo_mall/issues/27) · [任务](tasks.md)
+
+## 集成版本
+
+目标 `main`：`bd920c7d980e4eabe607c62f9de1fdca589d7f06`。集成提交 `d52e07d46f137fddb6c2332467f3ac35778c1315`，与 `3e8a8072b736b0aecf941bafb67fc062d7d7f396` 树相同，额外包含 #20 两项联调勾选的提交。验收脚本和本记录在 `codex/27-verify-shopping-fulfillment-e2e`。逐项比对远端提交、Git 祖先关系及任务文件，24/24 已纳入，不代表已合入 main。
+
+| 子项 | 分支与提交 | 完整 SHA | 记录 |
+| --- | --- | --- | --- |
+| [#3](https://github.com/durunsong/yoyo_mall/issues/3) | [`codex/3-unify-payment-currency`](https://github.com/durunsong/yoyo_mall/commit/68bf1972391a6b58c0cf0a6b4265e9784c26ee80) | `68bf1972391a6b58c0cf0a6b4265e9784c26ee80` | [实测](../unify-payment-currency/tasks.md) |
+| [#4](https://github.com/durunsong/yoyo_mall/issues/4) | [`codex/4-snapshot-order-shipping-address`](https://github.com/durunsong/yoyo_mall/commit/3d36eb8efd095aef722e0b35fe5fe0acfb8e3703) | `3d36eb8efd095aef722e0b35fe5fe0acfb8e3703` | [实测](../snapshot-order-shipping-address/tasks.md) |
+| [#5](https://github.com/durunsong/yoyo_mall/issues/5) | [`codex/5-stabilize-cart-synchronization`](https://github.com/durunsong/yoyo_mall/commit/3f1949b93cb88aa6e54179a5e009eea3dd43b0ad) | `3f1949b93cb88aa6e54179a5e009eea3dd43b0ad` | [实测](../stabilize-cart-synchronization/tasks.md) |
+| [#6](https://github.com/durunsong/yoyo_mall/issues/6) | [`codex/6-unify-storefront-localization`](https://github.com/durunsong/yoyo_mall/commit/329a0118a553ef7124c31ef1f616d4320e5241d5) | `329a0118a553ef7124c31ef1f616d4320e5241d5` | [实测](../unify-storefront-localization/tasks.md) |
+| [#7](https://github.com/durunsong/yoyo_mall/issues/7) | [`codex/7-track-order-line-reservations`](https://github.com/durunsong/yoyo_mall/commit/8edd86cc68006ce427b396f483654d02b9fdd85e) | `8edd86cc68006ce427b396f483654d02b9fdd85e` | [实测](../track-order-line-reservations/tasks.md) |
+| [#8](https://github.com/durunsong/yoyo_mall/issues/8) | [`codex/8-publish-configured-storefront-home`](https://github.com/durunsong/yoyo_mall/commit/15dd54be7f88a2924cb6570dadd913f9f5145092) | `15dd54be7f88a2924cb6570dadd913f9f5145092` | [实测](../publish-configured-storefront-home/tasks.md) |
+| [#9](https://github.com/durunsong/yoyo_mall/issues/9) | [`codex/9-publish-store-service-information`](https://github.com/durunsong/yoyo_mall/commit/499858bc5b29030dc35057927db88066ec6e1a24) | `499858bc5b29030dc35057927db88066ec6e1a24` | [实测](../publish-store-service-information/tasks.md) |
+| [#10](https://github.com/durunsong/yoyo_mall/issues/10) | [`codex/10-stabilize-account-settings-rendering`](https://github.com/durunsong/yoyo_mall/commit/35c0b78215f5c5e73ad28f19bb7921c2723319c9) | `35c0b78215f5c5e73ad28f19bb7921c2723319c9` | [实测](../stabilize-account-settings-rendering/tasks.md) |
+| [#11](https://github.com/durunsong/yoyo_mall/issues/11) | [`codex/11-confirm-checkout-quote`](https://github.com/durunsong/yoyo_mall/commit/7b9e8ca86ddd43ab58708771dc35efc37f2ab899) | `7b9e8ca86ddd43ab58708771dc35efc37f2ab899` | [实测](../confirm-checkout-quote/tasks.md) |
+| [#12](https://github.com/durunsong/yoyo_mall/issues/12) | [`codex/12-merge-guest-cart-on-login`](https://github.com/durunsong/yoyo_mall/commit/b9e70c6e1d4aa17b37c11e6e56181d1416335e7c) | `b9e70c6e1d4aa17b37c11e6e56181d1416335e7c` | [实测](../merge-guest-cart-on-login/tasks.md) |
+| [#13](https://github.com/durunsong/yoyo_mall/issues/13) | [`codex/13-enable-variant-purchasing`](https://github.com/durunsong/yoyo_mall/commit/e1b2a6d474fce4269aa5054daa5941388c78fa35) | `e1b2a6d474fce4269aa5054daa5941388c78fa35` | [实测](../enable-variant-purchasing/tasks.md) |
+| [#14](https://github.com/durunsong/yoyo_mall/issues/14) | [`codex/14-improve-catalog-discovery`](https://github.com/durunsong/yoyo_mall/commit/d1c9fe87591f53587bf07d4f13327328e9c8ce7b) | `d1c9fe87591f53587bf07d4f13327328e9c8ce7b` | [实测](../improve-catalog-discovery/tasks.md) |
+| [#15](https://github.com/durunsong/yoyo_mall/issues/15) | [`codex/15-unify-published-product-reviews`](https://github.com/durunsong/yoyo_mall/commit/0e3436e1c136c9549d4e1b80932b3a05c021dacc) | `0e3436e1c136c9549d4e1b80932b3a05c021dacc` | [实测](../unify-published-product-reviews/tasks.md) |
+| [#16](https://github.com/durunsong/yoyo_mall/issues/16) | [`codex/16-align-product-search-indexing`](https://github.com/durunsong/yoyo_mall/commit/6979fa1f8b2e58a24876b1436561acccf64a57a3) | `6979fa1f8b2e58a24876b1436561acccf64a57a3` | [实测](../align-product-search-indexing/tasks.md) |
+| [#17](https://github.com/durunsong/yoyo_mall/issues/17) | [`codex/17-deduplicate-checkout-attempts`](https://github.com/durunsong/yoyo_mall/commit/cb438c41b41a4cdf5ba9b396ae4249158e2a948c) | `cb438c41b41a4cdf5ba9b396ae4249158e2a948c` | [实测](../deduplicate-checkout-attempts/tasks.md) |
+| [#18](https://github.com/durunsong/yoyo_mall/issues/18) | [`codex/18-reserve-coupon-redemptions`](https://github.com/durunsong/yoyo_mall/commit/131928608168220cbe81eb4dde8a24a7cee2fd7f) | `131928608168220cbe81eb4dde8a24a7cee2fd7f` | [实测](../reserve-coupon-redemptions/tasks.md) |
+| [#19](https://github.com/durunsong/yoyo_mall/issues/19) | [`codex/19-complete-order-history`](https://github.com/durunsong/yoyo_mall/commit/d8ceb5b8d4353154bfc201041a085931f79e90d6) | `d8ceb5b8d4353154bfc201041a085931f79e90d6` | [实测](../complete-order-history/tasks.md) |
+| [#20](https://github.com/durunsong/yoyo_mall/issues/20) | [`codex/20-reconcile-payment-transitions`](https://github.com/durunsong/yoyo_mall/commit/3801872cf604f34cea9d7e50a75ebf842a1234f5) | `3801872cf604f34cea9d7e50a75ebf842a1234f5` | [实测](../reconcile-payment-transitions/tasks.md) |
+| [#21](https://github.com/durunsong/yoyo_mall/issues/21) | [`codex/21-reconcile-refund-operations`](https://github.com/durunsong/yoyo_mall/commit/8fac07fecc3df1ccd95b72141ee25beed5c88293) | `8fac07fecc3df1ccd95b72141ee25beed5c88293` | [实测](../reconcile-refund-operations/tasks.md) |
+| [#22](https://github.com/durunsong/yoyo_mall/issues/22) | [`codex/22-recover-checkout-payment-results`](https://github.com/durunsong/yoyo_mall/commit/2dbaae62288c7095addb68e9a9aba8ae0eec1a6a) | `2dbaae62288c7095addb68e9a9aba8ae0eec1a6a` | [实测](../recover-checkout-payment-results/tasks.md) |
+| [#23](https://github.com/durunsong/yoyo_mall/issues/23) | [`codex/23-release-cancelled-order-reservations`](https://github.com/durunsong/yoyo_mall/commit/f2a5697b6a4ab9fcf33e1a68ee5b7181b02d7727) | `f2a5697b6a4ab9fcf33e1a68ee5b7181b02d7727` | [实测](../release-cancelled-order-reservations/tasks.md) |
+| [#24](https://github.com/durunsong/yoyo_mall/issues/24) | [`codex/24-enforce-order-fulfillment-actions`](https://github.com/durunsong/yoyo_mall/commit/2a1854148005644571b2bab6e0c0cf0e82ef6bae) | `2a1854148005644571b2bab6e0c0cf0e82ef6bae` | [实测](../enforce-order-fulfillment-actions/tasks.md) |
+| [#25](https://github.com/durunsong/yoyo_mall/issues/25) | [`codex/25-reconcile-commerce-analytics`](https://github.com/durunsong/yoyo_mall/commit/3acbdc699d1bf44eb36ace1791aa731161907915) | `3acbdc699d1bf44eb36ace1791aa731161907915` | [实测](../reconcile-commerce-analytics/tasks.md) |
+| [#26](https://github.com/durunsong/yoyo_mall/issues/26) | [`codex/26-track-shopping-funnel`](https://github.com/durunsong/yoyo_mall/commit/fe34301b58bd6feead1a69399905504db24da037) | `fe34301b58bd6feead1a69399905504db24da037` | [实测](../track-shopping-funnel/tasks.md) |
+
+## 复跑与隔离
+
+- 使用独立、无 dotenv 配置的工作树。本次 Node 22.23.2、pnpm 9.15.9、Next.js 16.3.3、Prisma 5.22、Python 3.9、Docker 本机 Unix socket，已有本机镜像 `postgres:18.1-alpine3.23`、Playwright 1.62.1 和 Chrome。Playwright 由隔离工具环境通过 `NODE_PATH` 提供，未写入商城依赖。先用 `node -e "require('playwright')"` 检查可解析性。端口见 [batch.py](../../../tests/e2e/batch.py) 的 CASES，运行前须空闲。
+- 在项目根按下列顺序运行。每次新建仅本机映射的临时数据库容器，使用空库建模并补无规格购物车的部分唯一索引，不连接既有数据库。Jest 及浏览器分别用新的分库；准备两账户、管理员、旧单、两地址、不同市场/运区、普通/预售/不跟踪及多规格库存、限额券与零评价商品按场景分开建。测试登录使用随机值，浏览器走本机生产构建；未配置真实收款、邮件服务。命令退出时关闭服务，停止并核对本批容器已移除。异常中断时只检查日志 `Isolated batch` 对应的本次容器；不得操作共享数据库。
+
+```sh
+pnpm install --offline --frozen-lockfile --ignore-scripts
+pnpm db:generate
+python3 tests/e2e/batch.py --early-paid
+python3 tests/e2e/batch.py
+```
+
+局部重跑可选 `--only variant recovery` 或 `--only jest`。两轮全量各执行 `pnpm exec prisma db push --skip-generate`、`pnpm build`、`pnpm exec jest --runInBand --silent` 及分库命令、`pnpm exec next start` 与对应 `node tests/e2e/*.cjs`（reserve、variant 预加载 `tsx/cjs`）。**两轮均退出 0**，早收款批次 `36c8ffe7f2d1`，晚收款批次 `6b9e5593bcc2`，各 180 项 Jest 和 18 组浏览器入口，均输出 `Cleaned batch`。全量 Jest 首个分库 117 项通过，另外 63 项受分库开关保护，随后逐库跑完 6+6+9+8+1+3+4+3+5+5+3+5+3+1+1，非重复相加。仅验证临时库与本地构建，不等同于存量生产库升级演练。
+
+## 跨项断言与结果
+
+| 归属 | 真实入口、夹具及操作 | 实际结果（两轮） |
+| --- | --- | --- |
+| AC1、AC2 发现 | `home / locale / support / catalog / indexing`：管理员发布主图和精选；从中英文首页进入列表、搜 SKU、分类、筛选、返回与分享，桌面键盘与 320/390/430 手机视口；下架、空数据、锁表超时 | 发布和语言一致，坏图可降级，11 个公开地址可读；下架 404，故障 503 后可重试。政策入口使用隔离样例，未审批内容隐藏。 |
+| AC1、AC2 购物车 | `guest / cart / settings`：游客加购、改量刷新、取消登录、重试丢失的确认响应、切换账户和慢会话 | 同规格 1+2 仅合并到 3，另一账户未见前人数据。慢写入禁止结算；双语设置页首次 503 后 Tab、Enter 仅加载当前用户。 |
+| AC1、AC2 报价 | `address`、quote 和 shipping 集成测试：改量、选地址及线路、改价、过期、缺货和超重；改地址簿 | USD 100+8+5+1+0=114；券后 107 或 109；移除回到 114。过期须重确认，无效请求无预留；已建单保留原快照，丢响应重试找回同一单。 |
+| AC1、AC3 同单 | [variant](../../../tests/e2e/variant-selection.cjs) 经列表、详情、游客选 Ocean、登录合并、失败后再加购及 Sand、改量、用券、报价，双击和双标签重发 | 40×2+60−40=100 USD。两个标签均 200 返回同一订单，持有 2/1。拒付未释放，重试成功后仅一次核销，库存 3/3→1/2，预留归零。另测中文 390×844 触控和隐藏 31 秒后失效重选。 |
+| AC2、AC3 收款 | 同单点支付，浏览器 SDK 替身先拒付再处理；两轮分别在回跳前后提交渠道观察值并重放；`recovery` 从账户补付、断网、清空登录态重新登录。attempt、transition、currency、reservations 分库测试真实处理器 | 回跳不凭 URL 报成功，刷新两次仍同一单；空车保留结果页，补付 A 留下 B，普通购买新加同 SKU 仍在。初始化超时及登记失败查询补登，最后一件和最后一券分别仅一人成功；预售与不跟踪未误扣。SDK 本机测试签名修改正文被拒，原文两次仅提交一次。事务故障回滚、确认与通知并发、错币种/金额拒绝、乱序不回退。 |
+| AC2、AC3 取消 | `cancellation` 与分库用例：后台取消、付款竞态、可控时钟到期、取消后写库失败及重跑 | 仅确定未付时释放本单一次；处理中及未知归属不放行，已付不释放，迟到收款登记待核对。 |
+| AC1 履约 | 同单 [备货、发货、签收、首评](../../../tests/e2e/order-journey.cjs)；`fulfillment / reviews / history` 单独测失败、通知重试、物流、售后、历史分页和评价重试 | 仅一张运单，顾客页可查，首评 4 星一次。未付或字段不足拒绝，通知失败重试不重复建单；联系入口仅用已核实样例。25 条公开评价均分 4.2，重发不重复。 |
+| AC1、AC3 退款 | 同单通过 [本地退款替身](../../../tests/e2e/offline-refund.cjs) 调用业务服务，管理员 API 重试第一笔；另跑 `refund` 和 refund.integration | 两次各 20 后已退 40、剩余 60，后台净收 60；退清后余额 0，3 个独立渠道样例编号。并发超额仅一笔受理；在途占额、明确失败释放、响应丢失只查、逆序不回退。 |
+| AC1、AC3 对账与许可 | `analytics` 看两张后台报表；独立原币及跨期样本。漏斗先拒绝再授权，失败加购、上报延迟、撤销、回调重放 | USD 实收 100、成功退 20、在途 10，净额 80；EUR 50 单列，次期 USD −80。授权同单在退清前一买两退，退清后第三笔退款单独计，撤销后事件清零。未授权支付成功且无事件。 |
+
+## AC4 工程检查、失败与阻断
+
+- `pnpm type-check`、`pnpm exec prisma validate`、`pnpm exec eslint src --no-fix`、本项 JS/TS `pnpm exec prettier --check`、`node scripts/check-storefront-i18n.cjs` 均退出 0。只读 lint 前后源码差异摘要一致，0 错误、265 警告；双语 520 处，`--simulate-missing` 按预期非零并定位 `en-US/product:resetFilters`。
+- 初次不存在批次入口。实跑暴露匿名抽屉显示规格名而非登录后的 SKU、测试期望数组重复追加、重跑端口冷却、回跳清理异步竞态；按真实入口区分名称与 SKU、修正测试计数、保留监听冲突检查并等待规范 URL。最终两轮独立建库、运行、清理通过，未放宽业务结果断言。
+- **渠道实测阻断**：没有获准使用的 Stripe 测试环境及真实测试通知入口。USD 12.99 → 1299、JPY 500 → 500 及退款仅验证本地真实路由配合 SDK 替身；本地签名不等于渠道通知。待授权后独立核对创建、确认、返回、真实测试通知与退款，再复核 #3 4.2、#27 5.1。未发真实邮件，未上线。
+- **正式内容阻断**：#9 的配送、退换、隐私、服务条款各中英文 8 份和 1 个核实联系方式缺运营审批；#9 4.1/4.2 保留。#27 的政策与售后入口仅判定功能，不代表正式内容验收。维持总览与子项打开。

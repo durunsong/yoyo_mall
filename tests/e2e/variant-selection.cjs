@@ -135,6 +135,20 @@ const png = Buffer.from(
       .getByRole('button', { name: 'View image 2', pressed: true })
       .first()
       .waitFor();
+    const journey = process.env.YOYO_JOURNEY === '1';
+    if (journey) {
+      assert(funnel);
+      await btn(page, /Ocean/).press('Enter');
+      await add.press('Enter');
+      await page
+        .getByRole('dialog')
+        .getByText(name + ' · Ocean', { exact: true })
+        .first()
+        .waitFor();
+      await page.keyboard.press('Escape');
+      await go(page, '/cart');
+      await btn(page, /Proceed to Checkout/).click();
+    }
     const email = `${key}@example.invalid`,
       password = randomUUID();
     assert.equal(
@@ -146,15 +160,16 @@ const png = Buffer.from(
       201,
     );
     await prisma.user.update({ where: { email }, data: { role: 'ADMIN' } });
-    await btn(page, /^Login$/).click();
+    if (!journey) await btn(page, /^Login$/).click();
     await page.locator('#login-email').fill(email);
     await page.locator('#login-password').fill(password);
     const ready = page.waitForResponse(r => r.url() === base + '/api/cart');
     await page.locator('form:has(#login-email) button[type=submit]').click();
+    if (journey) await btn(page, /Merge into my cart/).click();
     await ready;
     assert.equal(
       (await (await ctx.request.get('/api/cart')).json()).data.items.length,
-      0,
+      journey ? 1 : 0,
     );
     await ctx.request.post('/api/user/addresses', {
       data: {
@@ -201,7 +216,10 @@ const png = Buffer.from(
         await page.waitForResponse(
           r => r.url() === base + '/api/cart' && r.status() === 200,
         );
-        assert.equal((await events()).filter(e => e.kind === 'add').length, 0);
+        assert.equal(
+          (await events()).filter(e => e.kind === 'add').length,
+          journey ? 1 : 0,
+        );
       }
       await add.press('Enter');
       await page
@@ -214,17 +232,86 @@ const png = Buffer.from(
     await go(page, '/cart');
     for (const v of variants)
       await page.locator('main').getByText(new RegExp(v.sku)).waitFor();
+    if (journey) {
+      // Two physical edits must return the same variant to the original count.
+      for (const name of ['Increase quantity', 'Decrease quantity']) {
+        const changed = page.waitForResponse(
+          r => r.request().method() === 'PUT' && r.url().includes('/api/cart/'),
+        );
+        const buttons = page.locator('main').getByRole('button', { name });
+        const lines = await (await ctx.request.get('/api/cart')).json();
+        const index = lines.data.items.findIndex(
+          r => r.variantId === variants[0].id,
+        );
+        assert(index >= 0);
+        await buttons.nth(index).click();
+        assert.equal((await changed).status(), 200);
+      }
+    }
+    if (journey) await require('./offline-sdk.cjs')(page);
     await btn(page, /Proceed to Checkout/).click();
     await page.locator('#phone').waitFor();
+    if (journey) {
+      const code = randomUUID().toUpperCase();
+      await prisma.coupon.create({
+        data: {
+          code,
+          name: code,
+          type: 'FIXED_AMOUNT',
+          value: 40,
+          usageLimit: 1,
+        },
+      });
+      await page.locator('#checkoutCoupon').fill(code);
+    }
     await btn(page, /Review total/).click();
     await page.route('**/api/payments/stripe/create-intent', r =>
-      r.fulfill({ status: 503, json: { success: false } }),
+      journey
+        ? r.fulfill({
+            json: {
+              success: true,
+              data: { clientSecret: 'pi_test_secret_fixture' },
+            },
+          })
+        : r.fulfill({ status: 503, json: { success: false } }),
     );
     const order = page.waitForResponse(
       r => r.url() === base + '/api/orders' && r.status() === 201,
     );
-    await btn(page, /Confirm and continue/).click();
-    const { data } = await (await order).json();
+    await btn(page, /Confirm and continue/).click({ clickCount: 2 });
+    const created = await order;
+    const { data } = await created.json();
+    if (journey) {
+      assert.deepEqual(
+        [
+          Number(data.subtotal),
+          Number(data.discountAmount),
+          Number(data.totalAmount),
+        ],
+        [140, 40, 100],
+      );
+      const second = await ctx.newPage();
+      await go(second, '/cart');
+      const replay = async tab =>
+        tab.evaluate(async body => {
+          const response = await fetch('/api/orders', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body,
+          });
+          return [response.status, (await response.json()).data?.id];
+        }, created.request().postData());
+      assert.deepEqual(await Promise.all([replay(page), replay(second)]), [
+        [200, data.id],
+        [200, data.id],
+      ]);
+      await second.close();
+      assert.equal(await prisma.order.count({ where: { user: { email } } }), 1);
+      await prisma.address.updateMany({
+        where: { user: { email } },
+        data: { addressLine1: 'Changed after checkout' },
+      });
+    }
     const lines = await prisma.orderItem.findMany({
       where: { orderId: data.id },
       orderBy: { unitPrice: 'asc' },
@@ -240,12 +327,14 @@ const png = Buffer.from(
         v.sku,
         product.images[i].url,
         Number(v.price),
-        1,
+        journey && !i ? 2 : 1,
       ]),
     );
-    await go(page, '/admin/orders/' + data.id);
+    const picking = await ctx.newPage();
+    await go(picking, '/admin/orders/' + data.id);
     for (const v of variants)
-      await page.getByText(new RegExp(v.sku)).first().waitFor();
+      await picking.getByText(new RegExp(v.sku)).first().waitFor();
+    await picking.close();
     console.log(
       'keyboard → two SKUs, images, prices 40/60 and holds verified in cart, order and picking',
     );
@@ -253,9 +342,6 @@ const png = Buffer.from(
       const {
         reconcileStripePayment,
       } = require('../../src/lib/payments/apply-stripe-transition');
-      const {
-        reconcileRefund,
-      } = require('../../src/lib/payments/refund-ledger');
       const kinds = async () => (await events()).map(e => e.kind).sort();
       const expected = [
         'add',
@@ -267,6 +353,7 @@ const png = Buffer.from(
         'variant',
         'variant',
       ];
+      if (journey) expected.unshift('add');
       assert.deepEqual(await kinds(), expected);
       for (const e of await events())
         assert.equal(
@@ -277,7 +364,7 @@ const png = Buffer.from(
         );
       const orderId = data.id,
         paymentIntentId = randomUUID();
-      const payment = await prisma.payment.create({
+      await prisma.payment.create({
         data: {
           orderId,
           provider: 'stripe',
@@ -296,13 +383,54 @@ const png = Buffer.from(
           receivedMinor: stripeStatus === 'succeeded' ? 10000 : 0,
           stripeAmountInMinorUnits: 10000,
         });
-      await simulate('processing');
+      const early = journey && process.env.YOYO_EARLY_PAID === '1';
       const result = '/checkout/success?orderId=' + orderId;
-      await go(page, result);
-      await page.locator('main').getByText('Checking payment status').waitFor();
-      assert.deepEqual(await kinds(), expected);
-      for (const applied of [true, false])
+      if (journey) {
+        const pay = page
+          .locator('main')
+          .getByRole('button', { name: 'Pay $100.00' });
+        await pay.click();
+        await page.getByText('Fixture decline').first().waitFor();
+        assert.equal(
+          await page.evaluate(() => window.returnPath),
+          base + result,
+        );
+        await simulate('requires_payment_method');
+        assert.equal(
+          (
+            await prisma.couponRedemption.findUniqueOrThrow({
+              where: { orderId },
+            })
+          ).status,
+          'HELD',
+        );
+        await simulate('processing');
+        if (early)
+          assert.equal((await simulate('succeeded')).firstApplied, true);
+        await pay.press('Enter');
+        await page.waitForURL(base + result);
+      } else {
+        await simulate('processing');
+        await go(page, result);
+      }
+      if (!early) {
+        await page
+          .locator('main')
+          .getByText('Checking payment status')
+          .waitFor();
+        assert.deepEqual(await kinds(), expected);
+      } else {
+        await page
+          .locator('main')
+          .getByText(data.orderNumber, { exact: false })
+          .waitFor();
+      }
+      for (const applied of early ? [false] : [true, false])
         assert.equal((await simulate('succeeded')).firstApplied, applied);
+      console.log(
+        'settlement relative to browser return:',
+        early ? 'before' : 'after',
+      );
       const saved = await prisma.order.findUniqueOrThrow({
         where: { id: orderId },
       });
@@ -313,32 +441,44 @@ const png = Buffer.from(
           .getByText(saved.orderNumber, { exact: false })
           .waitFor();
       }
-      for (let i = 0; i < 2; i++) {
-        const operationId = randomUUID();
-        await prisma.refundOperation.create({
-          data: {
-            id: operationId,
-            paymentId: payment.id,
-            amountMinor: 2000,
-            currency: 'USD',
-            requestedBy: saved.userId,
-            reason: 'test',
-            fullBalance: false,
-            state: 'PENDING',
-          },
+      if (journey)
+        await require('./order-journey.cjs')({
+          prisma,
+          page,
+          go,
+          saved,
+          variants,
+          product,
         });
-        const refund = {
-          id: randomUUID(),
-          payment_intent: paymentIntentId,
-          amount: 2000,
-          currency: 'usd',
-          metadata: { orderId, operationId },
-          status: 'succeeded',
-        };
-        await reconcileRefund(refund, new Date());
-        await reconcileRefund(refund, new Date());
+      const refund = require('./offline-refund.cjs')(orderId, saved.userId);
+      const first = await refund(20);
+      assert.equal(first.refundedAmount, 2000);
+      const second = await refund(20);
+      assert.equal(second.refundedAmount, 4000);
+      assert.notEqual(first.operationId, second.operationId);
+      if (journey) {
+        const again = await ctx.request.post(
+          `/api/admin/orders/${orderId}/refund`,
+          { data: { operationId: first.operationId, amount: 20 } },
+        );
+        assert.equal(again.status(), 200);
+        const balance = (await again.json()).data;
+        assert.deepEqual(
+          [balance.refundedAmount, balance.available, balance.inFlight],
+          [4000, 6000, 0],
+        );
+        await go(page, '/admin/analytics');
+        await page
+          .getByRole('region', { name: '原币核对' })
+          .getByText('$60.00', { exact: true })
+          .waitFor();
+        await go(page, result);
       }
-      for (let i = 0; i < 60 && (await kinds()).length < 11; i++)
+      for (
+        let i = 0;
+        i < 60 && (await kinds()).length < expected.length + 3;
+        i++
+      )
         await page.waitForTimeout(50);
       assert.deepEqual(
         await kinds(),
@@ -356,6 +496,40 @@ const png = Buffer.from(
       );
       assert.equal(report.groups.find(g => g.market === 'GLOBAL').addRate, 1);
       assert(!JSON.stringify(report).includes(visitId));
+      if (journey) {
+        const final = await refund();
+        assert.deepEqual(
+          [final.refundedAmount, final.available, final.fullyRefunded],
+          [10000, 0, true],
+        );
+        const paid = await prisma.payment.findMany({
+          where: { orderId },
+          include: { refunds: true },
+        });
+        assert.equal(paid.length, 1);
+        assert.equal(paid[0].status, 'REFUNDED');
+        assert.deepEqual(
+          paid[0].refunds.map(r => Number(r.amountMinor)).sort((a, b) => a - b),
+          [2000, 2000, 6000],
+        );
+        assert.equal(
+          new Set(paid[0].refunds.map(r => r.providerRefundId)).size,
+          3,
+        );
+        for (
+          let i = 0;
+          i < 60 && (await kinds()).length < expected.length + 4;
+          i++
+        )
+          await page.waitForTimeout(50);
+        assert.deepEqual(
+          await kinds(),
+          expected.concat('purchase', 'refund', 'refund', 'refund').sort(),
+        );
+        console.log(
+          'USD 140 - 40 = 100; repeat order across two tabs; refunds 20 + 20 + 60; no remaining balance',
+        );
+      }
       const erased = page.waitForResponse(
         r =>
           r.url() === base + '/api/shopping-events' &&

@@ -1,0 +1,134 @@
+"""Local shopping acceptance: ephemeral PostgreSQL + isolated app processes, no live provider."""
+import argparse
+import concurrent.futures
+import os
+from pathlib import Path
+import secrets
+import signal
+import socket
+import subprocess as sp
+import time
+
+CASES = {
+    'address': (35004, 'shipping'), 'cart': (35005, 'cart-sync'),
+    'locale': (35006, 'storefront-localization'), 'reserve': (35007, 'reservations'),
+    'home': (35008, 'storefront-home'), 'support': (35009, 'store-service'),
+    'settings': (35010, 'settings'), 'guest': (35012, 'guest-cart'),
+    'variant': (35013, 'variant-selection'), 'catalog': (35014, 'catalog'),
+    'reviews': (35015, 'reviews'), 'indexing': (35016, 'indexing'),
+    'history': (35019, 'history'), 'refund': (35021, 'refund'),
+    'recovery': (35022, 'recovery'), 'cancellation': (35023, 'cancellation'),
+    'fulfillment': (35024, 'fulfillment'), 'analytics': (35025, 'analytics'),
+}
+JEST = 'address cart currency reserve quote catalog reviews attempt history transition refund recovery cancellation fulfillment analytics funnel'.split()
+ROOT = Path(__file__).resolve().parents[2]
+IMAGE = 'postgres:18.1-alpine3.23'
+LOCAL = '127.0.0.1'
+
+
+def docker(*args, **kwargs):
+    return sp.check_output(['docker', *args], text=True, **kwargs).strip()
+
+
+def browser(db, env):
+    port, script = CASES[db]
+    url = f"http://{'localhost' if db == 'guest' else LOCAL}:{port}"
+    secret = secrets.token_hex(32)
+    env = dict(env, AUTH_URL=url, AUTH_SECRET=secret, NEXTAUTH_SECRET=secret)
+    with socket.socket() as sock:
+        sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        sock.bind((LOCAL, port))  # Refuse to test an unrelated running service.
+    args = ['pnpm', 'exec', 'next', 'start', '--hostname', LOCAL, '--port', str(port)]
+    app = sp.Popen(args, env=env, start_new_session=True, stdout=sp.DEVNULL, stderr=sp.STDOUT)
+    try:
+        for _ in range(100):
+            if app.poll() is not None:
+                raise RuntimeError(f'{db}: server exited')
+            with socket.socket() as sock:
+                if sock.connect_ex((LOCAL, port)) == 0:
+                    break
+            time.sleep(.15)
+        else:
+            raise RuntimeError(f'{db}: startup timeout')
+        preload = ['--require', 'tsx/cjs'] if db in ('reserve', 'variant') else []
+        sp.run(['node', *preload, f'tests/e2e/{script}.cjs'], env=env, check=True, timeout=160)
+        print('PASS browser', db, flush=True)
+    finally:
+        if app.poll() is None:
+            os.killpg(app.pid, signal.SIGTERM)
+            app.wait(timeout=15)
+
+
+def run(only, early_paid):
+    # Never load the caller's payment, SMTP, storage or database configuration.
+    if any((ROOT / f).exists() for f in ('.env', '.env.local', '.env.production', '.env.production.local', '.env.test', '.env.test.local', 'prisma/.env')):
+        raise RuntimeError('Use an isolated checkout without dotenv files')
+    env = {k: os.environ[k] for k in ('HOME', 'PATH', 'NODE_PATH', 'TMPDIR', 'LANG') if k in os.environ}
+    env.update(NEXT_TELEMETRY_DISABLED='1', NEXT_PUBLIC_APP_URL='http://127.0.0.1:35016',
+               NEXT_PUBLIC_SHOPPING_ANALYTICS='1', SHOPPING_ANALYTICS='1', YOYO_FUNNEL_E2E='1', YOYO_JOURNEY='1')
+    if early_paid:
+        env['YOYO_EARLY_PAID'] = '1'
+    sp.run(['node', '-e', "require('playwright')"], env=env, check=True)
+    suites = {test.name.split('.')[0] for test in Path('src').rglob('*.integration.test.ts')}
+    expected = (set(JEST) - {'address', 'reserve'}) | {'shipping', 'reservations'}
+    if suites != expected:
+        raise RuntimeError('Update database routing for ' + str(suites ^ expected))
+    endpoint = docker('context', 'inspect', '--format', '{{.Endpoints.docker.Host}}')
+    if not endpoint.startswith('unix:') or os.getenv('DOCKER_HOST'):
+        raise RuntimeError('A local Docker context is required')
+    container = docker('run', '--pull=never', '--rm', '-d', '-p', '127.0.0.1::5432',
+                       '-e', 'POSTGRES_HOST_AUTH_METHOD=trust', IMAGE)
+    print('Isolated batch', container[:12], flush=True)
+    try:
+        port = int(docker('port', container, '5432/tcp').split(':')[-1])
+        for _ in range(90):
+            if not sp.call(['docker', 'exec', container, 'pg_isready', '-h', LOCAL, '-U', 'postgres'], stdout=sp.DEVNULL):
+                break
+            time.sleep(.2)
+        else:
+            raise RuntimeError('Database unavailable')
+        base = f'postgresql://postgres@{LOCAL}:{port}/'
+        def create(name, template='template0'):
+            docker('exec', container, 'createdb', '-U', 'postgres', '-T', template, name)
+        create('shopping_template')
+        env['DATABASE_URL'] = base + 'shopping_template'
+        sp.run(['pnpm', 'exec', 'prisma', 'db', 'push', '--skip-generate'], env=env, check=True)
+        sql = Path('prisma/migrations/20261228000100_unique_cart_without_variant/migration.sql').read_text()
+        docker('exec', '-i', container, 'psql', '-v', 'ON_ERROR_STOP=1', '-U', 'postgres', '-d', 'shopping_template', input=sql)
+        sp.run(['pnpm', 'build'], env=env, check=True)
+        def prepare(db, slow=False):
+            name = f'yoyo_{db}_test'
+            create(name, 'shopping_template')
+            connection = base + name + '?connection_limit=5' + ('&socket_timeout=2' if slow else '')
+            return dict(env, DATABASE_URL=connection, **{f'YOYO_{db.upper()}_TEST': '1'})
+        if not only or 'jest' in only:
+            for db in JEST:
+                suffix = 'reservations' if db == 'reserve' else db
+                tests = [] if db == 'address' else [suffix + '.integration']
+                sp.run(['pnpm', 'exec', 'jest', '--runInBand', '--silent', *tests], env=prepare(db), check=True)
+                # Browser cases with the same required DB name must start from an empty store.
+                docker('exec', container, 'dropdb', '-U', 'postgres', f'yoyo_{db}_test')
+        cases = [key for key in CASES if not only or key in only]
+        with concurrent.futures.ThreadPoolExecutor(2) as pool:
+            jobs = {key: pool.submit(browser, key, prepare(key, key in ('home', 'catalog', 'indexing'))) for key in cases}
+            failed = []
+            for key, job in jobs.items():
+                if job.exception():
+                    print('FAIL browser', key, job.exception(), flush=True)
+                    failed.append(key)
+            if failed:
+                raise RuntimeError('Browser failures: ' + ', '.join(failed))
+    finally:
+        docker('stop', container)
+        if docker('ps', '-aq', '--filter', 'id=' + container):
+            raise RuntimeError('Check cleanup of isolated batch ' + container[:12])
+        print('Cleaned batch', container[:12], flush=True)
+
+
+if __name__ == '__main__':
+    os.chdir(ROOT)
+    parser = argparse.ArgumentParser()
+    parser.add_argument('--only', nargs='+', choices=[*CASES, 'jest'])
+    parser.add_argument('--early-paid', action='store_true', help='Settle the simulated payment before the browser returns')
+    options = parser.parse_args()
+    run(options.only, options.early_paid)
