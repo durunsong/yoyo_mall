@@ -24,7 +24,7 @@
 
 ## 4. 集成验证
 
-- [ ] 4.1 隔离 PostgreSQL 并发执行 orders 和 create-intent，用支付替身注入提交前后断连、落库失败并验证旧单；与 #18 集成后在同一请求核对预留和券各一次。执行 `pnpm exec jest --runInBand` 和 `pnpm type-check`，记录命令、实际结果和未验原因。
+- [x] 4.1 隔离 PostgreSQL 并发执行 orders 和 create-intent，用支付替身注入提交前后断连、落库失败并验证旧单；与 #18 集成后在同一请求核对预留和券各一次。执行 `pnpm exec jest --runInBand` 和 `pnpm type-check`，记录命令、实际结果和未验原因。
 - [x] 4.2 按 [Design](design.md#context) 的入口复跑 AC1–AC3，逐条附脱敏结果并交给 #27；阻断项不标通过。
 
 ## 验证记录
@@ -34,4 +34,4 @@
 - AC1：隔离 PostgreSQL 18.1，三次并发同键同单，两行分别持有 1/2。Chrome `shipping.cjs` 真实确认页提交后丢响应，重试返回 200 且为原 114 USD 订单；另跑 reservations、variant-selection、reviews 通过。
 - AC2：顺序变化重读原单；改地址、数量、券返回 409，换账号不可读。独立再确认产生新单，停写时原尝试可读。
 - AC3：故障约束阻止订单行写入后无残单，原报价可重试。测试替身并发只调用一次渠道；模拟受理后超时和本地登记失败，不明确返回 409、核实后补记。迁移前后旧样例保持 1 单、2 流水、1 组重复 ID；另测单一老流水可继续、重复流水暂停、停写生效。`prisma migrate diff --exit-code` 无差异。
-- `pnpm exec prisma validate`、`pnpm type-check`、`pnpm build` 通过，`pnpm exec eslint src --no-fix` 0 错误、275 警告，双语检查 521 处与缺键故障注入通过。`pnpm exec jest --runInBand --silent` 及独立分库 101+6+6+6+7+1+3+4=134 通过。#18 券占用集成待复跑；#27 承担整链及授权 Stripe 实测，当前未调用真实渠道。
+- `pnpm exec prisma validate`、`pnpm type-check`、`pnpm build` 通过，`pnpm exec eslint src --no-fix` 0 错误、275 警告，双语检查 521 处与缺键故障注入通过。`pnpm exec jest --runInBand --silent` 及独立分库 101+6+6+6+7+1+3+4=134 通过。[ #18 券占用](https://github.com/durunsong/yoyo_mall/issues/18) 基于本项 `ed31273` 联调，reservations.integration 9/9 通过：两个用户争最后名额并同键重发，仅一单一份预留，处理中仍持有，重复成功仅核销一次；#27 承担整链及授权 Stripe 实测，当前未调用真实渠道。
