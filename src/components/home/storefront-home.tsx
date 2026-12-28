@@ -1,3 +1,4 @@
+import { storefrontLocale } from '@/lib/server/storefront-locale';
 import { HomePageClient } from '@/components/home/home-page-client';
 import { getDictionaries } from '@/lib/server/translations';
 import { getHomepageProducts } from '@/lib/server/products';
@@ -6,18 +7,8 @@ import { getTopCategories } from '@/lib/server/categories';
 const PRODUCT_LIMIT = 10;
 const FEATURED_LIMIT = 5;
 
-type LocaleParams = { locale: string };
-
-interface HomePageProps {
-  params: Promise<LocaleParams>;
-}
-
-export const dynamic = 'force-dynamic';
-
-export default async function HomePage({ params }: HomePageProps) {
-  const resolvedParams = await params;
-  const locale = resolvedParams?.locale || 'en-US';
-
+export default async function StorefrontHome() {
+  const locale = await storefrontLocale();
   const [products, translations, categories] = await Promise.all([
     getHomepageProducts(PRODUCT_LIMIT),
     getDictionaries(locale, ['common', 'home']),

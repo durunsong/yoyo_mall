@@ -1,4 +1,6 @@
 {
+  "wishlistLabel": "心愿单",
+  "liveChat": "在线客服",
   "announcement": {
     "defaultAlt": "公告",
     "loadError": "加载公告失败"

@@ -33,6 +33,8 @@ import { useAuthModal } from '@/hooks/use-auth-modal';
 import ProductCard from '@/components/products/product-card';
 import { ProductReviews } from '@/components/products/product-reviews';
 import { ShareMenu } from '@/components/common/share-menu';
+import { defaultProductDetailConfig } from '@/lib/config/product-detail';
+import { useStaticTranslations } from '@/hooks/use-i18n';
 import { formatCurrency } from '@/lib/currency';
 import { createTranslator, type TranslationDictionary } from '@/lib/i18n/dictionary';
 import type { HomepageProduct, ProductDetailData } from '@/types/product';
@@ -84,6 +86,7 @@ export function ProductDetailClient({
   shareUrl,
   sessionUser,
 }: ProductDetailClientProps) {
+  const { t: fallback, locale } = useStaticTranslations('common');
   const tProduct = useMemo(() => createTranslator(translations.product), [translations.product]);
   const tCommon = useMemo(() => createTranslator(translations.common), [translations.common]);
   const { data: session } = useSession();
@@ -352,7 +355,7 @@ useEffect(() => {
           removeWishlistItem(existingItem.id);
           toast.success(tProduct('wishlistRemoved') || '已从心愿单移除');
         } else {
-          toast.error(data.error || tProduct('wishlistFailed') || '操作失败');
+          toast.error(tProduct('wishlistFailed') || '操作失败');
         }
       } else {
         const response = await fetch('/api/wishlist', {
@@ -375,7 +378,7 @@ useEffect(() => {
           });
           toast.success(tProduct('wishlistAdded') || '已加入心愿单');
         } else {
-          toast.error(data.error || tProduct('wishlistFailed') || '操作失败');
+          toast.error(tProduct('wishlistFailed') || '操作失败');
         }
       }
     } catch (error) {
@@ -406,7 +409,7 @@ useEffect(() => {
       openCart();
     } catch (error) {
       console.error('Add to cart failed:', error);
-      toast.error('添加失败，请重试');
+      toast.error(tProduct('addToCartFailed'));
     } finally {
       setCartLoadingId(null);
     }
@@ -431,7 +434,7 @@ useEffect(() => {
           removeWishlistItem(existingItem.id);
           toast.success(tProduct('wishlistRemoved') || '已从心愿单移除');
         } else {
-          toast.error(data.error || '操作失败');
+          toast.error(tProduct('wishlistFailed'));
         }
       } else {
         const response = await fetch('/api/wishlist', {
@@ -458,12 +461,12 @@ useEffect(() => {
           });
           toast.success(tProduct('wishlistAdded') || '已加入心愿单');
         } else {
-          toast.error(data.error || '操作失败');
+          toast.error(tProduct('wishlistFailed'));
         }
       }
     } catch (error) {
       console.error('心愿单操作失败:', error);
-      toast.error('操作失败，请稍后重试');
+      toast.error(tProduct('operationFailed'));
     } finally {
       setWishlistLoadingId(null);
     }
@@ -843,7 +846,7 @@ useEffect(() => {
               {realtimeData
                 ? `${tProduct('realtimeUpdatedAt') || '实时库存'} · ${new Date(
                     realtimeData.updatedAt,
-                  ).toLocaleTimeString()}`
+                  ).toLocaleTimeString(locale)}`
                 : tProduct('realtimeLoading') || '正在同步库存...'}
               {realtimeError && (
                 <span className="ml-2 text-red-500">
@@ -861,6 +864,7 @@ useEffect(() => {
                   <Button
                     variant="ghost"
                     size="icon"
+                    aria-label={tProduct('decrease')}
                     onClick={() => handleQuantityChange(-1)}
                     disabled={quantity <= 1}
                   >
@@ -870,6 +874,7 @@ useEffect(() => {
                   <Button
                     variant="ghost"
                     size="icon"
+                    aria-label={tProduct('increase')}
                     onClick={() => handleQuantityChange(1)}
                     disabled={
                       !product.allowOutOfStock &&
@@ -902,6 +907,7 @@ useEffect(() => {
                 variant="outline"
                 onClick={handleToggleWishlist}
                 disabled={wishlistLoading}
+                aria-label={isWishlisted ? tProduct('removeFromWishlist') : tProduct('addToWishlist')}
                 aria-pressed={isWishlisted}
                 className={`transition-colors ${
                   isWishlisted ? 'ring-1 ring-red-200 bg-red-50 text-red-600' : 'shadow-sm'
@@ -943,27 +949,27 @@ useEffect(() => {
                   <div className="flex items-start gap-3">
                     <Truck className="h-5 w-5 text-blue-600" />
                     <div>
-                      <p className="font-medium">{tProduct('freeShipping') || 'Free Shipping'}</p>
+                      <p className="font-medium">{tProduct('freeShipping') || fallback('deliveryLabel')}</p>
                       <p className="text-sm text-gray-600">
-                        {tProduct('freeShippingDesc') || 'On orders over $99'}
+                        {tProduct('freeShippingDesc') || fallback('deliveryNote')}
                       </p>
                     </div>
                   </div>
                   <div className="flex items-start gap-3">
                     <Shield className="h-5 w-5 text-blue-600" />
                     <div>
-                      <p className="font-medium">{tProduct('securePayment') || 'Secure Payment'}</p>
+                      <p className="font-medium">{tProduct('securePayment') || fallback('paymentLabel')}</p>
                       <p className="text-sm text-gray-600">
-                        {tProduct('securePaymentDesc') || '100% secure transaction'}
+                        {tProduct('securePaymentDesc') || fallback('paymentLabel')}
                       </p>
                     </div>
                   </div>
                   <div className="flex items-start gap-3">
                     <RotateCcw className="h-5 w-5 text-blue-600" />
                     <div>
-                      <p className="font-medium">{tProduct('easyReturns') || 'Easy Returns'}</p>
+                      <p className="font-medium">{tProduct('easyReturns') || fallback('returnsLabel')}</p>
                       <p className="text-sm text-gray-600">
-                        {tProduct('easyReturnsDesc') || '7 days return policy'}
+                        {tProduct('easyReturnsDesc') || fallback('returnsLabel')}
                       </p>
                     </div>
                   </div>
@@ -1021,7 +1027,7 @@ useEffect(() => {
                     ) : (
                       <Card>
                         <CardContent className="p-6 text-sm text-gray-500">
-                          {tProduct('noReviewsYet') || '该商品暂时没有评价'}
+                          {tProduct('noReviewsYet') || tProduct('noReviews') || fallback('noFeedback')}
                         </CardContent>
                       </Card>
                     )}
@@ -1036,10 +1042,10 @@ useEffect(() => {
           <div className="mt-16">
             <div className="mb-6">
               <h2 className="text-2xl font-bold text-gray-900">
-                {recommendationsConfig.title || tProduct('relatedProducts') || 'Related Products'}
+                {(recommendationsConfig.title !== defaultProductDetailConfig.recommendations.title && recommendationsConfig.title) || tProduct('relatedProducts') || 'Related Products'}
               </h2>
               <p className="text-gray-600">
-                {recommendationsConfig.subtitle ||
+                {(recommendationsConfig.subtitle !== defaultProductDetailConfig.recommendations.subtitle && recommendationsConfig.subtitle) ||
                   tProduct('relatedProductsDesc') ||
                   'You may also like these products'}
               </p>

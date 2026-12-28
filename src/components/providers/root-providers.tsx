@@ -6,6 +6,10 @@
 'use client';
 
 import React from 'react';
+import { StorefrontContext, type Locale } from '@/hooks/use-i18n';
+import { useRouter } from 'next/navigation';
+import { isLocale } from '@/lib/i18n/locale';
+import type { TranslationDictionary } from '@/lib/i18n/dictionary';
 import { AuthProvider } from './auth-provider';
 import { Toaster } from '@/components/ui/sonner';
 import { CartSync } from '@/components/cart/cart-sync';
@@ -15,19 +19,51 @@ import { TawkToWidget } from '@/components/chat/tawk-to-widget';
 interface RootProvidersProps {
   children: React.ReactNode;
   authEnabled: boolean;
+  locale: Locale;
+  dictionaries: Record<string, TranslationDictionary>;
 }
 
-export function RootProviders({ children, authEnabled }: RootProvidersProps) {
+export function RootProviders({
+  children,
+  authEnabled,
+  locale,
+  dictionaries,
+}: RootProvidersProps) {
+  const router = useRouter();
+  React.useEffect(() => {
+    // Existing browsers may have only the pre-cookie preference. Never override an explicit URL.
+    if (
+      isLocale(window.location.pathname.slice(1)) ||
+      document.cookie
+        .split('; ')
+        .some(item => /^locale=(en-US|zh-CN)$/.test(item))
+    )
+      return;
+    try {
+      const saved = localStorage.getItem('locale');
+      if (!isLocale(saved)) return;
+      document.cookie = `locale=${saved}; Path=/; Max-Age=31536000; SameSite=Lax`;
+      if (
+        saved !== locale &&
+        document.cookie.split('; ').includes(`locale=${saved}`)
+      )
+        router.refresh();
+    } catch {
+      /* Storage is optional; the server locale remains valid. */
+    }
+  }, [router, locale]);
   return (
-    <AuthProvider authEnabled={authEnabled}>
-      {children}
-      <Toaster position="top-right" richColors closeButton />
-      {/* 购物车数据同步 */}
-      <CartSync />
-      {/* 心愿单数据同步 */}
-      <WishlistSync />
-      {/* Tawk.to 在线客服 */}
-      <TawkToWidget />
-    </AuthProvider>
+    <StorefrontContext.Provider value={{ locale, dictionaries }}>
+      <AuthProvider authEnabled={authEnabled}>
+        {children}
+        <Toaster position="top-right" richColors closeButton />
+        {/* 购物车数据同步 */}
+        <CartSync />
+        {/* 心愿单数据同步 */}
+        <WishlistSync />
+        {/* Tawk.to 在线客服 */}
+        <TawkToWidget />
+      </AuthProvider>
+    </StorefrontContext.Provider>
   );
 }

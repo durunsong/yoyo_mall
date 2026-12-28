@@ -35,7 +35,9 @@ type OrderDetail = {
     product: { id: string; name: string; images?: Array<{ url: string; alt?: string | null }> } | null;
     variant?: { name: string; attributes?: Array<{ name: string; value: string }> } | null;
   }>;
+  shippingAddressSource: 'snapshot' | 'addressBook' | 'missing';
   shippingAddress?: {
+    email?: string;
     firstName?: string | null;
     lastName?: string | null;
     addressLine1?: string | null;
@@ -161,10 +163,13 @@ export default function OrderDetailPage() {
             </CardContent>
           </Card>
 
+          {order.shippingAddressSource === 'missing' && <p>{t('detail.missing')}</p>}
           {address && (
             <Card>
               <CardHeader><CardTitle className="flex items-center gap-2"><MapPin className="h-5 w-5" />{t('detail.shippingTitle')}</CardTitle></CardHeader>
               <CardContent className="text-sm leading-6 text-muted-foreground">
+                {order.shippingAddressSource === 'addressBook' && <p>{t('detail.legacy')}</p>}
+                {address.email && <p className="break-all">{address.email}</p>}
                 <p className="font-medium text-foreground">{address.firstName} {address.lastName}</p>
                 <p>{address.addressLine1}{address.addressLine2 ? `, ${address.addressLine2}` : ''}</p>
                 <p>{address.city}, {address.state} {address.postalCode}</p>

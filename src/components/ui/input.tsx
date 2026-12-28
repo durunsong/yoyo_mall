@@ -5,11 +5,12 @@ import { cn } from '@/lib/utils';
 
 export interface InputProps extends React.ComponentProps<'input'> {
   clearable?: boolean;
+  clearLabel?: string;
   onClear?: () => void;
 }
 
 const Input = React.forwardRef<HTMLInputElement, InputProps>(
-  ({ className, type, clearable = false, onClear, value, onChange, ...props }, ref) => {
+  ({ className, type, clearable = false, clearLabel, onClear, value, onChange, ...props }, ref) => {
     const [internalValue, setInternalValue] = React.useState(value || '');
     
     // 同步外部 value 到内部状态
@@ -78,8 +79,7 @@ const Input = React.forwardRef<HTMLInputElement, InputProps>(
             type="button"
             onClick={handleClear}
             className="absolute right-2 top-1/2 -translate-y-1/2 p-1 rounded-full hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors text-gray-400 hover:text-gray-600 dark:hover:text-gray-300"
-            tabIndex={-1}
-            aria-label="清空输入"
+            aria-label={clearLabel ?? '清空输入'}
           >
             <X className="h-3.5 w-3.5" />
           </button>

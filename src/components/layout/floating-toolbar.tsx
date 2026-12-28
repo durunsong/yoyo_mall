@@ -157,21 +157,21 @@ export function FloatingToolbar() {
 
         {/* 购物车按钮 */}
         <div className="relative w-16">
-          <button className={cn(toolbarButtonClass, 'hover:bg-slate-50')} aria-label="购物车">
+          <button className={cn(toolbarButtonClass, 'hover:bg-slate-50')} aria-label={t('toolbar.viewCart')}>
             <ShoppingCart className="h-5 w-5 text-gray-700" />
           </button>
         </div>
 
         {/* 心愿单按钮 */}
         <div className="w-16">
-          <button className={cn(toolbarButtonClass, 'hover:bg-rose-50')} aria-label="心愿单">
+          <button className={cn(toolbarButtonClass, 'hover:bg-rose-50')} aria-label={t('wishlistLabel')}>
             <Heart className="h-5 w-5 text-gray-700" />
           </button>
         </div>
 
         {/* 在线客服按钮 */}
         <div className="w-16">
-          <button className={cn(toolbarButtonClass, 'group hover:bg-emerald-50')} aria-label="在线客服">
+          <button className={cn(toolbarButtonClass, 'group hover:bg-emerald-50')} aria-label={t('liveChat')}>
             <div className="relative">
               <MessageCircle className="h-6 w-6 text-green-600" />
               <span className="absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full bg-green-500 border-2 border-white"></span>
@@ -227,7 +227,7 @@ export function FloatingToolbar() {
                 'hover:bg-slate-50',
                 cartAnimation && 'animate-pulse-subtle',
               )}
-              aria-label="购物车"
+              aria-label={t('toolbar.viewCart')}
             >
               <ShoppingCart className="h-5 w-5 text-gray-700" />
               {cartCount > 0 && (
@@ -389,7 +389,7 @@ export function FloatingToolbar() {
             'hover:bg-rose-50',
             wishlistAnimation && 'animate-pulse-subtle',
           )}
-          aria-label="心愿单"
+          aria-label={t('wishlistLabel')}
         >
           <Heart 
             className={cn(
@@ -420,8 +420,8 @@ export function FloatingToolbar() {
         <button
           onClick={() => TawkToAPI.maximize()}
           className={cn(toolbarButtonClass, 'group hover:bg-emerald-50')}
-          aria-label="在线客服"
-          title="在线客服"
+          aria-label={t('liveChat')}
+          title={t('liveChat')}
         >
           <div className="relative">
             {/* 使用自定义客服图标 */}

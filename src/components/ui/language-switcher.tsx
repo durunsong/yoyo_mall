@@ -32,7 +32,8 @@ export default function LanguageSwitcher({
       <Button 
         variant="ghost" 
         size="icon"
-        className={`border-none focus:outline-none focus-visible:outline-none focus-visible:ring-0 focus-visible:ring-offset-0 ${className}`}
+        className={`border-none focus-visible:ring-2 ${className}`}
+        aria-label={locale === 'en-US' ? 'Change language' : '切换语言'}
         onClick={toggleLocale}
         suppressHydrationWarning
       >
@@ -46,9 +47,10 @@ export default function LanguageSwitcher({
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <Button
+          aria-label={locale === 'en-US' ? 'Change language' : '切换语言'}
           variant="ghost"
           size="sm"
-          className={`border-none focus:outline-none focus-visible:outline-none focus-visible:ring-0 focus-visible:ring-offset-0 ${className}`}
+          className={`border-none focus-visible:ring-2 ${className}`}
           suppressHydrationWarning
         >
           <Globe className="h-4 w-4" />
@@ -60,7 +62,7 @@ export default function LanguageSwitcher({
         {languages.map((lang) => (
           <DropdownMenuItem
             key={lang.code}
-            onClick={() => changeLocale(lang.code)}
+            onSelect={() => changeLocale(lang.code)}
             className={locale === lang.code ? 'bg-accent' : ''}
           >
             <span className="mr-2">{lang.flag}</span>

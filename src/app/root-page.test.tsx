@@ -1,3 +1,8 @@
+const mockChoice = jest.fn();
+jest.mock('next/headers', () => ({
+  cookies: async () => ({ get: mockChoice }),
+  headers: async () => new Headers(),
+}));
 jest.mock('next/navigation', () => ({
   redirect: jest.fn(),
 }));
@@ -21,4 +26,24 @@ describe('RootPage', () => {
     expect(getSystemSettings).toHaveBeenCalledTimes(1);
     expect(redirect).toHaveBeenCalledWith('/zh-CN');
   });
+  it('honors an explicit user choice on unprefixed routes', async () => {
+    mockChoice.mockReturnValue({ value: 'en-US' });
+    jest
+      .mocked(getSystemSettings)
+      .mockResolvedValue({ defaultLanguage: 'zh-CN' } as Awaited<
+        ReturnType<typeof getSystemSettings>
+      >);
+    await RootPage();
+    expect(redirect).toHaveBeenLastCalledWith('/en-US');
+  });
+});
+
+it('retains repeated search terms and page in the root redirect', async () => {
+  mockChoice.mockReturnValue({ value: 'zh-CN' });
+  await RootPage({
+    searchParams: Promise.resolve({ search: ['a b', 'c'], page: '2' }),
+  });
+  expect(redirect).toHaveBeenLastCalledWith(
+    '/zh-CN?search=a+b&search=c&page=2',
+  );
 });

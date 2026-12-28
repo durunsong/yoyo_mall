@@ -1,3 +1,4 @@
+import { storefrontLocale } from '@/lib/server/storefront-locale';
 import { headers } from 'next/headers';
 import { notFound } from 'next/navigation';
 import { ProductDetailClient } from '@/components/products/product-detail-client';
@@ -21,7 +22,7 @@ export default async function ProductDetailPage({ params }: ProductDetailPagePro
   }
 
   const [settings, session] = await Promise.all([getSystemSettings(), auth()]);
-  const locale = settings.defaultLanguage || 'en-US';
+  const locale = await storefrontLocale();
   const translations = await getDictionaries(locale, ['product', 'common']);
 
   const relatedProducts =

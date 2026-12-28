@@ -42,7 +42,7 @@ const base = 'http://127.0.0.1:35005';
   const drawer = p => p.getByRole('dialog');
   const badge = (p, n) =>
     p
-      .locator('button[aria-label="打开购物车"]')
+      .locator('button[aria-label="Open cart"]')
       .filter({ hasText: String(n) })
       .first()
       .waitFor({ state: 'attached' });
@@ -92,7 +92,7 @@ const base = 'http://127.0.0.1:35005';
       },
       { times: 1 },
     );
-    await drawer(a).getByRole('button', { name: '增加数量' }).click();
+    await drawer(a).getByRole('button', { name: 'Increase quantity' }).click();
     await drawer(a).getByRole('status').waitFor();
     assert.equal(await drawer(a).locator('a[href="/checkout"]').count(), 0);
     await c.locator('main [aria-busy="true"]').waitFor();
@@ -104,7 +104,7 @@ const base = 'http://127.0.0.1:35005';
     const bad = a.waitForResponse(
       r => r.request().method() === 'PUT' && r.status() === 400,
     );
-    await drawer(a).getByRole('button', { name: '增加数量' }).click();
+    await drawer(a).getByRole('button', { name: 'Increase quantity' }).click();
     await bad;
     await drawer(a).getByText('3', { exact: true }).waitFor();
     console.log('stock failure → 3');
@@ -116,7 +116,7 @@ const base = 'http://127.0.0.1:35005';
     await c.locator('main').getByText('A', { exact: true }).first().waitFor();
     assert.equal(new URL(c.url()).pathname, '/checkout');
     console.log('failed restore + retry on /checkout → A');
-    await drawer(a).getByRole('button', { name: '移除 A' }).click();
+    await drawer(a).getByRole('button', { name: 'Remove A' }).click();
     await c.waitForURL('**/cart');
     await c.getByText('Your cart is empty', { exact: true }).first().waitFor();
     await c.reload({ waitUntil: 'domcontentloaded' });

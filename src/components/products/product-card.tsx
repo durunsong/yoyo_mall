@@ -120,7 +120,7 @@ export default function ProductCard({
 
           {product.rating && product.rating > 0 ? (
             <div className="flex items-center gap-1 text-xs text-muted-foreground">
-              <span className="flex items-center" aria-label={`${product.rating} out of 5 stars`}>
+              <span className="flex items-center" aria-label={t('ratingLabel', { rating: product.rating })}>
                 {Array.from({ length: 5 }).map((_, index) => (
                   <Star key={index} className={`h-3.5 w-3.5 ${index < Math.floor(product.rating ?? 0) ? 'fill-amber-400 text-amber-400' : 'text-muted-foreground/40'}`} />
                 ))}
