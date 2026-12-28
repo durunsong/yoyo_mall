@@ -11,6 +11,7 @@ import { useRouter } from 'next/navigation';
 import { useSession } from 'next-auth/react';
 import { ShoppingCart, Heart, ArrowUp, Minus, Plus, Trash2, MessageCircle, LifeBuoy } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { CartStatus, useCartLine } from '@/components/cart/cart-sync';
 import { useCartStore } from '@/store/cart-store';
 import { useWishlistStore } from '@/store/wishlist-store';
 import { useAuthModal } from '@/hooks/use-auth-modal';
@@ -44,10 +45,9 @@ export function FloatingToolbar() {
   const [isClient, setIsClient] = useState(false); // 客户端标记
   const [showScrollTop, setShowScrollTop] = useState(false); // 是否显示返回顶部
   const [mounted, setMounted] = useState(false); // 确保客户端已挂载
-  const [updatingItems, setUpdatingItems] = useState<Set<string>>(new Set()); // 正在更新的商品ID
   
   // 使用Zustand store - 确保在客户端正确读取
-  const { items, updateQuantity, removeItem, _hasHydrated } = useCartStore();
+  const { items, syncStatus } = useCartStore();
   const wishlistItems = useWishlistStore(state => state.items);
   
   // 获取系统设置的货币符号
@@ -55,7 +55,7 @@ export function FloatingToolbar() {
   const currencySymbol = getCurrencySymbol(settings.defaultCurrency);
 
   // 购物车数量 - 只在客户端水合完成后计算
-  const cartCount = (mounted && _hasHydrated) ? items.reduce((total, item) => total + item.quantity, 0) : 0;
+  const cartCount = mounted ? items.reduce((total, item) => total + item.quantity, 0) : 0;
   
   // 心愿单数量 - 只在客户端渲染后计算
   const wishlistCount = mounted ? wishlistItems.length : 0;
@@ -132,84 +132,7 @@ export function FloatingToolbar() {
     router.push('/account/wishlist');
   };
 
-  // 更新购物车商品数量
-  const handleUpdateQuantity = async (itemId: string, productId: string, newQuantity: number) => {
-    if (!session?.user) {
-      toast.error(t('toolbar.toast.loginRequired'));
-      return;
-    }
-
-    // 标记为正在更新
-    setUpdatingItems(prev => new Set(prev).add(itemId));
-
-    try {
-      const response = await fetch(`/api/cart/${itemId}`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ quantity: newQuantity }),
-      });
-
-      const data = await response.json();
-
-      if (!response.ok || !data.success) {
-        throw new Error(data.message || t('toolbar.toast.updateFailed'));
-      }
-
-      // 更新本地store
-      updateQuantity(itemId, newQuantity);
-      
-      if (newQuantity === 0) {
-        toast.success(t('toolbar.toast.removed'));
-      }
-    } catch (error) {
-      console.error('更新购物车失败:', error);
-      toast.error(error instanceof Error ? error.message : t('toolbar.toast.updateFailed'));
-    } finally {
-      // 移除更新标记
-      setUpdatingItems(prev => {
-        const next = new Set(prev);
-        next.delete(itemId);
-        return next;
-      });
-    }
-  };
-
-  // 删除购物车商品
-  const handleDeleteItem = async (itemId: string, productName: string) => {
-    if (!session?.user) {
-      toast.error(t('toolbar.toast.loginRequired'));
-      return;
-    }
-
-    // 标记为正在更新
-    setUpdatingItems(prev => new Set(prev).add(itemId));
-
-    try {
-      const response = await fetch(`/api/cart/${itemId}`, {
-        method: 'DELETE',
-      });
-
-      const data = await response.json();
-
-      if (!response.ok || !data.success) {
-        throw new Error(data.message || t('toolbar.toast.deleteFailed'));
-      }
-
-      // 更新本地store
-      removeItem(itemId);
-      toast.success(t('toolbar.toast.removed'));
-    } catch (error) {
-      console.error('删除购物车商品失败:', error);
-      toast.error(error instanceof Error ? error.message : t('toolbar.toast.deleteFailed'));
-    } finally {
-      // 移除更新标记
-      setUpdatingItems(prev => {
-        const next = new Set(prev);
-        next.delete(itemId);
-        return next;
-      });
-    }
-  };
+  const changeLine = useCartLine();
 
   // 返回顶部
   const scrollToTop = () => {
@@ -330,7 +253,7 @@ export function FloatingToolbar() {
               {t('toolbar.cartTitle', { count: cartCount })}
             </h3>
             
-            {items.length === 0 ? (
+            {syncStatus !== 'ready' ? <CartStatus /> : items.length === 0 ? (
               <div className="py-8 text-center">
                 <div className="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-full bg-slate-100 text-slate-500">
                   <ShoppingCart className="h-7 w-7" aria-hidden="true" />
@@ -349,7 +272,6 @@ export function FloatingToolbar() {
               <>
                 <div className="max-h-80 space-y-3 overflow-y-auto pr-2 scrollbar-thin scrollbar-thumb-gray-300 scrollbar-track-gray-100">
                   {items.slice(0, 5).map((item) => {
-                    const isUpdating = updatingItems.has(item.id);
                     
                     return (
                       <div 
@@ -358,8 +280,7 @@ export function FloatingToolbar() {
                       >
                         {/* 删除按钮 - 鼠标悬停显示 */}
                         <button
-                          onClick={() => handleDeleteItem(item.id, item.name)}
-                          disabled={isUpdating}
+                          onClick={() => changeLine(item.id, 0)}
                           className="absolute right-1 top-1 z-20 flex h-5 w-5 items-center justify-center rounded-full bg-red-500 text-white opacity-0 shadow-lg transition-opacity hover:bg-red-600 group-hover:opacity-100 disabled:opacity-50"
                           title={t('toolbar.tooltip.remove')}
                         >
@@ -387,8 +308,8 @@ export function FloatingToolbar() {
                             {/* 数量加减按钮 */}
                             <div className="flex items-center gap-1">
                               <button
-                                onClick={() => handleUpdateQuantity(item.id, item.productId, Math.max(1, item.quantity - 1))}
-                                disabled={isUpdating || item.quantity <= 1}
+                                onClick={() => changeLine(item.id, Math.max(1, item.quantity - 1))}
+                                disabled={item.quantity <= 1}
                                 className="flex h-6 w-6 items-center justify-center rounded border border-gray-300 bg-white text-gray-600 transition-colors hover:border-blue-500 hover:text-blue-600 disabled:cursor-not-allowed disabled:opacity-50"
                                 title={t('toolbar.tooltip.decrease')}
                               >
@@ -400,8 +321,7 @@ export function FloatingToolbar() {
                               </span>
                               
                               <button
-                                onClick={() => handleUpdateQuantity(item.id, item.productId, item.quantity + 1)}
-                                disabled={isUpdating}
+                                onClick={() => changeLine(item.id, item.quantity + 1)}
                                 className="flex h-6 w-6 items-center justify-center rounded border border-gray-300 bg-white text-gray-600 transition-colors hover:border-blue-500 hover:text-blue-600 disabled:cursor-not-allowed disabled:opacity-50"
                                 title={t('toolbar.tooltip.increase')}
                               >

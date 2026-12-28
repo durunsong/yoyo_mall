@@ -25,7 +25,7 @@ import { toast } from 'sonner';
 import { useCartStore } from '@/store/cart-store';
 import { useStaticTranslations } from '@/hooks/use-i18n';
 import { formatCurrency } from '@/lib/currency';
-import { addProductToServerCart } from '@/lib/cart/client';
+import { addToCart } from '@/lib/cart/sync';
 import Image from 'next/image';
 import Link from 'next/link';
 
@@ -56,7 +56,7 @@ interface WishlistItem {
 export default function WishlistPage() {
   const router = useRouter();
   const { status } = useSession();
-  const { addItem, openCart } = useCartStore();
+  const { openCart } = useCartStore();
   const { t } = useStaticTranslations('account');
   const { t: tCommon } = useStaticTranslations('common');
 
@@ -141,17 +141,7 @@ export default function WishlistPage() {
       }
 
       setAddingIds((prev) => new Set(prev).add(item.id));
-      const serverItem = await addProductToServerCart(item.product.id) as { id?: string } | undefined;
-      addItem({
-        id: serverItem?.id,
-        productId: item.product.id,
-        quantity: 1,
-        currency: item.product.currency,
-        price: parseFloat(item.product.price.toString()),
-        name: item.product.name,
-        image: item.product.images?.[0]?.url || 'https://next-static-oss.oss-cn-shanghai.aliyuncs.com/placeholder.png',
-      });
-
+      await addToCart(item.product.id);
       toast.success(t('wishlist.toasts.addedToCart'));
       openCart();
     } catch (error) {

@@ -37,7 +37,7 @@ import { formatCurrency } from '@/lib/currency';
 import { createTranslator, type TranslationDictionary } from '@/lib/i18n/dictionary';
 import type { HomepageProduct, ProductDetailData } from '@/types/product';
 import type { SystemSettings } from '@/lib/settings/system-settings';
-import { addProductToServerCart } from '@/lib/cart/client';
+import { addToCart } from '@/lib/cart/sync';
 
 const PLACEHOLDER_IMAGE =
   'https://next-static-oss.oss-cn-shanghai.aliyuncs.com/placeholder.png';
@@ -88,7 +88,7 @@ export function ProductDetailClient({
   const tCommon = useMemo(() => createTranslator(translations.common), [translations.common]);
   const { data: session } = useSession();
   const effectiveSessionUser = session?.user ?? sessionUser;
-  const { addItem, openCart } = useCartStore();
+  const { openCart } = useCartStore();
   const wishlistItems = useWishlistStore((state) => state.items);
   const addWishlistItem = useWishlistStore((state) => state.addItem);
   const removeWishlistItem = useWishlistStore((state) => state.removeItem);
@@ -322,24 +322,9 @@ useEffect(() => {
     }
     setAddingToCart(true);
     try {
-      const serverItem = await addProductToServerCart(product.id, quantity) as { id?: string } | undefined;
-      if (serverItem) {
-        const imageUrl =
-          product.images?.[selectedImage]?.url || product.images?.[0]?.url || PLACEHOLDER_IMAGE;
-        addItem({
-          id: serverItem.id,
-          productId: product.id,
-          quantity,
-          price: derivedPrice,
-          currency: product.currency,
-          name: product.name,
-          image: imageUrl,
-        });
-        toast.success(tProduct('addedToCart') || '已添加到购物车');
-        openCart();
-      } else {
-        toast.error(tProduct('addToCartFailed') || '添加失败');
-      }
+      await addToCart(product.id, quantity);
+      toast.success(tProduct('addedToCart') || '已添加到购物车');
+      openCart();
     } catch (error) {
       console.error('Failed to add to cart:', error);
       toast.error(tProduct('addToCartFailed') || '添加失败');
@@ -416,22 +401,9 @@ useEffect(() => {
     }
     setCartLoadingId(item.id);
     try {
-      const serverItem = await addProductToServerCart(item.id) as { id?: string } | undefined;
-      if (serverItem) {
-        addItem({
-          id: serverItem.id,
-          productId: item.id,
-          quantity: 1,
-          price: item.price,
-          currency: item.currency,
-          name: item.name,
-          image: item.image || PLACEHOLDER_IMAGE,
-        });
-        toast.success(tProduct('addedToCart') || '已添加到购物车');
-        openCart();
-      } else {
-        toast.error('添加失败');
-      }
+      await addToCart(item.id);
+      toast.success(tProduct('addedToCart') || '已添加到购物车');
+      openCart();
     } catch (error) {
       console.error('Add to cart failed:', error);
       toast.error('添加失败，请重试');
