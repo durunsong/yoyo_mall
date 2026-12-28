@@ -5,6 +5,8 @@ import {
   resolveStripePaymentTransition,
 } from './stripe-transition';
 
+import { ReservationConflict, settleReservations } from './reservations';
+
 type TransactionClient = Prisma.TransactionClient;
 
 export class StripePaymentTransitionError extends Error {
@@ -13,6 +15,7 @@ export class StripePaymentTransitionError extends Error {
     public readonly code:
       | 'PAYMENT_NOT_FOUND'
       | 'AMOUNT_MISMATCH'
+      | 'RESERVATION_REVIEW_REQUIRED'
       | 'INVENTORY_CONFLICT',
   ) {
     super(message);
@@ -53,9 +56,7 @@ export async function applyStripePaymentTransition(
     include: {
       order: {
         include: {
-          items: {
-            include: { product: { select: { trackInventory: true } } },
-          },
+          items: true,
         },
       },
     },
@@ -120,46 +121,25 @@ export async function applyStripePaymentTransition(
   });
 
   if (update.count > 0) {
-    await tx.order.updateMany({
+    const changed = await tx.order.updateMany({
       where: {
         id: payment.orderId,
-        status: { in: ['PENDING', 'PROCESSING'] },
+        status: { in: transition.paymentStatus === 'CANCELLED'
+          ? ['PENDING', 'PROCESSING', 'CANCELLED']
+          : ['PENDING', 'PROCESSING'] },
       },
       data: { status: transition.orderStatus },
     });
 
     if (transition.inventoryAction !== 'NONE') {
-      for (const item of payment.order.items) {
-        if (!item.product?.trackInventory || !item.productId) continue;
-
-        const where = item.variantId
-          ? { variantId: item.variantId }
-          : { productId: item.productId };
-        const inventory = await tx.inventory.updateMany({
-          where: {
-            ...where,
-            ...(transition.inventoryAction === 'COMMIT'
-              ? {
-                  quantity: { gte: item.quantity },
-                  reservedQuantity: { gte: item.quantity },
-                }
-              : { reservedQuantity: { gte: item.quantity } }),
-          },
-          data:
-            transition.inventoryAction === 'COMMIT'
-              ? {
-                  quantity: { decrement: item.quantity },
-                  reservedQuantity: { decrement: item.quantity },
-                }
-              : { reservedQuantity: { decrement: item.quantity } },
-        });
-
-        if (inventory.count !== 1) {
-          throw new StripePaymentTransitionError(
-            '库存状态冲突，支付状态未完成',
-            'INVENTORY_CONFLICT',
-          );
-        }
+      if (changed.count !== 1) {
+        throw new StripePaymentTransitionError('订单状态已变化，请核对预留', 'INVENTORY_CONFLICT');
+      }
+      try {
+        await settleReservations(tx, payment.order.items, transition.inventoryAction);
+      } catch (error) {
+        if (error instanceof ReservationConflict) throw new StripePaymentTransitionError(error.message, error.code);
+        throw error;
       }
     }
 

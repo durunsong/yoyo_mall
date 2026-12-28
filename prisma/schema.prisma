@@ -561,6 +561,13 @@ model Order {
   @@map("orders")
 }
 
+enum ReservationStatus {
+  NONE
+  HELD
+  COMMITTED
+  RELEASED
+}
+
 // 订单项
 model OrderItem {
   id              String   @id @default(cuid())
@@ -570,7 +577,11 @@ model OrderItem {
   quantity        Int
   unitPrice       Decimal  @db.Decimal(10, 2)
   totalPrice      Decimal  @db.Decimal(10, 2)
-  productSnapshot Json // 保存下单时的商品信息
+  productSnapshot        Json // 保存下单时的商品信息
+  // Null means legacy ownership is unknown. Never infer it from current stock.
+  reservationInventoryId String?
+  reservedUnits          Int?
+  reservationStatus      ReservationStatus?
   createdAt       DateTime @default(now())
 
   order   Order           @relation(fields: [orderId], references: [id], onDelete: Cascade)
