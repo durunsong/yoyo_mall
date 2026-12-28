@@ -28,20 +28,20 @@ describe('catalog reads', () => {
     await expect(getHomepageProducts()).resolves.toEqual([]);
   });
 
-  it('returns an empty catalog page when product storage is unavailable', async () => {
+  it('distinguishes a query error from an empty catalog when product storage is unavailable', async () => {
     jest.mocked(prisma.product.findMany).mockRejectedValueOnce(new Error('DATABASE_URL is missing'));
     jest.mocked(prisma.product.count).mockRejectedValueOnce(new Error('DATABASE_URL is missing'));
 
     await expect(getProductList({})).resolves.toMatchObject({
-      products: [],
+      status: 'error', products: [],
       pagination: { page: 1, limit: 10, total: 0, totalPages: 1, hasNext: false, hasPrev: false },
     });
   });
 
-  it('propagates home category failures but keeps the catalog fallback', async () => {
+  it('does not turn failed category reads into an empty list', async () => {
     jest.mocked(prisma.category.findMany).mockRejectedValue(new Error('DATABASE_URL is missing'));
 
     await expect(getTopCategories()).rejects.toThrow();
-    await expect(getActiveCategories()).resolves.toEqual([]);
+    await expect(getActiveCategories()).rejects.toThrow();
   });
 });

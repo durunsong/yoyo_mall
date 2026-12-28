@@ -10,7 +10,7 @@ import { createTranslator } from '@/lib/i18n/dictionary';
 export const dynamic = 'force-dynamic';
 
 export default async function CategoriesPage() {
-  const categories = await getActiveCategories();
+  const categories = await getActiveCategories().catch(() => null);
   const locale = await storefrontLocale();
   const dictionaries = await getDictionaries(locale, ['common']);
   const t = createTranslator(dictionaries.common);
@@ -30,10 +30,10 @@ export default async function CategoriesPage() {
           </p>
         </div>
 
-        {categories.length > 0 ? (
+        {!categories ? <p role="alert"><Link href="/categories" prefetch={false}>{t('catalogRetry')}</Link></p> : categories.length > 0 ? (
           <div className="grid gap-6 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
             {categories.map((category) => (
-              <Link key={category.id} href={`/products?category=${category.slug ?? category.id}`}>
+              <Link key={category.id} href={`/products?category=${encodeURIComponent(category.slug ?? category.id)}`}>
                 <Card className="group h-full transition-shadow hover:shadow-lg">
                   <CardContent className="flex h-full flex-col p-6">
                     <div className="mb-4 flex h-16 w-16 items-center justify-center rounded-lg bg-blue-100 text-blue-600 transition-colors group-hover:bg-blue-600 group-hover:text-white">

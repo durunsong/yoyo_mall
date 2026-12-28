@@ -17,6 +17,7 @@ import {
 import { useTranslations } from '@/hooks/use-i18n';
 
 interface PaginationControlsProps {
+  hrefForPage?: (page: number) => string;
   currentPage: number;
   totalPages: number;
   onPageChange: (page: number) => void;
@@ -25,7 +26,7 @@ interface PaginationControlsProps {
 }
 
 export function PaginationControls({
-  currentPage,
+  currentPage, hrefForPage,
   totalPages,
   onPageChange,
   showFirstLast = true,
@@ -95,8 +96,11 @@ export function PaginationControls({
         {/* 上一页按钮 */}
         <PaginationItem>
           <PaginationPrevious
+            href={currentPage > 1 ? hrefForPage?.(currentPage - 1) : undefined}
             aria-label={t('pagination.previous')}
-            onClick={() => {
+            onClick={event => {
+              if (event.ctrlKey || event.metaKey || event.shiftKey) return;
+              event.preventDefault();
               if (currentPage > 1) {
                 onPageChange(currentPage - 1);
               }
@@ -120,7 +124,12 @@ export function PaginationControls({
           return (
             <PaginationItem key={page}>
               <PaginationLink
-                onClick={() => onPageChange(page)}
+                href={hrefForPage?.(page)}
+                onClick={event => {
+                  if (event.ctrlKey || event.metaKey || event.shiftKey) return;
+                  event.preventDefault();
+                  onPageChange(page);
+                }}
                 isActive={currentPage === page}
               >
                 {page}
@@ -132,8 +141,11 @@ export function PaginationControls({
         {/* 下一页按钮 */}
         <PaginationItem>
           <PaginationNext
+            href={currentPage < totalPages ? hrefForPage?.(currentPage + 1) : undefined}
             aria-label={t('pagination.next')}
-            onClick={() => {
+            onClick={event => {
+              if (event.ctrlKey || event.metaKey || event.shiftKey) return;
+              event.preventDefault();
               if (currentPage < totalPages) {
                 onPageChange(currentPage + 1);
               }

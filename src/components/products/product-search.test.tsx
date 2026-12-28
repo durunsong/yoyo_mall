@@ -23,6 +23,15 @@ describe.each([
         <ProductSearch />
       </StorefrontContext.Provider>,
     );
+  it('submits and clears a keyboard query', () => {
+    const onSearch = jest.fn();
+    render(<StorefrontContext.Provider value={{ locale, dictionaries: { navigation } }}><ProductSearch onSearch={onSearch} /></StorefrontContext.Provider>);
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: 'X-42' } });
+    fireEvent.submit(screen.getByRole('search'));
+    expect(onSearch).toHaveBeenCalledWith('X-42');
+    fireEvent.click(screen.getByRole('button', { name: navigation.clearSearch }));
+    expect(onSearch).toHaveBeenLastCalledWith('');
+  });
   it('keeps clear and submit controls separate when a query is entered', () => {
     search();
 

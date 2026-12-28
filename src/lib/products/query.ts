@@ -1,4 +1,7 @@
 export type ProductQueryOverrides = {
+  minPrice?: number | null;
+  maxPrice?: number | null;
+  inStock?: boolean;
   search?: string;
   category?: string;
   sortBy?: 'name' | 'price' | 'createdAt';
@@ -41,6 +44,11 @@ export function buildProductQueryString({
 
   if (search.trim()) params.set('search', search.trim());
   if (category && category !== 'all') params.set('category', category);
+  for (const field of ['minPrice', 'maxPrice'] as const) {
+    const value = overrides[field] === undefined ? current.get(field) : overrides[field];
+    if (value != null && value !== '') params.set(field, String(value));
+  }
+  if (overrides.inStock ?? (current.get('inStock') === '1')) params.set('inStock', '1');
   if (sortBy && sortOrder && !(sortBy === 'createdAt' && sortOrder === 'desc')) {
     params.set('sortBy', sortBy);
     params.set('sortOrder', sortOrder);

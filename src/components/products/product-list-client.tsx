@@ -24,6 +24,7 @@ import { buildProductQueryString } from '@/lib/products/query';
 import { addToCart } from '@/lib/cart/sync';
 
 interface ProductsPageClientProps {
+  status: 'ready' | 'invalid-category' | 'error';
   initialProducts: HomepageProduct[];
   initialPagination: ProductListPagination;
   categories: CategorySummary[];
@@ -34,7 +35,7 @@ interface ProductsPageClientProps {
 const DEFAULT_LIMIT = 10;
 
 export function ProductsPageClient({
-  initialProducts,
+  initialProducts, status,
   initialPagination,
   categories,
   initialQuery,
@@ -88,7 +89,9 @@ export function ProductsPageClient({
   const handleSearchSubmit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setCurrentPage(1);
-    navigateWithQuery({ search: keyword.trim(), page: 1 });
+    const fields = new FormData(event.currentTarget);
+    const price = (key: string) => fields.get(key) === '' ? null : Number(fields.get(key));
+    navigateWithQuery({ search: keyword.trim(), minPrice: price('minPrice'), maxPrice: price('maxPrice'), inStock: fields.has('inStock'), page: 1 });
   };
 
   const handleCategoryChange = (category: string) => {
@@ -213,7 +216,7 @@ export function ProductsPageClient({
 
       <Card className="mb-6 shadow-sm">
         <CardContent className="space-y-4 py-6">
-          <form onSubmit={handleSearchSubmit} className="flex flex-col items-start gap-3 md:flex-row md:items-center md:justify-between">
+          <form key={searchParams?.toString()} onSubmit={handleSearchSubmit} className="flex flex-wrap items-end gap-3">
             <div className="w-full md:max-w-md">
               <div className="relative">
                 <Search className="pointer-events-none absolute left-3 top-1/2 z-10 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
@@ -233,6 +236,10 @@ export function ProductsPageClient({
               </div>
             </div>
 
+            <label className="text-sm">{t('minPrice')}<Input name="minPrice" className="w-28" type="number" min="0" max="99999999.99" step="0.01" defaultValue={initialQuery.minPrice ?? ''} /></label>
+            <label className="text-sm">{t('maxPrice')}<Input name="maxPrice" className="w-28" type="number" min="0" max="99999999.99" step="0.01" defaultValue={initialQuery.maxPrice ?? ''} /></label>
+            <label className="flex min-h-10 items-center gap-2 text-sm"><input name="inStock" type="checkbox" defaultChecked={initialQuery.inStock} />{t('inStockOnly')}</label>
+            <Button type="submit" disabled={isPending}>{t('applyFilters')}</Button>
             <div className="flex items-center gap-2">
               <span className="text-sm text-muted-foreground">{t('sort') || 'Sort by'}:</span>
               <Select value={sort} onValueChange={handleSortChange}>
@@ -243,6 +250,9 @@ export function ProductsPageClient({
                   <SelectItem value="default">{t('defaultSort') || 'Default'}</SelectItem>
                   <SelectItem value="price-asc">{t('priceLowToHigh') || 'Price: Low to High'}</SelectItem>
                   <SelectItem value="price-desc">{t('priceHighToLow') || 'Price: High to Low'}</SelectItem>
+                  <SelectItem value="name-asc">{t('nameAscending')}</SelectItem>
+                  <SelectItem value="name-desc">{t('nameDescending')}</SelectItem>
+                  <SelectItem value="createdAt-asc">{t('oldest')}</SelectItem>
                   <SelectItem value="createdAt-desc">{t('newest') || 'Newest'}</SelectItem>
                 </SelectContent>
               </Select>
@@ -265,7 +275,7 @@ export function ProductsPageClient({
             {categories.map((category) => (
               <Button
                 key={category.id}
-                variant={activeCategory === category.slug ? 'default' : 'secondary'}
+                variant={activeCategory === category.slug || activeCategory === category.id ? 'default' : 'secondary'}
                 size="sm"
                 onClick={() => handleCategoryChange(category.slug)}
                 className="rounded-full"
@@ -273,7 +283,7 @@ export function ProductsPageClient({
                 {category.name}
               </Button>
             ))}
-            {(keyword || activeCategory !== 'all' || sort !== 'default') && (
+            {(keyword || activeCategory !== 'all' || sort !== 'default' || initialQuery.inStock || initialQuery.minPrice != null || initialQuery.maxPrice != null) && (
               <Button variant="ghost" size="sm" onClick={handleResetFilters} disabled={isPending}>
                 {t('resetFilters') || fallback('clearFilters')}
               </Button>
@@ -282,7 +292,7 @@ export function ProductsPageClient({
         </CardContent>
       </Card>
 
-      {initialPagination && (
+      {status === 'ready' && initialPagination && (
         <div className="mb-4 flex items-center justify-between gap-3 text-sm text-muted-foreground">
           {t('totalProducts', { count: initialPagination.total })}
           {isPending && <span role="status">{t('loading') || 'Loading...'}</span>}
@@ -301,6 +311,10 @@ export function ProductsPageClient({
             </div>
           ))}
         </div>
+      ) : status === 'error' ? (
+        <div role="alert"><Button type="button" onClick={() => router.refresh()}>{t('retryCatalog')}</Button></div>
+      ) : status === 'invalid-category' ? (
+        <div role="alert">{t('invalidCategory')}</div>
       ) : initialProducts.length > 0 ? (
         <>
           <div className="grid gap-4 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
@@ -320,6 +334,7 @@ export function ProductsPageClient({
           {effectiveTotalPages > 1 && (
             <div className="mt-8">
               <PaginationControls
+                hrefForPage={page => buildProductQueryString({ pathname, currentSearch: searchParams?.toString(), overrides: { page } })}
                 currentPage={currentPage}
                 totalPages={effectiveTotalPages}
                 onPageChange={handlePageChange}

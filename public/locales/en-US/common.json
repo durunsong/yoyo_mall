@@ -1,4 +1,5 @@
 {
+  "catalogRetry": "Unable to load categories. Retry",
   "chooseVariant": "Choose an option",
   "deliveryLabel": "Delivery",
   "deliveryNote": "Review delivery at checkout.",

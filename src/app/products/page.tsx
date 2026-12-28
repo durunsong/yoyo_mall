@@ -27,13 +27,20 @@ function parseQuery(searchParams?: ProductsSearchParams): ProductListQuery {
   const page = pageParam ? Number(pageParam) : undefined;
   const limit = limitParam ? Number(limitParam) : DEFAULT_PAGE_SIZE;
 
+  const price = (field: string) => {
+    const raw = getParam(field);
+    return raw && /^\d{1,8}(\.\d{1,2})?$/.test(raw) ? Number(raw) : undefined;
+  };
+  const sort = getParam('sortBy');
+  const direction = getParam('sortOrder');
   return {
-    page: Number.isNaN(page) ? undefined : page,
-    limit: Number.isNaN(limit) ? DEFAULT_PAGE_SIZE : limit,
-    search: getParam('search') || undefined,
+    page: page && Number.isSafeInteger(page) && page > 0 && page <= 21474836 ? page : 1,
+    limit: Number.isInteger(limit) && limit > 0 ? Math.min(100, limit) : DEFAULT_PAGE_SIZE,
+    search: getParam('search')?.trim() || undefined,
     category: getParam('category') || undefined,
-    sortBy: (getParam('sortBy') as ProductListQuery['sortBy']) || undefined,
-    sortOrder: (getParam('sortOrder') as ProductListQuery['sortOrder']) || undefined,
+    minPrice: price('minPrice'), maxPrice: price('maxPrice'), inStock: getParam('inStock') === '1',
+    sortBy: sort === 'price' || sort === 'name' || sort === 'createdAt' ? sort : undefined,
+    sortOrder: direction === 'asc' || direction === 'desc' ? direction : undefined,
   };
 }
 
@@ -45,7 +52,7 @@ export default async function ProductsPage({ searchParams }: ProductsPageProps) 
 
   const [productList, categories, dictionaries] = await Promise.all([
     getProductList(query),
-    getActiveCategories(),
+    getActiveCategories().catch(() => null),
     getDictionaries(locale, ['product']),
   ]);
 
@@ -53,8 +60,10 @@ export default async function ProductsPage({ searchParams }: ProductsPageProps) 
     <ProductsPageClient
       initialProducts={productList.products}
       initialPagination={productList.pagination}
-      categories={categories}
+      categories={categories ?? []}
+      status={categories ? productList.status : 'error'}
       initialQuery={{
+        ...query,
         page: productList.pagination.page,
         limit: productList.pagination.limit,
         search: query.search,

@@ -56,6 +56,9 @@ type RawProductDetail = Prisma.ProductGetPayload<{
 }>;
 
 export interface ProductListQuery {
+  minPrice?: number | null;
+  maxPrice?: number | null;
+  inStock?: boolean;
   page?: number;
   limit?: number;
   search?: string;
@@ -74,6 +77,7 @@ export interface ProductListPagination {
 }
 
 export interface ProductListResult {
+  status: 'ready' | 'invalid-category' | 'error';
   products: HomepageProduct[];
   pagination: ProductListPagination;
   appliedFilters: {
@@ -123,11 +127,8 @@ function mapHomepageProduct(product: RawHomepageProduct): HomepageProduct {
   };
 }
 
-export async function getHomepageProducts(limit = 10, ids?: string[]): Promise<HomepageProduct[]> {
-  const products = await prisma.product.findMany({
-    where: {
-      status: 'PUBLISHED', category: { isActive: true },
-      ...(ids && { id: { in: ids } }),
+function availableProducts(): Prisma.ProductWhereInput {
+  return {
       OR: [
         { variants: { none: {} }, OR: [
           { trackInventory: false }, { allowOutOfStock: true }, { inventory: { quantity: { gt: prisma.inventory.fields.reservedQuantity } } },
@@ -137,6 +138,15 @@ export async function getHomepageProducts(limit = 10, ids?: string[]): Promise<H
           { variants: { some: { isActive: true, inventory: { quantity: { gt: prisma.inventory.fields.reservedQuantity } } } } },
         ] },
       ],
+  };
+}
+
+export async function getHomepageProducts(limit = 10, ids?: string[]): Promise<HomepageProduct[]> {
+  const products = await prisma.product.findMany({
+    where: {
+      status: 'PUBLISHED', category: { isActive: true },
+      ...(ids && { id: { in: ids } }),
+      ...availableProducts(),
     },
     include: {
       ...homepageProductInclude,
@@ -287,7 +297,7 @@ export async function getRelatedProducts(options: {
 async function resolveCategoryIds(categoryIdentifier: string) {
   const category = await prisma.category.findFirst({
     where: {
-      OR: [{ id: categoryIdentifier }, { slug: categoryIdentifier }],
+      isActive: true, OR: [{ id: categoryIdentifier }, { slug: categoryIdentifier }],
     },
     select: { id: true },
   });
@@ -301,7 +311,7 @@ async function resolveCategoryIds(categoryIdentifier: string) {
 
   while (currentLevel.length > 0) {
     const children = await prisma.category.findMany({
-      where: { parentId: { in: currentLevel } },
+      where: { isActive: true, parentId: { in: currentLevel }, id: { notIn: ids } },
       select: { id: true },
     });
     if (children.length === 0) {
@@ -321,46 +331,43 @@ export async function getProductList(query: ProductListQuery): Promise<ProductLi
   const skip = (page - 1) * limit;
 
   try {
-    const filters: Prisma.ProductWhereInput[] = [{ status: 'PUBLISHED' }];
-
-    if (query.search) {
-      filters.push({
-        OR: [
-          { name: { contains: query.search, mode: 'insensitive' } },
-          { description: { contains: query.search, mode: 'insensitive' } },
-          { sku: { contains: query.search, mode: 'insensitive' } },
-          { tags: { has: query.search } },
-        ],
-      });
-    }
-
+    const filters: Prisma.ProductWhereInput[] = [{ status: 'PUBLISHED', category: { isActive: true } }];
+    let invalid = false;
     if (query.category && query.category !== 'all') {
-      const categoryIds = await resolveCategoryIds(query.category);
-      if (categoryIds.length > 0) {
-        filters.push({ categoryId: { in: categoryIds } });
-      }
+      const ids = await resolveCategoryIds(query.category);
+      invalid = ids.length === 0;
+      filters.push({ categoryId: { in: ids } });
     }
-
-    const where: Prisma.ProductWhereInput = {
-      AND: filters,
-    };
-
+    if (query.inStock) filters.push(availableProducts());
+    if (query.minPrice != null || query.maxPrice != null) {
+      filters.push({ price: { gte: query.minPrice ?? undefined, lte: query.maxPrice ?? undefined } });
+    }
     const sortBy = query.sortBy ?? 'createdAt';
     const sortOrder = query.sortOrder ?? (sortBy === 'createdAt' ? 'desc' : 'asc');
-    const orderBy: Prisma.ProductOrderByWithRelationInput = {
-      [sortBy]: sortOrder,
-    };
-
-    const [products, total] = await Promise.all([
-      prisma.product.findMany({
-        where,
-        include: homepageProductInclude,
-        orderBy,
-        skip,
-        take: limit,
+    const orderBy: Prisma.ProductOrderByWithRelationInput[] = [{ [sortBy]: sortOrder }, { id: 'asc' }];
+    const term = query.search?.trim();
+    const exact: Prisma.ProductWhereInput = { OR: [
+      { sku: { equals: term, mode: 'insensitive' } },
+      { variants: { some: { isActive: true, sku: { equals: term, mode: 'insensitive' } } } },
+    ] };
+    if (term) filters.push({ OR: [exact,
+      { name: { contains: term, mode: 'insensitive' } },
+      { description: { contains: term, mode: 'insensitive' } },
+      { sku: { contains: term, mode: 'insensitive' } }, { tags: { has: term } },
+    ] });
+    const where = { AND: filters };
+    // Rank exact matches before slicing. Exclude them on every subsequent page.
+    const ids = term ? (await prisma.product.findMany({ where: { AND: [where, exact] }, select: { id: true }, orderBy })).map(p => p.id) : [];
+    const pinned = ids.slice(skip, skip + limit);
+    const [matches, rest, total] = await Promise.all([
+      pinned.length ? prisma.product.findMany({ where: { ...where, id: { in: pinned } }, include: homepageProductInclude, orderBy }) : [],
+      pinned.length === limit ? [] : prisma.product.findMany({
+        where: ids.length ? { ...where, id: { notIn: ids } } : where,
+        include: homepageProductInclude, orderBy, skip: Math.max(0, skip - ids.length), take: limit - pinned.length,
       }),
       prisma.product.count({ where }),
     ]);
+    const products = [...matches, ...rest];
 
     const pagination: ProductListPagination = {
       page,
@@ -372,6 +379,7 @@ export async function getProductList(query: ProductListQuery): Promise<ProductLi
     };
 
     return {
+      status: invalid ? 'invalid-category' : 'ready',
       products: products.map(mapHomepageProduct),
       pagination,
       appliedFilters: {
@@ -382,9 +390,9 @@ export async function getProductList(query: ProductListQuery): Promise<ProductLi
       },
     };
   } catch (error) {
-    console.warn('[catalog] Falling back to an empty product list:', error);
+    console.warn('[catalog] Product list unavailable', error instanceof Error ? error.name : 'Unknown');
     return {
-      products: [],
+      status: 'error', products: [],
       pagination: {
         page,
         limit,
