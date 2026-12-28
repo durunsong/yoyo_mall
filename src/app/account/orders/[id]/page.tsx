@@ -4,7 +4,7 @@ import { formatCurrency } from '@/lib/currency';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
-import { useParams, useRouter } from 'next/navigation';
+import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import { useSession } from 'next-auth/react';
 import { ArrowLeft, CheckCircle, Clock, MapPin, Package, RefreshCw, Truck, XCircle } from 'lucide-react';
 
@@ -32,6 +32,7 @@ type OrderDetail = {
     id: string;
     quantity: number;
     unitPrice: number | string;
+    displayName: string | null;
     product: { id: string; name: string; images?: Array<{ url: string; alt?: string | null }> } | null;
     variant?: { name: string; attributes?: Array<{ name: string; value: string }> } | null;
   }>;
@@ -62,36 +63,43 @@ function statusIcon(status: string) {
 export default function OrderDetailPage() {
   const router = useRouter();
   const params = useParams<{ id: string }>();
-  const { status: sessionStatus } = useSession();
+  const { data: session, status: sessionStatus } = useSession();
   const { t, locale } = useStaticTranslations('orders');
   const orderId = typeof params?.id === 'string' ? params.id : '';
-  const [order, setOrder] = useState<OrderDetail | null>(null);
+  const query = useSearchParams()?.toString();
+  const listHref = `/account/orders${query ? `?${query}` : ''}#order-${encodeURIComponent(orderId)}`;
+  const key = JSON.stringify([session?.user?.id, orderId]);
+  const [result, setResult] = useState<{ key: string; order: OrderDetail }>();
+  const order = sessionStatus === 'authenticated' && result?.key === key ? result.order : null;
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
 
-  const loadOrder = useCallback(async () => {
+  const loadOrder = useCallback(async (signal?: AbortSignal) => {
     if (!orderId) return;
     setLoading(true);
     setError(false);
     try {
-      const response = await fetch(`/api/orders/${orderId}`, { cache: 'no-store' });
+      const response = await fetch(`/api/orders/${orderId}`, { cache: 'no-store', signal });
       const payload = await response.json();
       if (!response.ok || !payload.success || !payload.data) throw new Error('ORDER_LOAD_FAILED');
-      setOrder(payload.data as OrderDetail);
+      if (!signal?.aborted) setResult({ key, order: payload.data });
     } catch (loadError) {
+      if (signal?.aborted) return;
       console.error('Failed to load order detail:', loadError);
       setError(true);
     } finally {
-      setLoading(false);
+      if (!signal?.aborted) setLoading(false);
     }
-  }, [orderId]);
+  }, [orderId, key]);
 
   useEffect(() => {
     if (sessionStatus === 'unauthenticated') {
       router.push('/');
       return;
     }
-    if (sessionStatus === 'authenticated') loadOrder();
+    const controller = new AbortController();
+    if (sessionStatus === 'authenticated') void loadOrder(controller.signal);
+    return () => controller.abort();
   }, [loadOrder, router, sessionStatus]);
 
   const statusLabel = useMemo(() => {
@@ -116,8 +124,8 @@ export default function OrderDetailPage() {
         <h1 className="mt-4 text-xl font-semibold">{t('detail.loadFailed')}</h1>
         <p className="mt-2 text-sm text-muted-foreground">{t('detail.loadFailedDescription')}</p>
         <div className="mt-6 flex justify-center gap-3">
-          <Button onClick={loadOrder}><RefreshCw className="mr-2 h-4 w-4" />{t('detail.retry')}</Button>
-          <Button variant="outline" asChild><Link href="/account/orders">{t('detail.backToOrders')}</Link></Button>
+          <Button onClick={() => void loadOrder()}><RefreshCw className="mr-2 h-4 w-4" />{t('detail.retry')}</Button>
+          <Button variant="outline" asChild><Link href={listHref}>{t('detail.backToOrders')}</Link></Button>
         </div>
       </div>
     );
@@ -130,7 +138,7 @@ export default function OrderDetailPage() {
     <div className="container mx-auto max-w-5xl px-4 py-8">
       <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
         <Button variant="ghost" onClick={() => router.back()}><ArrowLeft className="mr-2 h-4 w-4" />{t('detail.back')}</Button>
-        <Link href="/account/orders" className="text-sm font-medium text-primary hover:underline">{t('detail.backToOrders')}</Link>
+        <Link href={listHref} className="text-sm font-medium text-primary hover:underline">{t('detail.backToOrders')}</Link>
       </div>
 
       <div className="mb-8 flex flex-wrap items-start justify-between gap-4">
@@ -153,7 +161,8 @@ export default function OrderDetailPage() {
                     {item.product?.images?.[0]?.url ? <img src={item.product.images[0].url} alt={item.product.images[0].alt || item.product.name} className="h-full w-full object-cover" /> : null}
                   </div>
                   <div className="min-w-0 flex-1">
-                    <Link href={`/products/${item.product?.id || ''}`} className="line-clamp-2 font-medium hover:text-primary">{item.product?.name || t('detail.unknownProduct')}</Link>
+                    {item.product ? <Link href={`/products/${item.product.id}`} className="line-clamp-2 font-medium hover:text-primary">{item.displayName || item.product.name}</Link> :
+                      <span className="font-medium">{item.displayName || t('detail.unknownProduct')}</span>}
                     {item.variant?.name && <p className="mt-1 text-sm text-muted-foreground">{item.variant.name}</p>}
                     <p className="mt-1 text-sm text-muted-foreground">{t('order.quantity', { count: item.quantity })}</p>
                   </div>

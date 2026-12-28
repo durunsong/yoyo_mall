@@ -1,3 +1,4 @@
+import { historicalItem } from '@/lib/server/order-item';
 import { holdCoupon } from '@/lib/payments/coupon-holds';
 import { createHash } from 'node:crypto';
 import { acceptsReviews } from '@/lib/server/reviews';
@@ -14,8 +15,9 @@ import { checkCart, priceBasket, PricingError, quoteLines, reviewQuote } from '@
 
 // 订单查询参数验证
 const orderQuerySchema = z.object({
-  page: z.coerce.number().min(1).optional().default(1),
-  limit: z.coerce.number().min(1).max(100).optional().default(20),
+  search: z.string().trim().max(120).optional(),
+  page: z.coerce.number().int().max(21474836).min(1).optional().default(1),
+  limit: z.coerce.number().int().min(1).max(100).optional().default(20),
   status: z
     .enum([
       'PENDING',
@@ -75,6 +77,7 @@ export async function GET(request: NextRequest) {
 
     const { searchParams } = new URL(request.url);
     const query = orderQuerySchema.parse({
+      search: searchParams.get('search') || undefined,
       page: searchParams.get('page') || undefined,
       limit: searchParams.get('limit') || undefined,
       status: searchParams.get('status') || undefined,
@@ -83,10 +86,30 @@ export async function GET(request: NextRequest) {
     });
 
     // 构建查询条件
-    const where: any = {
-      userId: session.user.id,
-      ...(query.status && { status: query.status }),
-    };
+    const scope: Prisma.OrderWhereInput = { userId: session.user.id };
+    if (query.search) {
+      const contains = query.search.replace(/[\\%_]/g, '\\$&');
+      const text = { contains, mode: 'insensitive' as const };
+      // Prisma 5 cannot apply case-insensitive matching to a JSON path.
+      const snapshots = await prisma.$queryRaw<{ id: string; legacy: string | null }[]>`
+        SELECT DISTINCT o.id, CASE WHEN jsonb_typeof(i."productSnapshot") = 'string'
+          THEN i."productSnapshot"#>>'{}' END AS legacy
+        FROM orders o JOIN order_items i ON i."orderId" = o.id
+        WHERE o."userId" = ${session.user.id}
+          AND (strpos(lower(i."productSnapshot"->>'name'), lower(${query.search})) > 0
+            OR (jsonb_typeof(i."productSnapshot") = 'string'
+              AND strpos(lower(i."productSnapshot"#>>'{}'), lower(${query.search})) > 0))`;
+      const term = query.search.toLowerCase();
+      const matching = snapshots.filter(row => row.legacy === null || historicalItem({
+        productSnapshot: row.legacy, product: null,
+      }).displayName?.toLowerCase().includes(term));
+      scope.OR = [
+        { orderNumber: text },
+        { items: { some: { product: { name: text } } } },
+        { id: { in: matching.map(row => row.id) } },
+      ];
+    }
+    const where: Prisma.OrderWhereInput = { ...scope, status: query.status ?? undefined };
 
     // 分页计算
     const skip = (query.page - 1) * query.limit;
@@ -142,14 +165,14 @@ export async function GET(request: NextRequest) {
             },
           },
         },
-        orderBy: { [query.sortBy]: query.sortOrder },
+        orderBy: [{ [query.sortBy]: query.sortOrder }, { id: 'asc' }],
         skip,
         take: query.limit,
       }),
       prisma.order.count({ where }),
       prisma.order.groupBy({
         by: ['status'],
-        where: { userId: session.user.id },
+        where: scope,
         _count: {
           status: true,
         },
@@ -181,7 +204,7 @@ export async function GET(request: NextRequest) {
       data: orders.map(order => ({
         ...orderShipping(order),
         items: order.items.map(item => ({
-          ...item,
+          ...historicalItem(item),
           reviewHref: enabled && order.status === 'DELIVERED' && item.product?.status === 'PUBLISHED'
             ? `/products/${encodeURIComponent(item.product.id)}?tab=reviews#reviews` : null,
         })),
@@ -191,7 +214,7 @@ export async function GET(request: NextRequest) {
         status: query.status,
       },
       counts: {
-        all: total,
+        all: Object.values(statusCounts).reduce((sum, count) => sum + count, 0),
         ...statusCounts,
       },
     });

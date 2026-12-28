@@ -1,3 +1,4 @@
+import { historicalItem } from '@/lib/server/order-item';
 import { orderShipping } from '@/lib/server/order-shipping';
 import { NextRequest, NextResponse } from 'next/server';
 import { auth } from '@/lib/auth';
@@ -91,12 +92,7 @@ export async function GET(
     // 格式化订单数据
     const formattedOrder = {
       ...orderShipping(order),
-      items: order.items.map(item => ({
-        ...item,
-        productSnapshot: typeof item.productSnapshot === 'string' 
-          ? JSON.parse(item.productSnapshot) 
-          : item.productSnapshot,
-      })),
+      items: order.items.map(historicalItem),
     };
 
     return NextResponse.json({
