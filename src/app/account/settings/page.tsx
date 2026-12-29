@@ -5,7 +5,7 @@
 
 'use client';
 
-import { useMemo, useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import { useSession } from 'next-auth/react';
 import { useRouter } from 'next/navigation';
 import {
@@ -28,8 +28,51 @@ import { Loader2, User, Lock, Bell, Globe, Camera } from 'lucide-react';
 import { useStaticTranslations } from '@/hooks/use-i18n';
 import { PASSWORD_CHANGE_ENDPOINT } from './constants';
 
+function ProfileSkeleton() {
+  return (
+    <div className="space-y-6" role="status" aria-busy="true">
+      <div className="flex items-center gap-4">
+        <div className="h-24 w-24 rounded-full skeleton-wave" />
+        <div className="flex-1 space-y-3">
+          <div className="h-10 w-36 rounded-full skeleton-wave" />
+          <div className="h-3 w-56 rounded skeleton-wave" />
+        </div>
+      </div>
+      <div className="grid gap-4 md:grid-cols-2">
+        {Array.from({ length: 6 }).map((_, index) => (
+          <div key={index} className="space-y-2">
+            <div className="h-4 w-24 rounded skeleton-wave" />
+            <div className="h-10 w-full rounded skeleton-wave" />
+          </div>
+        ))}
+      </div>
+      <div className="space-y-2">
+        <div className="h-4 w-24 rounded skeleton-wave" />
+        <div className="h-24 w-full rounded skeleton-wave" />
+      </div>
+    </div>
+  );
+}
+
 export default function AccountSettingsPage() {
   const { data: session, status, update: updateSession } = useSession();
+  const router = useRouter();
+  useEffect(() => {
+    if (status === 'unauthenticated') {
+      router.push('/');
+    }
+  }, [router, status]);
+
+  if (status === 'loading') return <ProfileSkeleton />;
+  if (status !== 'authenticated' || !session?.user?.id) return null;
+  return <SettingsForm key={session.user.id} userId={session.user.id} role={session.user.role} updateSession={updateSession} />;
+}
+
+function SettingsForm({ userId, role, updateSession }: {
+  userId: string;
+  role: string;
+  updateSession: ReturnType<typeof useSession>['update'];
+}) {
   const router = useRouter();
   const { t } = useStaticTranslations('account');
   const { t: tCommon } = useStaticTranslations('common');
@@ -56,45 +99,52 @@ export default function AccountSettingsPage() {
     confirmPassword: '',
   });
 
-  // 获取用户资料
+  const [profileError, setProfileError] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   useEffect(() => {
-    const fetchProfile = async () => {
-      if (status === 'authenticated' && session?.user?.id) {
-        try {
-          setProfileLoading(true);
-          const response = await fetch('/api/user/profile');
-          const data = await response.json();
-          
-          if (data && !data.error) {
-            setProfileForm({
-              name: data.name || '',
-              email: data.email || '',
-              phone: data.profile?.phone || '',
-              gender: data.profile?.gender || '',
-              country: data.profile?.location || '',
-              dateOfBirth: data.profile?.dateOfBirth ? new Date(data.profile.dateOfBirth).toISOString().split('T')[0] : '',
-              bio: data.profile?.bio || '',
-              avatar: data.avatar || '',
-            });
-          }
-        } catch (error) {
-          console.error('Failed to fetch profile:', error);
-        } finally {
-          setProfileLoading(false);
+    const controller = new AbortController();
+    const { signal } = controller;
+    async function fetchProfile() {
+      try {
+        const response = await fetch('/api/user/profile', { signal, cache: 'no-store' });
+        const data = await response.json();
+        if (signal.aborted) return;
+        if (!response.ok || data?.error || data?.id !== userId) {
+          setProfileError(true);
+          return;
         }
+        setProfileForm({
+          name: data.name || '',
+          email: data.email || '',
+          phone: data.profile?.phone || '',
+          gender: data.profile?.gender || '',
+          country: data.profile?.location || '',
+          dateOfBirth: data.profile?.dateOfBirth ? new Date(data.profile.dateOfBirth).toISOString().split('T')[0] : '',
+          bio: data.profile?.bio || '',
+          avatar: data.avatar || '',
+        });
+      } catch {
+        if (!signal.aborted) setProfileError(true);
+      } finally {
+        if (!signal.aborted) setProfileLoading(false);
       }
-    };
-
-    fetchProfile();
-  }, [status, session]);
-
-  useEffect(() => {
-    if (status === 'unauthenticated') {
-      router.push('/');
     }
-  }, [router, status]);
+    void fetchProfile();
+    return () => controller.abort();
+  }, [userId, attempt]);
 
-  if (status !== 'authenticated') return null;
+  if (profileError) {
+    return (
+      <div role="alert" className="space-y-4 p-8 text-center">
+        <p>{t('settings.profileLoadFailed')}</p>
+        <Button type="button" onClick={() => {
+          setProfileError(false);
+          setProfileLoading(true);
+          setAttempt(previous => previous + 1);
+        }}>{t('dashboard.retry')}</Button>
+      </div>
+    );
+  }
 
   // 头像上传
   const handleAvatarUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -237,35 +287,6 @@ export default function AccountSettingsPage() {
 
   const showSkeleton = profileLoading;
 
-  const SkeletonBlock = useMemo(
-    () => (
-      <div className="space-y-6">
-        <div className="flex items-center gap-4">
-          <div className="h-24 w-24 rounded-full skeleton-wave" />
-          <div className="flex-1 space-y-3">
-            <div className="h-10 w-36 rounded-full skeleton-wave" />
-            <div className="h-3 w-56 rounded skeleton-wave" />
-          </div>
-        </div>
-
-        <div className="grid gap-4 md:grid-cols-2">
-          {Array.from({ length: 6 }).map((_, index) => (
-            <div key={index} className="space-y-2">
-              <div className="h-4 w-24 rounded skeleton-wave" />
-              <div className="h-10 w-full rounded skeleton-wave" />
-            </div>
-          ))}
-        </div>
-
-        <div className="space-y-2">
-          <div className="h-4 w-24 rounded skeleton-wave" />
-          <div className="h-24 w-full rounded skeleton-wave" />
-        </div>
-      </div>
-    ),
-    [],
-  );
-
   return (
     <div className="container mx-auto px-4 py-8">
       <div className="mx-auto max-w-4xl">
@@ -305,7 +326,7 @@ export default function AccountSettingsPage() {
               </CardHeader>
               <CardContent>
                 {showSkeleton ? (
-                  SkeletonBlock
+                  <ProfileSkeleton />
                 ) : (
                   <form onSubmit={handleUpdateProfile} className="space-y-6">
                   {/* 头像上传 */}
@@ -366,9 +387,9 @@ export default function AccountSettingsPage() {
                       <div>
                         <p className="text-sm text-gray-600">{t('settings.profile.accountRole')}</p>
                         <p className="font-medium text-blue-600">
-                          {(session?.user as any)?.role === 'ADMIN' && t('settings.profile.roles.admin')}
-                          {(session?.user as any)?.role === 'SUPER_ADMIN' && t('settings.profile.roles.superAdmin')}
-                          {(session?.user as any)?.role === 'CUSTOMER' && t('settings.profile.roles.customer')}
+                          {role === 'ADMIN' && t('settings.profile.roles.admin')}
+                          {role === 'SUPER_ADMIN' && t('settings.profile.roles.superAdmin')}
+                          {role === 'CUSTOMER' && t('settings.profile.roles.customer')}
                         </p>
                       </div>
                     </div>
