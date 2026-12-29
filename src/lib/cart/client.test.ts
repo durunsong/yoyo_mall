@@ -28,3 +28,9 @@ describe('addProductToServerCart', () => {
     await expect(addProductToServerCart('product-1', 1, fetcher)).rejects.toThrow('库存不足');
   });
 });
+
+it('keeps the variant identity in an add request', async () => {
+  const fetcher = jest.fn().mockResolvedValue(response({ success: true, data: { id: 'line' } }, true));
+  await addProductToServerCart('a', 2, fetcher, 'red');
+  expect(JSON.parse(fetcher.mock.calls[0][1].body)).toEqual({ productId: 'a', quantity: 2, variantId: 'red' });
+});

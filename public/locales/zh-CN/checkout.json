@@ -25,6 +25,7 @@
     "missingField": "请填写 {{field}}"
   },
   "toast": {
+    "cartChanged": "购物车已变化，请核对最新商品后再结算。",
     "loginRequired": "请先登录后再结算",
     "cartEmpty": "购物车为空，请返回重新选择商品",
     "orderFailed": "订单创建失败，请检查库存后重试",

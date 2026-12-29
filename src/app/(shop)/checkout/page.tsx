@@ -24,6 +24,9 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Separator } from '@/components/ui/separator';
 import { useStaticTranslations } from '@/hooks/use-i18n';
+import type { CartItem } from '@/types';
+import { CartStatus } from '@/components/cart/cart-sync';
+import { verifyCheckoutCart, withCartLock } from '@/lib/cart/sync';
 import { useCartStore } from '@/store/cart-store';
 import { formatCurrency, cartCurrency } from '@/lib/currency';
 import { toast } from 'sonner';
@@ -56,13 +59,17 @@ export default function CheckoutPage() {
   const { t } = useStaticTranslations('checkout');
   const { data: session, status } = useSession();
   const {
-    items,
-    addItem,
+    items: cartItems,
+    syncStatus,
+    owner,
     clearCart,
     coupon: appliedCoupon,
     clearCoupon,
   } = useCartStore();
 
+  const [orderItems, setOrderItems] = useState<CartItem[] | null>(null);
+  const items = orderItems ?? cartItems;
+  const cartReady = syncStatus === 'ready' && owner === session?.user?.id;
   const [currentStep, setCurrentStep] = useState<CheckoutStep>(CheckoutStep.SHIPPING);
   const [clientSecret, setClientSecret] = useState('');
   const [shippingAddressId, setShippingAddressId] = useState<string | null>(null);
@@ -222,9 +229,7 @@ export default function CheckoutPage() {
           postalCode: pendingOrder.shippingAddress?.postalCode ?? '',
           country: pendingOrder.shippingAddress?.country ?? 'US',
         });
-        clearCart();
-        pendingOrder.items?.forEach((item: any) => {
-          addItem({
+        setOrderItems(pendingOrder.items.map((item: any) => ({
             id: item.id,
             productId: item.productId,
             quantity: Number(item.quantity),
@@ -234,8 +239,7 @@ export default function CheckoutPage() {
             image: item.product?.images?.[0]?.url ?? item.productSnapshot?.image ?? '',
             variantId: item.variantId ?? undefined,
             attributes: item.variant?.attributes ?? undefined,
-          });
-        });
+        })));
         setServerTotals({
           currency: pendingOrder.currency,
           subtotal: Number(pendingOrder.subtotal),
@@ -278,7 +282,7 @@ export default function CheckoutPage() {
     return () => {
       active = false;
     };
-  }, [addItem, clearCart, resumeOrderId, router, session?.user?.email, status, t]);
+  }, [resumeOrderId, router, session?.user?.email, status, t]);
 
   // 计算总价
   const subtotal = items.reduce(
@@ -315,7 +319,7 @@ export default function CheckoutPage() {
 
   // 进入支付步骤
   const handleProceedToPayment = async () => {
-    if (creatingCheckout) return;
+    if (creatingCheckout || (!pendingOrderId && !cartReady)) return;
     if (!currency) return toast.error(t('currencyMismatch'));
     if (!validateAddress()) return;
 
@@ -330,26 +334,23 @@ export default function CheckoutPage() {
       let orderId = pendingOrderId;
       if (!orderId) {
         const ensuredAddressId = await ensureShippingAddressId();
-        const cartResponse = await fetch('/api/cart');
-        const cartData = await cartResponse.json();
-        if (!cartResponse.ok || !cartData.success || !cartData.data?.items?.length) {
-          throw new Error(t('toast.cartEmpty'));
-        }
-
-        const orderResponse = await fetch('/api/orders', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            items: cartData.data.items.map((item: any) => ({
-              productId: item.productId,
-              variantId: item.variantId ?? undefined,
-              quantity: item.quantity,
-              unitPrice: Number(item.price),
-            })),
-            shippingAddressId: ensuredAddressId,
-            paymentMethod: 'CREDIT_CARD',
-            couponCode: appliedCoupon?.code,
-          }),
+        const orderResponse = await withCartLock(async () => {
+          if (!await verifyCheckoutCart(session.user.id, items)) throw new Error(t('toast.cartChanged'));
+          return fetch('/api/orders', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              items: items.map(item => ({
+                productId: item.productId,
+                variantId: item.variantId ?? undefined,
+                quantity: item.quantity,
+                unitPrice: Number(item.price),
+              })),
+              shippingAddressId: ensuredAddressId,
+              paymentMethod: 'CREDIT_CARD',
+              couponCode: appliedCoupon?.code,
+            }),
+          });
         });
 
         const orderData = await orderResponse.json();
@@ -359,6 +360,7 @@ export default function CheckoutPage() {
 
         orderId = orderData.data.id;
         setPendingOrderId(orderId);
+        setOrderItems(items);
         setServerTotals({
           currency: orderData.data.currency,
           subtotal: Number(orderData.data.subtotal ?? subtotal),
@@ -436,10 +438,10 @@ export default function CheckoutPage() {
 
   // 如果购物车为空，跳转回购物车
   useEffect(() => {
-    if (items.length === 0 && !resumeLoading && !resumeOrderId) {
+    if (cartReady && items.length === 0 && !pendingOrderId && !resumeLoading && !resumeOrderId) {
       router.push('/cart');
     }
-  }, [items, resumeLoading, resumeOrderId, router]);
+  }, [cartReady, items, pendingOrderId, resumeLoading, resumeOrderId, router]);
 
   useEffect(() => {
     if (status === 'unauthenticated') {
@@ -447,6 +449,8 @@ export default function CheckoutPage() {
       router.push('/cart');
     }
   }, [status, router, t]);
+
+  if (!resumeOrderId && !pendingOrderId && !cartReady) return <CartStatus />;
 
   return (
     <div className="min-h-screen bg-gray-50">

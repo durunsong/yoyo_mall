@@ -45,6 +45,7 @@ import ProductSearch from '@/components/products/product-search';
 import LanguageSwitcher from '@/components/ui/language-switcher';
 import { UserNotifications } from '@/components/layout/user-notifications';
 import { AnnouncementBar } from '@/components/layout/announcement-bar';
+import { useCartStatus } from '@/components/cart/cart-sync';
 import { useCartStore } from '@/store/cart-store';
 import { useWishlistStore } from '@/store/wishlist-store';
 import { toast } from 'sonner';
@@ -77,7 +78,7 @@ export function ShadcnHeader() {
   const { items: wishlistItems } = useWishlistStore();
   
   // 计算购物车商品总数量
-  const cartCount = cartItems.reduce((total, item) => total + item.quantity, 0);
+  const cartCount = useCartStatus() === 'ready' ? cartItems.reduce((total, item) => total + item.quantity, 0) : 0;
   const wishlistCount = wishlistItems.length;
 
   // 获取翻译后的导航项

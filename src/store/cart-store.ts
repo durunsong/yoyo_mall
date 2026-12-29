@@ -17,7 +17,8 @@ interface CartState {
     discount: number;
   } | null;
   isOpen: boolean;
-  _hasHydrated: boolean; // 水合状态标记（始终为true，因为不使用localStorage）
+  syncStatus: 'loading' | 'ready' | 'syncing' | 'error';
+  owner: string | null;
 
   // 计算属性
   itemCount: number;
@@ -33,7 +34,6 @@ interface CartState {
   toggleCart: () => void;
   openCart: () => void;
   closeCart: () => void;
-  setHasHydrated: (state: boolean) => void; // 设置水合状态
 }
 
 // 生成唯一ID
@@ -47,7 +47,8 @@ export const useCartStore = create<CartState>((set, get) => ({
   items: [],
   coupon: null,
   isOpen: false,
-  _hasHydrated: true, // 不使用localStorage，始终为true
+  syncStatus: 'loading',
+  owner: null,
 
   // 计算属性
   get itemCount() {
@@ -157,10 +158,8 @@ export const useCartStore = create<CartState>((set, get) => ({
     set(() => ({
       isOpen: false,
     })),
-
-  // 设置水合状态（兼容性保留，始终为true）
-  setHasHydrated: (state) =>
-    set(() => ({
-      _hasHydrated: state,
-    })),
 }));
+
+export function cartStatusFor(owner: string | null, cart = useCartStore.getState()) {
+  return owner === cart.owner ? cart.syncStatus : 'loading';
+}
