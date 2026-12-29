@@ -236,7 +236,7 @@ function mapProductDetail(product: RawProductDetail): ProductDetailData {
 export async function getProductDetail(productId: string): Promise<ProductDetailData | null> {
   try {
     const product = await prisma.product.findUnique({
-      where: { id: productId },
+      where: { id: productId, status: 'PUBLISHED' },
       include: productDetailInclude,
     });
     return product ? mapProductDetail(product) : null;

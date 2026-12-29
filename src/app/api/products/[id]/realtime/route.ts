@@ -11,7 +11,7 @@ export async function GET(
   try {
     const { id } = await params;
     const product = await prisma.product.findUnique({
-      where: { id },
+      where: { id, status: 'PUBLISHED' },
       select: {
         id: true,
         price: true,
