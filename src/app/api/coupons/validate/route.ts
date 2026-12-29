@@ -30,7 +30,7 @@ export async function POST(request: NextRequest) {
     }
 
     const cartItems = await prisma.cartItem.findMany({
-      where: { userId: session.user.id },
+      where: { userId: session.user.id, product: { status: 'PUBLISHED' } },
       include: {
         product: { select: { price: true, currency: true } },
         variant: { select: { price: true } },

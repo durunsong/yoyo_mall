@@ -62,3 +62,36 @@ test('disabled, incomplete, unapproved and missing entries do not pass review', 
       .contacts,
   ).toEqual([]);
 });
+test('default review publishes bilingual operational policies without placeholder contacts', () => {
+  const data = servicePublication([
+    {
+      id: 'seed',
+      type: 'email',
+      value: 'support@yoyomall.com',
+      updatedAt,
+      isActive: true,
+    },
+  ]);
+  expect(data.contacts).toEqual([]);
+  for (const locale of ['zh-CN', 'en-US'] as const) {
+    expect(data.policies[locale].shipping).toHaveLength(3);
+    expect(data.policies[locale].returns).toHaveLength(2);
+    expect(data.policies[locale].privacy).toHaveLength(1);
+    expect(data.policies[locale].terms).toHaveLength(1);
+  }
+  expect(data.policies['zh-CN'].shipping?.[1]).toContain('6%');
+  expect(data.policies['zh-CN'].returns?.[0]).toContain('30');
+});
+test('default review publishes the approved store email only', () => {
+  const approved = {
+    id: 'contact-email',
+    type: 'email',
+    value: '2603948701@qq.com',
+    updatedAt: new Date('2026-12-29T10:48:16.917Z'),
+    isActive: true,
+  };
+  expect(servicePublication([approved]).contacts).toEqual([approved]);
+  expect(
+    servicePublication([{ ...approved, updatedAt: new Date(0) }]).contacts,
+  ).toEqual([]);
+});

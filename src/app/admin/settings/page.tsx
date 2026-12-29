@@ -122,9 +122,9 @@ export default function SettingsPage() {
   const [siteSettings, setSiteSettings] = useState({
     siteName: 'Yobuy',
     siteDescription: '您的跨境电商平台',
-    siteUrl: 'https://yoyomall.com',
-    contactEmail: 'support@yoyomall.com',
-    contactPhone: '+86 400-123-4567',
+    siteUrl: '',
+    contactEmail: '',
+    contactPhone: '',
     defaultLanguage: 'en-US',
     defaultCurrency: 'CNY',
   });

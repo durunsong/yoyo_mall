@@ -28,7 +28,9 @@ type Client = Prisma.TransactionClient;
 export class PricingError extends Error {}
 
 export async function checkCart(db: Client, userId: string, lines: Lines) {
-  const cart = await db.cartItem.findMany({ where: { userId } });
+  const cart = await db.cartItem.findMany({
+    where: { userId, product: { status: 'PUBLISHED' } },
+  });
   const key = (line: {
     productId: string;
     variantId?: string | null;

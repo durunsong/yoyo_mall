@@ -13,9 +13,9 @@ import {
 const defaultPublicSettings = {
   siteName: 'Yobuy',
   siteDescription: '您的跨境电商平台',
-  siteUrl: 'https://yoyomall.com',
-  contactEmail: 'support@yoyomall.com',
-  contactPhone: '+86 400-123-4567',
+  siteUrl: null,
+  contactEmail: null,
+  contactPhone: null,
   defaultLanguage: 'en-US',
   defaultCurrency: 'CNY',
   stripeEnabled: false,

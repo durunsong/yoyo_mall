@@ -17,7 +17,64 @@ export type ServiceReview = {
   contacts: (Approval & { id: string; updatedAt: string })[];
 };
 // Add only reviewed copy and traceable approval references here. Contact edits invalidate approval.
-const reviewed: ServiceReview = { policies: {}, contacts: [] };
+const approval = {
+  source: 'operator-2026-12-29-production-config',
+  enabled: true,
+};
+const reviewed: ServiceReview = {
+  policies: {
+    'zh-CN': {
+      shipping: {
+        ...approval,
+        area: '当前可配送地区为中国大陆、美国、德国和澳大利亚。',
+        fees: '商品以美元计价。结算时按目的地计算运费、税费、关税和保险。当前四个市场税率为 6%，关税和保险为 0，标准配送运费为 0。最终金额以下单时报价为准，报价有效期 300 秒。',
+        timing: '当前运区未配置固定送达天数。下单后可在订单中查看履约进度。',
+      },
+      returns: {
+        ...approval,
+        conditions: '退换申请期限为系统设置的 30 天。申请时需提供可核对的订单信息。',
+        steps: '请通过联系我们页面提交订单号、商品和退换原因。审核结果以订单处理记录为准。',
+      },
+      privacy: {
+        ...approval,
+        text: '为完成注册、登录、收货和订单履约，商城会处理账户信息、收货地址和订单记录。服务页面只展示经过核验的联系方式。',
+      },
+      terms: {
+        ...approval,
+        text: '下单前请确认商品、数量和收货地址。订单金额以结算报价为准。库存不足或商品下架时无法完成购买。',
+      },
+    },
+    'en-US': {
+      shipping: {
+        ...approval,
+        area: 'Delivery is currently available to mainland China, the United States, Germany, and Australia.',
+        fees: 'Prices are listed in USD. Checkout calculates shipping, tax, duty, and insurance for the destination. All four markets currently use a 6% tax rate, 0 duty, 0 insurance, and 0 standard shipping. The payable total is the quote shown at checkout, valid for 300 seconds.',
+        timing: 'No fixed delivery-day window is configured. After ordering, fulfillment progress is shown on the order.',
+      },
+      returns: {
+        ...approval,
+        conditions: 'Return requests follow the store setting of 30 days and require verifiable order details.',
+        steps: 'Submit the order number, item, and reason through the contact page. The order record is the source of the review result.',
+      },
+      privacy: {
+        ...approval,
+        text: 'The store processes account details, shipping addresses, and order records to support sign-in, delivery, and fulfillment. Service pages only show verified contact details.',
+      },
+      terms: {
+        ...approval,
+        text: 'Confirm the item, quantity, and shipping address before ordering. The payable amount is the checkout quote. Unavailable or unpublished items cannot be purchased.',
+      },
+    },
+  },
+  contacts: [
+    {
+      source: 'operator-2026-12-29-qq-email',
+      enabled: true,
+      id: 'contact-email',
+      updatedAt: '2026-12-29T10:48:16.917Z',
+    },
+  ],
+};
 const fields = {
   shipping: ['area', 'fees', 'timing'],
   returns: ['conditions', 'steps'],

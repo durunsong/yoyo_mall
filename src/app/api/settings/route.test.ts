@@ -26,6 +26,9 @@ describe('GET /api/settings', () => {
         defaultLanguage: 'en-US',
         defaultCurrency: 'CNY',
         stripeEnabled: false,
+        siteUrl: null,
+        contactEmail: null,
+        contactPhone: null,
       },
     });
   });

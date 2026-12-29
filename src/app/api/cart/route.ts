@@ -27,7 +27,7 @@ export async function GET(request: NextRequest) {
 
     // 获取用户购物车
     const cartItems = await prisma.cartItem.findMany({
-      where: { userId: session.user.id },
+      where: { userId: session.user.id, product: { status: 'PUBLISHED' } },
       include: {
         product: {
           select: {
