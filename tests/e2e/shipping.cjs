@@ -146,13 +146,26 @@ const base = 'http://127.0.0.1:35004';
     assert.equal((await (await expired).json()).error, 'QUOTE_CHANGED');
     await a.getByText(/Quote changed or expired.*114/).waitFor();
     assert.equal((await prisma.inventory.findUniqueOrThrow({ where: { productId: id } })).reservedQuantity, 1);
+    // Drop the response *after* commit; the next click must reuse the confirmed quote.
+    let committed;
+    await a.route('**/api/orders', async route => {
+      const first = await route.fetch();
+      assert.equal(first.status(), 201);
+      committed = (await first.json()).data.id;
+      await route.abort();
+    }, { times: 1 });
+    const lost = a.waitForEvent('requestfailed', r => r.url() === base + '/api/orders');
+    await confirm.click();
+    await lost;
     const created = a.waitForResponse(
       r => r.url() === base + '/api/orders' && r.request().method() === 'POST',
     );
     await confirm.click();
     const response = await created;
-    assert.equal(response.status(), 201);
+    assert.equal(response.status(), 200);
     const orderId = (await response.json()).data.id;
+    assert.equal(orderId, committed);
+    console.log('lost order response → retry recovered original order');
     assert.equal(Number((await prisma.order.findUniqueOrThrow({ where: { id: orderId } })).totalAmount), 114);
     console.log('detail → cart quantity → coupon 109 → no coupon 114 → expiry → reconfirm 114 OK');
     const resume = a.getByRole('button', { name: 'Pay original order' });

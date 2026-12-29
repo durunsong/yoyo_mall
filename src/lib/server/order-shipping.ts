@@ -107,6 +107,10 @@ export function orderShipping<
   T extends Order & { shippingAddress: Address | null },
 >(order: T) {
   const { shippingAddressSnapshot, shippingAddress, ...rest } = order;
+  // Internal replay data is never part of an order DTO.
+  const safe: Partial<typeof rest> = rest;
+  delete safe.checkoutAttemptId;
+  delete safe.checkoutDigest;
   const saved =
     shippingAddress?.userId === order.userId ? shippingAddress : null;
   const address = shippingAddressSnapshot ?? saved;

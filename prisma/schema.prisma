@@ -539,6 +539,10 @@ model Inventory {
 
 // 订单模型
 model Order {
+  checkoutAttemptId String?
+  checkoutDigest    String?
+  initialization    PaymentInitialization?
+  @@unique([userId, checkoutAttemptId])
   id                String      @id @default(cuid())
   orderNumber       String      @unique
   userId            String
@@ -606,7 +610,23 @@ model OrderItem {
 }
 
 // 支付记录
+// Only new attempts participate. Never collapse ambiguous legacy payments.
+model PaymentInitialization {
+  orderId               String   @id
+  order                 Order    @relation(fields: [orderId], references: [id])
+  provider              String
+  providerTransactionId String?
+  paymentId             String?  @unique
+  payment               Payment? @relation(fields: [paymentId], references: [id])
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+
+  @@unique([provider, providerTransactionId])
+  @@map("payment_initializations")
+}
+
 model Payment {
+  initialization        PaymentInitialization?
   id                    String        @id @default(cuid())
   orderId               String
   paymentMethod         PaymentMethod

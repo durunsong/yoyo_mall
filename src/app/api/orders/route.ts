@@ -1,7 +1,8 @@
+import { createHash } from 'node:crypto';
 import { acceptsReviews } from '@/lib/server/reviews';
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
-import { Prisma } from '@prisma/client';
+import { Prisma, type Order } from '@prisma/client';
 import { confirmShipping, resolveShipping, InvalidShipping, orderShipping } from '@/lib/server/order-shipping';
 import { shippingSchema } from '@/lib/shipping-address';
 import { auth } from '@/lib/auth';
@@ -215,6 +216,45 @@ export async function GET(request: NextRequest) {
   }
 }
 
+function orderResponse(order: Order, replayed = false) {
+  return NextResponse.json(
+    {
+      success: true,
+      message: '订单创建成功',
+      data: {
+        id: order.id,
+        orderNumber: order.orderNumber,
+        currency: order.currency,
+        totalAmount: order.totalAmount,
+        status: order.status,
+        createdAt: order.createdAt,
+        subtotal: order.subtotal,
+        taxAmount: order.taxAmount,
+        dutyAmount: order.dutyAmount,
+        shippingAmount: order.shippingAmount,
+        insuranceAmount: order.insuranceAmount,
+        discountAmount: order.discountAmount,
+      },
+    },
+    { status: replayed ? 200 : 201 },
+  );
+}
+
+// Hash the parsed schema, not arbitrary request JSON. Cart order is not an input to pricing.
+function checkoutDigest(input: z.infer<typeof createOrderSchema>) {
+  const { items, setDefault, couponCode, ...rest } = input;
+  return createHash('sha256')
+    .update(
+      JSON.stringify({
+        ...rest,
+        setDefault: setDefault ?? false,
+        couponCode: couponCode?.trim().toUpperCase() || undefined,
+        items: items.map(item => JSON.stringify(item)).sort(),
+      }),
+    )
+    .digest('hex');
+}
+
 // 创建订单
 export async function POST(request: NextRequest) {
   try {
@@ -231,8 +271,28 @@ export async function POST(request: NextRequest) {
     const data = createOrderSchema.parse(body);
 
     const userId = session.user.id;
+    const checkoutAttemptId = data.quoteId;
+    const digest = checkoutDigest(data);
+    const replay = async () => {
+      if (!checkoutAttemptId) return null;
+      const order = await prisma.order.findUnique({
+        where: { userId_checkoutAttemptId: { userId, checkoutAttemptId } },
+      });
+      if (!order) return null;
+      return order.checkoutDigest === digest ? orderResponse(order, true)
+        : NextResponse.json({ success: false, error: 'ATTEMPT_CHANGED' }, { status: 409 });
+    };
+    const previous = await replay();
+    if (previous) return previous;
+    if (process.env.PAUSE_CHECKOUT_ATTEMPTS === '1') {
+      return NextResponse.json({ success: false, error: 'CHECKOUT_PAUSED' }, { status: 503 });
+    }
     const result = await prisma.$transaction(
       async tx => {
+        if (checkoutAttemptId) {
+          const winner = await tx.order.findUnique({ where: { userId_checkoutAttemptId: { userId, checkoutAttemptId } } });
+          if (winner) return { replay: true as const };
+        }
         const { market } = await resolveShipping(tx, userId, data);
         if (data.billingAddressId && !(await tx.address.findFirst({ where: { userId, id: data.billingAddressId } }))) {
           throw new PricingError('BILLING_ADDRESS_NOT_FOUND');
@@ -247,6 +307,7 @@ export async function POST(request: NextRequest) {
         // 创建订单
         const newOrder = await tx.order.create({
           data: {
+            checkoutAttemptId, checkoutDigest: digest,
             orderNumber: generateOrderNumber(),
             userId: session.user.id,
             status: 'PENDING',
@@ -290,33 +351,18 @@ export async function POST(request: NextRequest) {
       {
         isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
       },
+    ).catch(error => {
+      if (checkoutAttemptId && error instanceof Prisma.PrismaClientKnownRequestError &&
+          ['P2034', 'P2002'].includes(error.code)) return { replay: true as const };
+      throw error;
+    });
+    if ('replay' in result) return (await replay()) ?? NextResponse.json(
+      { success: false, error: 'TRANSACTION_CONFLICT' }, { status: 409 },
     );
-
     if (result.quote) {
       return NextResponse.json({ success: false, error: data.quoteId ? 'QUOTE_CHANGED' : 'QUOTE_REQUIRED', quote: result.quote }, { status: 409 });
     }
-    const { order } = result;
-    return NextResponse.json(
-      {
-        success: true,
-        message: '订单创建成功',
-        data: {
-          id: order.id,
-          orderNumber: order.orderNumber,
-          currency: order.currency,
-          totalAmount: order.totalAmount,
-          status: order.status,
-          createdAt: order.createdAt,
-          subtotal: order.subtotal,
-          taxAmount: order.taxAmount,
-          dutyAmount: order.dutyAmount,
-          shippingAmount: order.shippingAmount,
-          insuranceAmount: order.insuranceAmount,
-          discountAmount: order.discountAmount,
-        },
-      },
-      { status: 201 },
-    );
+    return orderResponse(result.order);
   } catch (error) {
     if (error instanceof CouponError || error instanceof PricingError) {
       const code = error instanceof CouponError ? error.code : error.message;
