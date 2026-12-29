@@ -3,54 +3,63 @@ import { published, reviewStats } from './reviews';
 
 import { optionQuery, productOptions } from './variants';
 import { Prisma } from '@prisma/client';
+import { storefrontFields } from '@/lib/server/storefront-fields';
 import { prisma } from '@/lib/prisma';
 import type { HomepageProduct, ProductDetailData } from '@/types/product';
 
-const homepageProductInclude = Prisma.validator<Prisma.ProductInclude>()({
-  variants: optionQuery, _count: { select: { variants: true } },
-  images: {
-    orderBy: { sortOrder: 'asc' },
-    select: { id: true, url: true, alt: true, sortOrder: true },
-    take: 3,
-  },
-  inventory: {
-    select: { quantity: true, reservedQuantity: true, lowStockThreshold: true },
-  },
-});
-
-const productDetailInclude = Prisma.validator<Prisma.ProductInclude>()({
-  variants: optionQuery,
-  category: {
-    select: { id: true, name: true, slug: true },
-  },
-  images: {
-    orderBy: { sortOrder: 'asc' },
-    select: { id: true, url: true, alt: true, sortOrder: true },
-  },
-  inventory: {
-    select: { quantity: true, reservedQuantity: true, lowStockThreshold: true },
-  },
-  reviews: {
-    where: published,
-    include: {
-      user: {
-        select: { id: true, name: true, avatar: true },
-      },
+async function homepageSelect() {
+  const { product, variant } = await storefrontFields();
+  return {
+    ...product,
+    variants: optionQuery(variant.imageId), _count: { select: { variants: true } },
+    images: {
+      orderBy: { sortOrder: 'asc' },
+      select: { id: true, url: true, alt: true, sortOrder: true },
+      take: 3,
     },
-    orderBy: { createdAt: 'desc' },
-    take: 20,
-  },
-  _count: {
-    select: { variants: true },
-  },
-});
+    inventory: {
+      select: { quantity: true, reservedQuantity: true, lowStockThreshold: true },
+    },
+  } satisfies Prisma.ProductSelect;
+}
+
+async function detailSelect() {
+  const { product, variant } = await storefrontFields();
+  return {
+    ...product,
+    variants: optionQuery(variant.imageId),
+    category: {
+      select: { id: true, name: true, slug: true },
+    },
+    images: {
+      orderBy: { sortOrder: 'asc' },
+      select: { id: true, url: true, alt: true, sortOrder: true },
+    },
+    inventory: {
+      select: { quantity: true, reservedQuantity: true, lowStockThreshold: true },
+    },
+    reviews: {
+      where: published,
+      include: {
+        user: {
+          select: { id: true, name: true, avatar: true },
+        },
+      },
+      orderBy: { createdAt: 'desc' },
+      take: 20,
+    },
+    _count: {
+      select: { variants: true },
+    },
+  } satisfies Prisma.ProductSelect;
+}
 
 type RawHomepageProduct = Prisma.ProductGetPayload<{
-  include: typeof homepageProductInclude;
+  select: Awaited<ReturnType<typeof homepageSelect>>;
 }>;
 
 type RawProductDetail = Prisma.ProductGetPayload<{
-  include: typeof productDetailInclude;
+  select: Awaited<ReturnType<typeof detailSelect>>;
 }>;
 
 export interface ProductListQuery {
@@ -145,7 +154,7 @@ export async function getHomepageProducts(limit = 10, ids?: string[]): Promise<H
       ...(ids && { id: { in: ids } }),
       ...availableProducts(),
     },
-    include: homepageProductInclude,
+    select: await homepageSelect(),
     orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
     take: limit,
   });
@@ -161,7 +170,7 @@ export async function getDiscountedProducts(limit = 20): Promise<HomepageProduct
           not: null,
         },
       },
-      include: homepageProductInclude,
+      select: await homepageSelect(),
       orderBy: [{ updatedAt: 'desc' }, { createdAt: 'desc' }],
       take: limit * 2,
     });
@@ -250,7 +259,7 @@ async function mapProductDetail(product: RawProductDetail): Promise<ProductDetai
 export async function getProductDetail(productId: string): Promise<ProductDetailData | null> {
   const product = await prisma.product.findUnique({
     where: { id: productId, status: 'PUBLISHED' },
-    include: productDetailInclude,
+    select: await detailSelect(),
   });
   return product ? mapProductDetail(product) : null;
 }
@@ -267,7 +276,7 @@ export async function getRelatedProducts(options: {
         categoryId: options.categoryId,
         NOT: { id: options.excludeProductId },
       },
-      include: homepageProductInclude,
+      select: await homepageSelect(),
       orderBy: { createdAt: 'desc' },
       take: options.limit,
     });
@@ -344,11 +353,12 @@ export async function getProductList(query: ProductListQuery): Promise<ProductLi
     // Rank exact matches before slicing. Exclude them on every subsequent page.
     const ids = term ? (await prisma.product.findMany({ where: { AND: [where, exact] }, select: { id: true }, orderBy })).map(p => p.id) : [];
     const pinned = ids.slice(skip, skip + limit);
+    const select = await homepageSelect();
     const [matches, rest, total] = await Promise.all([
-      pinned.length ? prisma.product.findMany({ where: { ...where, id: { in: pinned } }, include: homepageProductInclude, orderBy }) : [],
+      pinned.length ? prisma.product.findMany({ where: { ...where, id: { in: pinned } }, select, orderBy }) : [],
       pinned.length === limit ? [] : prisma.product.findMany({
         where: ids.length ? { ...where, id: { notIn: ids } } : where,
-        include: homepageProductInclude, orderBy, skip: Math.max(0, skip - ids.length), take: limit - pinned.length,
+        select, orderBy, skip: Math.max(0, skip - ids.length), take: limit - pinned.length,
       }),
       prisma.product.count({ where }),
     ]);

@@ -19,6 +19,7 @@ CASES = {
     'history': (35019, 'history'), 'refund': (35021, 'refund'),
     'recovery': (35022, 'recovery'), 'cancellation': (35023, 'cancellation'),
     'fulfillment': (35024, 'fulfillment'), 'analytics': (35025, 'analytics'),
+    'legacy': (35056, 'legacy-catalog'),
     'visibility': (35055, 'published-products'),
 }
 JEST = 'address cart currency reserve quote catalog reviews attempt history transition refund recovery cancellation fulfillment analytics funnel'.split()
@@ -143,7 +144,12 @@ def run(only, early_paid):
                 raise RuntimeError('Browser failures: ' + ', '.join(failed))
     finally:
         docker('stop', container)
-        if docker('ps', '-aq', '--filter', 'id=' + container):
+        # --rm can complete just after stop returns. Verify actual removal.
+        for _ in range(20):
+            if not docker('ps', '-aq', '--filter', 'id=' + container):
+                break
+            time.sleep(.1)
+        else:
             raise RuntimeError('Check cleanup of isolated batch ' + container[:12])
         print('Cleaned batch', container[:12], flush=True)
 

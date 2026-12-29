@@ -1,5 +1,6 @@
 jest.mock('@/lib/prisma', () => ({
   prisma: {
+    $queryRaw: jest.fn().mockResolvedValue([]),
     inventory: { fields: { reservedQuantity: 'reservedQuantity' } },
     product: {
       findMany: jest.fn(),

@@ -1,5 +1,6 @@
 jest.mock('@/lib/prisma', () => ({
   prisma: {
+    $queryRaw: jest.fn().mockResolvedValue([]),
     systemSettings: {
       findUnique: jest.fn(),
     },

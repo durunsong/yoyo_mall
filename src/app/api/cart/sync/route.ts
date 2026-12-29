@@ -1,3 +1,4 @@
+import { storefrontFields } from '@/lib/server/storefront-fields';
 import { optionImage } from '@/lib/server/variants';
 import { createHash } from 'node:crypto';
 import type { Prisma } from '@prisma/client';
@@ -33,14 +34,16 @@ const digest = (data: unknown) =>
 async function review(
   db: Prisma.TransactionClient,
   items: Lines,
+  imageId: boolean,
   userId?: string,
 ) {
   const products = await db.product.findMany({
     where: { id: { in: items.map(i => i.productId) }, status: 'PUBLISHED' },
-    include: {
+    select: {
+      id: true, name: true, currency: true, price: true, trackInventory: true, allowOutOfStock: true,
       images: { orderBy: { sortOrder: 'asc' } }, _count: { select: { variants: true } },
       inventory: true,
-      variants: { where: { isActive: true }, include: { inventory: true } },
+      variants: { where: { isActive: true }, select: { id: true, name: true, price: true, imageId, inventory: true } },
     },
   });
   const existing = userId
@@ -93,7 +96,7 @@ export async function POST(request: Request) {
   if (preview)
     return NextResponse.json({
       state: 'review',
-      items: await review(prisma, items),
+      items: await review(prisma, items, (await storefrontFields()).variant.imageId),
     });
   const userId = (await auth())?.user?.id;
   if (!userId)
@@ -101,6 +104,7 @@ export async function POST(request: Request) {
       { success: false, error: 'UNAUTHORIZED' },
       { status: 401 },
     );
+  const { variant } = await storefrontFields();
   const selection = digest(items);
   const result = () =>
     NextResponse.json({ success: true, state: 'merged', batchId });
@@ -114,7 +118,7 @@ export async function POST(request: Request) {
       if (process.env.PAUSE_GUEST_CART_MERGE === '1')
         return NextResponse.json({ error: 'PAUSED' }, { status: 503 });
     }
-    const rows = await review(tx, items, userId);
+    const rows = await review(tx, items, variant.imageId, userId);
     const version = digest([userId, batchId, rows]);
     if (
       rows.some(r => r.quantity > r.available) ||

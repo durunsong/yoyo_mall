@@ -1,5 +1,6 @@
 import 'server-only';
 
+import { storefrontFields } from '@/lib/server/storefront-fields';
 import { prisma } from '@/lib/prisma';
 import {
   SystemSettings,
@@ -13,6 +14,7 @@ export async function getSystemSettings(): Promise<SystemSettings> {
   try {
     record = await prisma.systemSettings.findUnique({
       where: { id: 'global' },
+      select: (await storefrontFields()).settings,
     });
   } catch (error) {
     console.warn('[settings] Falling back to defaults:', error);
@@ -24,22 +26,7 @@ export async function getSystemSettings(): Promise<SystemSettings> {
   }
 
   return mergeSystemSettings({
-    siteName: record.siteName,
-    siteDescription: record.siteDescription,
-    siteUrl: record.siteUrl,
-    contactEmail: record.contactEmail,
-    contactPhone: record.contactPhone,
-    defaultLanguage: record.defaultLanguage,
-    defaultCurrency: record.defaultCurrency,
-    defaultCountry: record.defaultCountry,
-    supportedCountries: record.supportedCountries,
-    supportedCurrencies: record.supportedCurrencies,
-    autoCurrencySwitch: record.autoCurrencySwitch,
-    autoLanguageSwitch: record.autoLanguageSwitch,
-    defaultMeasurement: record.defaultMeasurement,
-    customsRequireNationalId: record.customsRequireNationalId,
-    dutyPrepaid: record.dutyPrepaid,
-    allowPreorder: record.allowPreorder,
+    ...record,
     preferredLogistics:
       record.preferredLogistics &&
       typeof record.preferredLogistics === 'object' &&
@@ -47,12 +34,8 @@ export async function getSystemSettings(): Promise<SystemSettings> {
         ? (record.preferredLogistics as Record<string, unknown>)
         : null,
     returnPolicyDays: record.returnPolicyDays ?? defaultSystemSettings.returnPolicyDays,
-    defaultWarehouseCountry: record.defaultWarehouseCountry,
-    allowedPaymentCountries: record.allowedPaymentCountries,
-    stripeEnabled: record.stripeEnabled,
     // 这两个渠道尚未接入完整链路，历史配置也不能让前台误显示为可用。
     alipayEnabled: false,
     wechatPayEnabled: false,
-    productDetailConfig: record.productDetailConfig,
   });
 }

@@ -28,3 +28,7 @@
 - 直接前置：[#6 unify-storefront-localization](../unify-storefront-localization/proposal.md)。
 - 本项交付独立回归；跨项 E2E 由 [#27 verify-shopping-fulfillment-e2e](https://github.com/durunsong/yoyo_mall/issues/27) 在全部前置完成后验收。
 - [批次索引](https://github.com/durunsong/yoyo_mall/issues/2) · [设计与验收](design.md) · [任务](tasks.md)
+
+## 存量目录读兼容
+
+补充 #14 的发布回归：已有商品库缺少跨境扩展列与规格图列时，首页、目录、详情、实时规格及消费这些数据的购物车和心愿单仍应能读取原有商品。保留新库数据，不推断缺失属性、不改变交易规则、不以此替代 #7 数据库升级。

@@ -1,16 +1,17 @@
 import type { Prisma } from '@prisma/client';
 import { requiresHold } from '@/lib/payments/reservations';
 
-export const optionQuery = {
+export const optionQuery = (imageId: boolean) => ({
   where: { isActive: true },
   orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }],
-  include: {
+  select: {
+    id: true, name: true, sku: true, price: true, comparePrice: true, imageId,
     inventory: true,
     attributes: { select: { name: true, value: true } },
   },
-} satisfies Prisma.ProductVariantFindManyArgs;
+} satisfies Prisma.ProductVariantFindManyArgs);
 
-type Option = Prisma.ProductVariantGetPayload<typeof optionQuery>;
+type Option = Prisma.ProductVariantGetPayload<ReturnType<typeof optionQuery>>;
 export function productOptions(product: {
   variants: Option[];
   trackInventory: boolean;
@@ -26,7 +27,7 @@ export function productOptions(product: {
       name: v.name,
       sku: v.sku,
       price: Number(v.price),
-      imageId: v.imageId,
+      imageId: v.imageId ?? null,
       comparePrice: v.comparePrice?.toNumber() ?? null,
       attributes: v.attributes,
       availableQuantity: available,

@@ -1,3 +1,4 @@
+import { storefrontFields } from '@/lib/server/storefront-fields';
 import { optionQuery, productOptions } from '@/lib/server/variants';
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
@@ -14,7 +15,7 @@ export async function GET(
     const product = await prisma.product.findUnique({
       where: { id, status: 'PUBLISHED' },
       select: {
-        id: true, trackInventory: true, variants: optionQuery, _count: { select: { variants: true } },
+        id: true, trackInventory: true, variants: optionQuery((await storefrontFields()).variant.imageId), _count: { select: { variants: true } },
         price: true,
         comparePrice: true,
         updatedAt: true,

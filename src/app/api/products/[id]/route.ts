@@ -1,3 +1,4 @@
+import { storefrontFields } from '@/lib/server/storefront-fields';
 import { published, reviewStats } from '@/lib/server/reviews';
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
@@ -43,9 +44,11 @@ export async function GET(
   try {
     const { id } = await params;
 
+    const fields = await storefrontFields();
     const product = await prisma.product.findUnique({
       where: { id, status: 'PUBLISHED' },
-      include: {
+      select: {
+        ...fields.product,
         category: {
           select: { id: true, name: true, slug: true },
         },
@@ -54,7 +57,8 @@ export async function GET(
           orderBy: { sortOrder: 'asc' },
         },
         variants: {
-          include: {
+          select: {
+            ...fields.variant,
             attributes: true,
             inventory: {
               select: { quantity: true, reservedQuantity: true },

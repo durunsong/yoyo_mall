@@ -1,3 +1,4 @@
+import { storefrontFields } from '@/lib/server/storefront-fields';
 import { published, reviewStats } from '@/lib/server/reviews';
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
@@ -142,10 +143,12 @@ export async function GET(request: NextRequest) {
     const skip = (query.page - 1) * query.limit;
 
     // 执行查询
+    const { product } = await storefrontFields();
     const [products, total] = await Promise.all([
       prisma.product.findMany({
         where,
-        include: {
+        select: {
+          ...product,
           category: {
             select: { id: true, name: true, slug: true },
           },

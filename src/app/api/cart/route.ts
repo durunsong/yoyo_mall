@@ -1,3 +1,4 @@
+import { storefrontFields } from '@/lib/server/storefront-fields';
 import { optionImage } from '@/lib/server/variants';
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
@@ -29,7 +30,8 @@ export async function GET(request: NextRequest) {
       where: { userId: session.user.id },
       include: {
         product: {
-          include: {
+          select: {
+            id: true, name: true, slug: true, price: true, currency: true, status: true, allowOutOfStock: true,
             images: {
               select: { id: true, url: true, alt: true },
               orderBy: { sortOrder: 'asc' },
@@ -40,7 +42,8 @@ export async function GET(request: NextRequest) {
           },
         },
         variant: {
-          include: {
+          select: {
+            id: true, name: true, sku: true, price: true, imageId: (await storefrontFields()).variant.imageId,
             attributes: true,
             inventory: {
               select: { quantity: true, reservedQuantity: true },
@@ -123,7 +126,7 @@ export async function POST(request: NextRequest) {
     const { productId, variantId, quantity } = addToCartSchema.parse(await request.json());
     return await writeCart(userId, async tx => {
       const product = await tx.product.findUnique({
-        where: { id: productId }, include: { inventory: true, _count: { select: { variants: true } } },
+        where: { id: productId }, select: { status: true, trackInventory: true, allowOutOfStock: true, inventory: true, _count: { select: { variants: true } } },
       });
       if (!product) {
         return NextResponse.json({ success: false, error: 'PRODUCT_NOT_FOUND', message: '商品不存在' }, { status: 404 });
@@ -133,7 +136,7 @@ export async function POST(request: NextRequest) {
       }
       if (!variantId && product._count.variants) return NextResponse.json({ success: false, error: 'VARIANT_REQUIRED' }, { status: 400 });
       const variant = variantId ? await tx.productVariant.findFirst({
-        where: { id: variantId, productId, isActive: true }, include: { inventory: true },
+        where: { id: variantId, productId, isActive: true }, select: { inventory: true },
       }) : null;
       if (variantId && !variant) {
         return NextResponse.json({ success: false, error: 'VARIANT_NOT_FOUND', message: '商品变体不存在或不可用' }, { status: 404 });

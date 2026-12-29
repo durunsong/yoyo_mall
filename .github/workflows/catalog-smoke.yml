@@ -1,0 +1,43 @@
+name: Production catalog smoke
+on: deployment_status
+permissions: {}
+
+jobs:
+  catalog:
+    if: >-
+      github.repository == 'durunsong/yoyo_mall' &&
+      github.event.deployment.environment == 'Production' &&
+      github.event.deployment_status.state == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Check published products, variants and rendered pages
+        run: |
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          const base = 'https://yoyo-mall.vercel.app';
+          async function get(label, path) {
+            const response = await fetch(base + path, {
+              redirect: 'error', signal: AbortSignal.timeout(20000),
+              headers: { 'Cache-Control': 'no-cache' },
+            });
+            console.log(label, response.status);
+            assert.equal(response.status, 200, label);
+            return response;
+          }
+          const list = await (await get('catalog', '/api/products?status=PUBLISHED&limit=1')).json();
+          assert.ok(list.success && list.data.length === 1 && list.pagination.total > 0, 'No published product');
+          const [item] = list.data;
+          assert.ok(item.status === 'PUBLISHED' && /^[a-zA-Z0-9_-]+$/.test(item.id));
+          const path = '/products/' + item.id;
+          const detail = await (await get('detail', '/api' + path)).json();
+          assert.ok(detail.success && detail.data.id === item.id && detail.data.status === 'PUBLISHED');
+          const live = await (await get('realtime', '/api' + path + '/realtime')).json();
+          assert.ok(live.success && Array.isArray(live.data.variants) && live.data.price === Number(item.price));
+          const drafts = await (await get('draft filter', '/api/products?status=DRAFT&limit=1')).json();
+          assert.ok(drafts.success && drafts.pagination.total === 0 && drafts.data.length === 0);
+          const html = await (await get('listing page', '/products')).text();
+          assert.ok(/href="\/products\/[^"/]+"/.test(html), 'No product links');
+          const page = await (await get('product page', path)).text();
+          assert.ok(page.includes('"@type":"Product"') && page.includes('application/ld+json'), 'Missing product');
+          JS

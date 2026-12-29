@@ -34,3 +34,9 @@
 - AC2：`tests/e2e/catalog.cjs` 实跑本机生产构建，价格 + 库存 + 搜索 + 名称排序，翻页、详情返回、复制链接和改条件回第一页均通过。Jest 验证启用规格准确 SKU 优先、占用后余量及跨页去重。
 - AC3：Chrome 英文桌面键盘及中文 390px 触控通过；无结果、锁表触发读取超时与释放后重试分开验证。另跑 guest-cart、storefront-home、storefront-localization 均通过。
 - `pnpm exec prisma validate`、`pnpm type-check`、`pnpm build` 通过；`pnpm exec eslint src --no-fix` 0 错误、275 警告；`node scripts/check-storefront-i18n.cjs` 双语 519 处，缺键注入按预期失败。`pnpm exec jest --runInBand --silent` 加各自独立测试库复跑，101 + 6 + 6 + 6 + 5 + 1 = 125 通过。未替代 #27 总验收。
+
+## 5. 存量目录发布回归
+
+- [x] 5.1 `python3 tests/e2e/batch.py --only legacy` 在旧字段集先复现列表、详情和实时接口均为 500。另在 30 表旧模型及合成样本复现三处缺列，改后复验双语首页、列表、准确 SKU、详情、实时规格、草稿 404 与购物车预览。
+- [x] 5.2 新版库复跑 `--only legacy variant visibility`，核实规格图、价格、库存和管理范围。校验匿名 GET 的发布检查脚本在旧结构本地样本上通过。
+- [x] 5.3 登录实测旧库加购、超量拒绝、改量及收藏。草稿收藏先复现 200，修正后返回 404，已下架商品从列表隐藏。`python3 tests/e2e/batch.py` 通过 24 条隔离库迁移、102 页构建、分库 Jest 184 项及 Chrome 20 组（模拟支付）。类型检查、双语检查通过，lint 0 错误。以上不代替正式站部署后检查或数据库升级。

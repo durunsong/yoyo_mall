@@ -1,0 +1,94 @@
+// Disposable local clone only. Hide the two generations of optional catalog columns.
+const assert = require('node:assert/strict');
+const { randomUUID } = require('node:crypto');
+const submitLogin = require('./submit-login.cjs');
+const { chromium } = require('playwright');
+const { PrismaClient } = require('@prisma/client');
+const url = new URL(process.env.DATABASE_URL);
+assert.equal(url.hostname, '127.0.0.1');
+assert.equal(url.pathname, '/yoyo_legacy_test');
+assert.equal(process.env.YOYO_LEGACY_TEST, '1');
+const db = new PrismaClient();
+const baseURL = 'http://127.0.0.1:35056';
+
+async function run() {
+  assert.equal(await db.product.count(), 0);
+  const product = await db.product.create({
+    data: {
+      name: 'Legacy Camera', sku: 'Camera', slug: 'camera', price: 25, status: 'PUBLISHED',
+      category: { create: { name: 'Cameras', slug: 'cameras' } },
+      variants: { create: { name: 'Black', price: 27, sku: 'BLACK-27',
+        inventory: { create: { quantity: 5, reservedQuantity: 2 } } } },
+    }, include: { variants: true },
+  });
+  const draft = await db.product.create({ data: {
+    name: 'Not published', sku: 'draft', slug: 'draft', price: 5, categoryId: product.categoryId,
+  } });
+  await db.systemSettings.create({ data: { id: 'global', defaultLanguage: 'zh-CN' } });
+  await db.$executeRaw`ALTER TABLE system_settings RENAME COLUMN "defaultCountry" TO hidden_country`;
+  await db.$executeRaw`ALTER TABLE product_variants RENAME COLUMN "imageId" TO hidden_image`;
+  for (const field of ['hsCode', 'originCountry', 'netWeight', 'volumetricWeight', 'packageDimensions', 'materials', 'compliance']) {
+    await db.$executeRawUnsafe(`ALTER TABLE products RENAME COLUMN "${field}" TO "hidden_${field}"`);
+  }
+  const browser = await chromium.launch({ channel: 'chrome' });
+  try {
+    const ctx = await browser.newContext({ baseURL });
+    await ctx.route('**/*', r => new URL(r.request().url()).origin === baseURL ? r.continue() : r.abort());
+    const path = `/api/products/${product.id}`;
+    const list = await ctx.request.get('/api/products?status=PUBLISHED&limit=1');
+    const detail = await ctx.request.get(path);
+    const live = await ctx.request.get(`${path}/realtime`);
+    assert.deepEqual([list.status(), detail.status(), live.status()], [200, 200, 200]);
+    const result = await list.json();
+    assert.equal(result.pagination.total, 1);
+    assert.equal(result.data[0].id, product.id);
+    assert.equal((await detail.json()).data.variants[0].sku, 'BLACK-27');
+    const option = (await live.json()).data.variants[0];
+    assert.equal(option.imageId, null);
+    assert.equal(option.availableQuantity, 3);
+    assert.equal(option.price, 27);
+    assert.equal((await ctx.request.get(`/api/products/${draft.id}`)).status(), 404);
+    const preview = await ctx.request.post('/api/cart/sync', { data: { preview: true,
+      items: [{ productId: product.id, variantId: option.id, quantity: 1 }] } });
+    assert.equal(preview.status(), 200);
+    assert.equal((await preview.json()).items[0].available, 3);
+    const page = await ctx.newPage();
+    ctx.setDefaultTimeout(10000);
+    await page.goto('/');
+    await page.waitForURL('**/zh-CN');
+    await page.getByText(product.name, { exact: true }).first().waitFor();
+    await page.goto('/products?search=BLACK-27');
+    await page.getByText(product.name, { exact: true }).first().waitFor({ timeout: 10000 });
+    await page.goto(`/products/${product.id}`);
+    await page.getByRole('heading', { name: product.name }).first().waitFor({ timeout: 10000 });
+    const email = `${randomUUID()}@example.invalid`, password = randomUUID();
+    const registration = await ctx.request.post('/api/auth/register', {
+      data: { email, password, name: 'Catalog Test' },
+    });
+    assert.equal(registration.status(), 201);
+    await page.getByRole('button', { name: /^Login$|^登录$/ }).first().click();
+    await page.locator('#login-email').fill(email);
+    await page.locator('#login-password').fill(password);
+    await submitLogin(page, baseURL);
+    const add = await ctx.request.post('/api/cart', { data: {
+      productId: product.id, variantId: option.id, quantity: 1,
+    } });
+    assert.equal(add.status(), 200);
+    const cart = await (await ctx.request.get('/api/cart')).json();
+    assert.equal(cart.data.items[0].price, 27);
+    const itemPath = `/api/cart/${cart.data.items[0].id}`;
+    const update = quantity => ctx.request.put(itemPath, { data: { quantity } });
+    assert.equal((await update(4)).status(), 400);
+    assert.equal((await (await update(2)).json()).data.lineTotal, 54);
+    const wish = productId => ctx.request.post('/api/wishlist', { data: { productId } });
+    assert.equal((await wish(product.id)).status(), 200);
+    assert.equal((await wish(draft.id)).status(), 404);
+    const saved = await (await ctx.request.get('/api/wishlist')).json();
+    assert.deepEqual(saved.data.map(line => line.product.id), [product.id]);
+    await db.product.updateMany({ where: { id: product.id }, data: { status: 'ARCHIVED' } });
+    assert.deepEqual((await (await ctx.request.get('/api/wishlist')).json()).data, []);
+  } finally {
+    await browser.close();
+  }
+}
+run().catch(error => { console.error(error); process.exitCode = 1; }).finally(() => db.$disconnect());

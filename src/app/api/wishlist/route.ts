@@ -5,6 +5,7 @@
 
 import { NextRequest, NextResponse } from 'next/server';
 import { auth } from '@/lib/auth';
+import { storefrontFields } from '@/lib/server/storefront-fields';
 import { prisma } from '@/lib/prisma';
 
 /**
@@ -38,10 +39,12 @@ export async function GET(request: NextRequest) {
     const wishlistItems = await prisma.wishlistItem.findMany({
       where: {
         userId: user.id,
+        product: { status: 'PUBLISHED' },
       },
       include: {
         product: {
-          include: {
+          select: {
+            ...(await storefrontFields()).product,
             images: {
               take: 1,
               orderBy: {
@@ -115,7 +118,8 @@ export async function POST(request: NextRequest) {
 
     // 验证商品是否存在
     const product = await prisma.product.findUnique({
-      where: { id: productId },
+      where: { id: productId, status: 'PUBLISHED' },
+      select: { id: true },
     });
 
     if (!product) {
@@ -150,7 +154,8 @@ export async function POST(request: NextRequest) {
       },
       include: {
         product: {
-          include: {
+          select: {
+            ...(await storefrontFields()).product,
             images: {
               take: 1,
             },

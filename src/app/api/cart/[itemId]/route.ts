@@ -37,7 +37,8 @@ export async function PUT(
         },
         include: {
           product: {
-            include: {
+            select: {
+              status: true, trackInventory: true, allowOutOfStock: true,
               _count: { select: { variants: true } },
               inventory: {
                 select: { quantity: true, reservedQuantity: true },
@@ -45,7 +46,8 @@ export async function PUT(
             },
           },
           variant: {
-            include: {
+            select: {
+              isActive: true, productId: true,
               inventory: {
                 select: { quantity: true, reservedQuantity: true },
               },
@@ -102,8 +104,8 @@ export async function PUT(
         data: { quantity },
         include: {
           product: {
-            include: {
-              _count: { select: { variants: true } },
+            select: {
+              id: true, name: true, slug: true, price: true,
               images: {
                 select: { url: true, alt: true },
                 take: 1,
@@ -112,7 +114,8 @@ export async function PUT(
             },
           },
           variant: {
-            include: {
+            select: {
+              id: true, name: true, sku: true, price: true,
               attributes: true,
             },
           },
