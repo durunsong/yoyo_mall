@@ -1,4 +1,5 @@
 const { chromium } = require('playwright');
+const submitLogin = require('./submit-login.cjs');
 const assert = require('node:assert/strict');
 const { randomUUID } = require('node:crypto');
 const { PrismaClient } = require('@prisma/client');
@@ -60,11 +61,7 @@ const base = 'http://127.0.0.1:35005';
       .click();
     await a.locator('#login-email').fill(email);
     await a.locator('#login-password').fill(password);
-    const load = a.waitForResponse(
-      r => r.url() === base + '/api/cart' && r.status() === 200,
-    );
-    await a.locator('form:has(#login-email) button[type=submit]').click();
-    await load;
+    await submitLogin(a, base);
     console.log('local registration + login OK');
     const ready = c.waitForResponse(
       r => r.url() === base + '/api/cart' && r.status() === 200,

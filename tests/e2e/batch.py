@@ -19,6 +19,7 @@ CASES = {
     'history': (35019, 'history'), 'refund': (35021, 'refund'),
     'recovery': (35022, 'recovery'), 'cancellation': (35023, 'cancellation'),
     'fulfillment': (35024, 'fulfillment'), 'analytics': (35025, 'analytics'),
+    'visibility': (35055, 'published-products'),
 }
 JEST = 'address cart currency reserve quote catalog reviews attempt history transition refund recovery cancellation fulfillment analytics funnel'.split()
 ROOT = Path(__file__).resolve().parents[2]

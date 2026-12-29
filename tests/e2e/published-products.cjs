@@ -2,6 +2,7 @@
 const assert = require('node:assert/strict');
 const { randomUUID } = require('node:crypto');
 const { chromium } = require('playwright');
+const submitLogin = require('./submit-login.cjs');
 const { PrismaClient } = require('@prisma/client');
 
 const url = new URL(process.env.DATABASE_URL);
@@ -43,9 +44,7 @@ async function run() {
         await page.getByRole('button', { name: /^Login$|^登录$/ }).first().click();
         await page.locator('#login-email').fill(email);
         await page.locator('#login-password').fill(password);
-        const signedIn = page.waitForResponse(r => r.url() === baseURL + '/api/cart' && r.ok());
-        await page.locator('form:has(#login-email) button[type=submit]').click();
-        await signedIn;
+        await submitLogin(page, baseURL);
         assert.equal((await (await get('/api/auth/session')).json()).user.role, role);
       }
       const visible = await (await get(list)).json();

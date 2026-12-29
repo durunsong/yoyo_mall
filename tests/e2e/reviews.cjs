@@ -1,5 +1,6 @@
 // Local production build on :35015; only the isolated review database.
 const { chromium } = require('playwright');
+const submitLogin = require('./submit-login.cjs');
 const { randomUUID } = require('node:crypto');
 const assert = require('node:assert/strict');
 const { PrismaClient } = require('@prisma/client');
@@ -99,9 +100,7 @@ async function toggle(enabled) {
         .click();
       await page.fill('#login-email', email);
       await page.fill('#login-password', password);
-      const ready = page.waitForResponse(r => r.url() === base + '/api/cart');
-      await page.locator('form:has(#login-email) button[type=submit]').click();
-      await ready;
+      await submitLogin(page, base);
       if (zh) {
         await page.setViewportSize({ width: 390, height: 844 });
         await go('/zh-CN');
@@ -156,7 +155,8 @@ async function toggle(enabled) {
         .locator(`main a[href="/products/${sample.id}"]`)
         .first()
         .press('Enter');
-      await page.getByText(/4.2 \/ 5（25/).waitFor();
+      await page.waitForURL(base + '/products/' + sample.id);
+      await page.getByRole('main').getByText(/4\.2 \/ 5（25/).waitFor();
       await page.getByRole('tab', { name: /25/ }).press('Enter');
       const reviews = page.locator('#reviews');
       await reviews.getByText('4.2', { exact: true }).waitFor();
