@@ -49,6 +49,13 @@ python3 tests/e2e/batch.py
 
 局部重跑可选 `--only variant recovery` 或 `--only jest`。两轮全量各执行 `pnpm exec prisma db push --skip-generate`、`pnpm build`、`pnpm exec jest --runInBand --silent` 及分库命令、`pnpm exec next start` 与对应 `node tests/e2e/*.cjs`（reserve、variant 预加载 `tsx/cjs`）。**两轮均退出 0**，早收款批次 `36c8ffe7f2d1`，晚收款批次 `6b9e5593bcc2`，各 180 项 Jest 和 18 组浏览器入口，均输出 `Cleaned batch`。全量 Jest 首个分库 117 项通过，另外 63 项受分库开关保护，随后逐库跑完 6+6+9+8+1+3+4+3+5+5+3+5+3+1+1，非重复相加。仅验证临时库与本地构建，不等同于存量生产库升级演练。
 
+## 2026-12-29 归档与迁移预演
+
+- 目标仍是 `main` 的 `bd920c7d980e4eabe607c62f9de1fdca589d7f06`。使用 [#52 的 `24f6907`](https://github.com/durunsong/yoyo_mall/commit/24f69076f93abe25a1c5320c58685ade03a8ba72) 实测，应用、迁移和测试脚本与 `1421098` 一致。以下是独立的第三轮预演，不是目标分支合入证明。
+- **数据库**：在一次性 PostgreSQL 18.1 空库中，用 `git show bd920c7:prisma/schema.prisma` 和 `pnpm exec prisma migrate diff --from-empty --to-schema-datamodel <基线文件> --script` 还原目标模型，另执行 `20261228000100_unique_cart_without_variant` 的 SQL。按路径排序，逐个用 `psql -X -v ON_ERROR_STOP=1` 执行 `git diff --name-only bd920c7 24f6907 -- prisma/migrations` 列出的 13 个脚本。升级前、后分别以 `pnpm exec prisma migrate diff --from-schema-datasource prisma/schema.prisma --to-schema-datamodel <对应模型> --exit-code` 比对，均退出 0。另查 `pg_indexes`，无规格购物车部分唯一索引始终存在。
+- **回归**：本次用上述建库流程替换 `tests/e2e/batch.py` 的临时库初始化，沿用分库、构建、Jest 与 Chrome 入口。`pnpm build`、117 + 63 项 Jest、18 组浏览器场景全部通过，收款晚于回跳。同单 140 − 40 = 100 美元，双标签只建一单，核销一次，发货签收、首评、20 + 20 + 60 全退后余额为零。容器 `ac73dd8381d0` 已移除。未导入存量业务数据，未演练生产迁移历史或真实 Stripe 通知。
+- **合入顺序**：使用 `git merge-tree --write-tree` 在本地逐步预演以下 PR：#53 → #29 → #35 → #31 → #32 → #33 → #37 → #36 → #38 → #39 → #40 → #41 → #42 → #43 → #44 → #45 → #46 → #47 → #48 → #34 → #49 → #50 → #51 → #52。先合 #45 时，原 #46 的支付任务 4.2 与前置记录冲突；[修正提交](https://github.com/durunsong/yoyo_mall/commit/9616f2f5f226c0a0334bfe8cb67a11cdb60e30a4) 保留已核实状态和退款证据。另修复 #5 归档导致的 13 处失效引用。复跑 24 步无冲突，最终文件树与 #52 和 #53 的合并预演一致。此顺序仅用于检查，草稿、审批和渠道限制仍有效。
+
 ## 跨项断言与结果
 
 | 归属 | 真实入口、夹具及操作 | 实际结果（两轮） |
