@@ -10,6 +10,7 @@ describe('calculateCheckoutTotals', () => {
         discount: 50,
       }),
     ).toEqual({
+      duty: 0, insurance: 0,
       subtotal: 20,
       shipping: 9.99,
       tax: 1.6,
@@ -27,6 +28,7 @@ describe('calculateCheckoutTotals', () => {
         discount: 0.111,
       }),
     ).toEqual({
+      duty: 0, insurance: 0,
       subtotal: 20,
       shipping: 10,
       tax: 1.23,
@@ -34,4 +36,8 @@ describe('calculateCheckoutTotals', () => {
       total: 31.12,
     });
   });
+});
+
+it('adds duty and insurance before applying the discount', () => {
+  expect(calculateCheckoutTotals({ subtotal: 100, shipping: 0, tax: 8, duty: 5, insurance: 1 }).total).toBe(114);
 });

@@ -1,4 +1,13 @@
 {
+  "quote": {
+    "estimate": "Estimate only · choose a destination to calculate fees.",
+    "review": "Review total",
+    "confirm": "Confirm and continue to payment",
+    "changed": "Quote changed or expired. Review again. Previous total: {{amount}}",
+    "coupon": "Coupon code",
+    "invalid": "Check the coupon or remove it to continue.",
+    "expires": "Valid until {{time}}"
+  },
   "currencyMismatch": "Check item currencies and check out one currency at a time.",
   "pageTitle": "Checkout",
   "steps": {

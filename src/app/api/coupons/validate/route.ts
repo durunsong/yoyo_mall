@@ -5,7 +5,7 @@ import {
   CouponError,
   validateCouponAndCalculateDiscount,
 } from '@/lib/coupon';
-import { calculateShippingAmount, roundCurrency } from '@/lib/pricing';
+import { roundCurrency } from '@/lib/pricing';
 
 export async function POST(request: NextRequest) {
   try {
@@ -50,11 +50,16 @@ export async function POST(request: NextRequest) {
       }, 0),
     );
 
-    const shippingAmount = calculateShippingAmount(subtotal);
+    // A cart without a destination has no confirmed freight to discount yet.
+    const shippingAmount = 0;
+    const currency = cartItems[0].product.currency;
+    if (cartItems.some(item => item.product.currency !== currency)) {
+      return NextResponse.json({ success: false, error: 'INVALID_CURRENCY' }, { status: 400 });
+    }
 
     const { coupon, discountAmount } =
       await validateCouponAndCalculateDiscount({
-        code,
+        code, currency,
         subtotal,
         shippingAmount,
       });
@@ -62,6 +67,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({
       success: true,
       data: {
+        estimate: true,
         coupon: {
           id: coupon.id,
           code: coupon.code,

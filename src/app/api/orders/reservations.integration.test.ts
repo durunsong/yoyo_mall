@@ -26,7 +26,7 @@ integration('order line reservations on disposable PostgreSQL', () => {
       firstName: 'Test', lastName: 'Shop', addressLine1: 'Test', userId: user.id,
       country: key.toUpperCase(), phone: '2025550100', city: 'Test', state: 'Test', postalCode: '00000',
     } });
-    await prisma.marketConfig.create({ data: { countryCode: address.country, countryName: 'Test', currency: 'USD', shippingZones: { create: { code: key, name: 'Test' } } } });
+    await prisma.marketConfig.create({ data: { countryCode: address.country, countryName: 'Test', currency: 'USD', taxRate: 0, dutyRate: 0, insuranceRate: 0, quoteTtlSeconds: 300, shippingZones: { create: { code: key, name: 'Test', baseFee: 0 } } } });
     return { user, address };
   }
   async function sku(quantity: number, trackInventory = true, allowOutOfStock = false) {
@@ -37,11 +37,18 @@ integration('order line reservations on disposable PostgreSQL', () => {
     }, include: { inventory: true } });
   }
   const line = (product: { id: string }, variantId?: string) => ({ productId: product.id, variantId, quantity: 1, unitPrice: 10 });
-  const create = (buyer: Awaited<ReturnType<typeof customer>>, ...items: ReturnType<typeof line>[]) => {
-    (auth as jest.Mock).mockResolvedValueOnce({ user: buyer.user });
-    return POST(new NextRequest('http://localhost/api/orders', { method: 'POST', body: JSON.stringify({
-      items, shippingAddressId: buyer.address.id, shippingAddress: { ...buyer.address, email: buyer.user.email }, paymentMethod: 'CREDIT_CARD',
-    }) }));
+  const create = async (buyer: Awaited<ReturnType<typeof customer>>, ...items: ReturnType<typeof line>[]) => {
+    await prisma.cartItem.deleteMany({ where: { userId: buyer.user.id } });
+    await prisma.cartItem.createMany({ data: items.map(({ productId, variantId, quantity }) => ({ productId, variantId, quantity, userId: buyer.user.id })), skipDuplicates: true });
+    const submit = (quoteId?: string) => {
+      (auth as jest.Mock).mockResolvedValueOnce({ user: buyer.user });
+      return POST(new NextRequest('http://localhost/api/orders', { method: 'POST', body: JSON.stringify({
+        quoteId, items, shippingAddressId: buyer.address.id, shippingAddress: { ...buyer.address, email: buyer.user.email }, paymentMethod: 'CREDIT_CARD',
+      }) }));
+    };
+    const first = await submit();
+    const { quote } = await first.clone().json();
+    return quote ? submit(quote.id) : first;
   };
   const inventory = (id: string) => prisma.inventory.findUniqueOrThrow({ where: { id } });
   async function payment(response: Response) {

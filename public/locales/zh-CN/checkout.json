@@ -1,4 +1,13 @@
 {
+  "quote": {
+    "estimate": "仅为估算，选择目的地后计算费用。",
+    "review": "核对费用",
+    "confirm": "确认金额并继续支付",
+    "changed": "报价已变更或过期，请重新核对。上次合计：{{amount}}",
+    "coupon": "优惠码",
+    "invalid": "请核对或移除不可用的优惠码。",
+    "expires": "有效期至 {{time}}"
+  },
   "currencyMismatch": "请先核对商品币种，不同币种需分开结算",
   "pageTitle": "结算",
   "steps": {

@@ -39,6 +39,7 @@ import { formatCurrency } from '@/lib/currency';
 import { createTranslator, type TranslationDictionary } from '@/lib/i18n/dictionary';
 import type { HomepageProduct, ProductDetailData } from '@/types/product';
 import type { SystemSettings } from '@/lib/settings/system-settings';
+import { DeliveryEstimate } from '@/components/cart/delivery-estimate';
 import { addToCart } from '@/lib/cart/sync';
 
 const PLACEHOLDER_IMAGE =
@@ -943,6 +944,7 @@ useEffect(() => {
                       <p className="text-sm text-gray-600">
                         {tProduct('freeShippingDesc') || fallback('deliveryNote')}
                       </p>
+                      <DeliveryEstimate items={[{ productId: product.id, quantity }]} />
                     </div>
                   </div>
                   <div className="flex items-start gap-3">
