@@ -21,7 +21,7 @@
 | A | [#7 按订单行追踪现货预留与预售](https://github.com/durunsong/yoyo_mall/issues/7) | [track-order-line-reservations](changes/track-order-line-reservations/proposal.md) | 无 | [任务](changes/track-order-line-reservations/tasks.md) | [PR #35](https://github.com/durunsong/yoyo_mall/pull/35) |
 | A | [#8 让首页优先展示真实商品和运营配置](https://github.com/durunsong/yoyo_mall/issues/8) | [publish-configured-storefront-home](changes/publish-configured-storefront-home/proposal.md) | 无 | [任务](changes/publish-configured-storefront-home/tasks.md) | [PR #33](https://github.com/durunsong/yoyo_mall/pull/33) |
 | A | [#9 提供可信的配送退换和联系入口](https://github.com/durunsong/yoyo_mall/issues/9) | [publish-store-service-information](changes/publish-store-service-information/proposal.md) | 无 | [任务](changes/publish-store-service-information/tasks.md) | [PR #34](https://github.com/durunsong/yoyo_mall/pull/34) |
-| A | [#10 修复账户切换时的设置页渲染](https://github.com/durunsong/yoyo_mall/issues/10) | [stabilize-account-settings-rendering](changes/stabilize-account-settings-rendering/proposal.md) | 无 | [任务](changes/stabilize-account-settings-rendering/tasks.md) | [PR #29](https://github.com/durunsong/yoyo_mall/pull/29) |
+| A | [#10 修复账户切换时的设置页渲染](https://github.com/durunsong/yoyo_mall/issues/10) | [stabilize-account-settings-rendering](changes/archive/2026-12-29-stabilize-account-settings-rendering/proposal.md) | 无 | [任务](changes/archive/2026-12-29-stabilize-account-settings-rendering/tasks.md) | [PR #29](https://github.com/durunsong/yoyo_mall/pull/29) |
 | B | [#11 在下单前确认含税费和配送的统一报价](https://github.com/durunsong/yoyo_mall/issues/11) | [confirm-checkout-quote](changes/confirm-checkout-quote/proposal.md) | #3、#4、#5 | [任务](changes/confirm-checkout-quote/tasks.md) | [PR #36](https://github.com/durunsong/yoyo_mall/pull/36) |
 | B | [#12 支持游客加购与登录合并](https://github.com/durunsong/yoyo_mall/issues/12) | [merge-guest-cart-on-login](changes/merge-guest-cart-on-login/proposal.md) | #5 | [任务](changes/merge-guest-cart-on-login/tasks.md) | [PR #37](https://github.com/durunsong/yoyo_mall/pull/37) |
 | B | [#13 打通规格选购与移动端购买操作](https://github.com/durunsong/yoyo_mall/issues/13) | [enable-variant-purchasing](changes/enable-variant-purchasing/proposal.md) | #3、#5、#7 | [任务](changes/enable-variant-purchasing/tasks.md) | [PR #38](https://github.com/durunsong/yoyo_mall/pull/38) |
@@ -40,13 +40,13 @@
 | F | [#26 记录从商品曝光到支付退款的购买漏斗](https://github.com/durunsong/yoyo_mall/issues/26) | [track-shopping-funnel](changes/track-shopping-funnel/proposal.md) | #13、#20、#21、#22 | [任务](changes/track-shopping-funnel/tasks.md) | [PR #51](https://github.com/durunsong/yoyo_mall/pull/51) |
 | G | [#27 验收购物到退款全链路 E2E](https://github.com/durunsong/yoyo_mall/issues/27) | [verify-shopping-fulfillment-e2e](changes/verify-shopping-fulfillment-e2e/proposal.md) | #3–#26 全部 | [任务](changes/verify-shopping-fulfillment-e2e/tasks.md) | [PR #52](https://github.com/durunsong/yoyo_mall/pull/52) |
 
-购物车 #5 已验收关闭。[归档 PR #53](https://github.com/durunsong/yoyo_mall/pull/53) 单独同步主规格，表中链接固定到该归档提交，避免移出活动目录后失效。
+购物车 #5 和账户设置 #10 已验收关闭。[归档 PR #53](https://github.com/durunsong/yoyo_mall/pull/53) 和 [归档 PR #54](https://github.com/durunsong/yoyo_mall/pull/54) 已合入，见[购物车主规格](specs/cart-synchronization/spec.md)和[账户设置主规格](specs/account-settings-session/spec.md)。
 
 ## 分支合并顺序
 
 表中直接前置是业务依赖。所有 PR 均以 `main` 为目标，部分分支已经包含前置代码。为避免重复审查，按以下子 Issue 编号依次合入，并在每次合入后核对下一个 PR 的剩余差异：
 
-1. #3、#5 已合入。#10 独立；主线为 #7 → #4 → #6。
+1. #3、#5、#10 已合入。#3 尚待渠道验证。后续主线为 #7 → #4 → #6；#7 及以后的分支依赖新增数据库结构，先确认目标环境迁移状态再发布。
 2. #6 后分三路：#8 → #12、#11、#9。#11 和 #12 均完成后，合入 #13 → #14 → #15。
 3. #15 后并行处理 #16 和 #17 → #18 → #19 → #20 → #21 → #22 → #23。
 4. #23 和 #9 均完成后，合入 #24 → #25 → #26。最后核对 #10、#16、#26 和其余前置，再验收 #27。

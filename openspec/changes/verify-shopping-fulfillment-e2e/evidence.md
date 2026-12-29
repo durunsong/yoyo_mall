@@ -4,7 +4,7 @@
 
 ## 集成版本
 
-[验收代码与脚本 `14210984c73c2b49adf170855b664cf328d5571c`](https://github.com/durunsong/yoyo_mall/commit/14210984c73c2b49adf170855b664cf328d5571c) 对应 [PR #52](https://github.com/durunsong/yoyo_mall/pull/52)。下表记录实测版本。后续仅回填[批次索引](../../shopping-fulfillment.md)、本记录并更新 #5 的文档引用，未改变实测代码。
+[验收代码与脚本 `14210984c73c2b49adf170855b664cf328d5571c`](https://github.com/durunsong/yoyo_mall/commit/14210984c73c2b49adf170855b664cf328d5571c) 对应 [PR #52](https://github.com/durunsong/yoyo_mall/pull/52)。下表记录实测版本。后续仅回填[批次索引](../../shopping-fulfillment.md)、本记录并同步 #5、#10 的归档与文档引用，未改变实测代码。
 
 目标 `main`：`bd920c7d980e4eabe607c62f9de1fdca589d7f06`。集成提交 `d52e07d46f137fddb6c2332467f3ac35778c1315`，与 `3e8a8072b736b0aecf941bafb67fc062d7d7f396` 树相同，额外包含 #20 两项联调勾选的提交。验收脚本和本记录在 `codex/27-verify-shopping-fulfillment-e2e`。逐项比对远端提交、Git 祖先关系及任务文件，24/24 已纳入，不代表已合入 main。
 
@@ -17,7 +17,7 @@
 | [#7](https://github.com/durunsong/yoyo_mall/issues/7) | [`codex/7-track-order-line-reservations`](https://github.com/durunsong/yoyo_mall/commit/8edd86cc68006ce427b396f483654d02b9fdd85e) | `8edd86cc68006ce427b396f483654d02b9fdd85e` | [实测](../track-order-line-reservations/tasks.md) |
 | [#8](https://github.com/durunsong/yoyo_mall/issues/8) | [`codex/8-publish-configured-storefront-home`](https://github.com/durunsong/yoyo_mall/commit/15dd54be7f88a2924cb6570dadd913f9f5145092) | `15dd54be7f88a2924cb6570dadd913f9f5145092` | [实测](../publish-configured-storefront-home/tasks.md) |
 | [#9](https://github.com/durunsong/yoyo_mall/issues/9) | [`codex/9-publish-store-service-information`](https://github.com/durunsong/yoyo_mall/commit/499858bc5b29030dc35057927db88066ec6e1a24) | `499858bc5b29030dc35057927db88066ec6e1a24` | [实测](../publish-store-service-information/tasks.md) |
-| [#10](https://github.com/durunsong/yoyo_mall/issues/10) | [`codex/10-stabilize-account-settings-rendering`](https://github.com/durunsong/yoyo_mall/commit/35c0b78215f5c5e73ad28f19bb7921c2723319c9) | `35c0b78215f5c5e73ad28f19bb7921c2723319c9` | [实测](../stabilize-account-settings-rendering/tasks.md) |
+| [#10](https://github.com/durunsong/yoyo_mall/issues/10) | [`codex/10-stabilize-account-settings-rendering`](https://github.com/durunsong/yoyo_mall/commit/35c0b78215f5c5e73ad28f19bb7921c2723319c9) | `35c0b78215f5c5e73ad28f19bb7921c2723319c9` | [实测](../archive/2026-12-29-stabilize-account-settings-rendering/tasks.md) |
 | [#11](https://github.com/durunsong/yoyo_mall/issues/11) | [`codex/11-confirm-checkout-quote`](https://github.com/durunsong/yoyo_mall/commit/7b9e8ca86ddd43ab58708771dc35efc37f2ab899) | `7b9e8ca86ddd43ab58708771dc35efc37f2ab899` | [实测](../confirm-checkout-quote/tasks.md) |
 | [#12](https://github.com/durunsong/yoyo_mall/issues/12) | [`codex/12-merge-guest-cart-on-login`](https://github.com/durunsong/yoyo_mall/commit/b9e70c6e1d4aa17b37c11e6e56181d1416335e7c) | `b9e70c6e1d4aa17b37c11e6e56181d1416335e7c` | [实测](../merge-guest-cart-on-login/tasks.md) |
 | [#13](https://github.com/durunsong/yoyo_mall/issues/13) | [`codex/13-enable-variant-purchasing`](https://github.com/durunsong/yoyo_mall/commit/e1b2a6d474fce4269aa5054daa5941388c78fa35) | `e1b2a6d474fce4269aa5054daa5941388c78fa35` | [实测](../enable-variant-purchasing/tasks.md) |
@@ -51,10 +51,16 @@ python3 tests/e2e/batch.py
 
 ## 2026-12-29 归档与迁移预演
 
-- 目标仍是 `main` 的 `bd920c7d980e4eabe607c62f9de1fdca589d7f06`。使用 [#52 的 `24f6907`](https://github.com/durunsong/yoyo_mall/commit/24f69076f93abe25a1c5320c58685ade03a8ba72) 实测，应用、迁移和测试脚本与 `1421098` 一致。以下是独立的第三轮预演，不是目标分支合入证明。
+- 本轮预演基线是 `main` 的 `bd920c7d980e4eabe607c62f9de1fdca589d7f06`。使用 [#52 的 `24f6907`](https://github.com/durunsong/yoyo_mall/commit/24f69076f93abe25a1c5320c58685ade03a8ba72) 实测，应用、迁移和测试脚本与 `1421098` 一致。以下是独立的第三轮预演，不是目标分支合入证明。
 - **数据库**：在一次性 PostgreSQL 18.1 空库中，用 `git show bd920c7:prisma/schema.prisma` 和 `pnpm exec prisma migrate diff --from-empty --to-schema-datamodel <基线文件> --script` 还原目标模型，另执行 `20261228000100_unique_cart_without_variant` 的 SQL。按路径排序，逐个用 `psql -X -v ON_ERROR_STOP=1` 执行 `git diff --name-only bd920c7 24f6907 -- prisma/migrations` 列出的 13 个脚本。升级前、后分别以 `pnpm exec prisma migrate diff --from-schema-datasource prisma/schema.prisma --to-schema-datamodel <对应模型> --exit-code` 比对，均退出 0。另查 `pg_indexes`，无规格购物车部分唯一索引始终存在。
 - **回归**：本次用上述建库流程替换 `tests/e2e/batch.py` 的临时库初始化，沿用分库、构建、Jest 与 Chrome 入口。`pnpm build`、117 + 63 项 Jest、18 组浏览器场景全部通过，收款晚于回跳。同单 140 − 40 = 100 美元，双标签只建一单，核销一次，发货签收、首评、20 + 20 + 60 全退后余额为零。容器 `ac73dd8381d0` 已移除。未导入存量业务数据，未演练生产迁移历史或真实 Stripe 通知。
 - **合入顺序**：使用 `git merge-tree --write-tree` 在本地逐步预演以下 PR：#53 → #29 → #35 → #31 → #32 → #33 → #37 → #36 → #38 → #39 → #40 → #41 → #42 → #43 → #44 → #45 → #46 → #47 → #48 → #34 → #49 → #50 → #51 → #52。先合 #45 时，原 #46 的支付任务 4.2 与前置记录冲突；[修正提交](https://github.com/durunsong/yoyo_mall/commit/9616f2f5f226c0a0334bfe8cb67a11cdb60e30a4) 保留已核实状态和退款证据。另修复 #5 归档导致的 13 处失效引用。复跑 24 步无冲突，最终文件树与 #52 和 #53 的合并预演一致。此顺序仅用于检查，草稿、审批和渠道限制仍有效。
+
+## 2026-12-29 合入复核与模拟历史数据升级
+
+- [main · 2de43d8](https://github.com/durunsong/yoyo_mall/commit/2de43d896c00ea96e266d2e6b32ffbc33f57cc63) 已包含 #53、#29 和 #54。同步主线仅引入 OpenSpec 文档，见[账户设置合入复验](../archive/2026-12-29-stabilize-account-settings-rendering/tasks.md)和[购物车合入复验](../archive/2026-12-29-stabilize-cart-synchronization/tasks.md)。其余 22 个实施 PR 尚未合入。
+- 在本机一次性 PostgreSQL 18.1 上，用该主线模型生成临时基线迁移，另加入无规格购物车部分唯一索引。建立 1 个模拟用户、1 个市场、8 张旧订单，各带 1 行商品、1 笔支付、1 条物流。只向临时迁移目录复制 `git diff --name-only 2de43d8 e2c0741 -- prisma/migrations` 的 13 个增量脚本，使用 Prisma 5.22 `migrate deploy --schema <临时模型>` 执行，再执行一次无待应用迁移。`migrate status` 为最新，`migrate diff --exit-code` 无差异。
+- 核对 6 表共 34 行，全部原字段值保持不变，新增字段均为空或预期默认值（`resumedPayment=false`），无规格购物车部分唯一索引保留。容器已移除。使用合成基线而非生产迁移历史，未验证线上数据、锁等待或备份恢复。构建不自动执行迁移；发布前需单独确认目标库迁移历史、购物车唯一索引及各 PR 所需的新结构。若历史不一致或存在重复行，停止发布并单独核对，不自动补写历史订单。
 
 ## 跨项断言与结果
 

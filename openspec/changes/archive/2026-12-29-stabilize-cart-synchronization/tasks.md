@@ -35,3 +35,12 @@
 - AC3：同一浏览器两标签在真实商品页同时加购，角标和抽屉均为 2，慢 PUT 期间无结算入口，完成后另一标签整车为 3。再加一件超库存仍为 3。过期读、写后快照期间再次收到变更、断网不重放 POST 和按序删除均有 Jest 回归。跨项支付后清车与游客合并不在本项。
 - 审查后补测：慢写期间另一标签原先仍可提交，使用同源 Web Locks 串行化改量与结算核对/提交，BroadcastChannel 通知另一页等待。无 Web Locks 时仍有服务端数量条件和提交前复读，但不能保证跨页签写入屏障。无规格库存的受跟踪规格不借用主商品库存；沿用建单与 PUT 单行上限 100。规格选择 UI 属 #13。
 - 最终复验：`pnpm type-check`、`pnpm build`、`pnpm exec eslint src --no-fix`（0 错误、290 警告）、OpenSpec 严格校验均通过。购物车库 82 例通过；另在 `yoyo_currency_test` 开启 `YOYO_CURRENCY_TEST=1` 单跑 `currency.integration` 其余 6 例通过。浏览器脚本 `node tests/e2e/cart-sync.cjs` 通过：调用环境提供 Playwright 与 Chrome，需本地认证开启、服务监听 127.0.0.1:35005 且与脚本同用隔离库。未新增应用依赖。
+
+## 合入复验（2026-12-29）
+
+[PR #30](https://github.com/durunsong/yoyo_mall/pull/30) 合入 [`main` 的 `bd920c7`](https://github.com/durunsong/yoyo_mall/commit/bd920c7d980e4eabe607c62f9de1fdca589d7f06)。合入时源提交 `3f1949b93cb88aa6e54179a5e009eea3dd43b0ad` 是第二父提交，两个提交的 Git 树完全相同。见[批次合入核对](../../../shopping-fulfillment-review-2026-12-29.md)及[主规格](../../../specs/cart-synchronization/spec.md)。
+
+- Node 22.23.2、pnpm 9.15.9、PostgreSQL 18.1 和 Playwright 1.62.1，Chrome 双页签。`pnpm type-check` 和 `pnpm build` 退出 0。隔离空库执行 `pnpm exec prisma db push --skip-generate` 后单独应用无规格唯一索引 SQL，不使用既有业务库。
+- `YOYO_CART_TEST=1 pnpm exec jest --runInBand --silent` 通过 82 项。另一个独立库执行 `YOYO_CURRENCY_TEST=1 pnpm exec jest --runInBand --silent currency.integration` 通过其余 6 项。专项复跑 cart-sync、cart-store、cart/client 的 11 项已包含在 82 项内。
+- 先仅在启动服务时启用认证，`/cart` 首次复跑显示空车。`src/app/layout.tsx` 在静态构建时确定是否启用会话；`src/components/providers/auth-provider.tsx` 关闭认证时不加载会话。改为构建与启动均启用同一临时测试认证，原始 `node tests/e2e/cart-sync.cjs` 退出 0，未放宽断言。最终临时库容器 `7aa97ca034a8` 已清理。
+- AC1：断网后停留在结算页，重试读到 A，删除后刷新仍为空。AC2：两标签同时加购后角标及抽屉均为 2，分规格、库存和过期写入由路由集成用例验证。AC3：慢写时禁止按旧数量结算，另一标签更新为 3，超库存后仍为 3，删除后另一标签正确跳到空车。游客合并和付款后清车不属于本项。
