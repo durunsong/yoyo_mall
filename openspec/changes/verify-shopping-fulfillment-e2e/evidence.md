@@ -96,3 +96,10 @@ python3 tests/e2e/batch.py
 - 初次不存在批次入口。实跑暴露匿名抽屉显示规格名而非登录后的 SKU、测试期望数组重复追加、重跑端口冷却、回跳清理异步竞态；按真实入口区分名称与 SKU、修正测试计数、保留监听冲突检查并等待规范 URL。最终两轮独立建库、运行、清理通过，未放宽业务结果断言。
 - **渠道实测阻断**：没有获准使用的 Stripe 测试环境及真实测试通知入口。USD 12.99 → 1299、JPY 500 → 500 及退款仅验证本地真实路由配合 SDK 替身；本地签名不等于渠道通知。待授权后独立核对创建、确认、返回、真实测试通知与退款，再复核 #3 4.2、#27 5.1。未发真实邮件，未上线。
 - **正式内容阻断**：#9 的配送、退换、隐私、服务条款各中英文 8 份和 1 个核实联系方式缺运营审批；#9 4.1/4.2 保留。#27 的政策与售后入口仅判定功能，不代表正式内容验收。维持总览与子项打开。
+
+## 2026-12-29 · 结账配置补验（3.3、5.2，不替代 5.1）
+
+- 目标 `main` `2de43d896c00ea96e266d2e6b32ffbc33f57cc63`；[支付恢复 #47](https://github.com/durunsong/yoyo_mall/commit/4525ecaec1be3b350639ca282b47702e6d60abd4)，[本次验收代码](https://github.com/durunsong/yoyo_mall/commit/2f542855c20d3af3786de57ca26ed5e2c36beb12)。按前置顺序本地预演合入 22 项，结果树与验收分支一致，不是生产合入记录。
+- 新增断言前，离线 SDK 无论收到什么参数都能模拟付款。在旧版 `7ec6530` 增加构建测试标记与断言，运行 `python3 tests/e2e/batch.py --only recovery`，实际收到标记为 false，失败。同步 #47 后，隔离构建仅给旧名 `STRIPE_PUBLIC_KEY` 传入非真实测试标记。从商品进入新购，以及从 `/account/orders` 进入原单补付，均在首次拒付后检查 SDK 实际收到此标记。测试仅返回布尔值，未输出配置内容。
+- 在本机 Node 22.23.2、pnpm 9.15.9、PostgreSQL 18.1、Chrome，`python3 tests/e2e/batch.py` 和 `python3 tests/e2e/batch.py --early-paid` 均退出 0。每轮重放 24 条迁移、`pnpm build`、分库 Jest 183 通过、Chrome 18 组通过并清理；收款分别晚于和早于回跳，核对原单、购物车、一次核销、发货和退款。另在隔离库按 PR 顺序升级：34 行模拟存量原值一致，重试无待执行迁移，另库恢复到 11 条历史和原索引。非生产备份。
+- `pnpm type-check`、`pnpm lint:check`（0 错误、265 警告）、`pnpm exec prisma validate`、`node scripts/check-storefront-i18n.cjs`（520 处）、修改的 SDK 与两处消费脚本 Prettier、`openspec validate --all --strict --no-interactive`（25 项）均通过。真实 Stripe 签名测试通知、渠道退款和运营审批仍缺证据，#3、#9、#27 对应任务不勾选。
