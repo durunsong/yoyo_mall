@@ -68,6 +68,7 @@
     "choose": "Choose a destination",
     "default": "Save this address as my default",
     "invalid": "Check the highlighted field and enter a valid value.",
+    "paused": "Delivery is temporarily unavailable. Your cart is saved.",
     "unsupported": "Choose a destination with an available delivery service.",
     "stale": "This address changed or was removed. Select another or edit to confirm a new address.",
     "retry": "Reload addresses and destinations",

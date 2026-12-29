@@ -97,7 +97,7 @@ function Checkout({ resumeOrderId }: { resumeOrderId: string | null }) {
   const [shippingAddressId, setShippingAddressId] = useState<string | null>(null);
   const [saved, setSaved] = useState<SavedAddress[]>([]);
   const [destinations, setDestinations] = useState<Destination[]>([]);
-  const [loadStatus, setLoadStatus] = useState<'loading' | 'ready' | 'error'>('loading');
+  const [loadStatus, setLoadStatus] = useState<'loading' | 'ready' | 'error' | 'paused'>('loading');
   const [reload, setReload] = useState(0);
   const [setDefault, setDefaultIntent] = useState(false);
   const [invalidField, setInvalidField] = useState('');
@@ -149,7 +149,7 @@ function Checkout({ resumeOrderId }: { resumeOrderId: string | null }) {
         const selected = list.find((item: SavedAddress) => item.isDefault);
         setShippingAddressId(selected?.id ?? null);
         setShippingAddress(toForm(selected, email));
-        setLoadStatus('ready');
+        setLoadStatus(result.checkoutPaused || !result.destinations.length ? 'paused' : 'ready');
       }).catch(() => { if (!controller.signal.aborted) setLoadStatus('error'); });
     return () => controller.abort();
   }, [email, status, resumeOrderId, reload]);
@@ -280,6 +280,11 @@ function Checkout({ resumeOrderId }: { resumeOrderId: string | null }) {
         if (!orderResponse.ok || !orderData.success || !orderData.data?.id) {
           if (orderData.quote) {
             setReview({ selection, quote: orderData.quote, previous: review?.quote.total });
+            return;
+          }
+          if (orderData.error === 'CHECKOUT_PAUSED') {
+            setReview(undefined);
+            setLoadStatus('paused');
             return;
           }
           // Unknown outcome: keep the confirmed key until we recover the original order.
@@ -435,10 +440,13 @@ function Checkout({ resumeOrderId }: { resumeOrderId: string | null }) {
                         {t('shipping.reconfirm')}
                       </Button>
                     </div>
-                  ) : loadStatus === 'error' ? (
-                    <Button variant="outline" onClick={() => { setLoadStatus('loading'); setReload(n => n + 1); }}>
-                      {t('shipping.retry')}
-                    </Button>
+                  ) : loadStatus === 'error' || loadStatus === 'paused' ? (
+                    <div>
+                      {loadStatus === 'paused' && <p role="alert">{t('shipping.paused')}</p>}
+                      <Button variant="outline" onClick={() => { setLoadStatus('loading'); setReload(n => n + 1); }}>
+                        {t('shipping.retry')}
+                      </Button>
+                    </div>
                   ) : loadStatus === 'loading' ? <p role="status">{t('actions.processing')}</p> : (
                     <fieldset disabled={creatingCheckout} className="grid min-w-0 gap-4 sm:grid-cols-2">
                       <div className="min-w-0 sm:col-span-2">
@@ -465,7 +473,6 @@ function Checkout({ resumeOrderId }: { resumeOrderId: string | null }) {
                           {!destination && shippingAddress.country && <option disabled value={shippingAddress.country}>{shippingAddress.country} — {t('shipping.unsupported')}</option>}
                           {destinations.map(d => <option key={d.countryCode} value={d.countryCode}>{d.countryName} ({d.countryCode})</option>)}
                         </select>
-                        {!destinations.length && <p role="alert">{t('shipping.unsupported')}</p>}
                       </div>
                       {(Object.keys(fields) as (keyof typeof fields)[]).map(key => {
                         const required = key !== 'addressLine2' && (key !== 'postalCode' || destination?.requiresPostalCode === true);

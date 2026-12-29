@@ -1,3 +1,4 @@
+import { checkoutPaused, missingCheckoutSchema } from '@/lib/server/checkout-availability';
 import { deadline } from '@/lib/payments/cancellation';
 import { historicalItem } from '@/lib/server/order-item';
 import { holdCoupon } from '@/lib/payments/coupon-holds';
@@ -317,7 +318,7 @@ export async function POST(request: NextRequest) {
     const previous = await replay();
     if (previous) return previous;
     if (process.env.PAUSE_CHECKOUT_ATTEMPTS === '1') {
-      return NextResponse.json({ success: false, error: 'CHECKOUT_PAUSED' }, { status: 503 });
+      return checkoutPaused();
     }
     const result = await prisma.$transaction(
       async tx => {
@@ -399,6 +400,7 @@ export async function POST(request: NextRequest) {
     }
     return accepted(result.order);
   } catch (error) {
+    if (missingCheckoutSchema(error)) return checkoutPaused();
     if (error instanceof CouponError || error instanceof PricingError) {
       const code = error instanceof CouponError ? error.code : error.message;
       return NextResponse.json({ success: false, error: code }, { status: ['CART_CHANGED', 'COUPON_PAUSED', 'COUPON_LIMIT_REACHED'].includes(code) ? 409 : 400 });

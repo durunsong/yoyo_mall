@@ -24,6 +24,8 @@ export function DeliveryEstimate({
 }) {
   const { t } = useStaticTranslations('checkout');
   const [country, setCountry] = useState(initialCountry);
+  const [reload, setReload] = useState(0);
+  const [unavailable, setUnavailable] = useState(false);
   const [destinations, setDestinations] = useState<Destination[]>([]);
   const [answer, setAnswer] = useState<{
     body: string;
@@ -47,14 +49,20 @@ export function DeliveryEstimate({
   useEffect(() => {
     const controller = new AbortController();
     fetch('/api/orders/estimate', { signal: controller.signal })
-      .then(r => r.json())
-      .then(data => {
-        if (!controller.signal.aborted)
-          setDestinations(data.destinations ?? []);
+      .then(r => {
+        if (!r.ok) throw new Error('Delivery unavailable');
+        return r.json();
       })
-      .catch(() => {});
+      .then(data => {
+        if (controller.signal.aborted) return;
+        setDestinations(data.destinations ?? []);
+        setUnavailable(!data.destinations?.length);
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setUnavailable(true);
+      });
     return () => controller.abort();
-  }, []);
+  }, [reload]);
   useEffect(() => {
     if (!country && !couponCode) return;
     const controller = new AbortController();
@@ -73,33 +81,43 @@ export function DeliveryEstimate({
         if (!controller.signal.aborted) setAnswer({ body });
       });
     return () => controller.abort();
-  }, [body, country, couponCode]);
+  }, [body, country, couponCode, reload]);
   const current = answer?.body === body ? answer : undefined;
   const estimate = current?.estimate;
   const error = current?.error;
   const preview = current?.preview;
+  const paused = unavailable || error === 'CHECKOUT_PAUSED';
   return (
     <div className="space-y-2 text-sm">
-      <label className="block">
-        {t('quote.estimate')}
-        <select
-          className="mt-2 block w-full rounded-md border p-2"
-          value={country}
-          onChange={event => {
-            setCountry(event.target.value);
-            onCountryChange?.(event.target.value);
-          }}
-        >
-          <option value="">{t('shipping.choose')}</option>
-          {destinations.map(row => (
-            <option key={row.countryCode} value={row.countryCode}>
-              {row.countryName}
-            </option>
-          ))}
-        </select>
-      </label>
+      {paused ? (
+        <div role="status">
+          <p>{t('shipping.paused')}</p>
+          <button type="button" className="underline" onClick={() => setReload(n => n + 1)}>
+            {t('result.retry')}
+          </button>
+        </div>
+      ) : (
+        <label className="block">
+          {t('quote.estimate')}
+          <select
+            className="mt-2 block w-full rounded-md border p-2"
+            value={country}
+            onChange={event => {
+              setCountry(event.target.value);
+              onCountryChange?.(event.target.value);
+            }}
+          >
+            <option value="">{t('shipping.choose')}</option>
+            {destinations.map(row => (
+              <option key={row.countryCode} value={row.countryCode}>
+                {row.countryName}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
       <div role="status">
-        {(country || couponCode) &&
+        {(country ? !paused : couponCode && error !== 'CHECKOUT_PAUSED') &&
           (!current ? (
             t('actions.processing')
           ) : error === 'COUPON_MIN_AMOUNT' ? (

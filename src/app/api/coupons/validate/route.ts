@@ -1,3 +1,4 @@
+import { checkoutPaused, missingCheckoutSchema } from '@/lib/server/checkout-availability';
 import { NextRequest, NextResponse } from 'next/server';
 import { auth } from '@/lib/auth';
 import { prisma } from '@/lib/prisma';
@@ -31,8 +32,8 @@ export async function POST(request: NextRequest) {
     const cartItems = await prisma.cartItem.findMany({
       where: { userId: session.user.id },
       include: {
-        product: true,
-        variant: true,
+        product: { select: { price: true, currency: true } },
+        variant: { select: { price: true } },
       },
     });
 
@@ -86,6 +87,7 @@ export async function POST(request: NextRequest) {
       },
     });
   } catch (error) {
+    if (missingCheckoutSchema(error)) return checkoutPaused();
     if (error instanceof CouponError) {
       return NextResponse.json(
         { success: false, error: error.code, message: error.message },

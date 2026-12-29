@@ -93,6 +93,7 @@ export default function CartPage() {
 
       if (owner !== useCartStore.getState().owner) return;
       if (!response.ok || !data.success) {
+        if (data.error === 'CHECKOUT_PAUSED') return toast.error(tCheckout('shipping.paused'));
         if (data.error === 'COUPON_MIN_AMOUNT') return toast.error(tCheckout('quote.minimum'));
         if (data.error === 'COUPON_LIMIT_REACHED') return toast.error(tCheckout('quote.exhausted'));
         return toast.error(t('invalidCoupon'));

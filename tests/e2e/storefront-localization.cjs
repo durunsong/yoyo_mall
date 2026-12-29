@@ -46,7 +46,8 @@ const base = 'http://127.0.0.1:35006';
       countryCode: 'US',
       countryName: 'Test',
       currency: 'USD',
-      shippingZones: { create: { code: randomUUID(), name: 'Local test' } },
+      taxRate: 0, dutyRate: 0, insuranceRate: 0, quoteTtlSeconds: 300,
+      shippingZones: { create: { code: randomUUID(), name: 'Local test', baseFee: 0 } },
     },
   });
   const product = '/products/' + id;

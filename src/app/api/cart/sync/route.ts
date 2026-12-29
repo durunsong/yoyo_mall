@@ -1,3 +1,4 @@
+import { checkoutPaused, missingCheckoutSchema } from '@/lib/server/checkout-availability';
 import { storefrontFields } from '@/lib/server/storefront-fields';
 import { optionImage } from '@/lib/server/variants';
 import { createHash } from 'node:crypto';
@@ -142,5 +143,8 @@ export async function POST(request: Request) {
       else await tx.cartItem.create({ data: { ...key, quantity } });
     }
     return result();
+  }).catch(error => {
+    if (batchId && missingCheckoutSchema(error)) return checkoutPaused();
+    throw error;
   });
 }

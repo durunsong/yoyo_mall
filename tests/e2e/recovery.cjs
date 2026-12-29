@@ -185,6 +185,12 @@ const base = 'http://127.0.0.1:35022';
         .quantity,
       2,
     );
+    // Paying an existing order above needs no active market. New checkout does.
+    await prisma.marketConfig.create({ data: {
+      countryCode: 'US', countryName: 'Test', currency: 'USD',
+      taxRate: 0, dutyRate: 0, insuranceRate: 0, quoteTtlSeconds: 300,
+      shippingZones: { create: { code: randomUUID(), name: 'Test', baseFee: 0 } },
+    } });
     for (const lang of ['en-US', 'zh-CN']) {
       await a.setViewportSize({ width: 390, height: 844 });
       await go('/' + lang);

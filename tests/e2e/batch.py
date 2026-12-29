@@ -1,6 +1,7 @@
 """Local shopping acceptance: ephemeral PostgreSQL + isolated app processes, no live provider."""
 import argparse
 import concurrent.futures
+import json
 import os
 from pathlib import Path
 import secrets
@@ -52,6 +53,37 @@ def check_schema(container, env):
     if changes != retained:
         raise RuntimeError(f'Unexpected migration drift: {changes ^ retained}')
     print('PASS migration history, retained legacy objects and cart index', flush=True)
+
+
+def check_preflight(container, env):
+    def expect(code, url=None):
+        config = dict(env, YOYO_DATABASE_URL=url) if url else env
+        result = sp.run(['node', '--require', 'tsx/cjs', 'scripts/check-commerce-db.cjs'],
+                        env=config, capture_output=True, text=True, timeout=60)
+        assert result.returncode == code, 'Unexpected commerce preflight result'
+        assert 'postgresql:' not in result.stdout + result.stderr
+        return json.loads(result.stdout)
+
+    url = env['DATABASE_URL'].split('?')[0]
+    assert expect(2)['error'] == 'INVALID_TARGET'  # Never fall back to DATABASE_URL.
+    for invalid in (url + '_other', url + '?schema=other', url + '?host=other'):
+        assert expect(2, invalid)['error'] == 'INVALID_TARGET'
+    empty = expect(1, url)
+    assert empty['schemaReady'] and empty['destinations'] == 0
+    def sql(query):
+        docker('exec', container, 'psql', '-XAt', '-v', 'ON_ERROR_STOP=1', '-U', 'postgres',
+               '-d', 'yoyo_preflight_test', '-c', query)
+    sql('''INSERT INTO market_configs (id,"countryCode","countryName","taxRate","dutyRate","insuranceRate","quoteTtlSeconds","updatedAt")
+           VALUES ('test','US','Test',0,0,0,90,now());
+           INSERT INTO shipping_zones (id,code,name,"marketId","baseFee","updatedAt")
+           VALUES ('test','test','Test','test',0,now());''')
+    assert expect(0, url)['destinations'] == 1
+    sql('DROP INDEX cart_items_no_variant_key')
+    broken = expect(1, url)
+    assert not broken['schemaReady'] and not broken['cartIndex']
+    sql('ALTER TABLE market_configs RENAME COLUMN "insuranceRate" TO hidden_rate')
+    assert expect(1, url)['unexpectedDiffLines'] > 0
+    print('PASS commerce preflight: target, history, market and partial index gates', flush=True)
 
 
 def browser(db, env):
@@ -125,6 +157,8 @@ def run(only, early_paid):
             create(name, 'shopping_template')
             connection = base + name + '?connection_limit=5' + ('&socket_timeout=2' if slow else '')
             return dict(env, DATABASE_URL=connection, **{f'YOYO_{db.upper()}_TEST': '1'})
+        if not only or 'legacy' in only:
+            check_preflight(container, prepare('preflight'))
         if not only or 'jest' in only:
             for db in JEST:
                 suffix = 'reservations' if db == 'reserve' else db

@@ -1,4 +1,5 @@
-import { deliverable } from '@/lib/shipping-address';
+import { checkoutDestinations } from '@/lib/server/checkout-quote';
+import { missingCheckoutSchema } from '@/lib/server/checkout-availability';
 /**
  * 用户地址管理API
  * GET: 获取用户所有地址
@@ -33,16 +34,17 @@ export async function GET(request: NextRequest) {
       orderBy: [{ isDefault: 'desc' }, { createdAt: 'desc' }],
     });
 
-    const destinations = await prisma.marketConfig.findMany({
-      where: deliverable,
-      select: { countryCode: true, countryName: true, requiresPostalCode: true },
-      orderBy: { countryName: 'asc' },
+    const destinations = await checkoutDestinations(prisma).catch(error => {
+      if (missingCheckoutSchema(error)) return null;
+      throw error;
     });
+    // Address book access is independent of whether new orders are available.
     return NextResponse.json({
       success: true,
-      destinations,
+      destinations: destinations ?? [],
+      checkoutPaused: !destinations?.length,
       data: addresses,
-    });
+    }, { headers: { 'Cache-Control': 'private, no-store' } });
   } catch (error) {
     console.error('Error fetching addresses:', error);
     return NextResponse.json(

@@ -29,3 +29,7 @@
 - 直接前置：[#3 unify-payment-currency](../unify-payment-currency/proposal.md)、[#4 snapshot-order-shipping-address](../snapshot-order-shipping-address/proposal.md)、[#5 stabilize-cart-synchronization](https://github.com/durunsong/yoyo_mall/blob/1de6146801f29986a23bd1183888e2be722ad750/openspec/changes/archive/2026-12-29-stabilize-cart-synchronization/proposal.md)。
 - 本项交付独立回归；跨项 E2E 由 [#27 verify-shopping-fulfillment-e2e](https://github.com/durunsong/yoyo_mall/issues/27) 在全部前置完成后验收。
 - [批次索引](https://github.com/durunsong/yoyo_mall/issues/2) · [设计与验收](design.md) · [任务](tasks.md)
+
+## 存量库补充
+
+上线代码不代表数据库已同步。向顾客列出目的地前复核可计价条件；若结算依赖的表或列尚未部署，保留购物车和地址簿，明确暂停并允许重试。提供独立只读检查，不在构建或用户请求中运行迁移，也不替运营选择费率。

@@ -1,9 +1,10 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { prisma } from '@/lib/prisma';
-import { deliverable } from '@/lib/shipping-address';
+import { checkoutPaused, missingCheckoutSchema } from '@/lib/server/checkout-availability';
 import { InvalidShipping, resolveMarket } from '@/lib/server/order-shipping';
 import {
+  checkoutDestinations,
   priceBasket,
   PricingError,
   quoteLines,
@@ -12,12 +13,14 @@ import { StockUnavailable } from '@/lib/payments/reservations';
 import { CouponError } from '@/lib/coupon';
 
 export async function GET() {
-  const destinations = await prisma.marketConfig.findMany({
-    where: deliverable,
-    select: { countryCode: true, countryName: true },
-    orderBy: { countryName: 'asc' },
-  });
-  return NextResponse.json({ destinations });
+  try {
+    const markets = await checkoutDestinations(prisma);
+    const destinations = markets.map(({ countryCode, countryName }) => ({ countryCode, countryName }));
+    return NextResponse.json({ destinations });
+  } catch (error) {
+    if (missingCheckoutSchema(error)) return checkoutPaused();
+    throw error;
+  }
 }
 
 const schema = z.object({
@@ -35,6 +38,7 @@ export async function POST(request: Request) {
     const { totals } = await priceBasket(prisma, market, items, couponCode);
     return NextResponse.json({ estimate: totals });
   } catch (error) {
+    if (missingCheckoutSchema(error)) return checkoutPaused();
     if (
       error instanceof InvalidShipping ||
       error instanceof StockUnavailable ||

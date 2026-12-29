@@ -85,6 +85,60 @@ async function run() {
     assert.equal((await wish(draft.id)).status(), 404);
     const saved = await (await ctx.request.get('/api/wishlist')).json();
     assert.deepEqual(saved.data.map(line => line.product.id), [product.id]);
+    // Simulate the two earlier deployment states without touching any shared database.
+    const estimate = () => ctx.request.get('/api/orders/estimate');
+    const addresses = async () => (await ctx.request.get('/api/user/addresses')).json();
+    await db.marketConfig.create({ data: {
+      countryName: 'Test', countryCode: 'US', currency: 'USD', dutyRate: 0, taxRate: 0,
+      quoteTtlSeconds: 90, shippingZones: { create: { code: 'local', name: 'Local', baseFee: 0 } },
+    } });
+    assert.deepEqual((await (await estimate()).json()).destinations, []);
+    assert.deepEqual((await addresses()).destinations, []);
+    for (const data of [{ insuranceRate: 0, quoteTtlSeconds: 0 }, { quoteTtlSeconds: 90, currency: 'XXX' }]) {
+      await db.marketConfig.update({ where: { countryCode: 'US' }, data });
+      assert.deepEqual((await (await estimate()).json()).destinations, []);
+    }
+    await db.marketConfig.update({ where: { countryCode: 'US' }, data: { currency: 'USD' } });
+    assert.equal((await (await estimate()).json()).destinations[0].countryCode, 'US');
+    await db.shippingZone.update({ where: { code: 'local' }, data: { baseFee: null } });
+    assert.deepEqual((await addresses()).destinations, []);
+    const coupon = () => ctx.request.post('/api/coupons/validate', { data: { code: 'NO_SUCH_COUPON' } });
+    assert.equal((await coupon()).status(), 400);
+    await db.$executeRaw`ALTER TABLE coupon_redemptions RENAME TO hidden_redemptions`;
+    await db.$executeRaw`ALTER TABLE market_configs RENAME TO hidden_markets`;
+    await db.$executeRaw`ALTER TABLE cart_merges RENAME TO hidden_receipts`;
+    const items = [{ productId: product.id, variantId: option.id, quantity: 2 }];
+    const order = { items, paymentMethod: 'CREDIT_CARD', shippingAddress: {
+      firstName: 'Test', lastName: 'Customer', addressLine1: 'Street', city: 'Test',
+      country: 'US', state: 'CA', postalCode: '90000', phone: '2025550100', email,
+    } };
+    const responses = [await estimate(), await coupon(),
+      await ctx.request.post('/api/orders/estimate', { data: { items, country: 'US' } }),
+      await ctx.request.post('/api/orders', { data: order }),
+      await ctx.request.post('/api/cart/sync', { data: { items, batchId: randomUUID() } }),
+    ];
+    assert.deepEqual(responses.map(r => r.status()), [503, 503, 503, 503, 503]);
+    for (const response of responses) assert.equal((await response.json()).error, 'CHECKOUT_PAUSED');
+    const book = await addresses();
+    assert.ok(book.success && book.checkoutPaused && Array.isArray(book.data));
+    assert.equal(await db.order.count(), 0);
+    assert.equal((await db.cartItem.findFirstOrThrow()).quantity, 2);
+    assert.equal((await db.inventory.findFirstOrThrow()).reservedQuantity, 2);
+    await page.goto('/cart');
+    await page.getByText('配送服务暂不可用，购物车已保留。').waitFor();
+    const retry = page.waitForResponse(r => r.url().endsWith('/api/orders/estimate') && r.status() === 503);
+    await page.getByRole('button', { name: '重新查询', exact: true }).click();
+    await retry;
+    await page.goto('/checkout');
+    await page.getByText('配送服务暂不可用，购物车已保留。').waitFor();
+    assert.ok(await page.getByRole('button', { name: '核对费用' }).isDisabled());
+    await db.$executeRaw`ALTER TABLE hidden_redemptions RENAME TO coupon_redemptions`;
+    await db.$executeRaw`ALTER TABLE hidden_markets RENAME TO market_configs`;
+    await db.$executeRaw`ALTER TABLE hidden_receipts RENAME TO cart_merges`;
+    await db.shippingZone.update({ where: { code: 'local' }, data: { baseFee: 0 } });
+    await page.getByRole('button', { name: '重新加载地址和配送范围' }).click();
+    await page.locator('#country').waitFor();
+    assert.equal(await page.locator('#country option[value="US"]').count(), 1);
     await db.product.updateMany({ where: { id: product.id }, data: { status: 'ARCHIVED' } });
     assert.deepEqual((await (await ctx.request.get('/api/wishlist')).json()).data, []);
   } finally {

@@ -1,10 +1,11 @@
 import { optionImage } from './variants';
 import { createHash, randomUUID } from 'node:crypto';
-import { Prisma } from '@prisma/client';
+import { Prisma, type MarketConfig, type ShippingZone } from '@prisma/client';
+import { deliverable } from '@/lib/shipping-address';
 import { z } from 'zod';
 import { validateCouponAndCalculateDiscount } from '@/lib/coupon';
 import { requiresHold, StockUnavailable } from '@/lib/payments/reservations';
-import { isCheckoutAmount } from '@/lib/payments/stripe-transition';
+import { isCheckoutAmount, SUPPORTED_CURRENCIES } from '@/lib/payments/stripe-transition';
 import { calculateCheckoutTotals } from '@/lib/pricing';
 import {
   InvalidShipping,
@@ -42,13 +43,7 @@ export async function checkCart(db: Client, userId: string, lines: Lines) {
   return cart;
 }
 
-export async function priceBasket(
-  db: Client,
-  market: Awaited<ReturnType<typeof resolveMarket>>,
-  items: Lines,
-  code?: string,
-) {
-  const currency = market.currency.toUpperCase();
+function pricePolicy(market: MarketConfig) {
   const { taxRate, dutyRate, dutyThreshold, insuranceRate, quoteTtlSeconds } =
     market;
   if (
@@ -66,8 +61,47 @@ export async function priceBasket(
       market.minOrderAmount,
     ].some(n => n?.lt(0))
   ) {
-    throw new InvalidShipping('country');
+    return null;
   }
+  return { taxRate, dutyRate, dutyThreshold, insuranceRate, quoteTtlSeconds };
+}
+
+function pricedZone(zone: ShippingZone): zone is ShippingZone & { baseFee: Prisma.Decimal } {
+  return !!zone.baseFee && ![
+    zone.baseFee,
+    zone.perKgFee,
+    zone.fuelSurcharge,
+    zone.freeShippingThreshold,
+    zone.maxWeight,
+  ].some(n => n?.lt(0));
+}
+
+// Filter before advertising a destination. The basket must still check currency,
+// category, weight and the actual selected zone again inside the order transaction.
+export async function checkoutDestinations(db: Client) {
+  const markets = await db.marketConfig.findMany({
+    where: deliverable,
+    include: { shippingZones: { where: { enabled: true } } },
+    orderBy: { countryName: 'asc' },
+  });
+  return markets.filter(market =>
+    Object.hasOwn(SUPPORTED_CURRENCIES, market.currency.toUpperCase()) &&
+    pricePolicy(market) && market.shippingZones.some(pricedZone),
+  ).map(({ countryCode, countryName, requiresPostalCode }) => ({
+    countryCode, countryName, requiresPostalCode,
+  }));
+}
+
+export async function priceBasket(
+  db: Client,
+  market: Awaited<ReturnType<typeof resolveMarket>>,
+  items: Lines,
+  code?: string,
+) {
+  const currency = market.currency.toUpperCase();
+  const policy = pricePolicy(market);
+  if (!policy) throw new InvalidShipping('country');
+  const { taxRate, dutyRate, dutyThreshold, insuranceRate, quoteTtlSeconds } = policy;
   const products = await db.product.findMany({
     where: { id: { in: items.map(i => i.productId) }, status: 'PUBLISHED' },
     include: {
@@ -143,13 +177,7 @@ export async function priceBasket(
     throw new PricingError('ORDER_BELOW_MINIMUM');
   const zone = selectShippingZone(market, weight.toNumber());
   if (
-    !zone.baseFee ||
-    [
-      zone.baseFee,
-      zone.perKgFee,
-      zone.fuelSurcharge,
-      zone.freeShippingThreshold,
-    ].some(n => n?.lt(0)) ||
+    !pricedZone(zone) ||
     (missingWeight && (zone.maxWeight || zone.perKgFee?.gt(0)))
   )
     throw new InvalidShipping('country');
