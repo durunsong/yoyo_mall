@@ -64,10 +64,10 @@ const base = 'http://127.0.0.1:35022';
     await page.locator('form:has(#login-email) button[type=submit]').click();
     await Promise.all([reload, loaded]);
     await page.waitForLoadState('domcontentloaded');
-    return email;
+    return { email, password };
   }
   try {
-    const email = await login(a, ctx);
+    const { email, password } = await login(a, ctx);
     const user = await prisma.user.findUniqueOrThrow({ where: { email } });
     const go = path => a.goto(path, { waitUntil: 'domcontentloaded' });
     const main = a.locator('main');
@@ -110,12 +110,7 @@ const base = 'http://127.0.0.1:35022';
     const added = await prisma.cartItem.create({
       data: { userId: user.id, productId: bId, quantity: 2 },
     });
-    await a.route('https://js.stripe.com/**', route =>
-      route.fulfill({
-        contentType: 'text/javascript',
-        body: `window.Stripe=()=>({createToken(){},createPaymentMethod(){},confirmCardPayment(){},registerAppInfo(){},_registerWrapper(){},elements(){return {create(){return {mount(){},on(){},off(){},destroy(){}}}}},async confirmPayment(input){window.returnPath=input.confirmParams.return_url;if(!window.declined){window.declined=true;return {error:{type:'card_error',message:'Fixture decline'}}}return {paymentIntent:{status:'processing'}}}})`,
-      }),
-    );
+    await require('./offline-sdk.cjs')(a);
     const url = '/checkout/success?orderId=' + order.id;
     await go(url + '&redirect_status=succeeded');
     await main.getByText('Checking payment status').waitFor();
@@ -153,6 +148,7 @@ const base = 'http://127.0.0.1:35022';
     const pay = main.getByRole('button', { name: 'Pay $20.00' });
     await pay.click();
     await a.getByText('Fixture decline').first().waitFor();
+    await require('./offline-sdk.cjs').checkKey(a);
     assert.equal(await a.evaluate(() => window.returnPath), base + url);
     await pay.press('Enter');
     await main.getByText('Checking payment status').waitFor();
@@ -231,6 +227,12 @@ const base = 'http://127.0.0.1:35022';
     await go(url);
     await main.getByRole('button', { name: /Sign in|重新登录/ }).waitFor();
     assert.ok(!(await main.innerText()).includes(key));
+    await main.getByRole('button', { name: /Sign in|重新登录/ }).click();
+    await a.locator('#login-email').fill(email);
+    await a.locator('#login-password').fill(password);
+    await a.locator('form:has(#login-email) button[type=submit]').click();
+    await main.getByText(key, { exact: false }).waitFor();
+    assert.equal(new URL(a.url()).searchParams.get('orderId'), order.id);
     console.log(
       'forged success ignored, frozen resume → simulated SDK → late settlement, B preserved, empty refresh, missing ID, mobile retry, expired session',
     );

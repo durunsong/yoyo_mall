@@ -8,8 +8,9 @@ import { applyStripePaymentTransition } from '@/lib/payments/apply-stripe-transi
 import { POST as confirm } from './confirm/route';
 import { POST as webhook } from './webhook/route';
 jest.mock('@/lib/auth', () => ({ auth: jest.fn() }));
+let mockSignature = 'fixture';
 jest.mock('next/headers', () => ({
-  headers: async () => new Headers({ 'stripe-signature': 'fixture' }),
+  headers: async () => new Headers({ 'stripe-signature': mockSignature }),
 }));
 jest.mock('@/lib/stripe', () => ({
   confirmPayment: jest.fn(),
@@ -224,5 +225,54 @@ suite('payment transaction and entry points', () => {
     (verifyWebhookSignature as jest.Mock).mockReturnValue({ success: false });
     expect((await webhook(post({}))).status).toBe(400);
     expect((await read()).status).toBe('PENDING');
+  });
+  it('checks local SDK signatures and replays a valid event once without a live channel or consent', async () => {
+    const { id, read } = await fixture();
+    const payment = await read();
+    const body = {
+      type: 'payment_intent.succeeded',
+      created: 1710000000,
+      data: {
+        object: {
+          id,
+          status: 'succeeded',
+          amount: 900,
+          amount_received: 900,
+          currency: 'usd',
+          metadata: { orderId: payment.orderId },
+        },
+      },
+    };
+    const secret = randomUUID();
+    process.env.STRIPE_WEBHOOK_SECRET = secret;
+    process.env.STRIPE_SECRET_KEY = 'offline-only';
+    const actual =
+      jest.requireActual<typeof import('@/lib/stripe')>('@/lib/stripe');
+    const verify = verifyWebhookSignature as jest.Mock;
+    try {
+      mockSignature = actual.stripe!.webhooks.generateTestHeaderString({
+        payload: JSON.stringify(body),
+        secret,
+      });
+      verify.mockImplementation(actual.verifyWebhookSignature);
+      const events = await prisma.shoppingEvent.count();
+      expect((await webhook(post({ ...body, created: 1 }))).status).toBe(400);
+      expect((await read()).status).toBe('PENDING');
+      for (let attempt = 0; attempt < 2; attempt++)
+        expect((await webhook(post(body))).status).toBe(200);
+      expect(await read()).toMatchObject({
+        status: 'COMPLETED',
+        order: {
+          couponRedemption: { coupon: { usageCount: 1 } },
+          items: [{ reservationStatus: 'COMMITTED' }],
+        },
+      });
+      expect(await prisma.shoppingEvent.count()).toBe(events);
+    } finally {
+      verify.mockReset();
+      mockSignature = 'fixture';
+      delete process.env.STRIPE_SECRET_KEY;
+      process.env.STRIPE_WEBHOOK_SECRET = 'test-only';
+    }
   });
 });
