@@ -4,7 +4,7 @@
 
 ## 集成版本
 
-[验收代码与脚本 `14210984c73c2b49adf170855b664cf328d5571c`](https://github.com/durunsong/yoyo_mall/commit/14210984c73c2b49adf170855b664cf328d5571c) 对应 [PR #52](https://github.com/durunsong/yoyo_mall/pull/52)。下表记录首轮实测版本。后续同步了[批次索引](../../shopping-fulfillment.md)、#5 和 #10 的归档与文档引用。服务页登录等待的测试修正和最新复跑版本见下文；应用及迁移未变。
+[验收代码与脚本 `14210984c73c2b49adf170855b664cf328d5571c`](https://github.com/durunsong/yoyo_mall/commit/14210984c73c2b49adf170855b664cf328d5571c) 对应 [PR #52](https://github.com/durunsong/yoyo_mall/pull/52)。下表记录首轮实测版本。后续同步了[批次索引](../../shopping-fulfillment.md)、#5 和 #10 的归档与文档引用。服务页登录等待修正及随后发现的历史迁移缺口见下文。最终复跑使用仓库迁移，不以首轮建模结果证明可升级。
 
 目标 `main`：`bd920c7d980e4eabe607c62f9de1fdca589d7f06`。集成提交 `d52e07d46f137fddb6c2332467f3ac35778c1315`，与 `3e8a8072b736b0aecf941bafb67fc062d7d7f396` 树相同，额外包含 #20 两项联调勾选的提交。验收脚本和本记录在 `codex/27-verify-shopping-fulfillment-e2e`。逐项比对远端提交、Git 祖先关系及任务文件，24/24 已纳入，不代表已合入 main。
 
@@ -38,7 +38,7 @@
 ## 复跑与隔离
 
 - 使用独立、无 dotenv 配置的工作树。本次 Node 22.23.2、pnpm 9.15.9、Next.js 16.3.3、Prisma 5.22、Python 3.9、Docker 本机 Unix socket，已有本机镜像 `postgres:18.1-alpine3.23`、Playwright 1.62.1 和 Chrome。Playwright 由隔离工具环境通过 `NODE_PATH` 提供，未写入商城依赖。先用 `node -e "require('playwright')"` 检查可解析性。端口见 [batch.py](../../../tests/e2e/batch.py) 的 CASES，运行前须空闲。
-- 在项目根按下列顺序运行。每次新建仅本机映射的临时数据库容器，使用空库建模并补无规格购物车的部分唯一索引，不连接既有数据库。Jest 及浏览器分别用新的分库；准备两账户、管理员、旧单、两地址、不同市场/运区、普通/预售/不跟踪及多规格库存、限额券与零评价商品按场景分开建。测试登录使用随机值，浏览器走本机生产构建；未配置真实收款、邮件服务。命令退出时关闭服务，停止并核对本批容器已移除。异常中断时只检查日志 `Isolated batch` 对应的本次容器；不得操作共享数据库。
+- 在项目根按下列顺序运行。每次新建仅本机映射的临时数据库容器，重放仓库迁移，核对模型差异和无规格购物车的部分唯一索引，不连接既有数据库。Jest 及浏览器分别用新的分库；准备两账户、管理员、旧单、两地址、不同市场/运区、普通/预售/不跟踪及多规格库存、限额券与零评价商品按场景分开建。测试登录使用随机值，浏览器走本机生产构建；未配置真实收款、邮件服务。命令退出时关闭服务，停止并核对本批容器已移除。异常中断时只检查日志 `Isolated batch` 对应的本次容器；不得操作共享数据库。
 
 ```sh
 pnpm install --offline --frozen-lockfile --ignore-scripts
@@ -47,7 +47,7 @@ python3 tests/e2e/batch.py --early-paid
 python3 tests/e2e/batch.py
 ```
 
-局部重跑可选 `--only variant recovery` 或 `--only jest`。两轮全量各执行 `pnpm exec prisma db push --skip-generate`、`pnpm build`、`pnpm exec jest --runInBand --silent` 及分库命令、`pnpm exec next start` 与对应 `node tests/e2e/*.cjs`（reserve、variant 预加载 `tsx/cjs`）。**两轮均退出 0**，早收款批次 `36c8ffe7f2d1`，晚收款批次 `6b9e5593bcc2`，各 180 项 Jest 和 18 组浏览器入口，均输出 `Cleaned batch`。全量 Jest 首个分库 117 项通过，另外 63 项受分库开关保护，随后逐库跑完 6+6+9+8+1+3+4+3+5+5+3+5+3+1+1，非重复相加。仅验证临时库与本地构建，不等同于存量生产库升级演练。
+局部重跑可选 `--only variant recovery` 或 `--only jest`。首轮两种时序各执行 `pnpm exec prisma db push --skip-generate`、`pnpm build`、`pnpm exec jest --runInBand --silent` 及分库命令、`pnpm exec next start` 与对应 `node tests/e2e/*.cjs`（reserve、variant 预加载 `tsx/cjs`）。**两轮均退出 0**，早收款批次 `36c8ffe7f2d1`，晚收款批次 `6b9e5593bcc2`，各 180 项 Jest 和 18 组浏览器入口，均输出 `Cleaned batch`。全量 Jest 首个分库 117 项通过，另外 63 项受分库开关保护，随后逐库跑完 6+6+9+8+1+3+4+3+5+5+3+5+3+1+1，非重复相加。仅验证临时库与本地构建，不等同于存量生产库升级演练。
 
 ## 2026-12-29 归档与迁移预演
 
@@ -67,6 +67,14 @@ python3 tests/e2e/batch.py
 [集成起点](https://github.com/durunsong/yoyo_mall/commit/e891af02bd2ed7b10e2e516c39d162646e665849) 先收款轮通过，后收款轮中 `/admin/footer-config` 导航被登录触发的 `/en-US` 刷新打断。仅等待购物车响应无法证明页面刷新已结束。合入 [#9 测试修正](https://github.com/durunsong/yoyo_mall/commit/337ad1e83c0d2ba280ea9a2461736f2752c6d19d) 后，[服务页测试](../../../tests/e2e/store-service.cjs) 等待主框架导航、DOM 就绪和购物车成功，不以固定延时或重试规避失败。与 `1421098` 相比，除文档外只改变该脚本。
 
 在这两个提交的合并工作树分别执行 `python3 tests/e2e/batch.py` 和 `python3 tests/e2e/batch.py --early-paid`。两轮均通过生产构建、分库 Jest 180 例及 18 组 Chrome，临时容器均已移除。管理员登录后能打开服务配置，未审联系信息仍不可见；双标签同单、扣减一次、签收首评和 20 + 20 + 60 全退结果不变。仍使用测试政策与支付替身，不替代正式审批和 Stripe 通知。
+
+## 2026-12-29 重放仓库历史与备份恢复
+
+- 目标 `main` 为 `2de43d896c00ea96e266d2e6b32ffbc33f57cc63`。原集成 `16cfe0b` 改用真实迁移后，`python3 tests/e2e/batch.py --only reserve` 失败：P3018，报价迁移引用的 `market_configs` 不存在。原 10 条迁移和当前主线模型相差 9 张表、31 列等。此前按模型建库的通过结果不能证明迁移可重放。
+- 本次纳入 [#35 基线补丁](https://github.com/durunsong/yoyo_mall/commit/ecea2bc65ffae122809b7ef72d2a49472b9d956b)，[6 组拒绝路径和历史数据保护](../track-order-line-reservations/tasks.md) 已单测。[集成代码与脚本](https://github.com/durunsong/yoyo_mall/commit/431cc28bf3844f38d863b57e74e44159bdff183c) 在本地一次性 PostgreSQL 18.1 从空库执行 `pnpm db:migrate:deploy`，不再以 `db push` 或手工补索引绕过迁移。对 `pg_indexes` 断言无规格购物车部分唯一索引；`prisma migrate diff --script` 仅比较输出，保留 `products_brandId_fkey`、`products.brandId`、`brands`、`notification_templates`、`UserTargetType`，不执行清理 SQL。有额外差异即失败。
+- 单独演练升级：先重放主线 10 条，补基线至 11 条，插入 1 用户、1 市场、8 张订单及各 1 条明细、支付和物流，`pg_dump -Fc` 备份。`git merge-tree --write-tree` 依次模拟 #35 → #31 → #32 → #33 → #37 → #36 → #38–#48 → #34 → #49–#52，各步以对应模型和迁移目录执行待迁移、比对迁移登记及上述差异。最终共 24 条成功，重复 `migrate deploy` 无待应用，`migrate status` 为最新。6 表 34 行所有原值保持，新列为 NULL 或预期的 `resumedPayment=false`。`pg_restore -e` 到另一空库，34 行、11 条迁移登记、原索引及基线差异一致。另从完整主线模型合成库插入相同数据，再应用全部 14 个增量：原字段保持、索引存在、模型无差异，重复执行无待应用。
+- `python3 tests/e2e/batch.py`（`54bfcb4978c1`，后收款）与 `python3 tests/e2e/batch.py --early-paid`（`89838dcd8c94`，先收款）各退出 0。每轮均重放 24 条迁移，生产构建、分库 Jest 117 + 63 和 18 组 Chrome 通过。同单 140 − 40 = 100 美元，双标签只核销一次，发货签收和首评完成，20 + 20 + 60 退清。隔离容器均清理。`pnpm type-check`、`pnpm lint:check`（0 错误，265 警告）、`pnpm exec prisma validate`、`node scripts/check-storefront-i18n.cjs`（两语言 520 处调用）通过。
+- 上述是隔离环境的模拟订单和支付，不代表已有生产数据可直接迁移。生产升级不在本批内；正式政策、核实联系渠道、Stripe 测试通知和退款仍待验，任务 5.1 保持开放。
 
 ## 跨项断言与结果
 
