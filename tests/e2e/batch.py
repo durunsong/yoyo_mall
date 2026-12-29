@@ -30,6 +30,28 @@ def docker(*args, **kwargs):
     return sp.check_output(['docker', *args], text=True, **kwargs).strip()
 
 
+def check_schema(container, env):
+    # Prisma ignores partial indexes. Check the invariant independently of the model diff.
+    index = docker('exec', container, 'psql', '-XAt', '-U', 'postgres', '-d', 'shopping_template', '-c',
+                   "SELECT indexdef FROM pg_indexes WHERE schemaname='public' AND tablename='cart_items' "
+                   "AND indexname='cart_items_no_variant_key'")
+    if 'UNIQUE INDEX' not in index or '("userId", "productId") WHERE ("variantId" IS NULL)' not in index:
+        raise RuntimeError('Missing unique cart index for items without variants')
+    schema = 'prisma/schema.prisma'
+    diff = sp.check_output(['pnpm', 'exec', 'prisma', 'migrate', 'diff', '--from-schema-datasource', schema,
+                            '--to-schema-datamodel', schema, '--script'], env=env, text=True)
+    # Compare only. Never execute cleanup SQL for retired objects retained by main.
+    retained = {
+        'ALTER TABLE "products" DROP CONSTRAINT "products_brandId_fkey";',
+        'ALTER TABLE "products" DROP COLUMN "brandId";',
+        'DROP TABLE "brands";', 'DROP TABLE "notification_templates";', 'DROP TYPE "UserTargetType";',
+    }
+    changes = {line for line in diff.splitlines() if line and not line.startswith('--')}
+    if changes != retained:
+        raise RuntimeError(f'Unexpected migration drift: {changes ^ retained}')
+    print('PASS migration history, retained legacy objects and cart index', flush=True)
+
+
 def browser(db, env):
     port, script = CASES[db]
     url = f"http://{'localhost' if db == 'guest' else LOCAL}:{port}"
@@ -92,9 +114,8 @@ def run(only, early_paid):
             docker('exec', container, 'createdb', '-U', 'postgres', '-T', template, name)
         create('shopping_template')
         env['DATABASE_URL'] = base + 'shopping_template'
-        sp.run(['pnpm', 'exec', 'prisma', 'db', 'push', '--skip-generate'], env=env, check=True)
-        sql = Path('prisma/migrations/20261228000100_unique_cart_without_variant/migration.sql').read_text()
-        docker('exec', '-i', container, 'psql', '-v', 'ON_ERROR_STOP=1', '-U', 'postgres', '-d', 'shopping_template', input=sql)
+        sp.run(['pnpm', 'db:migrate:deploy'], env=env, check=True)
+        check_schema(container, env)
         sp.run(['pnpm', 'build'], env=env, check=True)
         def prepare(db, slow=False):
             name = f'yoyo_{db}_test'
