@@ -6,6 +6,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { useRouter } from 'next/navigation';
 import { useStaticTranslations } from '@/hooks/use-i18n';
 import { useSession } from 'next-auth/react';
 import {
@@ -41,7 +42,6 @@ import {
   Star,
   StarOff,
   Loader2,
-  Edit,
   Trash2,
   CheckCircle,
   MessageSquare,
@@ -80,6 +80,8 @@ interface ProductReviewsProps {
 
 export function ProductReviews({ productId }: ProductReviewsProps) {
   const { t, locale } = useStaticTranslations('product');
+  const router = useRouter();
+  const [revision, setRevision] = useState(0);
   const { data: session } = useSession();
   const [reviews, setReviews] = useState<Review[]>([]);
   const [statistics, setStatistics] = useState<Statistics | null>(null);
@@ -101,7 +103,7 @@ export function ProductReviews({ productId }: ProductReviewsProps) {
   });
 
   // 加载评价列表
-  const fetchReviews = async () => {
+  const fetchReviews = async (signal: AbortSignal) => {
     try {
       setLoading(true);
 
@@ -116,10 +118,11 @@ export function ProductReviews({ productId }: ProductReviewsProps) {
       }
 
       const response = await fetch(
-        `/api/products/${productId}/reviews?${params}`,
+        `/api/products/${productId}/reviews?${params}`, { signal },
       );
       const data = await response.json();
 
+      if (signal.aborted) return;
       if (data.success) {
         setReviews(data.data.reviews);
         setStatistics(data.data.statistics);
@@ -128,16 +131,27 @@ export function ProductReviews({ productId }: ProductReviewsProps) {
         toast.error(t('feedback.loadFailed'));
       }
     } catch (error) {
+      if (signal.aborted) return;
       console.error('Failed to fetch reviews:', error);
       toast.error(t('feedback.loadFailed'));
     } finally {
-      setLoading(false);
+      if (!signal.aborted) setLoading(false);
     }
   };
 
   useEffect(() => {
-    fetchReviews();
-  }, [productId, ratingFilter, sortBy, page]);
+    const controller = new AbortController();
+    fetchReviews(controller.signal);
+    return () => controller.abort();
+  }, [productId, ratingFilter, sortBy, page, revision]);
+
+  const refresh = () => {
+    setPage(1);
+    setRatingFilter('all');
+    setSortBy('createdAt');
+    setRevision(r => r + 1);
+    router.refresh();
+  };
 
   // 提交评价
   const handleSubmitReview = async () => {
@@ -157,7 +171,11 @@ export function ProductReviews({ productId }: ProductReviewsProps) {
       const response = await fetch(`/api/products/${productId}/reviews`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(reviewForm),
+        body: JSON.stringify({
+          rating: reviewForm.rating,
+          title: reviewForm.title.trim() || undefined,
+          content: reviewForm.content.trim() || undefined,
+        }),
       });
 
       const data = await response.json();
@@ -166,7 +184,7 @@ export function ProductReviews({ productId }: ProductReviewsProps) {
         toast.success(t('feedback.sent'));
         setShowReviewForm(false);
         setReviewForm({ rating: 5, title: '', content: '' });
-        fetchReviews();
+        refresh();
       } else {
         toast.error(t('feedback.submitFailed'));
       }
@@ -191,7 +209,7 @@ export function ProductReviews({ productId }: ProductReviewsProps) {
 
       if (data.success) {
         toast.success(t('feedback.deleted'));
-        fetchReviews();
+        refresh();
       } else {
         toast.error(t('feedback.deleteFailed'));
       }
@@ -213,6 +231,8 @@ export function ProductReviews({ productId }: ProductReviewsProps) {
         {[1, 2, 3, 4, 5].map(star => (
           <button
             key={star}
+            aria-label={t('feedback.stars', { count: star })}
+            aria-pressed={interactive ? star === rating : undefined}
             type="button"
             onClick={() =>
               interactive && setReviewForm({ ...reviewForm, rating: star })
@@ -307,8 +327,8 @@ export function ProductReviews({ productId }: ProductReviewsProps) {
 
       {/* 筛选和排序 */}
       <div className="flex gap-4">
-        <Select value={ratingFilter} onValueChange={setRatingFilter}>
-          <SelectTrigger className="w-[150px]">
+        <Select value={ratingFilter} onValueChange={value => { setRatingFilter(value); setPage(1); }}>
+          <SelectTrigger aria-label={t('feedback.filter')} className="w-[150px]">
             <SelectValue placeholder={t('feedback.filter')} />
           </SelectTrigger>
           <SelectContent>
@@ -321,8 +341,8 @@ export function ProductReviews({ productId }: ProductReviewsProps) {
           </SelectContent>
         </Select>
 
-        <Select value={sortBy} onValueChange={setSortBy}>
-          <SelectTrigger className="w-[150px]">
+        <Select value={sortBy} onValueChange={value => { setSortBy(value); setPage(1); }}>
+          <SelectTrigger aria-label={t('feedback.sort')} className="w-[150px]">
             <SelectValue placeholder={t('feedback.sort')} />
           </SelectTrigger>
           <SelectContent>
@@ -339,7 +359,7 @@ export function ProductReviews({ productId }: ProductReviewsProps) {
         <Card>
           <CardContent className="py-12 text-center text-gray-500">
             <MessageSquare className="mx-auto h-12 w-12 text-gray-400" />
-            <p className="mt-4">{t('feedback.none')}</p>
+            <p className="mt-4">{ratingFilter === 'all' ? t('noReviewsYet') : t('feedback.none')}</p>
           </CardContent>
         </Card>
       ) : (

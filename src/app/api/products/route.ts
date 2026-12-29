@@ -1,3 +1,4 @@
+import { published, reviewStats } from '@/lib/server/reviews';
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { auth } from '@/lib/auth';
@@ -157,10 +158,11 @@ export async function GET(request: NextRequest) {
             select: { quantity: true, reservedQuantity: true },
           },
           reviews: {
+            where: published,
             select: { rating: true },
           },
           _count: {
-            select: { reviews: true },
+            select: { reviews: { where: published } },
           },
         },
         orderBy: { [query.sortBy]: query.sortOrder },
@@ -171,11 +173,10 @@ export async function GET(request: NextRequest) {
     ]);
 
     // 处理商品数据
+    const stats = await reviewStats(products.map(p => p.id));
     const formattedProducts = products.map(product => ({
       ...product,
-      averageRating: product.reviews.length > 0
-        ? product.reviews.reduce((acc, review) => acc + review.rating, 0) / product.reviews.length
-        : 0,
+      averageRating: stats.get(product.id)!.averageRating,
       reviewCount: product._count.reviews,
       availableQuantity: product.inventory
         ? product.inventory.quantity - product.inventory.reservedQuantity
