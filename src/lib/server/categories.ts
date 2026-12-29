@@ -24,7 +24,7 @@ export async function getTopCategories(limit = 8): Promise<CategorySummary[]> {
     where: { isActive: true },
     include: {
       _count: {
-        select: { products: true },
+        select: { products: { where: { status: 'PUBLISHED' } } },
       },
     },
     orderBy: [
@@ -42,20 +42,21 @@ export async function getTopCategories(limit = 8): Promise<CategorySummary[]> {
 }
 
 export async function getActiveCategories(): Promise<CategorySummary[]> {
-  try {
-    const categories = await prisma.category.findMany({
-      where: { isActive: true },
-      include: {
-        _count: {
-          select: { products: true },
-        },
-      },
-      orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }],
-    });
-
-    return categories.map(mapCategory);
-  } catch (error) {
-    console.warn('[catalog] Falling back to an empty category list:', error);
-    return [];
+  const categories = await prisma.category.findMany({
+    where: { isActive: true },
+    include: { _count: { select: { products: { where: { status: 'PUBLISHED' } } } } },
+    orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }, { id: 'asc' }],
+  });
+  const byId = new Map(categories.map(c => [c.id, c]));
+  const counts = new Map<string, number>();
+  for (const category of categories) {
+    const visited = new Set<string>();
+    let node: typeof category | undefined = category;
+    while (node && !visited.has(node.id)) {
+      visited.add(node.id);
+      counts.set(node.id, (counts.get(node.id) ?? 0) + category._count.products);
+      node = node.parentId ? byId.get(node.parentId) : undefined;
+    }
   }
+  return categories.map(c => ({ ...mapCategory(c), productCount: counts.get(c.id) ?? 0 }));
 }

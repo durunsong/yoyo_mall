@@ -28,3 +28,10 @@ describe('buildProductSearchHref', () => {
     expect(buildProductSearchHref('')).toBe('/products');
   });
 });
+
+it('keeps stock, price and category in a shared URL and clears filters individually', () => {
+  const pathname = '/products';
+  const currentSearch = 'category=c&minPrice=0&maxPrice=25&inStock=1&page=3&limit=1';
+  expect(buildProductQueryString({ pathname, currentSearch, overrides: { page: 2 } })).toBe('/products?category=c&minPrice=0&maxPrice=25&inStock=1&page=2&limit=1');
+  expect(buildProductQueryString({ pathname, currentSearch, overrides: { minPrice: null, inStock: false, page: 1 } })).toBe('/products?category=c&maxPrice=25&limit=1');
+});

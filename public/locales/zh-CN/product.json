@@ -1,4 +1,8 @@
 {
+  "applyFilters": "应用筛选",
+  "inStockOnly": "仅看有货",
+  "invalidCategory": "分类已失效，请清除筛选后查看其他商品。",
+  "retryCatalog": "商品加载失败，点击重试",
   "chooseVariant": "选择规格",
   "optionChanged": "所选规格已不可购买，请重新选择。",
   "missingImage": "暂无商品图片",
@@ -153,6 +157,9 @@
   "priceLowToHigh": "价格从低到高",
   "priceHighToLow": "价格从高到低",
   "highestRated": "评分最高",
+  "nameAscending": "名称 A–Z",
+  "nameDescending": "名称 Z–A",
+  "oldest": "最早上架",
   "newest": "最新上架",
   "productImage": "商品图片",
   "outOfStock": "暂时缺货",

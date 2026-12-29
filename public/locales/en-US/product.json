@@ -1,4 +1,8 @@
 {
+  "applyFilters": "Apply filters",
+  "inStockOnly": "In stock only",
+  "invalidCategory": "This category is unavailable. Clear the filters to view other products.",
+  "retryCatalog": "Unable to load products. Retry",
   "chooseVariant": "Choose an option",
   "optionChanged": "This option is no longer available. Choose another.",
   "missingImage": "Image unavailable",
@@ -153,6 +157,9 @@
   "priceLowToHigh": "Price: Low to High",
   "priceHighToLow": "Price: High to Low",
   "highestRated": "Highest Rated",
+  "nameAscending": "Name A–Z",
+  "nameDescending": "Name Z–A",
+  "oldest": "Oldest",
   "newest": "Newest",
   "productImage": "Product Image",
   "outOfStock": "Out of Stock",
