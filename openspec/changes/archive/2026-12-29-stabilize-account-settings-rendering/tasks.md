@@ -33,3 +33,10 @@
 - AC2：旧请求迟到、用户 ID 不匹配、失败和重试均已运行。以本地生产构建打开 `/account/settings`，在隔离 Chrome 中模拟慢会话和首次资料 503，中文及英文均通过 Tab 聚焦和 Enter 重试，仅展示当前用户信息。未连接真实账户服务。
 - AC3：条件 Hook 由退出码 0 变为 1，合法对照为 0。`pnpm lint:check` 前后 `git diff` 字节一致，0 错误、294 条存量警告，未进行全仓自动修复。
 - `pnpm exec jest --runInBand --silent` 31 套件 58 用例通过；`pnpm type-check`、`pnpm build` 通过。购物与履约端到端验收归 #27。
+
+## Main verification · 2026-12-29
+
+- [PR #29](https://github.com/durunsong/yoyo_mall/pull/29) 合入 [main · 71e34de](https://github.com/durunsong/yoyo_mall/commit/71e34dee2f2aa1a18ec5154fde7738982121bac2)，第二父提交为 `durunsong/yoyo_mall:codex/10-stabilize-account-settings-rendering` 的 `35c0b78215f5c5e73ad28f19bb7921c2723319c9`。复验直接检出该合入提交，使用 Node 22.23.2、pnpm 9.15.9 和一次性 PostgreSQL 18.1，未读写线上数据。
+- AC1、AC2：[页面回归](https://github.com/durunsong/yoyo_mall/blob/71e34dee2f2aa1a18ec5154fde7738982121bac2/src/app/account/settings/page.test.tsx) 通过。Chrome 打开 `/account/settings`，拦截会话请求直至出现加载状态，首次资料返回 503；中文、英文均能用 Tab 定位重试按钮，Enter 后第二次请求显示当前用户邮箱，页面错误为零。使用模拟会话与资料响应，不代表真实账户服务联调。
+- AC3：[Hook 正反例](https://github.com/durunsong/yoyo_mall/blob/71e34dee2f2aa1a18ec5154fde7738982121bac2/src/app/account/settings/hooks-lint.test.ts) 通过。`pnpm lint:check` 为 0 错误、286 警告，前后 `git diff` 均为空。
+- `pnpm build`、`pnpm type-check` 通过。`pnpm exec jest --runInBand --silent` 在购物车库通过 86 例；切换币种专库运行 `currency.integration` 补齐另 6 例，共 92 例。`node tests/e2e/cart-sync.cjs` 双标签回归通过，临时库已清理。批次全流程仍归 [#27](https://github.com/durunsong/yoyo_mall/issues/27)。
