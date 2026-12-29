@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { Prisma } from '@prisma/client';
 import { auth } from '@/lib/auth';
 import { prisma } from '@/lib/prisma';
+import { requiresHold, reserveLine, StockUnavailable } from '@/lib/payments/reservations';
 import { isCheckoutAmount } from '@/lib/payments/stripe-transition';
 import { CouponError, validateCouponAndCalculateDiscount } from '@/lib/coupon';
 import {
@@ -362,14 +363,13 @@ export async function POST(request: NextRequest) {
       }
 
       // 检查库存
-      const inventory = variant?.inventory || product.inventory;
+      const inventory = variant ? variant.inventory : product.inventory;
       const availableQuantity = inventory
         ? inventory.quantity - inventory.reservedQuantity
         : 0;
 
       if (
-        product.trackInventory &&
-        !product.allowOutOfStock &&
+        requiresHold(product) &&
         availableQuantity < item.quantity
       ) {
         return NextResponse.json(
@@ -391,8 +391,6 @@ export async function POST(request: NextRequest) {
 
       validatedItems.push({
         ...item,
-        trackInventory: product.trackInventory,
-        allowOutOfStock: product.allowOutOfStock,
         unitPrice: actualPrice,
         totalPrice: lineTotal,
         productSnapshot: {
@@ -540,9 +538,10 @@ export async function POST(request: NextRequest) {
           },
         });
 
-        // 创建订单项目
-        await tx.orderItem.createMany({
-          data: validatedItems.map(item => ({
+        const lines: Prisma.OrderItemCreateManyInput[] = [];
+        for (const item of validatedItems) {
+          const reservation = await reserveLine(tx, item);
+          lines.push({
             orderId: newOrder.id,
             productId: item.productId,
             variantId: item.variantId,
@@ -550,44 +549,10 @@ export async function POST(request: NextRequest) {
             unitPrice: item.unitPrice,
             totalPrice: item.totalPrice,
             productSnapshot: item.productSnapshot,
-          })),
-        });
-
-        // 预留库存
-        for (const item of validatedItems) {
-          if (item.trackInventory && !item.allowOutOfStock) {
-            const inventory = item.variantId
-              ? await tx.inventory.findUnique({
-                  where: { variantId: item.variantId },
-                })
-              : await tx.inventory.findUnique({
-                  where: { productId: item.productId },
-                });
-
-            if (
-              !inventory ||
-              inventory.quantity - inventory.reservedQuantity < item.quantity
-            ) {
-              throw new Error('INSUFFICIENT_STOCK');
-            }
-
-            if (item.variantId) {
-              await tx.inventory.updateMany({
-                where: { variantId: item.variantId },
-                data: {
-                  reservedQuantity: { increment: item.quantity },
-                },
-              });
-            } else {
-              await tx.inventory.updateMany({
-                where: { productId: item.productId },
-                data: {
-                  reservedQuantity: { increment: item.quantity },
-                },
-              });
-            }
-          }
+            ...reservation,
+          });
         }
+        await tx.orderItem.createMany({ data: lines });
 
         return newOrder;
       },
@@ -642,12 +607,12 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    if (error instanceof Error && error.message === 'INSUFFICIENT_STOCK') {
+    if (error instanceof StockUnavailable) {
       return NextResponse.json(
         {
           success: false,
-          error: 'INSUFFICIENT_STOCK',
-          message: '库存刚刚发生变化，请刷新后重试',
+          error: error.code,
+          message: '商品或库存刚刚发生变化，请刷新后重试',
         },
         { status: 409 },
       );
