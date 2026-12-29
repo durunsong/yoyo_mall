@@ -264,7 +264,7 @@ export default function ProductsPage() {
     try {
       setLoading(true);
       const payload = await requestJson<ApiResponse<Product[]>>(
-        '/api/products?limit=100',
+        '/api/products?limit=100&scope=admin',
         { cache: 'no-store' },
         '加载商品列表失败',
       );

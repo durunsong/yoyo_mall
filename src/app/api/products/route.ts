@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
+import { auth } from '@/lib/auth';
+import { isAdmin } from '@/lib/authz';
 import { prisma } from '@/lib/prisma';
 import { revalidateProductPages } from '@/lib/server/revalidate';
 
@@ -75,6 +77,16 @@ export async function GET(request: NextRequest) {
     if (searchParams.has('maxPrice')) rawQuery.maxPrice = searchParams.get('maxPrice');
     
     const query = productQuerySchema.parse(rawQuery);
+    const management = searchParams.get('scope') === 'admin';
+    if (management) {
+      const session = await auth();
+      if (!session?.user?.id) {
+        return NextResponse.json({ success: false, error: 'UNAUTHORIZED' }, { status: 401 });
+      }
+      if (!isAdmin(session.user.role)) {
+        return NextResponse.json({ success: false, error: 'FORBIDDEN' }, { status: 403 });
+      }
+    }
 
     // 如果指定了分类，获取该分类及其所有子分类的ID列表
     let categoryIds: string[] = [];
@@ -112,7 +124,8 @@ export async function GET(request: NextRequest) {
         } : {},
         // 分类筛选（包含该分类及其所有子分类）
         categoryIds.length > 0 ? { categoryId: { in: categoryIds } } : {},
-        // 状态筛选
+        // 显式筛选与公开范围求交，列表和计数使用同一条件。
+        management ? {} : { status: 'PUBLISHED' },
         query.status ? { status: query.status } : {},
         // 价格范围筛选
         query.minPrice !== undefined || query.maxPrice !== undefined ? {
@@ -195,7 +208,7 @@ export async function GET(request: NextRequest) {
           max: query.maxPrice,
         },
       },
-    });
+    }, management ? { headers: { 'Cache-Control': 'private, no-store' } } : undefined);
   } catch (error) {
     console.error('获取商品列表失败:', error);
 
