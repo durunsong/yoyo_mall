@@ -1,5 +1,6 @@
 'use client';
 
+import { useFooterConfig } from '@/hooks/use-footer-config';
 import { formatCurrency } from '@/lib/currency';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
@@ -64,6 +65,8 @@ export default function OrderDetailPage() {
   const router = useRouter();
   const params = useParams<{ id: string }>();
   const { data: session, status: sessionStatus } = useSession();
+  const { data: footer } = useFooterConfig();
+  const contact = footer?.contacts.find(row => ['email', 'phone'].includes(row.type));
   const { t, locale } = useStaticTranslations('orders');
   const orderId = typeof params?.id === 'string' ? params.id : '';
   const query = useSearchParams()?.toString();
@@ -191,10 +194,13 @@ export default function OrderDetailPage() {
             <Card>
               <CardHeader><CardTitle className="flex items-center gap-2"><Truck className="h-5 w-5" />{t('detail.shipmentTitle')}</CardTitle></CardHeader>
               <CardContent className="space-y-3 text-sm">
-                {order.shipments.map((shipment) => <div key={shipment.id} className="flex flex-wrap justify-between gap-2"><span>{t(`detail.shipmentStatus.${shipment.status.toLowerCase()}`)}</span><span className="text-muted-foreground">{shipment.carrier || ''}{shipment.trackingNumber ? ` · ${shipment.trackingNumber}` : ''}</span></div>)}
+                {order.shipments.map((shipment) => <div key={shipment.id} className="flex flex-wrap justify-between gap-2"><span>{t(`detail.shipmentStatus.${shipment.status.toLowerCase()}`)}</span><span className="text-muted-foreground">{shipment.carrier || ''}{shipment.trackingNumber ? ` · ${shipment.trackingNumber}` : t('detail.noTracking')}</span></div>)}
               </CardContent>
             </Card>
-          ) : null}
+          ) : ['SHIPPED','DELIVERED'].includes(order.status) ? <p>{t('detail.noTracking')}</p> : null}
+          {contact ? <a className="inline-flex py-3 underline" href={contact.type === 'email' ? `mailto:${contact.value}?subject=${encodeURIComponent(order.orderNumber)}` : `tel:${contact.value}`}>
+            {t('detail.contactOrder')} · {order.orderNumber}
+          </a> : <p className="text-muted-foreground text-sm">{t('detail.noContact')}</p>}
         </div>
 
         <Card className="h-fit lg:sticky lg:top-24">

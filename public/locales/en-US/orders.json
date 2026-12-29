@@ -47,6 +47,9 @@
     "cancelOrder": "Cancel Order"
   },
   "detail": {
+    "noTracking": "Tracking number unavailable",
+    "contactOrder": "Contact support about order",
+    "noContact": "No verified support channel is available.",
     "title": "Order Details",
     "itemsTitle": "Items",
     "legacy": "No snapshot: showing the current address book entry.",

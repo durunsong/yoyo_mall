@@ -26,12 +26,14 @@ export async function sendEmail({
   html,
   text,
   from = DEFAULT_FROM,
+  idempotencyKey,
 }: {
   to: string | string[];
   subject: string;
   html: string;
   text?: string;
   from?: string;
+  idempotencyKey?: string;
 }) {
   if (!resend) {
     return {
@@ -47,7 +49,8 @@ export async function sendEmail({
       subject,
       html,
       text,
-    });
+    }, idempotencyKey ? { idempotencyKey } : undefined);
+    if (result.error) return { success: false, error: result.error.message };
 
     return {
       success: true,

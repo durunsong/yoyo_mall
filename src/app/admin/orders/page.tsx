@@ -43,7 +43,6 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
-import { Label } from '@/components/ui/label';
 import {
   Search,
   Eye,
@@ -53,7 +52,6 @@ import {
   XCircle,
   Clock,
   DollarSign,
-  Loader2,
   FileText,
 } from 'lucide-react';
 import { toast } from 'sonner';
@@ -66,6 +64,7 @@ import { OrdersPageSkeleton } from '@/components/admin/admin-skeleton';
 
 // 订单接口定义
 interface Order {
+  payments: { status: string }[];
   id: string;
   orderNumber: string;
   userId: string;
@@ -110,9 +109,6 @@ export default function OrdersPage() {
   const [selectedOrder, setSelectedOrder] = useState<Order | null>(null);
   const [selectedOrders, setSelectedOrders] = useState<string[]>([]);
   const [isDetailDialogOpen, setIsDetailDialogOpen] = useState(false);
-  const [isUpdateStatusDialogOpen, setIsUpdateStatusDialogOpen] = useState(false);
-  const [newStatus, setNewStatus] = useState<Order['status']>('PENDING');
-  const [updating, setUpdating] = useState(false);
   const [statusCounts, setStatusCounts] = useState({
     all: 0,
     PENDING: 0,
@@ -175,42 +171,6 @@ useEffect(() => {
     setIsDetailDialogOpen(true);
   };
 
-  // 打开更新状态对话框
-  const handleOpenUpdateStatus = (order: Order) => {
-    setSelectedOrder(order);
-    setNewStatus(order.status);
-    setIsUpdateStatusDialogOpen(true);
-  };
-
-  // 更新订单状态
-  const handleUpdateStatus = async () => {
-    if (!selectedOrder) return;
-
-    try {
-      setUpdating(true);
-      const response = await fetch(`/api/admin/orders/${selectedOrder.id}`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ status: newStatus }),
-      });
-
-      const data = await response.json();
-
-      if (data.success) {
-        toast.success('订单状态更新成功');
-        setIsUpdateStatusDialogOpen(false);
-        fetchOrders();
-      } else {
-        toast.error(data.error || '更新订单状态失败');
-      }
-    } catch (error) {
-      console.error('Failed to update order status:', error);
-      toast.error('更新订单状态失败');
-    } finally {
-      setUpdating(false);
-    }
-  };
-
   // 切换订单选择
   const toggleOrderSelection = (orderId: string) => {
     setSelectedOrders((prev) =>
@@ -237,42 +197,16 @@ useEffect(() => {
     }
 
     try {
+      if (action !== 'cancel' || !confirm('逐单核对支付并取消选中的待付款订单？')) return;
       let successCount = 0;
-      let newStatus: Order['status'] | null = null;
-
-      switch (action) {
-        case 'confirm':
-          newStatus = 'CONFIRMED';
-          break;
-        case 'process':
-          newStatus = 'PROCESSING';
-          break;
-        case 'ship':
-          newStatus = 'SHIPPED';
-          break;
-        case 'deliver':
-          newStatus = 'DELIVERED';
-          break;
-        case 'cancel':
-          if (!confirm(`确定要取消选中的 ${selectedOrders.length} 个订单吗?`)) {
-            return;
-          }
-          newStatus = 'CANCELLED';
-          break;
+      for (const orderId of selectedOrders) {
+        const response = await fetch(`/api/admin/orders/${orderId}`, {
+          method: 'PUT', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ status: 'CANCELLED' }),
+        });
+        if (response.ok) successCount++;
       }
-
-      if (newStatus) {
-        for (const orderId of selectedOrders) {
-          const response = await fetch(`/api/admin/orders/${orderId}`, {
-            method: 'PUT',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ status: newStatus }),
-          });
-          if (response.ok) successCount++;
-        }
-        toast.success(`成功处理 ${successCount} 个订单`);
-      }
-
+      toast.info(`已取消 ${successCount}，待核对 ${selectedOrders.length - successCount}`);
       setSelectedOrders([]);
       fetchOrders();
     } catch (error) {
@@ -427,9 +361,6 @@ useEffect(() => {
                   <BulkActions
                     selectedIds={selectedOrders}
                     actions={[
-                      { label: '批量确认', value: 'confirm', icon: CheckCircle },
-                      { label: '批量发货', value: 'ship', icon: Truck },
-                      { label: '批量完成', value: 'deliver', icon: CheckCircle },
                       { label: '批量取消', value: 'cancel', icon: XCircle, variant: 'destructive' },
                     ]}
                     onAction={handleBulkAction}
@@ -531,13 +462,11 @@ useEffect(() => {
                                 <Eye className="mr-1 h-4 w-4" />
                                 详情
                               </Button>
-                              <Button
-                                variant="outline"
-                                size="sm"
-                                onClick={() => handleOpenUpdateStatus(order)}
-                              >
-                                更新状态
-                              </Button>
+                              {order.payments.some(row => row.status === 'COMPLETED') && ['CONFIRMED','PROCESSING','SHIPPED'].includes(order.status) && (
+                                <Button variant="outline" size="sm" onClick={() => router.push(`/admin/orders/${order.id}#fulfillment`)}>
+                                  {order.status === 'CONFIRMED' ? '开始备货' : order.status === 'PROCESSING' ? '登记发货' : '查看物流'}
+                                </Button>
+                              )}
                             </div>
                           </TableCell>
                         </TableRow>
@@ -673,58 +602,6 @@ useEffect(() => {
         </DialogContent>
       </Dialog>
 
-      {/* 更新状态对话框 */}
-      <Dialog open={isUpdateStatusDialogOpen} onOpenChange={setIsUpdateStatusDialogOpen}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>更新订单状态</DialogTitle>
-            <DialogDescription>
-              订单号: {selectedOrder?.orderNumber}
-            </DialogDescription>
-          </DialogHeader>
-          <div className="space-y-4 py-4">
-            <div className="space-y-2">
-              <Label htmlFor="status">选择新状态</Label>
-              <Select
-                value={newStatus}
-                onValueChange={(value: Order['status']) => setNewStatus(value)}
-              >
-                <SelectTrigger>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="PENDING">待处理</SelectItem>
-                  <SelectItem value="CONFIRMED">已确认</SelectItem>
-                  <SelectItem value="PROCESSING">处理中</SelectItem>
-                  <SelectItem value="SHIPPED">已发货</SelectItem>
-                  <SelectItem value="DELIVERED">已送达</SelectItem>
-                  <SelectItem value="CANCELLED">已取消</SelectItem>
-                  <SelectItem value="REFUNDED">已退款</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-          </div>
-          <DialogFooter>
-            <Button
-              variant="outline"
-              onClick={() => setIsUpdateStatusDialogOpen(false)}
-              disabled={updating}
-            >
-              取消
-            </Button>
-            <Button onClick={handleUpdateStatus} disabled={updating}>
-              {updating ? (
-                <>
-                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                  更新中...
-                </>
-              ) : (
-                '更新状态'
-              )}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
     </AdminLayout>
   );
 }
