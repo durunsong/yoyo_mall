@@ -1,3 +1,4 @@
+import { revalidateHome } from '@/lib/server/revalidate';
 import { NextRequest, NextResponse } from 'next/server';
 import { auth } from '@/lib/auth';
 import prisma from '@/lib/prisma';
@@ -77,6 +78,7 @@ export async function POST(request: NextRequest) {
       },
     });
 
+    await revalidateHome();
     return NextResponse.json({
       success: true,
       data: banner,
@@ -143,6 +145,7 @@ export async function PATCH(request: NextRequest) {
       data,
     });
 
+    await revalidateHome();
     return NextResponse.json({
       success: true,
       data: banner,
@@ -183,7 +186,7 @@ export async function PUT(request: NextRequest) {
     }
 
     // 批量更新
-    await Promise.all(
+    await prisma.$transaction(
       banners.map((banner) =>
         prisma.homeBanner.update({
           where: { id: banner.id },
@@ -195,6 +198,7 @@ export async function PUT(request: NextRequest) {
       )
     );
 
+    await revalidateHome();
     return NextResponse.json({
       success: true,
       message: '更新成功',
@@ -237,6 +241,7 @@ export async function DELETE(request: NextRequest) {
       where: { id },
     });
 
+    await revalidateHome();
     return NextResponse.json({
       success: true,
       message: '删除成功',

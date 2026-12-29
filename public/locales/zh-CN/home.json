@@ -1,4 +1,11 @@
 {
+  "unavailable": "暂时无法加载商品。",
+  "empty": "目前暂无可售商品。",
+  "retry": "重新加载",
+  "curated": "精选商品",
+  "browse": "全部商品",
+  "explore": "去看看",
+  "imageUnavailable": "图片暂不可用",
   "toast": {
     "loginRequired": "请先登录后再添加到购物车",
     "addSuccess": "已添加到购物车",

@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import prisma from '@/lib/prisma';
+import { activeHomeBanners } from '@/lib/server/storefront-home';
 
 /**
  * GET /api/home-banners
@@ -7,17 +7,7 @@ import prisma from '@/lib/prisma';
  */
 export async function GET(request: NextRequest) {
   try {
-    const banners = await prisma.homeBanner.findMany({
-      where: { isActive: true },
-      orderBy: { sortOrder: 'asc' },
-      select: {
-        id: true,
-        imageUrl: true,
-        linkUrl: true,
-        altText: true,
-        sortOrder: true,
-      },
-    });
+    const banners = await activeHomeBanners();
 
     return NextResponse.json({
       success: true,

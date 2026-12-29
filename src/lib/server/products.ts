@@ -120,20 +120,24 @@ function mapHomepageProduct(product: RawHomepageProduct): HomepageProduct {
   };
 }
 
-export async function getHomepageProducts(limit = 10): Promise<HomepageProduct[]> {
-  try {
-    const products = await prisma.product.findMany({
-      where: { status: 'PUBLISHED' },
-      include: homepageProductInclude,
-      orderBy: { createdAt: 'desc' },
-      take: limit,
-    });
-
-    return products.map(mapHomepageProduct);
-  } catch (error) {
-    console.warn('[catalog] Falling back to an empty homepage product list:', error);
-    return [];
-  }
+export async function getHomepageProducts(limit = 10, ids?: string[]): Promise<HomepageProduct[]> {
+  const products = await prisma.product.findMany({
+    where: {
+      status: 'PUBLISHED', category: { isActive: true },
+      ...(ids && { id: { in: ids } }),
+      OR: [
+        { trackInventory: false }, { allowOutOfStock: true },
+        { inventory: { quantity: { gt: prisma.inventory.fields.reservedQuantity } } },
+      ],
+    },
+    include: {
+      ...homepageProductInclude,
+      reviews: { ...homepageProductInclude.reviews, where: { isPublished: true } },
+    },
+    orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
+    take: limit,
+  });
+  return products.map(product => ({ ...mapHomepageProduct(product), inStock: true }));
 }
 
 export async function getDiscountedProducts(limit = 20): Promise<HomepageProduct[]> {
