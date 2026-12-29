@@ -1,10 +1,12 @@
 import 'server-only';
 
+import { optionQuery, productOptions } from './variants';
 import { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
 import type { HomepageProduct, ProductDetailData } from '@/types/product';
 
 const homepageProductInclude = Prisma.validator<Prisma.ProductInclude>()({
+  variants: optionQuery, _count: { select: { variants: true } },
   images: {
     orderBy: { sortOrder: 'asc' },
     select: { id: true, url: true, alt: true, sortOrder: true },
@@ -20,6 +22,7 @@ const homepageProductInclude = Prisma.validator<Prisma.ProductInclude>()({
 });
 
 const productDetailInclude = Prisma.validator<Prisma.ProductInclude>()({
+  variants: optionQuery,
   category: {
     select: { id: true, name: true, slug: true },
   },
@@ -40,7 +43,7 @@ const productDetailInclude = Prisma.validator<Prisma.ProductInclude>()({
     take: 20,
   },
   _count: {
-    select: { reviews: true },
+    select: { reviews: true, variants: true },
   },
 });
 
@@ -86,9 +89,8 @@ function mapHomepageProduct(product: RawHomepageProduct): HomepageProduct {
     ? Math.max(0, product.inventory.quantity - product.inventory.reservedQuantity)
     : 0;
 
-  const inStock = product.inventory
-    ? availableQuantity > 0
-    : product.allowOutOfStock;
+  const { variants, requiresVariant } = productOptions(product);
+  const inStock = requiresVariant ? variants.some(v => v.inStock) : !product.trackInventory || product.allowOutOfStock || availableQuantity > 0;
 
   const averageRating =
     product.reviews.length > 0
@@ -101,6 +103,7 @@ function mapHomepageProduct(product: RawHomepageProduct): HomepageProduct {
     name: product.name,
     slug: product.slug,
     price: Number(product.price),
+    requiresVariant,
     originalPrice: product.comparePrice ? Number(product.comparePrice) : undefined,
     currency: product.currency,
     shortDesc: product.shortDesc,
@@ -126,8 +129,13 @@ export async function getHomepageProducts(limit = 10, ids?: string[]): Promise<H
       status: 'PUBLISHED', category: { isActive: true },
       ...(ids && { id: { in: ids } }),
       OR: [
-        { trackInventory: false }, { allowOutOfStock: true },
-        { inventory: { quantity: { gt: prisma.inventory.fields.reservedQuantity } } },
+        { variants: { none: {} }, OR: [
+          { trackInventory: false }, { allowOutOfStock: true }, { inventory: { quantity: { gt: prisma.inventory.fields.reservedQuantity } } },
+        ] },
+        { variants: { some: { isActive: true } }, OR: [
+          { trackInventory: false }, { allowOutOfStock: true },
+          { variants: { some: { isActive: true, inventory: { quantity: { gt: prisma.inventory.fields.reservedQuantity } } } } },
+        ] },
       ],
     },
     include: {
@@ -137,7 +145,7 @@ export async function getHomepageProducts(limit = 10, ids?: string[]): Promise<H
     orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
     take: limit,
   });
-  return products.map(product => ({ ...mapHomepageProduct(product), inStock: true }));
+  return products.map(mapHomepageProduct);
 }
 
 export async function getDiscountedProducts(limit = 20): Promise<HomepageProduct[]> {
@@ -179,7 +187,8 @@ function mapProductDetail(product: RawProductDetail): ProductDetailData {
     ? Math.max(0, product.inventory.quantity - product.inventory.reservedQuantity)
     : 0;
   const lowStockThreshold = product.inventory?.lowStockThreshold ?? 10;
-  const inStock = product.allowOutOfStock || availableQuantity > 0;
+  const options = productOptions(product);
+  const inStock = options.requiresVariant ? options.variants.some(v => v.inStock) : !product.trackInventory || product.allowOutOfStock || availableQuantity > 0;
   const isLowStock = !product.allowOutOfStock && availableQuantity > 0 && availableQuantity <= lowStockThreshold;
   const averageRating =
     product.reviews.length > 0
@@ -192,6 +201,7 @@ function mapProductDetail(product: RawProductDetail): ProductDetailData {
     slug: product.slug,
     description: product.description ?? null,
     shortDesc: product.shortDesc ?? null,
+    ...options, trackInventory: product.trackInventory,
     sku: product.sku,
     price: Number(product.price),
     comparePrice: product.comparePrice ? Number(product.comparePrice) : null,

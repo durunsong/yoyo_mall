@@ -484,6 +484,7 @@ enum AdminEmailStatus {
 
 // 商品变体
 model ProductVariant {
+  imageId      String?
   id           String   @id @default(cuid())
   productId    String
   name         String

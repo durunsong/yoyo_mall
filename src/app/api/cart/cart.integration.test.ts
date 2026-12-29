@@ -20,14 +20,14 @@ integration('cart routes on disposable PostgreSQL', () => {
   const request = (body: object, method = 'POST', expected?: number) => new NextRequest('http://localhost/api/cart', {
     method, body: JSON.stringify(body), headers: expected == null ? {} : { 'x-cart-quantity': String(expected) },
   });
-  async function fixture() {
+  async function fixture(withVariants = true) {
     const key = randomUUID();
     const user = await prisma.user.create({ data: { email: `${key}@example.invalid` } });
     (auth as jest.Mock).mockResolvedValue({ user });
     const product = await prisma.product.create({ data: {
       sku: key, slug: key, name: 'A', price: 12, status: 'PUBLISHED',
       category: { create: { name: key, slug: key } }, inventory: { create: { quantity: 4, reservedQuantity: 1 } },
-      variants: { create: ['red', 'blue'].map(name => ({ name, sku: key + name, price: 12, inventory: { create: { quantity: 2 } } })) },
+      variants: { create: (withVariants ? ['red', 'blue'] : []).map(name => ({ name, sku: key + name, price: 12, inventory: { create: { quantity: 2 } } })) },
     }, include: { variants: true } });
     const add = (variantId?: string, quantity = 1) => POST(request({ productId: product.id, variantId, quantity }));
     return { add, user, product };
@@ -84,13 +84,14 @@ integration('cart routes on disposable PostgreSQL', () => {
   });
 
   it('serializes concurrent adds, caps at available stock and separates variants', async () => {
-    const { add, product, user } = await fixture();
+    const { add, product, user } = await fixture(false);
     const results = await Promise.all([add(), add(), add(), add()]);
     expect(results.filter(r => r.ok)).toHaveLength(3);
     const rows = await prisma.cartItem.findMany({ where: { userId: user.id } });
     expect(rows).toHaveLength(1);
     expect(rows[0].quantity).toBe(3);
-    for (const v of product.variants) {
+    const variants = await Promise.all(['red', 'blue'].map(name => prisma.productVariant.create({ data: { productId: product.id, name, sku: randomUUID(), price: 12, inventory: { create: { quantity: 2 } } } })));
+    for (const v of variants) {
       const both = await Promise.all([add(v.id), add(v.id)]);
       expect(both.every(r => r.ok)).toBe(true);
       expect((await add(v.id)).status).toBe(400);
@@ -98,6 +99,17 @@ integration('cart routes on disposable PostgreSQL', () => {
     const cart = await (await GET(new NextRequest('http://localhost/api/cart'))).json();
     expect(cart.data.summary).toMatchObject({ totalItems: 7, itemCount: 3 });
     expect((await add(undefined, 1.5)).status).toBe(400);
+  });
+
+  it('does not silently add the parent when the shopper has to choose a variant', async () => {
+    const { product, add } = await fixture();
+    expect((await add()).status).toBe(400);
+    const variant = product.variants[0];
+    const { data } = await (await add(variant.id)).json();
+    await prisma.productVariant.updateMany({ where: { productId: product.id }, data: { isActive: false } });
+    expect((await add()).status).toBe(400);
+    expect((await PUT(request({ quantity: 2 }, 'PUT', 1), { params: Promise.resolve({ itemId: data.id }) })).ok).toBe(false);
+    expect((await DELETE(request({}, 'DELETE', 1), { params: Promise.resolve({ itemId: data.id }) })).ok).toBe(true);
   });
 
   it('does not borrow parent stock when a variant lacks inventory', async () => {
@@ -109,7 +121,7 @@ integration('cart routes on disposable PostgreSQL', () => {
   });
 
   it('rejects stale quantity and delete requests without clobbering another tab', async () => {
-    const { add } = await fixture();
+    const { add } = await fixture(false);
     const { data } = await (await add()).json();
     const context = { params: Promise.resolve({ itemId: data.id }) };
     expect((await PUT(request({ quantity: 2 }, 'PUT', 1), context)).ok).toBe(true);

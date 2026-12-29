@@ -38,6 +38,7 @@ export async function PUT(
         include: {
           product: {
             include: {
+              _count: { select: { variants: true } },
               inventory: {
                 select: { quantity: true, reservedQuantity: true },
               },
@@ -75,6 +76,9 @@ export async function PUT(
         });
       }
 
+      if (cartItem.product.status !== 'PUBLISHED' || (cartItem.variantId
+        ? !cartItem.variant?.isActive || cartItem.variant.productId !== cartItem.productId
+        : cartItem.product._count.variants > 0)) return conflict();
       // 检查库存
       const availableQuantity = availableUnits(cartItem.variant ? cartItem.variant.inventory : cartItem.product.inventory);
 
@@ -99,6 +103,7 @@ export async function PUT(
         include: {
           product: {
             include: {
+              _count: { select: { variants: true } },
               images: {
                 select: { url: true, alt: true },
                 take: 1,

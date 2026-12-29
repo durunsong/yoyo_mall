@@ -6,6 +6,7 @@ export type ProductImage = {
 };
 
 export type HomepageProduct = {
+  requiresVariant?: boolean;
   id: string;
   name: string;
   slug: string;
@@ -41,7 +42,8 @@ export type ProductDetailReview = {
   createdAt: string;
 };
 
-export type ProductDetailData = {
+export type ProductDetailData = ReturnType<typeof import('@/lib/server/variants').productOptions> & {
+  trackInventory: boolean;
   id: string;
   name: string;
   slug: string;

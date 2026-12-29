@@ -1,3 +1,4 @@
+import { optionImage } from './variants';
 import { createHash, randomUUID } from 'node:crypto';
 import { Prisma } from '@prisma/client';
 import { z } from 'zod';
@@ -71,7 +72,8 @@ export async function priceBasket(
     include: {
       inventory: true,
       category: { select: { slug: true, name: true } },
-      images: { select: { url: true }, orderBy: { sortOrder: 'asc' }, take: 1 },
+      images: { select: { url: true, id: true }, orderBy: { sortOrder: 'asc' } },
+      _count: { select: { variants: true } },
       variants: {
         where: { isActive: true },
         include: { inventory: true, attributes: true },
@@ -90,6 +92,7 @@ export async function priceBasket(
       )
     )
       throw new InvalidShipping('country');
+    if (!item.variantId && product._count.variants) throw new PricingError('VARIANT_REQUIRED');
     const variant = product.variants.find(v => v.id === item.variantId);
     if (item.variantId && !variant) throw new PricingError('VARIANT_NOT_FOUND');
     const stock = variant ? variant.inventory : product.inventory;
@@ -106,8 +109,9 @@ export async function priceBasket(
       throw new PricingError('INVALID_CURRENCY');
     const totalPrice = price.mul(item.quantity);
     value = value.add(totalPrice);
-    if (!product.weight || product.weight.lt(0)) missingWeight = true;
-    else weight = weight.add(product.weight.mul(item.quantity));
+    const unitWeight = variant?.weight ?? product.weight;
+    if (!unitWeight || unitWeight.lt(0)) missingWeight = true;
+    else weight = weight.add(unitWeight.mul(item.quantity));
     return {
       ...item,
       unitPrice: price.toNumber(),
@@ -115,11 +119,11 @@ export async function priceBasket(
       productSnapshot: {
         id: product.id,
         name: product.name,
-        sku: product.sku,
+        sku: variant?.sku ?? product.sku,
         price: price.toNumber(),
         currency,
-        image: product.images[0]?.url ?? null,
-        weight: product.weight?.toNumber() ?? null,
+        image: optionImage(product.images, variant?.imageId) ?? null,
+        weight: unitWeight?.toNumber() ?? null,
         originCountry: product.originCountry,
         hsCode: product.hsCode,
         materials: product.materials,
