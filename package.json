@@ -15,6 +15,7 @@
     "build:analyze": "ANALYZE=true npm run build",
     "start": "next start",
     "lint": "eslint --fix",
+    "lint:check": "eslint src --no-fix",
     "format": "prettier --write \"**/*.{ts,tsx,js,jsx,json,md}\"",
     "type-check": "tsc --noEmit",
     "db:generate": "prisma generate",

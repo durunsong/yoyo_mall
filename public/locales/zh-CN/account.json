@@ -150,6 +150,7 @@
     }
   },
   "settings": {
+    "profileLoadFailed": "个人资料加载失败。",
     "pageTitle": "账户设置",
     "pageSubtitle": "管理您的个人信息和偏好设置",
     "tabs": {

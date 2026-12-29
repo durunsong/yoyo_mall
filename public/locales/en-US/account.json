@@ -150,6 +150,7 @@
     }
   },
   "settings": {
+    "profileLoadFailed": "Unable to load your profile.",
     "pageTitle": "Account Settings",
     "pageSubtitle": "Manage your personal information and preferences",
     "tabs": {

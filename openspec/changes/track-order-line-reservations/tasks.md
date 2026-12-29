@@ -34,3 +34,8 @@
 - AC2：隔离库 `yoyo_reserve_test`、本地认证、Chrome + Playwright、127.0.0.1:35007，`node --require tsx/cjs tests/e2e/reservations.cjs` 通过。注册登录、真实加购、/cart → /checkout 建混合单，预留量为 1、0、0，改变跟踪后模拟支付成功及重放只扣一次。双单同规格付款后余 2 持 1、另一单取消后余 2 持 0；主商品余 9 不变。未使用真实渠道。
 - AC3：末件竞争仅一张订单，第二行不足全回滚；注入 P2034 返回 409 可重试。处置缺库存时订单、支付与两行 HELD 原子回滚，历史行报 RESERVATION_REVIEW_REQUIRED。
 - `pnpm build`、`pnpm type-check`、`pnpm exec eslint src --no-fix`（0 错误、298 警告）通过；`pnpm exec jest --runInBand --silent` 在预留库 78 例通过，另用 `yoyo_currency_test` / `YOYO_CURRENCY_TEST=1` 单跑 currency.integration 6 例通过。多笔支付的渠道状态核实属 [#20](https://github.com/durunsong/yoyo_mall/issues/20)，无渠道事件的人工取消与扫描属 [#23](https://github.com/durunsong/yoyo_mall/issues/23)，不能只看本地取消标记释放。不合并或部署本批。
+
+### 2026-12-29 任务 1.3 补验（基线 `2de43d8`）
+
+- [#52](https://github.com/durunsong/yoyo_mall/pull/52) 在 `16cfe0b` 改用 `pnpm db:migrate:deploy` 后，`python3 tests/e2e/batch.py --only reserve` 因缺少 `market_configs` 报 P3018。补入[历史基线](design.md#历史迁移前置任务-13)后，本分支在本机一次性 PostgreSQL 18.1 执行 12 条仓库迁移成功。另从原始 10 条迁移分别克隆 6 库，放入旧订单、旧商品、旧设置、同名市场表、错误枚举、仅有正确枚举，逐库用 `psql -X -v ON_ERROR_STOP=1` 执行基线均拒绝，核对列清单、枚举存在性及旧行未变。空库补齐后 `migrate diff --script` 仅列出历史品牌关联、字段、品牌表、通知模板表和旧枚举的移除建议，未执行删除。
+- `pnpm build`、`pnpm exec jest --runInBand --silent`（购物车库 86 项，currency 和 reservations 分库各 6 项）、`node tests/e2e/cart-sync.cjs`、`node --require tsx/cjs tests/e2e/reservations.cjs` 通过。实际混合单持有 1/0/0，支付重放不二次扣减。`pnpm type-check`、`pnpm lint:check`（0 错误，286 警告）、`pnpm exec prisma validate` 通过。隔离容器已移除。无真实渠道或生产库操作。
