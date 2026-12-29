@@ -120,6 +120,7 @@ const base = 'http://127.0.0.1:35022';
     await go(url + '&redirect_status=succeeded');
     await main.getByText('Checking payment status').waitFor();
     assert.equal((await main.innerText()).includes(key), false);
+    await a.waitForURL(base + url);
     assert.equal(a.url().includes('redirect_status'), false);
     await go('/account/orders');
     await main.locator('a[href="' + url + '"]').waitFor();

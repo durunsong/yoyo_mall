@@ -40,3 +40,8 @@ main `bd920c7` + #21 `8fac07f`。`currency.integration` 先发现 USD、JPY 均�
 - AC2：补付、取消和重放保留 B。真实结果接口与隔离库模拟清理写入失败，显示已支付并允许重试；两次并发恢复只减已购 1，余 2，不再请求渠道。删除重加、旧单无来源和 PAUSE_CART_CLEANUP=1 均保留购物车。
 - AC3：非本人 404、过期 401、缺引用与通信中断可重试。中文及英文 390 宽视口高度 844 缩至 450 模拟软键盘，检查输入框焦点及命中点；非实体手机。另跑 Chrome history、shipping、cart-sync 通过。
 - `pnpm exec jest --runInBand --silent` 分库 153 通过，Prisma validate、`pnpm type-check`、`pnpm build`、双语 537 处及缺键注入通过。`pnpm exec eslint src --no-fix` 0 错误、274 警告。整链归 #27。
+
+### 2026-12-29 · 5.1 部署配置与结账复验
+
+- 基于 `main` 的 `2de43d8` 和 #35 的 `ecea2bc`。仅设旧名 `STRIPE_PUBLIC_KEY` 的构建在修复前未向浏览器传入测试标记，`pnpm exec jest --runInBand --silent src/lib/deployment/build-script.test.ts` 先失败。修复后 4/4 通过，含两种显式配置优先、正式与预览隔离、误填私钥与格式错误。#27 的生产构建 Chrome 另核对 SDK 收到的参数。
+- 按 #27 的隔离运行方式在本分支重放 21 条迁移，`pnpm build`、分库 `pnpm exec jest --runInBand --silent` 共 160 通过，Chrome shipping、cart-sync、history、recovery 全部通过。复验曾遇并发端口占用、登录后刷新打断后台跳转、回跳规范化尚未完成：串行运行不同分支，等待真实页面刷新及规范 URL，仍检查订单快照与伪成功参数无效。`pnpm type-check`、`pnpm lint:check`（0 错误、270 警告）、Prisma 校验、双语 537 处及 OpenSpec 严格校验通过。仅使用本地夹具，未验证外部渠道。

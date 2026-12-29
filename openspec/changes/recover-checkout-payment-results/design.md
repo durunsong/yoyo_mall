@@ -39,3 +39,7 @@
 - **AC3** 缺少订单上下文、会话失效、网络超时均可安全恢复；手机键盘操作不被悬浮栏遮挡。
 
 本项交付独立回归；跨项 E2E 由 [#27 verify-shopping-fulfillment-e2e](https://github.com/durunsong/yoyo_mall/issues/27) 在全部前置完成后验收。
+
+## 结账公钥兼容（任务 5.1）
+
+新购和账户补付走同一 `loadStripe` 入口。保留显式 `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY`、`NEXT_PUBLIC_STRIPE_PUBLIC_KEY` 的现有优先级。两者均缺失时，构建仅把格式符合要求的 `STRIPE_PUBLIC_KEY` 映射到前者。测试公钥可用于隔离构建；正式公钥的兼容路径仅允许 `VERCEL_ENV=production`，不因 `next build` 默认生产模式而在预览启用。密钥、签名配置和格式错误的值不得经此路径写入客户端。切换公钥须重新构建。此兼容处理不代表账户、模式与通知入口已核实；实际渠道验收归 #27 5.1。
