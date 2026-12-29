@@ -39,6 +39,7 @@
   "enterCouponCode": "请输入优惠码",
   "apply": "使用",
   "couponApplied": "优惠券已使用",
+  "removeCoupon": "移除优惠券",
   "couponRemoved": "优惠券已移除",
   "invalidCoupon": "无效的优惠券",
   "couponError": "优惠券应用失败",

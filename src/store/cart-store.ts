@@ -14,7 +14,6 @@ interface CartState {
   items: CartItem[];
   coupon: {
     code: string;
-    discount: number;
   } | null;
   isOpen: boolean;
   review?: import('@/lib/cart/guest').Review;
@@ -30,7 +29,7 @@ interface CartState {
   removeItem: (itemId: string) => void;
   updateQuantity: (itemId: string, quantity: number) => void;
   clearCart: () => void;
-  applyCoupon: (payload: { code: string; discount: number }) => void;
+  applyCoupon: (payload: { code: string }) => void;
   clearCoupon: () => void;
   toggleCart: () => void;
   openCart: () => void;

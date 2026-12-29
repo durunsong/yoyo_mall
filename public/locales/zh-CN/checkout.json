@@ -6,6 +6,8 @@
     "changed": "报价已变更或过期，请重新核对。上次合计：{{amount}}",
     "coupon": "优惠码",
     "invalid": "请核对或移除不可用的优惠码。",
+    "minimum": "当前商品金额未达到优惠券使用门槛。",
+    "exhausted": "优惠券名额已用完。",
     "expires": "有效期至 {{time}}"
   },
   "currencyMismatch": "请先核对商品币种，不同币种需分开结算",

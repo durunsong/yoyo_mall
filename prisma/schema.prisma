@@ -539,6 +539,7 @@ model Inventory {
 
 // 订单模型
 model Order {
+  couponRedemption CouponRedemption?
   checkoutAttemptId String?
   checkoutDigest    String?
   initialization    PaymentInitialization?
@@ -731,7 +732,27 @@ model CartItem {
 }
 
 // 优惠券模型
+enum CouponRedemptionStatus {
+  HELD
+  REDEEMED
+  RELEASED
+}
+
+model CouponRedemption {
+  orderId   String @id
+  couponId  String
+  order     Order @relation(fields: [orderId], references: [id])
+  coupon    Coupon @relation(fields: [couponId], references: [id])
+  status    CouponRedemptionStatus @default(HELD)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([couponId, status])
+  @@map("coupon_redemptions")
+}
+
 model Coupon {
+  redemptions CouponRedemption[]
   id            String     @id @default(cuid())
   code          String     @unique
   name          String

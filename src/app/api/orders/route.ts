@@ -1,3 +1,4 @@
+import { holdCoupon } from '@/lib/payments/coupon-holds';
 import { createHash } from 'node:crypto';
 import { acceptsReviews } from '@/lib/server/reviews';
 import { NextRequest, NextResponse } from 'next/server';
@@ -330,6 +331,7 @@ export async function POST(request: NextRequest) {
           },
         });
 
+        if (basket.coupon) await holdCoupon(tx, newOrder.id, basket.coupon.id);
         const lines: Prisma.OrderItemCreateManyInput[] = [];
         for (const item of basket.lines) {
           const reservation = await reserveLine(tx, item);
@@ -366,7 +368,7 @@ export async function POST(request: NextRequest) {
   } catch (error) {
     if (error instanceof CouponError || error instanceof PricingError) {
       const code = error instanceof CouponError ? error.code : error.message;
-      return NextResponse.json({ success: false, error: code }, { status: code === 'CART_CHANGED' ? 409 : 400 });
+      return NextResponse.json({ success: false, error: code }, { status: ['CART_CHANGED', 'COUPON_PAUSED', 'COUPON_LIMIT_REACHED'].includes(code) ? 409 : 400 });
     }
     if (error instanceof InvalidShipping) {
       return NextResponse.json({ success: false, error: error.message, field: error.field }, { status: 400 });

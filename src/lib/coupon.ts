@@ -8,6 +8,7 @@ import { Prisma } from '@prisma/client';
 import { priceComponent } from '@/lib/pricing';
 
 export type CouponErrorCode =
+  | 'COUPON_PAUSED'
   | 'INVALID_COUPON'
   | 'COUPON_LIMIT_REACHED'
   | 'COUPON_MIN_AMOUNT';
@@ -40,6 +41,7 @@ export async function validateCouponAndCalculateDiscount({
 
   const now = new Date();
   const coupon = await db.coupon.findFirst({
+    include: { _count: { select: { redemptions: { where: { status: 'HELD' } } } } },
     where: {
       code: normalizedCode,
       isActive: true,
@@ -61,7 +63,7 @@ export async function validateCouponAndCalculateDiscount({
   if (
     coupon.usageLimit !== null &&
     coupon.usageLimit !== undefined &&
-    coupon.usageCount >= coupon.usageLimit
+    coupon.usageCount + coupon._count.redemptions >= coupon.usageLimit
   ) {
     throw new CouponError('COUPON_LIMIT_REACHED', '优惠券已达使用上限');
   }

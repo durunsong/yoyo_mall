@@ -111,6 +111,47 @@ integration('order review with disposable PostgreSQL', () => {
     expect(rows.map(row => Number(row.unitPrice))).toEqual([40, 60]);
     for (const [i, row] of rows.entries()) expect(row.productSnapshot).toMatchObject({ sku: variants[i].sku, variant: { id: variants[i].id } });
   });
+  it('requotes changed freight, rejects expired codes and rechecks a reduced subtotal', async () => {
+    const { send, key, line, body, untouched } = await fixture();
+    const couponCode = key;
+    await prisma.coupon.create({
+      data: {
+        code: key,
+        name: key,
+        type: 'FREE_SHIPPING',
+        value: 0,
+        minimumAmount: 75,
+      },
+    });
+    const { quote } = await send({ couponCode });
+    expect(quote.discount).toBe(0);
+    await prisma.shippingZone.update({
+      where: { code: key },
+      data: { freeShippingThreshold: 150 },
+    });
+    const next = await send({ couponCode, quoteId: quote.id });
+    expect(next.quote.discount).toBe(4);
+    await prisma.cartItem.update({
+      where: { id: line.id },
+      data: { quantity: 1 },
+    });
+    expect(
+      (await send({ couponCode, items: [{ ...body.items[0], quantity: 1 }] }))
+        .error,
+    ).toBe('COUPON_MIN_AMOUNT');
+    await prisma.cartItem.update({
+      where: { id: line.id },
+      data: { quantity: 2 },
+    });
+    await prisma.coupon.update({
+      where: { code: key },
+      data: { expiresAt: new Date(0) },
+    });
+    expect((await send({ couponCode, quoteId: next.quote.id })).error).toBe(
+      'INVALID_COUPON',
+    );
+    await untouched();
+  });
   it('replays concurrent two-line purchases; changes must be confirmed again and new purchases remain valid', async () => {
     const { send, line, body, product } = await fixture();
     const second = await prisma.product.create({

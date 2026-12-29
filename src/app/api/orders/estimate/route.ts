@@ -42,7 +42,7 @@ export async function POST(request: Request) {
       error instanceof CouponError
     ) {
       return NextResponse.json(
-        { error: 'ESTIMATE_UNAVAILABLE' },
+        { error: error instanceof CouponError ? error.code : 'ESTIMATE_UNAVAILABLE' },
         { status: 400 },
       );
     }

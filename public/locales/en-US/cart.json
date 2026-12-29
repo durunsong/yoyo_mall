@@ -39,6 +39,7 @@
   "enterCouponCode": "Enter coupon code",
   "apply": "Apply",
   "couponApplied": "Coupon applied",
+  "removeCoupon": "Remove coupon",
   "couponRemoved": "Coupon removed",
   "invalidCoupon": "Invalid coupon code",
   "couponError": "Failed to apply coupon",
