@@ -4,6 +4,8 @@
  */
 
 import { NextRequest, NextResponse } from 'next/server';
+import { servicePublication } from '@/lib/server/store-service';
+import { optionalInfo } from '@/lib/navigation/support';
 import prisma from '@/lib/prisma';
 
 /**
@@ -37,17 +39,27 @@ export async function GET(request: NextRequest) {
       }),
     ]);
 
-    return NextResponse.json({
-      sections,
-      contacts,
-      socials,
-    });
-  } catch (error) {
-    console.warn('[footer] Falling back to built-in public configuration:', error);
-    return NextResponse.json({
-      sections: [],
-      contacts: [],
-      socials: [],
-    });
+    const published = servicePublication(contacts);
+    return NextResponse.json(
+      {
+        sections: sections
+          .map(section => ({
+            ...section,
+            links: section.links.filter(
+              link =>
+                link.href.trim() &&
+                link.href.trim() !== '#' &&
+                !optionalInfo(link.href.trim()),
+            ),
+          }))
+          .filter(section => section.links.length > 0),
+        contacts: published.contacts,
+        policies: published.policies,
+        socials,
+      },
+      { headers: { 'Cache-Control': 'no-store' } },
+    );
+  } catch {
+    return NextResponse.json({ error: 'SERVICE_UNAVAILABLE' }, { status: 503 });
   }
 }

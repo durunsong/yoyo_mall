@@ -4,6 +4,7 @@
 
 import { NextRequest, NextResponse } from 'next/server';
 import { auth } from '@/lib/auth';
+import { servicePublication } from '@/lib/server/store-service';
 import prisma from '@/lib/prisma';
 
 export async function GET(request: NextRequest) {
@@ -19,11 +20,10 @@ export async function GET(request: NextRequest) {
       orderBy: { sortOrder: 'asc' },
     });
 
-    return NextResponse.json({ success: true, contacts });
+    return NextResponse.json({ success: true, contacts, blockers: servicePublication(contacts).blockers });
   } catch (error) {
     console.error('获取Footer联系信息失败:', error);
-    // 如果表不存在或没有数据，返回空数组而不是500错误
-    return NextResponse.json({ success: true, contacts: [] });
+    return NextResponse.json({ error: '无法核对联系信息' }, { status: 503 });
   }
 }
 
