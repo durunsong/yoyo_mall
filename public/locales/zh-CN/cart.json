@@ -1,4 +1,9 @@
 {
+  "drawerDescription": "查看和管理购物车中的商品",
+  "removeNamed": "移除 {{name}}",
+  "decrease": "减少数量",
+  "increase": "增加数量",
+  "feesNote": "税费和配送费将在结算时根据收货地址计算。",
   "retry": "重试",
   "syncFailed": "购物车同步失败，请刷新后再结算。",
   "currencyMismatch": "请先核对商品币种，不同币种需分开结算",

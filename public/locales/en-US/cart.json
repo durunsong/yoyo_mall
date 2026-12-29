@@ -1,4 +1,9 @@
 {
+  "drawerDescription": "View and manage items in your cart",
+  "removeNamed": "Remove {{name}}",
+  "decrease": "Decrease quantity",
+  "increase": "Increase quantity",
+  "feesNote": "Tax and shipping depend on your delivery address.",
   "retry": "Retry",
   "syncFailed": "Could not confirm your cart. Refresh it before checking out.",
   "currencyMismatch": "Check item currencies and check out one currency at a time.",

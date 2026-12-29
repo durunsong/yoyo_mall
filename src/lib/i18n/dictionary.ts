@@ -28,10 +28,10 @@ export function translate(
   key: string,
   params?: Record<string, string | number>,
 ) {
-  if (!dictionary) return key;
+  if (!dictionary) return '';
   const resolved = getNestedTranslation(dictionary, key);
-  if (resolved === undefined || resolved === null) return key;
-  if (typeof resolved !== 'string' && typeof resolved !== 'number') return key;
+  if (resolved === undefined || resolved === null) return '';
+  if (typeof resolved !== 'string' && typeof resolved !== 'number') return '';
   return formatWithParams(String(resolved), params);
 }
 

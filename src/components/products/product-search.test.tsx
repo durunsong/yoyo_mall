@@ -7,25 +7,57 @@ jest.mock('next/navigation', () => ({
 import { fireEvent, render, screen } from '@testing-library/react';
 import ProductSearch from '@/components/products/product-search';
 
-describe('ProductSearch', () => {
+import { StorefrontContext } from '@/hooks/use-i18n';
+import zh from '../../../public/locales/zh-CN/navigation.json';
+import en from '../../../public/locales/en-US/navigation.json';
+
+describe.each([
+  { locale: 'zh-CN' as const, navigation: zh },
+  { locale: 'en-US' as const, navigation: en },
+])('ProductSearch $locale', ({ locale, navigation }) => {
+  const search = () =>
+    render(
+      <StorefrontContext.Provider
+        value={{ locale, dictionaries: { navigation } }}
+      >
+        <ProductSearch />
+      </StorefrontContext.Provider>,
+    );
   it('keeps clear and submit controls separate when a query is entered', () => {
-    render(<ProductSearch />);
+    search();
 
     const input = screen.getByRole('textbox');
     fireEvent.change(input, { target: { value: '土豆' } });
 
-    expect(screen.getByRole('button', { name: '清空搜索' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: '搜索' })).toBeTruthy();
+    expect(
+      screen.getByRole('button', { name: navigation.clearSearch }),
+    ).toBeTruthy();
+    expect(
+      screen.getByRole('button', { name: navigation.search }),
+    ).toBeTruthy();
     expect(screen.getAllByRole('button')).toHaveLength(2);
   });
 
   it('clears the query without leaving a stale input value', () => {
-    render(<ProductSearch />);
+    search();
 
     const input = screen.getByRole('textbox') as HTMLInputElement;
     fireEvent.change(input, { target: { value: '土豆' } });
-    fireEvent.click(screen.getByRole('button', { name: '清空搜索' }));
+    fireEvent.click(
+      screen.getByRole('button', { name: navigation.clearSearch }),
+    );
 
     expect(input.value).toBe('');
   });
+});
+
+it('provides a readable accessible name even when shopping keys are missing', () => {
+  render(
+    <StorefrontContext.Provider
+      value={{ locale: 'zh-CN', dictionaries: { navigation: {} } }}
+    >
+      <ProductSearch />
+    </StorefrontContext.Provider>,
+  );
+  expect(screen.getByRole('button', { name: '暂无内容' })).toBeTruthy();
 });

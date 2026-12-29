@@ -1,4 +1,6 @@
 {
+  "wishlistLabel": "Wishlist",
+  "liveChat": "Live chat",
   "announcement": {
     "defaultAlt": "Announcement",
     "loadError": "Failed to load announcements"

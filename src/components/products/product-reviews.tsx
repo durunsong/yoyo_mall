@@ -6,6 +6,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { useStaticTranslations } from '@/hooks/use-i18n';
 import { useSession } from 'next-auth/react';
 import {
   Card,
@@ -78,6 +79,7 @@ interface ProductReviewsProps {
 }
 
 export function ProductReviews({ productId }: ProductReviewsProps) {
+  const { t, locale } = useStaticTranslations('product');
   const { data: session } = useSession();
   const [reviews, setReviews] = useState<Review[]>([]);
   const [statistics, setStatistics] = useState<Statistics | null>(null);
@@ -123,11 +125,11 @@ export function ProductReviews({ productId }: ProductReviewsProps) {
         setStatistics(data.data.statistics);
         setTotalPages(data.data.pagination.totalPages);
       } else {
-        toast.error(data.error || '加载评价失败');
+        toast.error(t('feedback.loadFailed'));
       }
     } catch (error) {
       console.error('Failed to fetch reviews:', error);
-      toast.error('加载评价失败');
+      toast.error(t('feedback.loadFailed'));
     } finally {
       setLoading(false);
     }
@@ -140,12 +142,12 @@ export function ProductReviews({ productId }: ProductReviewsProps) {
   // 提交评价
   const handleSubmitReview = async () => {
     if (!session) {
-      toast.error('请先登录');
+      toast.error(t('feedback.signIn'));
       return;
     }
 
     if (reviewForm.rating === 0) {
-      toast.error('请选择评分');
+      toast.error(t('feedback.chooseRating'));
       return;
     }
 
@@ -161,16 +163,16 @@ export function ProductReviews({ productId }: ProductReviewsProps) {
       const data = await response.json();
 
       if (data.success) {
-        toast.success('评价发表成功');
+        toast.success(t('feedback.sent'));
         setShowReviewForm(false);
         setReviewForm({ rating: 5, title: '', content: '' });
         fetchReviews();
       } else {
-        toast.error(data.error || '发表失败');
+        toast.error(t('feedback.submitFailed'));
       }
     } catch (error) {
       console.error('Failed to submit review:', error);
-      toast.error('发表失败');
+      toast.error(t('feedback.submitFailed'));
     } finally {
       setSubmitting(false);
     }
@@ -178,7 +180,7 @@ export function ProductReviews({ productId }: ProductReviewsProps) {
 
   // 删除评价
   const handleDeleteReview = async (reviewId: string) => {
-    if (!confirm('确定要删除这条评价吗？')) return;
+    if (!confirm(t('feedback.deletePrompt'))) return;
 
     try {
       const response = await fetch(`/api/reviews/${reviewId}`, {
@@ -188,14 +190,14 @@ export function ProductReviews({ productId }: ProductReviewsProps) {
       const data = await response.json();
 
       if (data.success) {
-        toast.success('评价删除成功');
+        toast.success(t('feedback.deleted'));
         fetchReviews();
       } else {
-        toast.error(data.error || '删除失败');
+        toast.error(t('feedback.deleteFailed'));
       }
     } catch (error) {
       console.error('Failed to delete review:', error);
-      toast.error('删除失败');
+      toast.error(t('feedback.deleteFailed'));
     }
   };
 
@@ -233,7 +235,7 @@ export function ProductReviews({ productId }: ProductReviewsProps) {
 
   // 格式化日期
   const formatDate = (dateString: string) => {
-    return new Date(dateString).toLocaleDateString('zh-CN', {
+    return new Date(dateString).toLocaleDateString(locale, {
       year: 'numeric',
       month: 'long',
       day: 'numeric',
@@ -246,9 +248,9 @@ export function ProductReviews({ productId }: ProductReviewsProps) {
       {statistics && (
         <Card>
           <CardHeader>
-            <CardTitle>用户评价</CardTitle>
+            <CardTitle>{t('feedback.heading')}</CardTitle>
             <CardDescription>
-              共 {statistics.totalReviews} 条评价
+              {t('feedback.count', { count: statistics.totalReviews })}
             </CardDescription>
           </CardHeader>
           <CardContent>
@@ -263,7 +265,7 @@ export function ProductReviews({ productId }: ProductReviewsProps) {
                     {renderStars(Math.round(statistics.averageRating))}
                   </div>
                   <div className="mt-1 text-sm text-gray-500">
-                    基于 {statistics.totalReviews} 条评价
+                    {t('feedback.basedOn', { count: statistics.totalReviews })}
                   </div>
                 </div>
               </div>
@@ -279,7 +281,7 @@ export function ProductReviews({ productId }: ProductReviewsProps) {
 
                   return (
                     <div key={rating} className="flex items-center gap-2">
-                      <div className="w-12 text-sm">{rating} 星</div>
+                      <div className="w-12 text-sm">{t('feedback.stars', { count: rating })}</div>
                       <Progress value={percentage} className="flex-1" />
                       <div className="w-12 text-sm text-gray-500">{count}</div>
                     </div>
@@ -296,7 +298,7 @@ export function ProductReviews({ productId }: ProductReviewsProps) {
                 className="w-full md:w-auto"
               >
                 <MessageSquare className="mr-2 h-4 w-4" />
-                {session ? '发表评价' : '登录后评价'}
+                {session ? t('feedback.write') : t('feedback.login')}
               </Button>
             </div>
           </CardContent>
@@ -307,25 +309,25 @@ export function ProductReviews({ productId }: ProductReviewsProps) {
       <div className="flex gap-4">
         <Select value={ratingFilter} onValueChange={setRatingFilter}>
           <SelectTrigger className="w-[150px]">
-            <SelectValue placeholder="筛选评分" />
+            <SelectValue placeholder={t('feedback.filter')} />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value="all">所有评分</SelectItem>
-            <SelectItem value="5">5星</SelectItem>
-            <SelectItem value="4">4星</SelectItem>
-            <SelectItem value="3">3星</SelectItem>
-            <SelectItem value="2">2星</SelectItem>
-            <SelectItem value="1">1星</SelectItem>
+            <SelectItem value="all">{t('feedback.all')}</SelectItem>
+            <SelectItem value="5">{t('feedback.stars', { count: 5 })}</SelectItem>
+            <SelectItem value="4">{t('feedback.stars', { count: 4 })}</SelectItem>
+            <SelectItem value="3">{t('feedback.stars', { count: 3 })}</SelectItem>
+            <SelectItem value="2">{t('feedback.stars', { count: 2 })}</SelectItem>
+            <SelectItem value="1">{t('feedback.stars', { count: 1 })}</SelectItem>
           </SelectContent>
         </Select>
 
         <Select value={sortBy} onValueChange={setSortBy}>
           <SelectTrigger className="w-[150px]">
-            <SelectValue placeholder="排序方式" />
+            <SelectValue placeholder={t('feedback.sort')} />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value="createdAt">最新</SelectItem>
-            <SelectItem value="rating">评分</SelectItem>
+            <SelectItem value="createdAt">{t('feedback.latest')}</SelectItem>
+            <SelectItem value="rating">{t('feedback.rating')}</SelectItem>
           </SelectContent>
         </Select>
       </div>
@@ -337,7 +339,7 @@ export function ProductReviews({ productId }: ProductReviewsProps) {
         <Card>
           <CardContent className="py-12 text-center text-gray-500">
             <MessageSquare className="mx-auto h-12 w-12 text-gray-400" />
-            <p className="mt-4">暂无评价</p>
+            <p className="mt-4">{t('feedback.none')}</p>
           </CardContent>
         </Card>
       ) : (
@@ -359,7 +361,7 @@ export function ProductReviews({ productId }: ProductReviewsProps) {
                         {review.isVerified && (
                           <Badge variant="secondary" className="text-xs">
                             <CheckCircle className="mr-1 h-3 w-3" />
-                            已购买
+                            {t('feedback.buyer')}
                           </Badge>
                         )}
                       </div>
@@ -407,7 +409,7 @@ export function ProductReviews({ productId }: ProductReviewsProps) {
                       >
                         <Image
                           src={image}
-                          alt={`评价图片 ${index + 1}`}
+                          alt={t('feedback.image', { index: index + 1 })}
                           width={80}
                           height={80}
                           className="h-full w-full object-cover"
@@ -431,11 +433,11 @@ export function ProductReviews({ productId }: ProductReviewsProps) {
             onClick={() => setPage(page - 1)}
             disabled={page === 1}
           >
-            上一页
+            {t('feedback.previous')}
           </Button>
           <div className="flex items-center gap-2">
             <span className="text-sm text-gray-500">
-              第 {page} / {totalPages} 页
+              {t('feedback.page', { page, total: totalPages })}
             </span>
           </div>
           <Button
@@ -444,7 +446,7 @@ export function ProductReviews({ productId }: ProductReviewsProps) {
             onClick={() => setPage(page + 1)}
             disabled={page >= totalPages}
           >
-            下一页
+            {t('feedback.next')}
           </Button>
         </div>
       )}
@@ -453,23 +455,23 @@ export function ProductReviews({ productId }: ProductReviewsProps) {
       <Dialog open={showReviewForm} onOpenChange={setShowReviewForm}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>发表评价</DialogTitle>
-            <DialogDescription>分享您对这件商品的使用体验</DialogDescription>
+            <DialogTitle>{t('feedback.write')}</DialogTitle>
+            <DialogDescription>{t('feedback.intro')}</DialogDescription>
           </DialogHeader>
 
           <div className="space-y-4">
             <div>
-              <Label>评分 *</Label>
+              <Label>{t('feedback.rating')} *</Label>
               <div className="mt-2">
                 {renderStars(reviewForm.rating, true, 'large')}
               </div>
             </div>
 
             <div>
-              <Label htmlFor="review-title">标题 (可选)</Label>
+              <Label htmlFor="review-title">{t('feedback.title')}</Label>
               <Input
                 id="review-title"
-                placeholder="简短总结您的评价"
+                placeholder={t('feedback.summary')}
                 value={reviewForm.title}
                 onChange={e =>
                   setReviewForm({ ...reviewForm, title: e.target.value })
@@ -479,10 +481,10 @@ export function ProductReviews({ productId }: ProductReviewsProps) {
             </div>
 
             <div>
-              <Label htmlFor="review-content">评价内容 (可选)</Label>
+              <Label htmlFor="review-content">{t('feedback.body')}</Label>
               <Textarea
                 id="review-content"
-                placeholder="详细描述您的使用体验..."
+                placeholder={t('feedback.experience')}
                 value={reviewForm.content}
                 onChange={e =>
                   setReviewForm({ ...reviewForm, content: e.target.value })
@@ -502,16 +504,16 @@ export function ProductReviews({ productId }: ProductReviewsProps) {
               onClick={() => setShowReviewForm(false)}
               disabled={submitting}
             >
-              取消
+              {t('feedback.cancel')}
             </Button>
             <Button onClick={handleSubmitReview} disabled={submitting}>
               {submitting ? (
                 <>
                   <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                  提交中...
+                  {t('feedback.sending')}
                 </>
               ) : (
-                '发表评价'
+                t('feedback.write')
               )}
             </Button>
           </DialogFooter>

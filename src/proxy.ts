@@ -1,3 +1,4 @@
+import { isLocale } from '@/lib/i18n/locale';
 import { NextResponse, type NextRequest } from 'next/server';
 import { getToken } from 'next-auth/jwt';
 
@@ -7,6 +8,16 @@ function isAdminRole(role?: string | null) {
 
 export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
+  const home = pathname.slice(1);
+  if (isLocale(home)) {
+    const requestHeaders = new Headers(request.headers);
+    requestHeaders.set('x-storefront-home', home);
+    const response = NextResponse.next({ request: { headers: requestHeaders } });
+    if (!request.headers.has('next-router-prefetch') && request.headers.get('purpose') !== 'prefetch') {
+      response.cookies.set('locale', home, { path: '/', sameSite: 'lax', maxAge: 31536000 });
+    }
+    return response;
+  }
   const isAdminPage = pathname.startsWith('/admin');
   const isAdminApi = pathname.startsWith('/api/admin');
 
@@ -43,5 +54,5 @@ export async function proxy(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ['/admin/:path*', '/api/admin/:path*'],
+  matcher: ['/en-US', '/zh-CN', '/admin/:path*', '/api/admin/:path*'],
 };
