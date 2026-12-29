@@ -16,7 +16,7 @@
 | --- | --- | --- | --- | --- | --- |
 | A | [#3 统一结算币种和收退款金额单位](https://github.com/durunsong/yoyo_mall/issues/3) | [unify-payment-currency](changes/unify-payment-currency/proposal.md) | 无 | [任务](changes/unify-payment-currency/tasks.md) | [PR #28](https://github.com/durunsong/yoyo_mall/pull/28) |
 | A | [#4 保存收货信息并冻结订单地址](https://github.com/durunsong/yoyo_mall/issues/4) | [snapshot-order-shipping-address](changes/snapshot-order-shipping-address/proposal.md) | 无 | [任务](changes/snapshot-order-shipping-address/tasks.md) | [PR #31](https://github.com/durunsong/yoyo_mall/pull/31) |
-| A | [#5 保证购物车恢复与并发改量一致](https://github.com/durunsong/yoyo_mall/issues/5) | [stabilize-cart-synchronization](changes/stabilize-cart-synchronization/proposal.md) | 无 | [任务](changes/stabilize-cart-synchronization/tasks.md) | [PR #30](https://github.com/durunsong/yoyo_mall/pull/30) |
+| A | [#5 保证购物车恢复与并发改量一致](https://github.com/durunsong/yoyo_mall/issues/5) | [stabilize-cart-synchronization](https://github.com/durunsong/yoyo_mall/blob/1de6146801f29986a23bd1183888e2be722ad750/openspec/changes/archive/2026-12-29-stabilize-cart-synchronization/proposal.md) | 无 | [任务](https://github.com/durunsong/yoyo_mall/blob/1de6146801f29986a23bd1183888e2be722ad750/openspec/changes/archive/2026-12-29-stabilize-cart-synchronization/tasks.md) | [PR #30](https://github.com/durunsong/yoyo_mall/pull/30) |
 | A | [#6 统一双语路由与购物文案](https://github.com/durunsong/yoyo_mall/issues/6) | [unify-storefront-localization](changes/unify-storefront-localization/proposal.md) | 无 | [任务](changes/unify-storefront-localization/tasks.md) | [PR #32](https://github.com/durunsong/yoyo_mall/pull/32) |
 | A | [#7 按订单行追踪现货预留与预售](https://github.com/durunsong/yoyo_mall/issues/7) | [track-order-line-reservations](changes/track-order-line-reservations/proposal.md) | 无 | [任务](changes/track-order-line-reservations/tasks.md) | [PR #35](https://github.com/durunsong/yoyo_mall/pull/35) |
 | A | [#8 让首页优先展示真实商品和运营配置](https://github.com/durunsong/yoyo_mall/issues/8) | [publish-configured-storefront-home](changes/publish-configured-storefront-home/proposal.md) | 无 | [任务](changes/publish-configured-storefront-home/tasks.md) | [PR #33](https://github.com/durunsong/yoyo_mall/pull/33) |
@@ -39,6 +39,8 @@
 | F | [#25 按币种核对实收、退款与有效销量](https://github.com/durunsong/yoyo_mall/issues/25) | [reconcile-commerce-analytics](changes/reconcile-commerce-analytics/proposal.md) | #19、#20、#21 | [任务](changes/reconcile-commerce-analytics/tasks.md) | [PR #50](https://github.com/durunsong/yoyo_mall/pull/50) |
 | F | [#26 记录从商品曝光到支付退款的购买漏斗](https://github.com/durunsong/yoyo_mall/issues/26) | [track-shopping-funnel](changes/track-shopping-funnel/proposal.md) | #13、#20、#21、#22 | [任务](changes/track-shopping-funnel/tasks.md) | [PR #51](https://github.com/durunsong/yoyo_mall/pull/51) |
 | G | [#27 验收购物到退款全链路 E2E](https://github.com/durunsong/yoyo_mall/issues/27) | [verify-shopping-fulfillment-e2e](changes/verify-shopping-fulfillment-e2e/proposal.md) | #3–#26 全部 | [任务](changes/verify-shopping-fulfillment-e2e/tasks.md) | [PR #52](https://github.com/durunsong/yoyo_mall/pull/52) |
+
+购物车 #5 已验收关闭。[归档 PR #53](https://github.com/durunsong/yoyo_mall/pull/53) 单独同步主规格，表中链接固定到该归档提交，避免移出活动目录后失效。
 
 ## 分支合并顺序
 

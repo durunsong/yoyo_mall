@@ -4,7 +4,7 @@
 
 ## 集成版本
 
-[验收代码与脚本 `14210984c73c2b49adf170855b664cf328d5571c`](https://github.com/durunsong/yoyo_mall/commit/14210984c73c2b49adf170855b664cf328d5571c) 对应 [PR #52](https://github.com/durunsong/yoyo_mall/pull/52)。后续仅回填[批次索引](../../shopping-fulfillment.md)与本记录，不改变实测代码。
+[验收代码与脚本 `14210984c73c2b49adf170855b664cf328d5571c`](https://github.com/durunsong/yoyo_mall/commit/14210984c73c2b49adf170855b664cf328d5571c) 对应 [PR #52](https://github.com/durunsong/yoyo_mall/pull/52)。下表记录实测版本。后续仅回填[批次索引](../../shopping-fulfillment.md)、本记录并更新 #5 的文档引用，未改变实测代码。
 
 目标 `main`：`bd920c7d980e4eabe607c62f9de1fdca589d7f06`。集成提交 `d52e07d46f137fddb6c2332467f3ac35778c1315`，与 `3e8a8072b736b0aecf941bafb67fc062d7d7f396` 树相同，额外包含 #20 两项联调勾选的提交。验收脚本和本记录在 `codex/27-verify-shopping-fulfillment-e2e`。逐项比对远端提交、Git 祖先关系及任务文件，24/24 已纳入，不代表已合入 main。
 
@@ -12,7 +12,7 @@
 | --- | --- | --- | --- |
 | [#3](https://github.com/durunsong/yoyo_mall/issues/3) | [`codex/3-unify-payment-currency`](https://github.com/durunsong/yoyo_mall/commit/68bf1972391a6b58c0cf0a6b4265e9784c26ee80) | `68bf1972391a6b58c0cf0a6b4265e9784c26ee80` | [实测](../unify-payment-currency/tasks.md) |
 | [#4](https://github.com/durunsong/yoyo_mall/issues/4) | [`codex/4-snapshot-order-shipping-address`](https://github.com/durunsong/yoyo_mall/commit/3d36eb8efd095aef722e0b35fe5fe0acfb8e3703) | `3d36eb8efd095aef722e0b35fe5fe0acfb8e3703` | [实测](../snapshot-order-shipping-address/tasks.md) |
-| [#5](https://github.com/durunsong/yoyo_mall/issues/5) | [`codex/5-stabilize-cart-synchronization`](https://github.com/durunsong/yoyo_mall/commit/3f1949b93cb88aa6e54179a5e009eea3dd43b0ad) | `3f1949b93cb88aa6e54179a5e009eea3dd43b0ad` | [实测](../stabilize-cart-synchronization/tasks.md) |
+| [#5](https://github.com/durunsong/yoyo_mall/issues/5) | [`codex/5-stabilize-cart-synchronization`](https://github.com/durunsong/yoyo_mall/commit/3f1949b93cb88aa6e54179a5e009eea3dd43b0ad) | `3f1949b93cb88aa6e54179a5e009eea3dd43b0ad` | [实测](https://github.com/durunsong/yoyo_mall/blob/1de6146801f29986a23bd1183888e2be722ad750/openspec/changes/archive/2026-12-29-stabilize-cart-synchronization/tasks.md) |
 | [#6](https://github.com/durunsong/yoyo_mall/issues/6) | [`codex/6-unify-storefront-localization`](https://github.com/durunsong/yoyo_mall/commit/329a0118a553ef7124c31ef1f616d4320e5241d5) | `329a0118a553ef7124c31ef1f616d4320e5241d5` | [实测](../unify-storefront-localization/tasks.md) |
 | [#7](https://github.com/durunsong/yoyo_mall/issues/7) | [`codex/7-track-order-line-reservations`](https://github.com/durunsong/yoyo_mall/commit/8edd86cc68006ce427b396f483654d02b9fdd85e) | `8edd86cc68006ce427b396f483654d02b9fdd85e` | [实测](../track-order-line-reservations/tasks.md) |
 | [#8](https://github.com/durunsong/yoyo_mall/issues/8) | [`codex/8-publish-configured-storefront-home`](https://github.com/durunsong/yoyo_mall/commit/15dd54be7f88a2924cb6570dadd913f9f5145092) | `15dd54be7f88a2924cb6570dadd913f9f5145092` | [实测](../publish-configured-storefront-home/tasks.md) |
