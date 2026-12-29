@@ -1,3 +1,4 @@
+import { siteOrigin } from '@/lib/site-url';
 // React 19 兼容性已通过shadcn/ui处理
 
 import { storefrontLocale } from '@/lib/server/storefront-locale';
@@ -28,13 +29,7 @@ export async function generateMetadata(): Promise<Metadata> {
     description,
     authors: [{ name: 'Yobuy Team' }],
     creator: 'Yobuy',
-    // 动态获取应用URL，优先使用环境变量，其次使用 Vercel URL，最后才用 localhost
-    metadataBase: new URL(
-      process.env.NEXT_PUBLIC_APP_URL ||
-        (process.env.VERCEL_URL && process.env.VERCEL_URL.trim()
-          ? `https://${process.env.VERCEL_URL}`
-          : 'http://localhost:3000'),
-    ),
+    metadataBase: new URL(siteOrigin()),
     openGraph: {
       type: 'website',
       locale: locale.replace('-', '_'),

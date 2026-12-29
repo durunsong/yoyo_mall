@@ -10,5 +10,12 @@ export function resolveLocale(
   return [route, choice, fallback].find(isLocale) ?? 'en-US';
 }
 export function switchTarget(path: string, query: string, next: Locale) {
+  if (path.startsWith('/products/')) {
+    const params = new URLSearchParams(query);
+    if (params.has('lang')) {
+      params.set('lang', next);
+      return `${path}?${params}`;
+    }
+  }
   return (path === '/' || isLocale(path.slice(1)) ? `/${next}` : path) + query;
 }

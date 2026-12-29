@@ -1,3 +1,4 @@
+import { prisma } from '@/lib/prisma';
 import { isLocale } from '@/lib/i18n/locale';
 import { NextResponse, type NextRequest } from 'next/server';
 import { getToken } from 'next-auth/jwt';
@@ -8,7 +9,24 @@ function isAdminRole(role?: string | null) {
 
 export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
-  const home = pathname.slice(1);
+  const detail = pathname.startsWith('/products/');
+  const home = detail ? request.nextUrl.searchParams.get('lang') : pathname.slice(1);
+  // The root loading boundary streams a 200 before page-level notFound().
+  // Check document status before streaming; metadata and content share a request-scoped read.
+  if (detail && !request.headers.has('rsc')) {
+    const zh = (isLocale(home) ? home : request.cookies.get('locale')?.value) === 'zh-CN';
+    const headers = { 'Cache-Control': 'no-store', 'Content-Type': 'text/html; charset=utf-8', 'X-Robots-Tag': 'noindex' };
+    let id: string;
+    try { id = decodeURIComponent(pathname.slice('/products/'.length)); }
+    catch { return new NextResponse(null, { status: 404, headers }); }
+    try {
+      const product = await prisma.product.findUnique({ where: { id, status: 'PUBLISHED' }, select: { id: true } });
+      if (!product) return new NextResponse(zh ? '商品不存在或已下架' : 'Product unavailable', { status: 404, headers });
+    } catch {
+      const label = zh ? '暂时无法加载商品，请重试' : 'Product temporarily unavailable. Retry';
+      return new NextResponse(`<!doctype html><html lang="${zh ? 'zh-CN' : 'en-US'}"><title>${label}</title><main><a href="">${label}</a></main></html>`, { status: 503, headers });
+    }
+  }
   if (isLocale(home)) {
     const requestHeaders = new Headers(request.headers);
     requestHeaders.set('x-storefront-home', home);
@@ -54,5 +72,5 @@ export async function proxy(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ['/en-US', '/zh-CN', '/admin/:path*', '/api/admin/:path*'],
+  matcher: ['/products/:id', '/en-US', '/zh-CN', '/admin/:path*', '/api/admin/:path*'],
 };
