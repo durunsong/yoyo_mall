@@ -1,7 +1,7 @@
 -- CreateTable
 CREATE TABLE "system_settings" (
     "id" TEXT NOT NULL DEFAULT 'global',
-    "siteName" TEXT NOT NULL DEFAULT 'Yobuy',
+    "siteName" TEXT NOT NULL DEFAULT 'YoYo Mall',
     "siteDescription" TEXT,
     "siteUrl" TEXT,
     "contactEmail" TEXT,
