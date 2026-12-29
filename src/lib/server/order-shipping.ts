@@ -111,6 +111,8 @@ export function orderShipping<
   const safe: Partial<typeof rest> = rest;
   delete safe.checkoutAttemptId;
   delete safe.checkoutDigest;
+  delete safe.cancellationBy;
+  delete safe.cancellationError;
   const saved =
     shippingAddress?.userId === order.userId ? shippingAddress : null;
   const address = shippingAddressSnapshot ?? saved;

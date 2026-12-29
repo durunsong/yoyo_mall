@@ -1,3 +1,4 @@
+import { cancelResponse } from '@/lib/server/cancel-order';
 import { historicalItem } from '@/lib/server/order-item';
 import { orderShipping } from '@/lib/server/order-shipping';
 import { NextRequest, NextResponse } from 'next/server';
@@ -126,6 +127,7 @@ export async function PUT(
     const { id } = await params;
     const body = await request.json();
     const { status, notes } = body;
+    if (status === 'CANCELLED') return await cancelResponse(id, session.user.id);
 
     // 验证状态值
     const validStatuses = ['PENDING', 'CONFIRMED', 'PROCESSING', 'SHIPPED', 'DELIVERED', 'CANCELLED', 'REFUNDED'];

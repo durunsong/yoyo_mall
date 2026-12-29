@@ -77,9 +77,15 @@ async function begin(order: Checkout) {
   if (!customer.data)
     throw new InitializationError('CUSTOMER_CREATION_FAILED', 503);
   // Only the winner may contact create. Persist the claim before the remote call.
-  const claim = await prisma.paymentInitialization.createMany({
-    data: [{ orderId, provider: 'stripe' }],
-    skipDuplicates: true,
+  const claim = await prisma.$transaction(async tx => {
+    const rows = await tx.$queryRaw<
+      { id: string }[]
+    >`SELECT id FROM orders WHERE id=${orderId} AND status='PENDING' AND "cancellationStartedAt" IS NULL FOR UPDATE`;
+    if (!rows.length) throw new InitializationError('CANCELLATION_PENDING');
+    return tx.paymentInitialization.createMany({
+      data: [{ orderId, provider: 'stripe' }],
+      skipDuplicates: true,
+    });
   });
   if (!claim.count) return recover(order);
   const result = await createPaymentIntent({
@@ -99,6 +105,8 @@ async function begin(order: Checkout) {
 }
 
 export async function initializeStripe(order: Checkout) {
+  if (order.cancellationStartedAt)
+    throw new InitializationError('CANCELLATION_PENDING');
   const orderId = order.id;
   const payments = await prisma.payment.findMany({
     where: { orderId },
@@ -141,6 +149,27 @@ export async function initializeStripe(order: Checkout) {
     };
   }
   const intent = await begin(order);
+  const payment = await registerIntent(order, intent);
+  // A cancellation may have started while create was in flight. Keep its ledger link but not a payable UI.
+  if (
+    !(await prisma.order.findFirst({
+      where: { id: order.id, status: 'PENDING', cancellationStartedAt: null },
+    }))
+  )
+    throw new InitializationError('CANCELLATION_PENDING');
+  return payment;
+}
+
+export async function repairForCancellation(order: Order) {
+  // Read-only channel reconciliation: never begin/create from the cancellation path.
+  return registerIntent(order, await recover(order));
+}
+
+async function registerIntent(
+  order: Order,
+  intent: Awaited<ReturnType<typeof begin>>,
+) {
+  const orderId = order.id;
   const { paymentIntentId, clientSecret } = intent;
   if (!paymentIntentId) throw new InitializationError();
   // Store a known channel ID independently, so a failed ledger write can be repaired by lookup.
@@ -194,5 +223,10 @@ export async function initializeStripe(order: Checkout) {
     });
     return payment.id;
   });
-  return { paymentId, paymentIntentId, clientSecret, stripeStatus: intent.status };
+  return {
+    paymentId,
+    paymentIntentId,
+    clientSecret,
+    stripeStatus: intent.status,
+  };
 }

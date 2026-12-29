@@ -1,3 +1,4 @@
+import { cancelResponse } from '@/lib/server/cancel-order';
 import { refundSummary } from '@/lib/payments/refund-ledger';
 import { orderShipping } from '@/lib/server/order-shipping';
 import { NextRequest, NextResponse } from 'next/server';
@@ -163,6 +164,7 @@ export async function PUT(request: NextRequest, { params }: RouteParams) {
     }
     const body = await request.json();
     const data = updateSchema.parse(body);
+    if (data.status === 'CANCELLED') return await cancelResponse(id, session.user.id);
 
     const order = await prisma.order.update({
       include: { shippingAddress: true },

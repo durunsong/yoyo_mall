@@ -182,7 +182,7 @@ export default function OrderDetailPage({
         toast.success('订单状态更新成功');
         fetchOrderDetail();
       } else {
-        toast.error(data.error || '更新订单状态失败');
+        toast.error(data.message || data.error || '更新订单状态失败');
       }
     } catch (error) {
       console.error('Failed to update order:', error);
@@ -288,6 +288,7 @@ export default function OrderDetailPage({
             >
               {getStatusText(order.status)}
             </Badge>
+            {order.status === 'PENDING' && <Button disabled={updating} variant="outline" onClick={() => handleUpdateStatus('CANCELLED')}>核对并取消订单</Button>}
             <Select
               value={order.status}
               onValueChange={value => handleUpdateStatus(value as OrderStatus)}
@@ -302,7 +303,6 @@ export default function OrderDetailPage({
                 <SelectItem value="PROCESSING">处理中</SelectItem>
                 <SelectItem value="SHIPPED">已发货</SelectItem>
                 <SelectItem value="DELIVERED">已送达</SelectItem>
-                <SelectItem value="CANCELLED">已取消</SelectItem>
                 <SelectItem value="REFUNDED">已退款</SelectItem>
               </SelectContent>
             </Select>
