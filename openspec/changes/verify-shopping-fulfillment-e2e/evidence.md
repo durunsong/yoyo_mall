@@ -4,7 +4,7 @@
 
 ## 集成版本
 
-[验收代码与脚本 `14210984c73c2b49adf170855b664cf328d5571c`](https://github.com/durunsong/yoyo_mall/commit/14210984c73c2b49adf170855b664cf328d5571c) 对应 [PR #52](https://github.com/durunsong/yoyo_mall/pull/52)。下表记录实测版本。后续仅回填[批次索引](../../shopping-fulfillment.md)、本记录并同步 #5、#10 的归档与文档引用，未改变实测代码。
+[验收代码与脚本 `14210984c73c2b49adf170855b664cf328d5571c`](https://github.com/durunsong/yoyo_mall/commit/14210984c73c2b49adf170855b664cf328d5571c) 对应 [PR #52](https://github.com/durunsong/yoyo_mall/pull/52)。下表记录首轮实测版本。后续同步了[批次索引](../../shopping-fulfillment.md)、#5 和 #10 的归档与文档引用。服务页登录等待的测试修正和最新复跑版本见下文；应用及迁移未变。
 
 目标 `main`：`bd920c7d980e4eabe607c62f9de1fdca589d7f06`。集成提交 `d52e07d46f137fddb6c2332467f3ac35778c1315`，与 `3e8a8072b736b0aecf941bafb67fc062d7d7f396` 树相同，额外包含 #20 两项联调勾选的提交。验收脚本和本记录在 `codex/27-verify-shopping-fulfillment-e2e`。逐项比对远端提交、Git 祖先关系及任务文件，24/24 已纳入，不代表已合入 main。
 
@@ -61,6 +61,12 @@ python3 tests/e2e/batch.py
 - [main · 2de43d8](https://github.com/durunsong/yoyo_mall/commit/2de43d896c00ea96e266d2e6b32ffbc33f57cc63) 已包含 #53、#29 和 #54。同步主线仅引入 OpenSpec 文档，见[账户设置合入复验](../archive/2026-12-29-stabilize-account-settings-rendering/tasks.md)和[购物车合入复验](../archive/2026-12-29-stabilize-cart-synchronization/tasks.md)。其余 22 个实施 PR 尚未合入。
 - 在本机一次性 PostgreSQL 18.1 上，用该主线模型生成临时基线迁移，另加入无规格购物车部分唯一索引。建立 1 个模拟用户、1 个市场、8 张旧订单，各带 1 行商品、1 笔支付、1 条物流。只向临时迁移目录复制 `git diff --name-only 2de43d8 e2c0741 -- prisma/migrations` 的 13 个增量脚本，使用 Prisma 5.22 `migrate deploy --schema <临时模型>` 执行，再执行一次无待应用迁移。`migrate status` 为最新，`migrate diff --exit-code` 无差异。
 - 核对 6 表共 34 行，全部原字段值保持不变，新增字段均为空或预期默认值（`resumedPayment=false`），无规格购物车部分唯一索引保留。容器已移除。使用合成基线而非生产迁移历史，未验证线上数据、锁等待或备份恢复。构建不自动执行迁移；发布前需单独确认目标库迁移历史、购物车唯一索引及各 PR 所需的新结构。若历史不一致或存在重复行，停止发布并单独核对，不自动补写历史订单。
+
+## 2026-12-29 管理员登录导航与双时序复跑
+
+[集成起点](https://github.com/durunsong/yoyo_mall/commit/e891af02bd2ed7b10e2e516c39d162646e665849) 先收款轮通过，后收款轮中 `/admin/footer-config` 导航被登录触发的 `/en-US` 刷新打断。仅等待购物车响应无法证明页面刷新已结束。合入 [#9 测试修正](https://github.com/durunsong/yoyo_mall/commit/337ad1e83c0d2ba280ea9a2461736f2752c6d19d) 后，[服务页测试](../../../tests/e2e/store-service.cjs) 等待主框架导航、DOM 就绪和购物车成功，不以固定延时或重试规避失败。与 `1421098` 相比，除文档外只改变该脚本。
+
+在这两个提交的合并工作树分别执行 `python3 tests/e2e/batch.py` 和 `python3 tests/e2e/batch.py --early-paid`。两轮均通过生产构建、分库 Jest 180 例及 18 组 Chrome，临时容器均已移除。管理员登录后能打开服务配置，未审联系信息仍不可见；双标签同单、扣减一次、签收首评和 20 + 20 + 60 全退结果不变。仍使用测试政策与支付替身，不替代正式审批和 Stripe 通知。
 
 ## 跨项断言与结果
 
