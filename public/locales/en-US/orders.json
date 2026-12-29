@@ -44,6 +44,8 @@
   "detail": {
     "title": "Order Details",
     "itemsTitle": "Items",
+    "legacy": "No snapshot: showing the current address book entry.",
+    "missing": "No snapshot or address book entry is available.",
     "shippingTitle": "Shipping information",
     "shipmentTitle": "Shipment",
     "summaryTitle": "Cost breakdown",

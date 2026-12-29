@@ -72,7 +72,11 @@ export async function GET(request: NextRequest) {
     const [orders, total, groupedStatus] = await Promise.all([
       prisma.order.findMany({
         where,
-        include: {
+        select: {
+          id: true, userId: true, orderNumber: true, status: true, currency: true,
+          createdAt: true, updatedAt: true, subtotal: true, taxAmount: true,
+          shippingAmount: true, discountAmount: true, totalAmount: true,
+          dutyAmount: true, insuranceAmount: true, couponCode: true, notes: true,
           user: {
             select: {
               id: true,

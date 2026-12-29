@@ -5,7 +5,8 @@
 
 'use client';
 
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect } from 'react';
+import { shippingSchema, type ShippingAddress, type Destination } from '@/lib/shipping-address';
 import { useRouter, useSearchParams } from 'next/navigation';
 import Image from 'next/image';
 import { useSession } from 'next-auth/react';
@@ -52,10 +53,29 @@ enum CheckoutStep {
   REVIEW = 'review',
 }
 
+type SavedAddress = ShippingAddress & { id: string; isDefault: boolean; type: string };
+const blankAddress: ShippingAddress = {
+  firstName: '', lastName: '', email: '', phone: '', addressLine1: '', addressLine2: '', city: '', state: '', postalCode: '', country: '',
+};
+
+function toForm(address: Partial<ShippingAddress> | null, email: string): ShippingAddress {
+  return {
+    firstName: address?.firstName ?? '', lastName: address?.lastName ?? '',
+    email: address?.email ?? email, phone: address?.phone ?? '',
+    addressLine1: address?.addressLine1 ?? '', addressLine2: address?.addressLine2 ?? '',
+    city: address?.city ?? '', state: address?.state ?? '', postalCode: address?.postalCode ?? '',
+    country: address?.country?.trim().toUpperCase() ?? '',
+  };
+}
+
 export default function CheckoutPage() {
+  const resumeOrderId = useSearchParams()?.get('orderId') ?? null;
+  const { data } = useSession();
+  return <Checkout key={`${data?.user?.id}:${resumeOrderId ?? ''}`} resumeOrderId={resumeOrderId} />;
+}
+
+function Checkout({ resumeOrderId }: { resumeOrderId: string | null }) {
   const router = useRouter();
-  const searchParams = useSearchParams();
-  const resumeOrderId = searchParams?.get('orderId') ?? null;
   const { t } = useStaticTranslations('checkout');
   const { data: session, status } = useSession();
   const {
@@ -73,7 +93,13 @@ export default function CheckoutPage() {
   const [currentStep, setCurrentStep] = useState<CheckoutStep>(CheckoutStep.SHIPPING);
   const [clientSecret, setClientSecret] = useState('');
   const [shippingAddressId, setShippingAddressId] = useState<string | null>(null);
-  const [savingAddress, setSavingAddress] = useState(false);
+  const [saved, setSaved] = useState<SavedAddress[]>([]);
+  const [destinations, setDestinations] = useState<Destination[]>([]);
+  const [loadStatus, setLoadStatus] = useState<'loading' | 'ready' | 'error'>('loading');
+  const [reload, setReload] = useState(0);
+  const [setDefault, setDefaultIntent] = useState(false);
+  const [invalidField, setInvalidField] = useState('');
+  const [source, setSource] = useState('snapshot');
   const [creatingOrder, setCreatingOrder] = useState(false);
   const [creatingCheckout, setCreatingCheckout] = useState(false);
   const [pendingOrderId, setPendingOrderId] = useState<string | null>(null);
@@ -95,112 +121,46 @@ export default function CheckoutPage() {
     orderNumber: string;
   } | null>(null);
   
-  // 配送地址
-  const [shippingAddress, setShippingAddress] = useState({
-    firstName: '',
-    lastName: '',
-    email: '',
-    phone: '',
-    address: '',
-    city: '',
-    state: '',
-    postalCode: '',
-    country: 'US',
-  });
+  const [shippingAddress, setShippingAddress] = useState(blankAddress);
+  const destination = destinations.find(d => d.countryCode === shippingAddress.country);
+  const email = session?.user?.email ?? '';
+  const fields = {
+    firstName: t('fields.firstName'), lastName: t('fields.lastName'),
+    email: t('fields.email'), phone: t('fields.phone'),
+    addressLine1: t('fields.address'), addressLine2: t('fields.addressLine2'),
+    city: t('fields.city'), state: t('fields.state'), postalCode: t('fields.postalCode'),
+  };
+  const fieldId = (key: string) => key === 'addressLine1' ? 'address' : key;
+  const reportInvalid = (key: string) => {
+    setInvalidField(key);
+    requestAnimationFrame(() => document.getElementById(fieldId(key))?.focus());
+  };
+  const edit = (key: keyof ShippingAddress, value: string) => {
+    setShippingAddressId(null);
+    setInvalidField('');
+    setShippingAddress({ ...shippingAddress, [key]: value });
+  };
 
-  const fieldLabels = useMemo(
-    () => ({
-      firstName: t('fields.firstName'),
-      lastName: t('fields.lastName'),
-      email: t('fields.email'),
-      phone: t('fields.phone'),
-      address: t('fields.address'),
-      city: t('fields.city'),
-      state: t('fields.state'),
-      postalCode: t('fields.postalCode'),
-    }),
-    [t],
-  );
+  useEffect(() => {
+    if (status !== 'authenticated' || resumeOrderId) return;
+    const controller = new AbortController();
+    fetch('/api/user/addresses', { cache: 'no-store', signal: controller.signal })
+      .then(async response => {
+        if (!response.ok) throw new Error('Address book unavailable');
+        const result = await response.json();
+        if (controller.signal.aborted) return;
+        const list = result.data.filter((item: SavedAddress) => item.type === 'SHIPPING');
+        setSaved(list);
+        setDestinations(result.destinations);
+        const selected = list.find((item: SavedAddress) => item.isDefault);
+        setShippingAddressId(selected?.id ?? null);
+        setShippingAddress(toForm(selected, email));
+        setLoadStatus('ready');
+      }).catch(() => { if (!controller.signal.aborted) setLoadStatus('error'); });
+    return () => controller.abort();
+  }, [email, status, resumeOrderId, reload]);
   const currency = serverTotals?.currency ?? cartCurrency(items);
   const money = (amount: number) => currency ? formatCurrency(amount, currency) : '—';
-
-  const ensureShippingAddressId = async () => {
-    if (shippingAddressId) {
-      return shippingAddressId;
-    }
-
-    if (!session?.user) {
-      throw new Error(t('toast.loginRequired'));
-    }
-
-    const normalize = (value?: string | null) =>
-      (value || '').trim().toLowerCase();
-
-    setSavingAddress(true);
-    try {
-      let matchedId: string | null = null;
-
-      const existingRes = await fetch('/api/user/addresses');
-      if (existingRes.ok) {
-        const existingData = await existingRes.json();
-        const existingList: any[] = existingData.data || [];
-        const matched = existingList.find(address =>
-          normalize(address.firstName) === normalize(shippingAddress.firstName) &&
-          normalize(address.lastName) === normalize(shippingAddress.lastName) &&
-          normalize(address.addressLine1) === normalize(shippingAddress.address) &&
-          normalize(address.city) === normalize(shippingAddress.city) &&
-          normalize(address.state) === normalize(shippingAddress.state) &&
-          normalize(address.postalCode) === normalize(shippingAddress.postalCode) &&
-          normalize(address.country) === normalize(shippingAddress.country),
-        );
-
-        if (matched) {
-          matchedId = matched.id;
-          if (!matched.isDefault) {
-            await fetch(`/api/user/addresses/${matched.id}/set-default`, {
-              method: 'POST',
-            });
-          }
-        }
-      }
-
-      if (matchedId) {
-        setShippingAddressId(matchedId);
-        return matchedId;
-      }
-
-      const response = await fetch('/api/user/addresses', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          type: 'SHIPPING',
-          firstName: shippingAddress.firstName,
-          lastName: shippingAddress.lastName,
-          addressLine1: shippingAddress.address,
-          addressLine2: '',
-          city: shippingAddress.city,
-          state: shippingAddress.state,
-          postalCode: shippingAddress.postalCode,
-          country: shippingAddress.country,
-          phone: shippingAddress.phone,
-        }),
-      });
-
-      const data = await response.json();
-
-      if (!response.ok || !data.success) {
-        throw new Error(data.message || '保存地址失败，请稍后重试');
-      }
-
-      const newId = data.data.id as string;
-      setShippingAddressId(newId);
-      await fetch(`/api/user/addresses/${newId}/set-default`, { method: 'POST' });
-
-      return newId;
-    } finally {
-      setSavingAddress(false);
-    }
-  };
 
   useEffect(() => {
     if (!resumeOrderId || status !== 'authenticated') return;
@@ -217,18 +177,8 @@ export default function CheckoutPage() {
 
         if (!active) return;
         setPendingOrderId(pendingOrder.id);
-        setShippingAddressId(pendingOrder.shippingAddress?.id ?? null);
-        setShippingAddress({
-          firstName: pendingOrder.shippingAddress?.firstName ?? '',
-          lastName: pendingOrder.shippingAddress?.lastName ?? '',
-          email: session?.user?.email ?? '',
-          phone: pendingOrder.shippingAddress?.phone ?? '',
-          address: pendingOrder.shippingAddress?.addressLine1 ?? '',
-          city: pendingOrder.shippingAddress?.city ?? '',
-          state: pendingOrder.shippingAddress?.state ?? '',
-          postalCode: pendingOrder.shippingAddress?.postalCode ?? '',
-          country: pendingOrder.shippingAddress?.country ?? 'US',
-        });
+        setSource(pendingOrder.shippingAddressSource);
+        setShippingAddress(toForm(pendingOrder.shippingAddress, ''));
         setOrderItems(pendingOrder.items.map((item: any) => ({
             id: item.id,
             productId: item.productId,
@@ -251,22 +201,6 @@ export default function CheckoutPage() {
           total: Number(pendingOrder.totalAmount),
         });
 
-        const intentResponse = await fetch('/api/payments/stripe/create-intent', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ orderId: pendingOrder.id }),
-        });
-        const intentPayload = await intentResponse.json();
-        if (!intentResponse.ok || !intentPayload?.success || !intentPayload.data?.clientSecret) {
-          throw new Error(intentPayload?.message || t('toast.createPaymentFailed'));
-        }
-
-        if (active) {
-          setClientSecret(intentPayload.data.clientSecret);
-          setPaymentId(intentPayload.data.paymentId ?? null);
-          setPaymentIntentId(intentPayload.data.paymentIntentId ?? null);
-          setCurrentStep(CheckoutStep.PAYMENT);
-        }
       } catch (error) {
         console.error('Failed to resume pending order:', error);
         if (active) {
@@ -304,24 +238,16 @@ export default function CheckoutPage() {
   };
   const { discount, total } = displayedTotals;
 
-  // 验证地址
-  const validateAddress = () => {
-    const required = ['firstName', 'lastName', 'email', 'phone', 'address', 'city', 'state', 'postalCode'];
-    for (const field of required) {
-      if (!shippingAddress[field as keyof typeof shippingAddress]) {
-        const label = fieldLabels[field as keyof typeof fieldLabels] || field;
-        toast.error(t('validation.missingField', { field: label }));
-        return false;
-      }
-    }
-    return true;
-  };
-
   // 进入支付步骤
   const handleProceedToPayment = async () => {
     if (creatingCheckout || (!pendingOrderId && !cartReady)) return;
     if (!currency) return toast.error(t('currencyMismatch'));
-    if (!validateAddress()) return;
+    if (!pendingOrderId) {
+      if (!destination) return reportInvalid('country');
+      const parsed = shippingSchema.safeParse(shippingAddress);
+      if (!parsed.success) return reportInvalid(String(parsed.error.issues[0].path[0]));
+      if (destination.requiresPostalCode && !parsed.data.postalCode) return reportInvalid('postalCode');
+    }
 
     if (!session?.user) {
       toast.error(t('toast.loginRequired'));
@@ -333,7 +259,6 @@ export default function CheckoutPage() {
     try {
       let orderId = pendingOrderId;
       if (!orderId) {
-        const ensuredAddressId = await ensureShippingAddressId();
         const orderResponse = await withCartLock(async () => {
           if (!await verifyCheckoutCart(session.user.id, items)) throw new Error(t('toast.cartChanged'));
           return fetch('/api/orders', {
@@ -346,7 +271,9 @@ export default function CheckoutPage() {
                 quantity: item.quantity,
                 unitPrice: Number(item.price),
               })),
-              shippingAddressId: ensuredAddressId,
+              shippingAddressId: shippingAddressId ?? undefined,
+              shippingAddress,
+              setDefault,
               paymentMethod: 'CREDIT_CARD',
               couponCode: appliedCoupon?.code,
             }),
@@ -355,11 +282,14 @@ export default function CheckoutPage() {
 
         const orderData = await orderResponse.json();
         if (!orderResponse.ok || !orderData.success || !orderData.data?.id) {
+          if (orderData.error === 'SHIPPING_CHANGED') return toast.error(t('shipping.changed'));
+          if (orderData.error === 'INVALID_SHIPPING') return reportInvalid(orderData.field || 'country');
           throw new Error(orderData.message || t('toast.orderFailed'));
         }
 
         orderId = orderData.data.id;
         setPendingOrderId(orderId);
+        setShippingAddress(shippingSchema.parse(shippingAddress));
         setOrderItems(items);
         setServerTotals({
           currency: orderData.data.currency,
@@ -450,6 +380,7 @@ export default function CheckoutPage() {
     }
   }, [status, router, t]);
 
+  if (resumeOrderId && (resumeLoading || !pendingOrderId)) return <p role="status">{t('actions.processing')}</p>;
   if (!resumeOrderId && !pendingOrderId && !cartReady) return <CartStatus />;
 
   return (
@@ -523,120 +454,83 @@ export default function CheckoutPage() {
                   </CardTitle>
                 </CardHeader>
                 <CardContent className="space-y-4">
-                  <div className="grid gap-4 sm:grid-cols-2">
-                    <div>
-                      <Label htmlFor="firstName">{`${t('fields.firstName')} *`}</Label>
-                      <Input
-                        id="firstName"
-                        value={shippingAddress.firstName}
-                        onChange={(e) =>
-                          setShippingAddress({ ...shippingAddress, firstName: e.target.value })
-                        }
-                        required
-                      />
+                  {pendingOrderId ? (
+                    <div className="space-y-2 break-words">
+                      <p>{t('shipping.fixed')}</p>
+                      {source !== 'snapshot' && <p>{source === 'addressBook' ? t('shipping.legacy') : t('shipping.missing')}</p>}
+                      <p>{shippingAddress.firstName} {shippingAddress.lastName} · {shippingAddress.phone}</p>
+                      <p>{shippingAddress.addressLine1} {shippingAddress.addressLine2}</p>
+                      <p>{shippingAddress.city} {shippingAddress.state} {shippingAddress.postalCode} {shippingAddress.country}</p>
+                      <p>{shippingAddress.email}</p>
+                      <Button variant="outline" disabled={creatingCheckout} onClick={() => router.push('/cart')}>
+                        {t('shipping.reconfirm')}
+                      </Button>
                     </div>
-                    <div>
-                      <Label htmlFor="lastName">{`${t('fields.lastName')} *`}</Label>
-                      <Input
-                        id="lastName"
-                        value={shippingAddress.lastName}
-                        onChange={(e) =>
-                          setShippingAddress({ ...shippingAddress, lastName: e.target.value })
-                        }
-                        required
-                      />
-                    </div>
-                  </div>
-
-                  <div className="grid gap-4 sm:grid-cols-2">
-                    <div>
-                      <Label htmlFor="email">{`${t('fields.email')} *`}</Label>
-                      <Input
-                        id="email"
-                        type="email"
-                        value={shippingAddress.email}
-                        onChange={(e) =>
-                          setShippingAddress({ ...shippingAddress, email: e.target.value })
-                        }
-                        required
-                      />
-                    </div>
-                    <div>
-                      <Label htmlFor="phone">{`${t('fields.phone')} *`}</Label>
-                      <Input
-                        id="phone"
-                        type="tel"
-                        value={shippingAddress.phone}
-                        onChange={(e) =>
-                          setShippingAddress({ ...shippingAddress, phone: e.target.value })
-                        }
-                        required
-                      />
-                    </div>
-                  </div>
-
-                  <div>
-                    <Label htmlFor="address">{`${t('fields.address')} *`}</Label>
-                    <Input
-                      id="address"
-                      value={shippingAddress.address}
-                      onChange={(e) =>
-                        setShippingAddress({ ...shippingAddress, address: e.target.value })
-                      }
-                      required
-                    />
-                  </div>
-
-                  <div className="grid gap-4 sm:grid-cols-3">
-                    <div>
-                      <Label htmlFor="city">{`${t('fields.city')} *`}</Label>
-                      <Input
-                        id="city"
-                        value={shippingAddress.city}
-                        onChange={(e) =>
-                          setShippingAddress({ ...shippingAddress, city: e.target.value })
-                        }
-                        required
-                      />
-                    </div>
-                    <div>
-                      <Label htmlFor="state">{`${t('fields.state')} *`}</Label>
-                      <Input
-                        id="state"
-                        value={shippingAddress.state}
-                        onChange={(e) =>
-                          setShippingAddress({ ...shippingAddress, state: e.target.value })
-                        }
-                        required
-                      />
-                    </div>
-                    <div>
-                      <Label htmlFor="postalCode">{`${t('fields.postalCode')} *`}</Label>
-                      <Input
-                        id="postalCode"
-                        value={shippingAddress.postalCode}
-                        onChange={(e) =>
-                          setShippingAddress({ ...shippingAddress, postalCode: e.target.value })
-                        }
-                        required
-                      />
-                    </div>
-                  </div>
+                  ) : loadStatus === 'error' ? (
+                    <Button variant="outline" onClick={() => { setLoadStatus('loading'); setReload(n => n + 1); }}>
+                      {t('shipping.retry')}
+                    </Button>
+                  ) : loadStatus === 'loading' ? <p role="status">{t('actions.processing')}</p> : (
+                    <fieldset disabled={creatingCheckout} className="grid min-w-0 gap-4 sm:grid-cols-2">
+                      <div className="min-w-0 sm:col-span-2">
+                        <Label htmlFor="savedAddress">{t('shipping.saved')}</Label>
+                        <select id="savedAddress" className="h-10 w-full rounded-md border px-2"
+                          value={shippingAddressId ?? ''} aria-invalid={invalidField === 'savedAddress'}
+                          onChange={event => {
+                            const selected = saved.find(row => row.id === event.target.value);
+                            setShippingAddressId(selected?.id ?? null);
+                            setShippingAddress(toForm(selected ?? null, email));
+                            setInvalidField('');
+                            setDefaultIntent(false);
+                          }}>
+                          <option value="">{t('shipping.new')}</option>
+                          {saved.map(row => <option key={row.id} value={row.id}>{row.firstName} {row.lastName} · {row.addressLine1} {row.addressLine2} · {row.country}</option>)}
+                        </select>
+                      </div>
+                      <div className="sm:col-span-2">
+                        <Label htmlFor="country">{t('fields.country')} *</Label>
+                        <select id="country" required className="h-10 w-full rounded-md border px-2"
+                          value={shippingAddress.country} aria-invalid={invalidField === 'country'}
+                          onChange={event => edit('country', event.target.value)}>
+                          <option value="">{t('shipping.choose')}</option>
+                          {!destination && shippingAddress.country && <option disabled value={shippingAddress.country}>{shippingAddress.country} — {t('shipping.unsupported')}</option>}
+                          {destinations.map(d => <option key={d.countryCode} value={d.countryCode}>{d.countryName} ({d.countryCode})</option>)}
+                        </select>
+                        {!destinations.length && <p role="alert">{t('shipping.unsupported')}</p>}
+                      </div>
+                      {(Object.keys(fields) as (keyof typeof fields)[]).map(key => {
+                        const required = key !== 'addressLine2' && (key !== 'postalCode' || destination?.requiresPostalCode === true);
+                        return <div key={key} className="min-w-0">
+                          <Label htmlFor={fieldId(key)}>{fields[key]}{required && ' *'}</Label>
+                          <Input id={fieldId(key)} value={shippingAddress[key]} required={required}
+                            type={key === 'phone' ? 'tel' : key === 'email' ? 'email' : 'text'}
+                            aria-invalid={invalidField === key} onChange={event => edit(key, event.target.value)} />
+                        </div>;
+                      })}
+                      <label className="flex items-center gap-2 sm:col-span-2">
+                        <input type="checkbox" checked={setDefault} onChange={event => setDefaultIntent(event.target.checked)} />
+                        {t('shipping.default')}
+                      </label>
+                      {invalidField && <p role="alert" className="text-destructive sm:col-span-2">
+                        {invalidField === 'savedAddress' ? t('shipping.stale') : invalidField === 'country' ? t('shipping.unsupported') : t('shipping.invalid')}
+                      </p>}
+                    </fieldset>
+                  )}
 
                   <Button
                     className="w-full"
                     size="lg"
                     onClick={handleProceedToPayment}
-                    disabled={savingAddress || creatingCheckout}
+                    disabled={creatingCheckout || (!pendingOrderId && loadStatus !== 'ready') || source === 'missing'}
                   >
-                    {savingAddress || creatingCheckout ? (
+                    {creatingCheckout ? (
                       <>
                         <Loader2 className="mr-2 h-5 w-5 animate-spin" />
                         {t('actions.processing')}
                       </>
                     ) : (
                       <>
-                        {t('actions.continueToPayment')}
+                        {pendingOrderId ? t('shipping.resume') : t('actions.continueToPayment')}
                         <ChevronRight className="ml-2 h-5 w-5" />
                       </>
                     )}

@@ -16,7 +16,7 @@ const {
 async function seed() {
   await prisma.marketConfig.upsert({
     where: { countryCode: 'US' },
-    create: { countryCode: 'US', countryName: 'Test', currency: 'USD' },
+    create: { countryCode: 'US', countryName: 'Test', currency: 'USD', shippingZones: { create: { code: randomUUID(), name: 'Test' } } },
     update: {},
   });
   return Promise.all(
@@ -86,6 +86,7 @@ const base = 'http://127.0.0.1:35007';
       .getByRole('button', { name: 'Proceed to Checkout' })
       .click();
     await page.waitForURL('**/checkout');
+    await page.locator('#country').selectOption('US');
     for (const [key, value] of Object.entries({
       firstName: 'Test',
       lastName: 'Shop',

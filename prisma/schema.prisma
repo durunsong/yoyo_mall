@@ -541,6 +541,7 @@ model Order {
   insuranceAmount   Decimal     @default(0) @db.Decimal(10, 2)
   couponCode        String?
   shippingAddressId String?
+  shippingAddressSnapshot Json?
   billingAddressId  String?
   marketId          String?
   shippingZoneId    String?

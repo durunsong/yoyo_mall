@@ -1,3 +1,4 @@
+import { orderShipping } from '@/lib/server/order-shipping';
 import { NextRequest, NextResponse } from 'next/server';
 import { auth } from '@/lib/auth';
 import { prisma } from '@/lib/prisma';
@@ -89,7 +90,7 @@ export async function GET(
 
     // 格式化订单数据
     const formattedOrder = {
-      ...order,
+      ...orderShipping(order),
       items: order.items.map(item => ({
         ...item,
         productSnapshot: typeof item.productSnapshot === 'string' 
@@ -146,6 +147,7 @@ export async function PUT(
         ...(notes && { notes }),
       },
       include: {
+        shippingAddress: true,
         user: {
           select: { id: true, email: true, name: true },
         },
@@ -170,7 +172,7 @@ export async function PUT(
     return NextResponse.json({
       success: true,
       message: '订单状态更新成功',
-      data: order,
+      data: orderShipping(order),
     });
   } catch (error) {
     console.error('更新订单状态失败:', error);

@@ -24,9 +24,9 @@ integration('order line reservations on disposable PostgreSQL', () => {
     const user = await prisma.user.create({ data: { email: `${key}@example.invalid` } });
     const address = await prisma.address.create({ data: {
       firstName: 'Test', lastName: 'Shop', addressLine1: 'Test', userId: user.id,
-      country: key.toUpperCase(), city: 'Test', state: 'Test', postalCode: '00000',
+      country: key.toUpperCase(), phone: '2025550100', city: 'Test', state: 'Test', postalCode: '00000',
     } });
-    await prisma.marketConfig.create({ data: { countryCode: address.country, countryName: 'Test', currency: 'USD' } });
+    await prisma.marketConfig.create({ data: { countryCode: address.country, countryName: 'Test', currency: 'USD', shippingZones: { create: { code: key, name: 'Test' } } } });
     return { user, address };
   }
   async function sku(quantity: number, trackInventory = true, allowOutOfStock = false) {
@@ -40,7 +40,7 @@ integration('order line reservations on disposable PostgreSQL', () => {
   const create = (buyer: Awaited<ReturnType<typeof customer>>, ...items: ReturnType<typeof line>[]) => {
     (auth as jest.Mock).mockResolvedValueOnce({ user: buyer.user });
     return POST(new NextRequest('http://localhost/api/orders', { method: 'POST', body: JSON.stringify({
-      items, shippingAddressId: buyer.address.id, paymentMethod: 'CREDIT_CARD',
+      items, shippingAddressId: buyer.address.id, shippingAddress: { ...buyer.address, email: buyer.user.email }, paymentMethod: 'CREDIT_CARD',
     }) }));
   };
   const inventory = (id: string) => prisma.inventory.findUniqueOrThrow({ where: { id } });

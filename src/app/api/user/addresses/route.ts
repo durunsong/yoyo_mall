@@ -1,3 +1,4 @@
+import { deliverable } from '@/lib/shipping-address';
 /**
  * 用户地址管理API
  * GET: 获取用户所有地址
@@ -32,8 +33,14 @@ export async function GET(request: NextRequest) {
       orderBy: [{ isDefault: 'desc' }, { createdAt: 'desc' }],
     });
 
+    const destinations = await prisma.marketConfig.findMany({
+      where: deliverable,
+      select: { countryCode: true, countryName: true, requiresPostalCode: true },
+      orderBy: { countryName: 'asc' },
+    });
     return NextResponse.json({
       success: true,
+      destinations,
       data: addresses,
     });
   } catch (error) {

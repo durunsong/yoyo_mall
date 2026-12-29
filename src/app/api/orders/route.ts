@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { Prisma } from '@prisma/client';
+import { confirmShipping, resolveShipping, InvalidShipping, orderShipping, selectShippingZone } from '@/lib/server/order-shipping';
+import { shippingSchema } from '@/lib/shipping-address';
 import { auth } from '@/lib/auth';
 import { prisma } from '@/lib/prisma';
 import { requiresHold, reserveLine, StockUnavailable } from '@/lib/payments/reservations';
@@ -50,7 +52,9 @@ const createOrderSchema = z.object({
       }),
     )
     .min(1, '订单必须包含至少一个商品'),
-  shippingAddressId: z.string().min(1, '必须提供配送地址'),
+  shippingAddressId: z.string().min(1).optional(),
+  shippingAddress: shippingSchema,
+  setDefault: z.boolean().optional(),
   billingAddressId: z.string().optional(),
   paymentMethod: z.enum([
     'CREDIT_CARD',
@@ -185,7 +189,7 @@ export async function GET(request: NextRequest) {
 
     return NextResponse.json({
       success: true,
-      data: orders,
+      data: orders.map(orderShipping),
       pagination,
       filters: {
         status: query.status,
@@ -232,42 +236,9 @@ export async function POST(request: NextRequest) {
     const body = await request.json();
     const data = createOrderSchema.parse(body);
 
-    // 验证配送地址
-    const shippingAddress = await prisma.address.findFirst({
-      where: {
-        id: data.shippingAddressId,
-        userId: session.user.id,
-      },
-    });
-
-    if (!shippingAddress) {
-      return NextResponse.json(
-        {
-          success: false,
-          error: 'ADDRESS_NOT_FOUND',
-          message: '配送地址不存在',
-        },
-        { status: 400 },
-      );
-    }
-
-    const normalizedCountryCode = shippingAddress.country.trim().toUpperCase();
-
-    const market = await prisma.marketConfig.findUnique({
-      where: { countryCode: normalizedCountryCode },
-    });
-
-    if (!market) {
-      return NextResponse.json(
-        { success: false, error: 'MARKET_NOT_FOUND', message: '该目的地尚未配置结算市场' },
-        { status: 400 },
-      );
-    }
+    const quote = await resolveShipping(prisma, session.user.id, data);
+    const { market } = quote;
     const currency = market.currency.toUpperCase();
-    const shippingZone = await prisma.shippingZone.findFirst({
-      where: { marketId: market.id, enabled: true },
-      orderBy: { baseFee: 'asc' },
-    });
 
     // 验证账单地址（如果提供）
     let billingAddress = null;
@@ -433,6 +404,7 @@ export async function POST(request: NextRequest) {
       }
     }
 
+    const shippingZone = selectShippingZone(market, totalWeight);
     const shippingZonePricing = shippingZone
       ? {
           baseFee: shippingZone.baseFee
@@ -513,6 +485,7 @@ export async function POST(request: NextRequest) {
     // 使用数据库事务创建订单
     const order = await prisma.$transaction(
       async tx => {
+        const confirmed = await confirmShipping(tx, session.user.id, data, quote, totalWeight);
         // 创建订单
         const newOrder = await tx.order.create({
           data: {
@@ -530,7 +503,7 @@ export async function POST(request: NextRequest) {
             importTaxAmount: taxAmount,
             insuranceAmount,
             couponCode: appliedCouponCode,
-            shippingAddressId: data.shippingAddressId,
+            ...confirmed,
             billingAddressId: data.billingAddressId,
             notes: data.notes,
             marketId: market?.id,
@@ -591,7 +564,16 @@ export async function POST(request: NextRequest) {
       { status: 201 },
     );
   } catch (error) {
-    console.error('创建订单失败:', error);
+    if (error instanceof InvalidShipping && error.field === 'quote') {
+      return NextResponse.json({ success: false, error: 'SHIPPING_CHANGED' }, { status: 409 });
+    }
+    if (error instanceof InvalidShipping) {
+      return NextResponse.json({ success: false, error: error.message, field: error.field }, { status: 400 });
+    }
+    if (error instanceof z.ZodError && error.issues[0]?.path[0] === 'shippingAddress') {
+      return NextResponse.json({ success: false, error: 'INVALID_SHIPPING', field: error.issues[0].path[1] }, { status: 400 });
+    }
+    console.error('创建订单失败:', error instanceof Error ? error.name : 'UnknownError');
 
     if (
       error instanceof Prisma.PrismaClientKnownRequestError &&
