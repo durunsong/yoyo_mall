@@ -2,6 +2,10 @@
   "title": "My Orders",
   "subtitle": "Review and manage all of your orders",
   "search": {
+    "submit": "Search",
+    "reset": "Reset filters",
+    "scope": "Search all your orders by order number or product name.",
+    "none": "No matching orders",
     "placeholder": "Search by order number or product..."
   },
   "tabs": {

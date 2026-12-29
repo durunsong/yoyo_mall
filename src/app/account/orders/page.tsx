@@ -7,10 +7,10 @@
 
 import { formatCurrency } from '@/lib/currency';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { useSession } from 'next-auth/react';
 import {
   Package,
@@ -27,7 +27,7 @@ import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useStaticTranslations } from '@/hooks/use-i18n';
-import { toast } from 'sonner';
+import { PaginationControls } from '@/components/ui/pagination-controls';
 import { normalizeMoney } from '@/lib/money';
 
 interface Order {
@@ -41,6 +41,7 @@ interface Order {
     id: string;
     quantity: number;
     unitPrice: number;
+    displayName: string | null;
     reviewHref: string | null;
     product: null | {
       id: string;
@@ -58,21 +59,36 @@ export default function OrdersPage() {
   const { t, locale } = useStaticTranslations('orders');
   const { data: session, status } = useSession();
 
-  const [orders, setOrders] = useState<Order[]>([]);
-  const [listLoading, setListLoading] = useState(false);
-  const [initialized, setInitialized] = useState(false);
-  const [searchQuery, setSearchQuery] = useState('');
-  const [statusFilter, setStatusFilter] = useState('all');
-  const [statusCounts, setStatusCounts] = useState({
-    all: 0,
-    PENDING: 0,
-    CONFIRMED: 0,
-    PROCESSING: 0,
-    SHIPPED: 0,
-    DELIVERED: 0,
-    CANCELLED: 0,
-    REFUNDED: 0,
-  });
+  const params = useSearchParams();
+  const statusFilter = ORDER_STATUS_LIST.find(value => value === params?.get('status')) ?? 'all';
+  const query = params?.get('search')?.trim().slice(0,120) ?? '';
+  const rawPage = Number(params?.get('page'));
+  const page = Number.isInteger(rawPage) && rawPage > 0 && rawPage <= 21474836 ? rawPage : 1;
+  const [searchQuery, setSearchQuery] = useState(query);
+  useEffect(() => setSearchQuery(query), [query]);
+  const route = (nextPage: number, filter: string = statusFilter, search = query) => {
+    const next = new URLSearchParams();
+    if (filter !== 'all') next.set('status', filter);
+    if (search) next.set('search', search);
+    if (nextPage > 1) next.set('page', String(nextPage));
+    return '/account/orders' + (next.size ? `?${next}` : '');
+  };
+  const href = route(page);
+  const owner = session?.user?.id;
+  const [retry, setRetry] = useState(0);
+  const key = JSON.stringify([owner, href, retry]);
+  const [result, setResult] = useState<{
+    key: string; owner: string; orders: Order[]; counts: Record<string, number>; pages: number; error?: boolean;
+  }>();
+  const current = result?.key === key ? result : undefined;
+  const listLoading = !current;
+  const statusCounts = { all: 0, PENDING: 0, CONFIRMED: 0, PROCESSING: 0, SHIPPED: 0, DELIVERED: 0, CANCELLED: 0, REFUNDED: 0,
+    ...(result?.owner === owner ? result?.counts : {}) };
+  const orders = current?.orders ?? [];
+  const detailHref = (id: string) => `/account/orders/${id}${href.slice('/account/orders'.length)}`;
+  function remember(id: string) {
+    window.history.replaceState(window.history.state, '', `${href}#order-${encodeURIComponent(id)}`);
+  }
 
   // 检查登录状态
   useEffect(() => {
@@ -82,71 +98,34 @@ export default function OrdersPage() {
     }
   }, [session, status, router]);
 
-  // 根据当前标签状态动态请求订单数据
-  const fetchOrders = useCallback(
-    async (statusValue: string) => {
-      if (!session) return;
-
-      try {
-        setListLoading(true);
-
-        const params = new URLSearchParams();
-        if (statusValue !== 'all') {
-          params.set('status', statusValue);
-        }
-
-        const queryString = params.toString();
-        const response = await fetch(`/api/orders${queryString ? `?${queryString}` : ''}`);
-        const data = await response.json();
-
-        if (data.success) {
-          const normalizedOrders: Order[] = (data.data ?? []).map((order: Order) => ({
-            ...order,
-            totalAmount: normalizeMoney(order.totalAmount),
-            items: order.items.map((item) => ({
-              ...item,
-              unitPrice: normalizeMoney(item.unitPrice),
-            })),
-          }));
-          setOrders(normalizedOrders);
-
-          // 优先使用后端返回的统计数据，缺失时回退到前端计算
-          const fallbackCounts = ORDER_STATUS_LIST.reduce<Record<string, number>>((acc, currentStatus) => {
-            acc[currentStatus] = normalizedOrders.filter((order) => order.status === currentStatus).length;
-            return acc;
-          }, {});
-
-          setStatusCounts({
-            all: data.counts?.all ?? data.data.length,
-            PENDING: data.counts?.PENDING ?? fallbackCounts.PENDING ?? 0,
-            CONFIRMED: data.counts?.CONFIRMED ?? fallbackCounts.CONFIRMED ?? 0,
-            PROCESSING: data.counts?.PROCESSING ?? fallbackCounts.PROCESSING ?? 0,
-            SHIPPED: data.counts?.SHIPPED ?? fallbackCounts.SHIPPED ?? 0,
-            DELIVERED: data.counts?.DELIVERED ?? fallbackCounts.DELIVERED ?? 0,
-            CANCELLED: data.counts?.CANCELLED ?? fallbackCounts.CANCELLED ?? 0,
-            REFUNDED: data.counts?.REFUNDED ?? fallbackCounts.REFUNDED ?? 0,
-          });
-        } else {
-          toast.error(t('toast.fetchFailed'));
-        }
-      } catch (error) {
-        console.error('Failed to fetch orders:', error);
-        toast.error(t('toast.loadFailed'));
-      } finally {
-        setListLoading(false);
-        setInitialized(true);
-      }
-    },
-    [session, t],
-  );
+  useEffect(() => {
+    if (!owner || status !== 'authenticated') return;
+    const controller = new AbortController();
+    let active = true;
+    const timeout = window.setTimeout(() => controller.abort(), 15000);
+    fetch(href.replace('/account/', '/api/'), { cache: 'no-store', signal: controller.signal })
+      .then(async response => {
+        const payload = await response.json();
+        if (!response.ok || !payload.success) throw Error('ORDER_LIST_FAILED');
+        if (!active) return;
+        const rows = payload.data.map((order: Order) => ({
+          ...order, totalAmount: normalizeMoney(order.totalAmount),
+          items: order.items.map(item => ({ ...item, unitPrice: normalizeMoney(item.unitPrice) })),
+        }));
+        setResult({ key, owner, orders: rows, counts: payload.counts, pages: payload.pagination.totalPages });
+      })
+      .catch(() => {
+        if (active) setResult({ key, owner, error: true, orders: [], counts: {}, pages: 0 });
+      })
+      .finally(() => window.clearTimeout(timeout));
+    return () => { active = false; window.clearTimeout(timeout); controller.abort(); };
+  }, [href, key, owner, status]);
 
   useEffect(() => {
-    if (!session) {
-      setInitialized(true);
-      return;
+    if (current && window.location.hash.startsWith('#order-')) {
+      document.getElementById(window.location.hash.slice(1))?.scrollIntoView({ block: 'center' });
     }
-    fetchOrders(statusFilter);
-  }, [session, statusFilter, fetchOrders]);
+  }, [current]);
 
   // 订单状态颜色
   const getStatusColor = (status: string) => {
@@ -179,19 +158,6 @@ export default function OrdersPage() {
     }
   };
 
-  // 过滤订单
-  const filteredOrders = orders.filter((order) => {
-    const lowerCaseQuery = searchQuery.toLowerCase();
-
-    const matchesSearch =
-      order.orderNumber.toLowerCase().includes(lowerCaseQuery) ||
-      order.items.some((item) =>
-        item.product?.name.toLowerCase().includes(lowerCaseQuery),
-      );
-
-    return matchesSearch;
-  });
-
   // 多语言状态名称映射
   const getStatusLabel = (status: string) => {
     switch (status) {
@@ -214,7 +180,7 @@ export default function OrdersPage() {
     }
   };
 
-  const showInitialLoading = status === 'loading' || (!initialized && !!session);
+  const showInitialLoading = status === 'loading' || (!!owner && result?.owner !== owner);
 
   // 初次加载时显示整页骨架屏
   if (showInitialLoading) {
@@ -296,20 +262,27 @@ export default function OrdersPage() {
         </div>
 
         {/* 搜索和筛选 */}
-        <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+        <form className="mb-6 flex flex-wrap items-center gap-3" onSubmit={event => {
+          event.preventDefault(); router.push(route(1, statusFilter, searchQuery.trim()));
+        }}>
           <div className="relative flex-1 sm:max-w-md">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
             <Input
+              aria-label={t('search.placeholder')}
+              maxLength={120}
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder={t('search.placeholder')}
               className="pl-9"
             />
           </div>
-        </div>
+          <Button type="submit">{t('search.submit')}</Button>
+          <Button type="button" variant="outline" onClick={() => { setSearchQuery(''); router.push(route(1, 'all', '')); }}>{t('search.reset')}</Button>
+          <p className="basis-full text-sm text-muted-foreground">{t('search.scope')}</p>
+        </form>
 
         {/* 状态标签 */}
-        <Tabs value={statusFilter} onValueChange={setStatusFilter} className="mb-6">
+        <Tabs value={statusFilter} onValueChange={value => router.push(route(1, value))} className="mb-6 overflow-x-auto">
           <TabsList>
             <TabsTrigger value="all">
               {t('tabs.all', { count: statusCounts.all })}
@@ -375,12 +348,17 @@ export default function OrdersPage() {
               </Card>
             ))}
           </div>
-        ) : filteredOrders.length === 0 ? (
+        ) : current?.error ? (
+          <div role="alert" className="space-y-3 py-8 text-center">
+            <p>{t('toast.loadFailed')}</p>
+            <Button onClick={() => setRetry(n => n + 1)}>{t('detail.retry')}</Button>
+          </div>
+        ) : orders.length === 0 ? (
           <Card>
             <CardContent className="py-16 text-center">
               <Package className="mx-auto mb-4 h-16 w-16 text-gray-400" />
-              <h3 className="mb-2 text-lg font-semibold text-gray-900">{t('empty.title')}</h3>
-              <p className="mb-6 text-gray-600">{t('empty.description')}</p>
+              <h3 className="mb-2 text-lg font-semibold text-gray-900">{query || page > 1 || statusFilter !== 'all' ? t('search.none') : t('empty.title')}</h3>
+              {!query && page === 1 && statusFilter === 'all' && <p className="mb-6 text-gray-600">{t('empty.description')}</p>}
               <Link href="/products">
                 <Button>{t('empty.cta')}</Button>
               </Link>
@@ -388,8 +366,8 @@ export default function OrdersPage() {
           </Card>
         ) : (
           <div className="space-y-4">
-            {filteredOrders.map((order) => (
-              <Card key={order.id} className="overflow-hidden">
+            {orders.map((order) => (
+              <Card id={`order-${order.id}`} key={order.id} className="overflow-hidden">
                 <CardHeader className="bg-gray-50 py-4">
                   <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
                     <div>
@@ -417,7 +395,7 @@ export default function OrdersPage() {
                           {formatCurrency(order.totalAmount, order.currency)}
                         </p>
                       </div>
-                      <Link href={`/account/orders/${order.id}`}>
+                      <Link href={detailHref(order.id)} onClick={() => remember(order.id)}>
                         <Button variant="outline" size="sm" className="gap-1">
                           {t('order.viewDetail')}
                           <ChevronRight className="h-4 w-4" />
@@ -436,7 +414,7 @@ export default function OrdersPage() {
                               item.product?.images?.[0]?.url ||
                               'https://via.placeholder.com/64'
                             }
-                            alt={item.product?.name ?? t('detail.unknownProduct')}
+                            alt={item.displayName ?? t('detail.unknownProduct')}
                             fill
                             className="object-cover"
                           />
@@ -444,13 +422,13 @@ export default function OrdersPage() {
                         <div className="flex flex-1 items-center justify-between">
                           <div>
                             <p className="font-medium text-gray-900 line-clamp-1">
-                              {item.product?.name ?? t('detail.unknownProduct')}
+                              {item.displayName ?? t('detail.unknownProduct')}
                             </p>
                             <p className="text-sm text-gray-600">
                               {t('order.quantity', { count: item.quantity })}
                             </p>
                             {item.reviewHref && (
-                              <Link href={item.reviewHref} className="text-sm text-primary underline" aria-label={`${t('actions.reviewProduct')}: ${item.product?.name}`}>
+                              <Link href={item.reviewHref} className="text-sm text-primary underline" aria-label={`${t('actions.reviewProduct')}: ${item.displayName}`}>
                                 {t('actions.reviewProduct')}
                               </Link>
                             )}
@@ -474,7 +452,7 @@ export default function OrdersPage() {
                     )}
                     {order.status === 'SHIPPED' && (
                       <Button variant="outline" size="sm" asChild>
-                        <Link href={`/account/orders/${order.id}`}>
+                        <Link href={detailHref(order.id)} onClick={() => remember(order.id)}>
                           {t('actions.trackShipment')}
                         </Link>
                       </Button>
@@ -485,6 +463,8 @@ export default function OrdersPage() {
             ))}
           </div>
         )}
+        {current && !current.error && <PaginationControls currentPage={page} totalPages={current.pages}
+          hrefForPage={n => route(n)} onPageChange={n => router.push(route(n))} />}
       </div>
     </div>
   );
