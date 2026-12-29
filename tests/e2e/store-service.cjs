@@ -27,11 +27,16 @@ async function login(page, context) {
     .click();
   await page.locator('#login-email').fill(email);
   await page.locator('#login-password').fill(password);
+  const reload = page.waitForEvent(
+    'framenavigated',
+    frame => frame === page.mainFrame(),
+  );
   const loaded = page.waitForResponse(
     r => r.url() === base + '/api/cart' && r.status() === 200,
   );
   await page.locator('form:has(#login-email) button[type=submit]').click();
-  await loaded;
+  await Promise.all([loaded, reload]);
+  await page.waitForLoadState('domcontentloaded');
 }
 (async () => {
   const browser = await chromium.launch({ channel: 'chrome' });

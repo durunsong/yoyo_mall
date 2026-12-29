@@ -32,3 +32,4 @@
 - `pnpm type-check`、`pnpm build`、`pnpm exec eslint src --no-fix`（0 错误、279 警告）、`pnpm exec jest --runInBand --silent`（101 + 分库 currency 6 / cart 3 / reservations 6）、Prisma diff、`node scripts/check-storefront-i18n.cjs`（494 调用）通过。
 - `YOYO_SUPPORT_TEST=1 node tests/e2e/store-service.cjs` 对应本地 35009 和隔离 yoyo_support_test。真实管理员登录、添加未审联系信息；后台列出 9 项阻断，顾客页无示例或未审内容。仅测试库锁表触发请求超时；同页面键盘重试后页脚与联系页共同恢复。成功响应使用浏览器隔离样例，双语 1280/390 键盘进入五个目的页、缺中文退换不展示英文均通过。审批过滤和停用另由 Jest 验证。
 - **未通过正式验收**：仓库未提供中英文配送、退换、隐私、服务条款的审批记录及已核实联系渠道。测试数据不是正式资料；4.1、4.2 保留未勾选，资料齐备后按设计复核实际内容再交 #27。未执行发布、对外联系或生产数据操作。
+- 2026-12-29 复验：集成版本 `e891af0` 的服务页 E2E 在登录后只等待 `/api/cart`，尚未完成的首页刷新打断了 `/admin/footer-config` 导航。参照批次 `admin-session.cjs`，提交登录前监听主框架导航，等购物车成功、主框架导航和 DOM 就绪后再打开后台。不重试或跳过业务断言。独立生产构建、隔离库实跑 `node tests/e2e/store-service.cjs` 通过：9 个发布阻断、未审联系隐藏、超时重试、双语桌面和移动端键盘导航、缺翻译不回退。未改变正式验收状态。
