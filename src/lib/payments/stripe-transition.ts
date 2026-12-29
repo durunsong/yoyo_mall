@@ -9,13 +9,10 @@ export interface StripePaymentTransition {
 }
 
 export function resolveStripePaymentTransition(
-  eventType: string,
+  _eventType: string,
   stripeStatus: string,
 ): StripePaymentTransition {
-  if (
-    eventType === 'payment_intent.succeeded' ||
-    stripeStatus === 'succeeded'
-  ) {
+  if (stripeStatus === 'succeeded') {
     return {
       paymentStatus: 'COMPLETED',
       orderStatus: 'CONFIRMED',
@@ -23,15 +20,7 @@ export function resolveStripePaymentTransition(
     };
   }
 
-  if (eventType === 'payment_intent.payment_failed') {
-    return {
-      paymentStatus: 'FAILED',
-      orderStatus: 'CANCELLED',
-      inventoryAction: 'RELEASE',
-    };
-  }
-
-  if (eventType === 'payment_intent.canceled' || stripeStatus === 'canceled') {
+  if (stripeStatus === 'canceled') {
     return {
       paymentStatus: 'CANCELLED',
       orderStatus: 'CANCELLED',

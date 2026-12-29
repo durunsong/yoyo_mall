@@ -101,6 +101,8 @@ export async function confirmPayment(paymentIntentId: string) {
       data: {
         id: paymentIntent.id,
         status: paymentIntent.status,
+        amount_received: paymentIntent.amount_received,
+        errorCode: paymentIntent.last_payment_error?.code,
         amount: paymentIntent.amount,
         currency: paymentIntent.currency,
         created: paymentIntent.created,

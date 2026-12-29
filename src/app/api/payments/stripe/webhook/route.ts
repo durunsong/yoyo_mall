@@ -6,7 +6,7 @@ import { prisma } from '@/lib/prisma';
 import { isPaymentIntentAmountMatching } from '@/lib/payments/stripe-transition';
 import { verifyWebhookSignature } from '@/lib/stripe';
 import {
-  applyStripePaymentTransition,
+  reconcileStripePayment,
   StripePaymentTransitionError,
 } from '@/lib/payments/apply-stripe-transition';
 
@@ -47,19 +47,13 @@ export async function POST(request: NextRequest) {
     const event = verificationResult.data;
     if (PAYMENT_INTENT_EVENTS.has(event.type)) {
       const paymentIntent = event.data.object as Stripe.PaymentIntent;
-      await prisma.$transaction(
-        tx =>
-          applyStripePaymentTransition(tx, {
-            paymentIntentId: paymentIntent.id,
-            eventType: event.type,
-            stripeStatus: paymentIntent.status,
-            stripeAmountInMinorUnits: paymentIntent.amount,
-            stripeCurrency: paymentIntent.currency,
-            lastPaymentError:
-              paymentIntent.last_payment_error?.message ?? undefined,
-          }),
-        { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
-      );
+      await reconcileStripePayment({
+        paymentIntentId: paymentIntent.id, eventType: event.type,
+        stripeStatus: paymentIntent.status, stripeAmountInMinorUnits: paymentIntent.amount,
+        stripeCurrency: paymentIntent.currency, metadata: paymentIntent.metadata,
+        receivedMinor: paymentIntent.amount_received, lastPaymentError: paymentIntent.last_payment_error?.code,
+        eventTime: event.created ? new Date(event.created * 1000) : undefined,
+      });
     } else if (event.type === 'charge.refunded') {
       await handleChargeRefunded(event.data.object as Stripe.Charge);
     }

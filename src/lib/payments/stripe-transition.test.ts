@@ -37,16 +37,16 @@ describe('resolveStripePaymentTransition', () => {
     });
   });
 
-  it('cancels the order and releases inventory for failed payments', () => {
+  it('preserves the order and inventory on a retryable decline', () => {
     expect(
       resolveStripePaymentTransition(
         'payment_intent.payment_failed',
         'requires_payment_method',
       ),
     ).toEqual({
-      paymentStatus: 'FAILED',
-      orderStatus: 'CANCELLED',
-      inventoryAction: 'RELEASE',
+      paymentStatus: 'PENDING',
+      orderStatus: 'PENDING',
+      inventoryAction: 'NONE',
     });
   });
 

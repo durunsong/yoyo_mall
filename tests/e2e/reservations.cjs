@@ -139,6 +139,7 @@ const base = 'http://127.0.0.1:35007';
             eventType: 'payment_intent.succeeded',
             stripeStatus: 'succeeded',
             stripeCurrency: 'usd',
+            receivedMinor: toStripeMinorUnits(Number(order.totalAmount), 'USD'),
             stripeAmountInMinorUnits: toStripeMinorUnits(
               Number(order.totalAmount),
               'USD',

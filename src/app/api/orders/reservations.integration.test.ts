@@ -61,6 +61,7 @@ integration('order line reservations on disposable PostgreSQL', () => {
     } });
     const apply = (stripeStatus = 'succeeded') => prisma.$transaction(tx => applyStripePaymentTransition(tx, {
       paymentIntentId, eventType: `payment_intent.${stripeStatus}`, stripeStatus, stripeCurrency: 'usd',
+      receivedMinor: toStripeMinorUnits(Number(record.amount), record.currency),
       stripeAmountInMinorUnits: toStripeMinorUnits(Number(record.amount), record.currency),
     }), { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
     return { apply, record, lines: () => prisma.orderItem.findMany({ where: { orderId: order.id } }) };
