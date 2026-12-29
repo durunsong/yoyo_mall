@@ -25,6 +25,6 @@
 ## Impact
 
 - 涉及：src/components/{home,products,cart}、src/lib/cart/client.ts、src/store/cart-store.ts、src/app/api/cart/sync、登录弹窗。
-- 直接前置：[#5 stabilize-cart-synchronization](../stabilize-cart-synchronization/proposal.md)。
+- 直接前置：[#5 stabilize-cart-synchronization](https://github.com/durunsong/yoyo_mall/blob/1de6146801f29986a23bd1183888e2be722ad750/openspec/changes/archive/2026-12-29-stabilize-cart-synchronization/proposal.md)。
 - 本项交付独立回归；跨项 E2E 由 [#27 verify-shopping-fulfillment-e2e](https://github.com/durunsong/yoyo_mall/issues/27) 在全部前置完成后验收。
 - [批次索引](https://github.com/durunsong/yoyo_mall/issues/2) · [设计与验收](design.md) · [任务](tasks.md)

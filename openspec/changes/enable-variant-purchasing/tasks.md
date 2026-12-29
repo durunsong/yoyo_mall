@@ -2,7 +2,7 @@
 
 [#2 打通独立站购物与履约](https://github.com/durunsong/yoyo_mall/issues/2) · [#13 打通规格选购与移动端购买操作](https://github.com/durunsong/yoyo_mall/issues/13) · `main` / B · `YO-SHOP-29a464d-11`
 
-前置：[#3 unify-payment-currency](../unify-payment-currency/proposal.md)、[#5 stabilize-cart-synchronization](../stabilize-cart-synchronization/proposal.md)、[#7 track-order-line-reservations](../track-order-line-reservations/proposal.md)。本项交付独立回归；跨项 E2E 由 [#27 verify-shopping-fulfillment-e2e](https://github.com/durunsong/yoyo_mall/issues/27) 在全部前置完成后验收。
+前置：[#3 unify-payment-currency](../unify-payment-currency/proposal.md)、[#5 stabilize-cart-synchronization](https://github.com/durunsong/yoyo_mall/blob/1de6146801f29986a23bd1183888e2be722ad750/openspec/changes/archive/2026-12-29-stabilize-cart-synchronization/proposal.md)、[#7 track-order-line-reservations](../track-order-line-reservations/proposal.md)。本项交付独立回归；跨项 E2E 由 [#27 verify-shopping-fulfillment-e2e](https://github.com/durunsong/yoyo_mall/issues/27) 在全部前置完成后验收。
 
 [验收清单](design.md#verification) · [场景](specs/variant-purchasing/spec.md)
 
