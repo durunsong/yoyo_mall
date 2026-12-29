@@ -128,11 +128,6 @@ export function ProductsPageClient({
 
   const handleAddToCart = async (product: { id: string; name: string; price: number; currency: string; image?: string }) => {
     if (cartLoadingId) return;
-    if (!session?.user) {
-      openModal('login');
-      toast.info(t('toast.loginRequired'));
-      return;
-    }
 
     setCartLoadingId(product.id);
     try {

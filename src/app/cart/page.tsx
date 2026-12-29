@@ -9,6 +9,7 @@ import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import { useRouter } from 'next/navigation';
+import { useAuthModal } from '@/hooks/use-auth-modal';
 import { useSession } from 'next-auth/react';
 import {
   ShoppingCart,
@@ -39,6 +40,7 @@ import {
 
 export default function CartPage() {
   const router = useRouter();
+  const { openModal } = useAuthModal();
   const { data: session } = useSession();
   const { t } = useStaticTranslations('cart');
   const { t: tCommon } = useStaticTranslations('common');
@@ -138,6 +140,7 @@ export default function CartPage() {
       toast.error(t('empty'));
       return;
     }
+    if (!session?.user) return openModal('login');
     router.push('/checkout');
   };
 

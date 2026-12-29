@@ -70,11 +70,6 @@ export function DealsPageClient({
 
   const handleAddToCart = async (product: HomepageProduct) => {
     if (cartLoadingId) return;
-    if (!session?.user) {
-      openModal('login');
-      toast.info(tProduct('toast.loginRequired'));
-      return;
-    }
 
     setCartLoadingId(product.id);
     try {

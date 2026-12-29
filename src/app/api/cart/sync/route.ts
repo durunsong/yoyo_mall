@@ -1,139 +1,141 @@
-/**
- * 购物车同步 API
- * 将本地购物车数据同步到服务器
- */
-
-import { NextRequest, NextResponse } from 'next/server';
+import { createHash } from 'node:crypto';
+import type { Prisma } from '@prisma/client';
+import { NextResponse } from 'next/server';
+import { z } from 'zod';
 import { auth } from '@/lib/auth';
+import { availableUnits, conflict, writeCart } from '@/lib/cart/write';
+import { requiresHold } from '@/lib/payments/reservations';
 import { prisma } from '@/lib/prisma';
 
-export async function POST(request: NextRequest) {
-  try {
-    // 验证用户登录状态
-    const session = await auth();
-    if (!session?.user?.id) {
-      return NextResponse.json(
-        { success: false, error: '请先登录' },
-        { status: 401 },
-      );
-    }
+const line = z
+  .object({
+    id: z.string().optional(),
+    productId: z.string().optional(),
+    variantId: z.string().min(1).nullish(),
+    quantity: z.number().int().min(1).max(100),
+  })
+  .transform(({ id, productId, variantId, quantity }) => ({
+    productId: productId ?? id ?? '',
+    variantId: variantId ?? null,
+    quantity,
+  }));
+const schema = z.object({
+  items: z.array(line).min(1),
+  batchId: z.string().uuid().optional(),
+  preview: z.boolean().optional(),
+  confirmation: z.string().optional(),
+});
+type Lines = z.infer<typeof schema>['items'];
+const digest = (data: unknown) =>
+  createHash('sha256').update(JSON.stringify(data)).digest('hex');
 
-    const body = await request.json();
-    const { items } = body;
-
-    if (!items || !Array.isArray(items)) {
-      return NextResponse.json(
-        { success: false, error: '无效的购物车数据' },
-        { status: 400 },
-      );
-    }
-
-    // 验证所有商品是否在数据库中存在
-    const productIds = items.map((item: any) => item.id || item.productId);
-    const existingProducts = await prisma.product.findMany({
-      where: {
-        id: {
-          in: productIds,
-        },
-      },
-      select: {
-        id: true,
-      },
-    });
-
-    const existingProductIds = new Set(existingProducts.map(p => p.id));
-    
-    // 过滤出存在的商品
-    const validItems = items.filter((item: any) => {
-      const productId = item.id || item.productId;
-      const isValid = existingProductIds.has(productId);
-      if (!isValid) {
-        console.warn(`⚠️ 商品 ${productId} 不存在,跳过同步`);
-      }
-      return isValid;
-    });
-
-    if (validItems.length === 0) {
-      return NextResponse.json({
-        success: true,
-        message: '没有有效的商品需要同步',
-      });
-    }
-
-    // 获取用户现有的购物车商品
-    const existingCartItems = await prisma.cartItem.findMany({
-      where: {
-        userId: session.user.id,
-      },
-    });
-
-    // 如果用户购物车为空,直接创建所有有效商品
-    if (existingCartItems.length === 0) {
-      await prisma.cartItem.createMany({
-        data: validItems.map((item: any) => ({
-          userId: session.user.id,
-          productId: item.id || item.productId,
-          variantId: item.variantId || null,
-          quantity: item.quantity,
-        })),
-      });
-
-      return NextResponse.json({
-        success: true,
-        message: `购物车数据已同步 (${validItems.length}件商品)`,
-      });
-    }
-
-    // 合并本地购物车和服务器购物车
-    for (const localItem of validItems) {
-      const productId = localItem.id || localItem.productId;
-      const variantId = localItem.variantId || null;
-      
-      const existingItem = existingCartItems.find(
-        (item) =>
-          item.productId === productId &&
-          item.variantId === variantId,
-      );
-
-      if (existingItem) {
-        // 如果商品已存在,更新数量
-        await prisma.cartItem.update({
-          where: {
-            id: existingItem.id,
-          },
-          data: {
-            quantity: existingItem.quantity + localItem.quantity,
-          },
-        });
-      } else {
-        // 如果商品不存在,添加新商品
-        await prisma.cartItem.create({
-          data: {
-            userId: session.user.id,
-            productId: productId,
-            variantId: variantId,
-            quantity: localItem.quantity,
-          },
-        });
-      }
-    }
-
-    return NextResponse.json({
-      success: true,
-      message: '购物车数据已同步并合并',
-    });
-  } catch (error) {
-    console.error('购物车同步失败:', error);
-    return NextResponse.json(
-      { 
-        success: false, 
-        error: '购物车同步失败',
-        details: error instanceof Error ? error.message : '未知错误',
-      },
-      { status: 500 },
-    );
-  }
+async function review(
+  db: Prisma.TransactionClient,
+  items: Lines,
+  userId?: string,
+) {
+  const products = await db.product.findMany({
+    where: { id: { in: items.map(i => i.productId) }, status: 'PUBLISHED' },
+    include: {
+      images: { orderBy: { sortOrder: 'asc' }, take: 1 },
+      inventory: true,
+      variants: { where: { isActive: true }, include: { inventory: true } },
+    },
+  });
+  const existing = userId
+    ? await db.cartItem.findMany({ where: { userId } })
+    : [];
+  return items.map(item => {
+    const product = products.find(p => p.id === item.productId);
+    const variant = product?.variants.find(v => v.id === item.variantId);
+    const current =
+      existing.find(
+        r => r.productId === item.productId && r.variantId === item.variantId,
+      )?.quantity ?? 0;
+    if (!product || (item.variantId && !variant))
+      return {
+        ...item,
+        available: 0,
+        current,
+        name: item.productId,
+        price: 0,
+        image: '',
+      };
+    const limit = requiresHold(product)
+      ? availableUnits(variant ? variant.inventory : product.inventory)
+      : 100;
+    return {
+      ...item,
+      name: variant ? `${product.name} · ${variant.name}` : product.name,
+      currency: product.currency,
+      price: Number(variant?.price ?? product.price),
+      image: product.images[0]?.url ?? '',
+      current,
+      available: Math.max(0, Math.min(100, limit) - current),
+    };
+  });
 }
 
-
-
+export async function POST(request: Request) {
+  const input = schema.safeParse(await request.json().catch(() => null));
+  if (!input.success)
+    return NextResponse.json(
+      { success: false, error: 'INVALID_DRAFT' },
+      { status: 400 },
+    );
+  const { items, batchId, preview, confirmation } = input.data;
+  const keys = new Set(
+    items.map(i => JSON.stringify([i.productId, i.variantId])),
+  );
+  if (keys.size !== items.length || items.some(i => !i.productId))
+    return conflict();
+  if (preview)
+    return NextResponse.json({
+      state: 'review',
+      items: await review(prisma, items),
+    });
+  const userId = (await auth())?.user?.id;
+  if (!userId)
+    return NextResponse.json(
+      { success: false, error: 'UNAUTHORIZED' },
+      { status: 401 },
+    );
+  const selection = digest(items);
+  const result = () =>
+    NextResponse.json({ success: true, state: 'merged', batchId });
+  return writeCart(userId, async tx => {
+    if (batchId) {
+      const receipt = await tx.cartMerge.findUnique({ where: { batchId } });
+      if (receipt)
+        return receipt.userId === userId && receipt.selection === selection
+          ? result()
+          : conflict();
+      if (process.env.PAUSE_GUEST_CART_MERGE === '1')
+        return NextResponse.json({ error: 'PAUSED' }, { status: 503 });
+    }
+    const rows = await review(tx, items, userId);
+    const version = digest([userId, batchId, rows]);
+    if (
+      rows.some(r => r.quantity > r.available) ||
+      (batchId && confirmation !== version)
+    ) {
+      return NextResponse.json(
+        { success: false, state: 'review', version, items: rows },
+        { status: batchId ? 200 : 409 },
+      );
+    }
+    // Legacy authenticated sync remains available. New drafts always carry a receipt ID.
+    if (batchId)
+      await tx.cartMerge.create({ data: { batchId, userId, selection } });
+    for (const { productId, variantId, quantity, current } of rows) {
+      const key = { userId, productId, variantId };
+      if (current)
+        await tx.cartItem.updateMany({
+          where: key,
+          data: { quantity: { increment: quantity } },
+        });
+      else await tx.cartItem.create({ data: { ...key, quantity } });
+    }
+    return result();
+  });
+}

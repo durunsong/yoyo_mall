@@ -1,4 +1,13 @@
 {
+  "guest": {
+    "review": "核对游客购物车",
+    "check": "已重新查询价格，请确认商品和数量再加入当前账户。",
+    "unavailable": "商品已失效",
+    "current": "账户已有 {{count}} 件",
+    "limit": "最多还可加入 {{count}} 件，请减少数量或移除。",
+    "merge": "确认合并购物车",
+    "discard": "放弃游客商品"
+  },
   "drawerDescription": "查看和管理购物车中的商品",
   "removeNamed": "移除 {{name}}",
   "decrease": "减少数量",

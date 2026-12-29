@@ -1,0 +1,6 @@
+CREATE TABLE "cart_merges" (
+  "batchId" TEXT NOT NULL PRIMARY KEY,
+  "userId" TEXT NOT NULL,
+  "selection" TEXT NOT NULL,
+  "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
