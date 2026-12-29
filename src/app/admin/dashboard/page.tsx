@@ -6,6 +6,9 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { CommercePanel } from '@/components/admin/commerce-panel';
+import type { CommerceReport } from '@/lib/server/commerce-report';
+import { formatCurrency } from '@/lib/currency';
 import { AdminLayout } from '@/components/admin/admin-layout';
 import {
   Card,
@@ -20,7 +23,6 @@ import {
   Package,
   ShoppingCart,
   Users,
-  DollarSign,
   TrendingUp,
   TrendingDown,
   ArrowUpRight,
@@ -36,6 +38,7 @@ import Link from 'next/link';
 import { DashboardSkeleton } from '@/components/admin/admin-skeleton';
 
 interface DashboardData {
+  commerce: CommerceReport;
   overview: {
     totalOrders: number;
     totalRevenue: number;
@@ -56,6 +59,7 @@ interface DashboardData {
   latestOrders: Array<{
     id: string;
     orderNumber: string;
+    currency: string;
     status: string;
     totalAmount: number;
     createdAt: string;
@@ -80,6 +84,7 @@ export default function DashboardPage() {
 
         if (result.success) {
           setData({
+            commerce: result.data.commerce,
             overview: result.data.overview,
             recentOrders: result.data.charts.orders,
             latestOrders: result.data.latestOrders,
@@ -97,14 +102,6 @@ export default function DashboardPage() {
 
     fetchData();
   }, []);
-
-  // 格式化货币
-  const formatCurrency = (amount: number) => {
-    return new Intl.NumberFormat('zh-CN', {
-      style: 'currency',
-      currency: 'CNY',
-    }).format(amount);
-  };
 
   // 格式化日期
   const formatDate = (dateString: string) => {
@@ -151,6 +148,7 @@ export default function DashboardPage() {
     );
   };
 
+  if (!loading && !data) return <AdminLayout><div role="alert">统计加载失败，<button className="underline" onClick={() => window.location.reload()}>重新加载</button></div></AdminLayout>;
   if (loading || !data) {
     return (
       <AdminLayout>
@@ -173,21 +171,9 @@ export default function DashboardPage() {
           </Button>
         </div>
 
+        <CommercePanel report={data.commerce} />
         {/* 核心指标卡片 */}
-        <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
-          <Card>
-            <CardHeader className="flex flex-row items-center justify-between pb-2">
-              <CardTitle className="text-sm font-medium">总营收</CardTitle>
-              <DollarSign className="h-4 w-4 text-green-600" />
-            </CardHeader>
-            <CardContent>
-              <div className="text-2xl font-bold">
-                {formatCurrency(data.overview.totalRevenue)}
-              </div>
-              {renderGrowth(data.overview.revenueGrowth)}
-            </CardContent>
-          </Card>
-
+        <div className="grid gap-4 md:grid-cols-3">
           <Card>
             <CardHeader className="flex flex-row items-center justify-between pb-2">
               <CardTitle className="text-sm font-medium">总订单</CardTitle>
@@ -336,7 +322,7 @@ export default function DashboardPage() {
                   </div>
                   <div className="flex items-center gap-3">
                     <div className="text-right">
-                      <p className="font-medium">{formatCurrency(order.totalAmount)}</p>
+                      <p className="font-medium">{formatCurrency(Number(order.totalAmount), order.currency)}</p>
                     </div>
                     {getStatusBadge(order.status)}
                   </div>

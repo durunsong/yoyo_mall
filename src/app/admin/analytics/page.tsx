@@ -7,6 +7,9 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { CommercePanel } from '@/components/admin/commerce-panel';
+import type { CommerceReport } from '@/lib/server/commerce-report';
+import { formatCurrency } from '@/lib/currency';
 import { AdminLayout } from '@/components/admin/admin-layout';
 import {
   Card,
@@ -32,7 +35,6 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import {
-  DollarSign,
   ShoppingCart,
   Users,
   Package,
@@ -43,12 +45,12 @@ import {
   ArrowDownRight,
 } from 'lucide-react';
 import { toast } from 'sonner';
-import Image from 'next/image';
 import { LineChart, BarChart, PieChart } from '@/components/admin/charts';
 import { AnalyticsSkeleton } from '@/components/admin/admin-skeleton';
 
 // 数据类型定义
 interface AnalyticsData {
+  commerce: CommerceReport;
   overview: {
     totalOrders: number;
     totalRevenue: number;
@@ -83,8 +85,9 @@ interface AnalyticsData {
   latestOrders: Array<{
     id: string;
     orderNumber: string;
+    currency: string;
     status: string;
-    total: number;
+    totalAmount: number;
     createdAt: string;
     user: {
       name: string;
@@ -99,36 +102,33 @@ export default function AnalyticsPage() {
   const [data, setData] = useState<AnalyticsData | null>(null);
 
   // 加载数据
-  const fetchAnalytics = async () => {
+  const fetchAnalytics = async (signal: AbortSignal) => {
     try {
+      setData(null);
       setLoading(true);
-      const response = await fetch(`/api/admin/analytics?period=${period}`);
+      const response = await fetch(`/api/admin/analytics?period=${period}`, { signal });
       const result = await response.json();
 
+      if (signal.aborted) return;
       if (result.success) {
         setData(result.data);
       } else {
         toast.error(result.error || '加载数据失败');
       }
     } catch (error) {
+      if (signal.aborted) return;
       console.error('Failed to fetch analytics:', error);
       toast.error('加载数据失败');
     } finally {
-      setLoading(false);
+      if (!signal.aborted) setLoading(false);
     }
   };
 
   useEffect(() => {
-    fetchAnalytics();
+    const controller = new AbortController();
+    fetchAnalytics(controller.signal);
+    return () => controller.abort();
   }, [period]);
-
-  // 格式化货币
-  const formatCurrency = (amount: number) => {
-    return new Intl.NumberFormat('zh-CN', {
-      style: 'currency',
-      currency: 'CNY',
-    }).format(amount);
-  };
 
   // 格式化日期
   const formatDate = (dateString: string) => {
@@ -167,6 +167,7 @@ export default function AnalyticsPage() {
     );
   };
 
+  if (!loading && !data) return <AdminLayout><div role="alert">统计加载失败，<button className="underline" onClick={() => window.location.reload()}>重新加载</button></div></AdminLayout>;
   if (loading || !data) {
     return (
       <AdminLayout>
@@ -196,21 +197,9 @@ export default function AnalyticsPage() {
           </Select>
         </div>
 
+        <CommercePanel report={data.commerce} />
         {/* 核心指标卡片 */}
-        <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
-          <Card>
-            <CardHeader className="flex flex-row items-center justify-between pb-2">
-              <CardTitle className="text-sm font-medium">总营收</CardTitle>
-              <DollarSign className="h-4 w-4 text-gray-500" />
-            </CardHeader>
-            <CardContent>
-              <div className="text-2xl font-bold">
-                {formatCurrency(data.overview.totalRevenue)}
-              </div>
-              {renderGrowth(data.overview.revenueGrowth)}
-            </CardContent>
-          </Card>
-
+        <div className="grid gap-4 md:grid-cols-3">
           <Card>
             <CardHeader className="flex flex-row items-center justify-between pb-2">
               <CardTitle className="text-sm font-medium">总订单</CardTitle>
@@ -282,7 +271,7 @@ export default function AnalyticsPage() {
         </div>
 
         {/* 销售趋势图表 - 使用 ECharts 折线图 */}
-        <div className="grid gap-6 md:grid-cols-2">
+        <div className="grid gap-6">
           <Card>
             <CardHeader>
               <CardTitle>订单趋势</CardTitle>
@@ -301,29 +290,6 @@ export default function AnalyticsPage() {
                   ],
                 }}
                 height={300}
-              />
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader>
-              <CardTitle>营收趋势</CardTitle>
-              <CardDescription>最近{period}天的营收变化</CardDescription>
-            </CardHeader>
-            <CardContent>
-              <LineChart
-                data={{
-                  xAxis: data.charts.orders.map(item => formatDate(item.date)),
-                  series: [
-                    {
-                      name: '营收金额',
-                      data: data.charts.orders.map(item => item.revenue),
-                      color: '#10b981',
-                    },
-                  ],
-                }}
-                height={300}
-                yAxisFormatter={(value) => formatCurrency(value)}
               />
             </CardContent>
           </Card>
@@ -347,53 +313,7 @@ export default function AnalyticsPage() {
           </CardContent>
         </Card>
 
-        <div className="grid gap-6 md:grid-cols-2">
-          {/* 热门商品 */}
-          <Card>
-            <CardHeader>
-              <CardTitle>热门商品</CardTitle>
-              <CardDescription>销量最高的商品</CardDescription>
-            </CardHeader>
-            <CardContent>
-              <div className="space-y-4">
-                {data.topProducts.slice(0, 5).map((product, index) => (
-                  <div key={product.id} className="flex items-center gap-4">
-                    <div className="flex-shrink-0 w-8 h-8 rounded-full bg-gray-100 flex items-center justify-center text-sm font-medium">
-                      {index + 1}
-                    </div>
-                    <div className="flex-shrink-0 w-12 h-12 rounded-md overflow-hidden bg-gray-100">
-                      {product.image ? (
-                        <Image
-                          src={product.image}
-                          alt={product.name}
-                          width={48}
-                          height={48}
-                          className="w-full h-full object-cover"
-                        />
-                      ) : (
-                        <div className="w-full h-full flex items-center justify-center">
-                          <Package className="h-6 w-6 text-gray-400" />
-                        </div>
-                      )}
-                    </div>
-                    <div className="flex-1 min-w-0">
-                      <p className="font-medium truncate">{product.name}</p>
-                      <p className="text-sm text-gray-500">
-                        {formatCurrency(product.price)}
-                      </p>
-                    </div>
-                    <div className="text-right">
-                      <p className="font-medium">{product.totalQuantity}</p>
-                      <p className="text-xs text-gray-500">
-                        {product.orderCount} 订单
-                      </p>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </CardContent>
-          </Card>
-
+        <div className="grid gap-6">
           {/* 最近订单 */}
           <Card>
             <CardHeader>
@@ -412,7 +332,7 @@ export default function AnalyticsPage() {
                     </div>
                     <div className="flex items-center gap-3">
                       <div className="text-right">
-                        <p className="font-medium">{formatCurrency(order.total)}</p>
+                        <p className="font-medium">{formatCurrency(Number(order.totalAmount), order.currency)}</p>
                         <p className="text-xs text-gray-500">
                           {formatDate(order.createdAt)}
                         </p>
