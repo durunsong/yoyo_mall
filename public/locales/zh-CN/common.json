@@ -1,4 +1,13 @@
 {
+  "calendar": {
+    "placeholder": "选择日期",
+    "clear": "清除日期",
+    "previous": "上个月",
+    "next": "下个月",
+    "year": "年份",
+    "month": "月份",
+    "today": "今天"
+  },
   "catalogRetry": "分类加载失败，点击重试",
   "chooseVariant": "选择规格",
   "deliveryLabel": "配送",

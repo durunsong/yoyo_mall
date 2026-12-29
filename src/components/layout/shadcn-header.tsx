@@ -9,11 +9,11 @@ import { useState } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import { usePathname, useRouter } from 'next/navigation';
-import { Search, User, Menu, Bell, ShoppingCart, Heart, LifeBuoy } from 'lucide-react';
+import { Search, User, Menu, ShoppingCart, Heart, LifeBuoy } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
 // import { Input } from '@/components/ui/input';
-import { Badge } from '@/components/ui/badge';
+import { CountBadge } from '@/components/ui/count-badge';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -108,9 +108,9 @@ export function ShadcnHeader() {
       <AnnouncementBar />
 
       {/* 主导航栏 */}
-      <header className="sticky top-0 z-50 w-full bg-background/95 shadow-[0_4px_10px_rgba(15,23,42,0.08)] backdrop-blur supports-[backdrop-filter]:bg-background/60 overflow-x-hidden">
-        <div className="container mx-auto px-4 max-w-full">
-          <div className="flex h-16 items-center justify-between">
+      <header className="sticky top-0 z-50 w-full border-b bg-background/95 backdrop-blur-md">
+        <div className="mx-auto max-w-[1440px] px-3 sm:px-6 xl:px-24">
+          <div className="flex h-16 items-center justify-between gap-1 lg:gap-3 xl:gap-6">
             {/* Logo */}
             <div className="flex items-center">
               <Link href="/" className="flex items-center">
@@ -120,7 +120,7 @@ export function ShadcnHeader() {
                   width={160}
                   height={50}
                   priority
-                  className="h-8 w-auto"
+                  className="h-auto w-[86px] sm:w-[108px]"
                 />
                 <span className="sr-only">Yobuy</span>
               </Link>
@@ -140,7 +140,7 @@ export function ShadcnHeader() {
                           {item.href === '/admin' ? (
                             <button
                               onClick={() => window.open('/admin', '_blank')}
-                              className={`group inline-flex h-10 w-max items-center justify-center rounded-md px-4 py-2 text-sm font-medium transition-colors hover:bg-accent hover:text-accent-foreground focus:bg-accent focus:text-accent-foreground focus:outline-none disabled:pointer-events-none disabled:opacity-50 ${
+                              className={`group inline-flex h-10 w-max items-center justify-center rounded-md px-2 py-2 text-sm font-medium xl:px-4 transition-colors hover:bg-accent hover:text-accent-foreground focus:bg-accent focus:text-accent-foreground focus:outline-none disabled:pointer-events-none disabled:opacity-50 ${
                                 pathname === item.href ? 'bg-accent text-accent-foreground' : 'bg-background'
                               }`}
                             >
@@ -149,7 +149,7 @@ export function ShadcnHeader() {
                           ) : (
                             <Link 
                               href={item.href}
-                              className={`group inline-flex h-10 w-max items-center justify-center rounded-md px-4 py-2 text-sm font-medium transition-colors hover:bg-accent hover:text-accent-foreground focus:bg-accent focus:text-accent-foreground focus:outline-none disabled:pointer-events-none disabled:opacity-50 ${
+                              className={`group inline-flex h-10 w-max items-center justify-center rounded-md px-2 py-2 text-sm font-medium xl:px-4 transition-colors hover:bg-accent hover:text-accent-foreground focus:bg-accent focus:text-accent-foreground focus:outline-none disabled:pointer-events-none disabled:opacity-50 ${
                                 pathname === item.href ? 'bg-accent text-accent-foreground' : 'bg-background'
                               }`}
                             >
@@ -163,12 +163,12 @@ export function ShadcnHeader() {
             </NavigationMenu>
 
             {/* 搜索框 - 桌面端 */}
-            <div className="mx-8 hidden max-w-md flex-1 lg:block">
+            <div className="hidden min-w-0 max-w-md flex-1 lg:block">
               <ProductSearch placeholder={tNav('searchPlaceholder')} />
             </div>
 
             {/* 右侧操作按钮 */}
-            <div className="flex items-center space-x-2">
+            <div className="flex shrink-0 items-center sm:gap-1">
               {/* 搜索按钮 - 移动端 */}
               <Button
                 variant="ghost"
@@ -185,40 +185,28 @@ export function ShadcnHeader() {
               <Button
                 variant="ghost"
                 size="icon"
-                className="relative"
+                className="relative h-12"
                 onClick={openCart}
                 aria-label={tNav('openCart')}
+                aria-describedby={cartCount ? 'header-cart-count' : undefined}
               >
                 <ShoppingCart className="h-4 w-4" />
-                {cartCount > 0 && (
-                  <Badge
-                    variant="destructive"
-                    className="absolute -right-1 -top-1 h-4 min-w-4 justify-center p-0 text-[10px]"
-                  >
-                    {cartCount > 99 ? '99+' : cartCount}
-                  </Badge>
-                )}
+                <CountBadge id="header-cart-count" count={cartCount} />
               </Button>
 
               {/* 心愿单按钮 - 在移动端显示 */}
               <Button
                 variant="ghost"
                 size="icon"
-                className="relative md:hidden"
+                className="relative h-12 md:hidden"
                 onClick={handleWishlistClick}
                 aria-label={tNav('wishlist')}
+                aria-describedby={wishlistCount ? 'header-wishlist-count' : undefined}
               >
                 <Heart 
                   className={`h-4 w-4 ${wishlistCount > 0 ? 'fill-red-500 text-red-500' : ''}`} 
                 />
-                {wishlistCount > 0 && (
-                  <Badge 
-                    variant="destructive" 
-                    className="absolute -top-1 -right-1 h-4 min-w-4 justify-center p-0 text-[10px]"
-                  >
-                    {wishlistCount > 9 ? '9+' : wishlistCount}
-                  </Badge>
-                )}
+                <CountBadge id="header-wishlist-count" count={wishlistCount} />
               </Button>
 
               {/* 语言切换 - 仅桌面端显示 */}
@@ -236,16 +224,16 @@ export function ShadcnHeader() {
                     <Button
                       variant="ghost"
                       size="sm"
-                      className="hidden sm:flex border-none focus:outline-none focus-visible:outline-none focus-visible:ring-0 focus-visible:ring-offset-0"
+                      className="hidden gap-2 px-2 sm:flex"
                     >
-                      <Avatar className="mr-2 h-6 w-6">
+                      <Avatar className="h-6 w-6">
                         <AvatarImage
                           src={(session.user as any).avatar || (session.user as any).image || '/avatars/default-avatar.svg'}
                           alt={session.user.name || 'User Avatar'}
                         />
                         <AvatarFallback>{(session.user?.name || 'U').slice(0, 1)}</AvatarFallback>
                       </Avatar>
-                      {session.user.name || session.user.email}
+                      <span className="max-w-24 truncate xl:max-w-36">{session.user.name || session.user.email}</span>
                     </Button>
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="end">
@@ -288,14 +276,7 @@ export function ShadcnHeader() {
                       >
                         <ShoppingCart className="mr-2 h-4 w-4" />
                         {tNav('cart')}
-                        {cartCount > 0 && (
-                          <Badge 
-                            variant="destructive" 
-                            className="ml-auto h-5 min-w-5 justify-center p-0 text-xs"
-                          >
-                            {cartCount}
-                          </Badge>
-                        )}
+                        <CountBadge count={cartCount} inline />
                       </Button>
                       
                       <Button
@@ -308,14 +289,7 @@ export function ShadcnHeader() {
                       >
                         <Heart className={`mr-2 h-4 w-4 ${wishlistCount > 0 ? 'fill-red-500 text-red-500' : ''}`} />
                         {tNav('wishlist')}
-                        {wishlistCount > 0 && (
-                          <Badge 
-                            variant="destructive" 
-                            className="ml-auto h-5 min-w-5 justify-center p-0 text-xs"
-                          >
-                            {wishlistCount}
-                          </Badge>
-                        )}
+                        <CountBadge count={wishlistCount} inline />
                       </Button>
                     </div>
 

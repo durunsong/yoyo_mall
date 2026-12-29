@@ -4,7 +4,8 @@ import { useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useStaticTranslations } from '@/hooks/use-i18n';
-import { ArrowRight } from 'lucide-react';
+import { ArrowRight, LayoutGrid } from 'lucide-react';
+import { StorefrontSpotlight } from './storefront-spotlight';
 import { useSession } from 'next-auth/react';
 import { toast } from 'sonner';
 import { addToCart } from '@/lib/cart/sync';
@@ -33,7 +34,6 @@ export function HomePageClient({
 }: HomePageClientProps) {
   const { t: tHome } = useStaticTranslations('home');
   const router = useRouter();
-  const [brokenImage, setBrokenImage] = useState<string>();
   const { openCart } = useCartStore();
   const wishlistStore = useWishlistStore();
   const { data: session } = useSession();
@@ -49,8 +49,6 @@ export function HomePageClient({
     catalog.forEach(product => map.set(product.id, product));
     return map;
   }, [featured, catalog]);
-
-  const hasProducts = featured.length > 0 || catalog.length > 0;
 
   const handleAddToCart = async (product: {
     id: string;
@@ -144,18 +142,25 @@ export function HomePageClient({
     }
   };
 
-  const first = featured[0] ?? catalog[0];
-  const image = hero?.image ?? first?.image;
-  const title = hero?.title || first?.name || tHome('browse');
-  const href =
-    hero?.href ?? (!hero && first ? `/products/${first.id}` : '/products');
   const shelf = (items: HomepageProduct[], heading: string) =>
     items.length > 0 && (
-      <section className="py-6" aria-label={heading}>
-        <h2 className="mb-4 text-2xl font-semibold tracking-tight">
-          {heading}
-        </h2>
-        <div className="grid gap-4 min-[380px]:grid-cols-2 md:grid-cols-3 lg:grid-cols-4">
+      <section className="mt-9 sm:mt-12" aria-label={heading}>
+        <div className="mb-5 flex items-center justify-between gap-3">
+          <h2 className="text-2xl font-semibold tracking-tight sm:text-3xl">
+            {heading}
+          </h2>
+          <Link
+            href="/products"
+            className="group flex shrink-0 items-center gap-2 py-2 text-sm font-medium text-emerald-800 hover:underline dark:text-emerald-300"
+          >
+            {tHome('viewAll')}
+            <ArrowRight
+              aria-hidden
+              className="size-4 transition-transform group-hover:translate-x-1"
+            />
+          </Link>
+        </div>
+        <div className="grid gap-x-3 gap-y-7 min-[360px]:grid-cols-2 sm:gap-x-5 md:grid-cols-3 lg:grid-cols-4">
           {items.map(product => (
             <ProductCard
               key={product.id}
@@ -173,7 +178,7 @@ export function HomePageClient({
       </section>
     );
   return (
-    <div className="mx-auto max-w-7xl px-4 pt-4 pb-14 sm:px-6">
+    <div className="mx-auto max-w-[1440px] px-4 pt-4 pb-16 sm:px-6 sm:pt-6 md:pr-24 xl:pl-24">
       {failed ? (
         <section className="py-16 text-center">
           <h1 role="alert" className="mb-5 text-2xl font-semibold">
@@ -183,65 +188,34 @@ export function HomePageClient({
         </section>
       ) : (
         <>
-          <section className="grid items-center gap-5 rounded-2xl bg-stone-100 p-5 text-stone-950 sm:p-8 md:grid-cols-2">
-            {image && brokenImage !== image ? (
-              <img
-                src={image}
-                alt={title}
-                fetchPriority="high"
-                ref={node => {
-                  // A failed SSR request may finish before React attaches onError.
-                  if (node?.complete && !node.naturalWidth) setBrokenImage(image);
-                }}
-                onError={() => setBrokenImage(image)}
-                className="h-48 w-full object-contain md:order-last md:h-80"
-              />
-            ) : image ? (
-              <p
-                role="img"
-                aria-label={title}
-                className="text-stone-600 md:order-last"
-              >
-                {tHome('imageUnavailable')}
-              </p>
-            ) : null}
-            <div className="min-w-0 md:py-8">
-              <h1 className="text-3xl leading-tight font-semibold tracking-tight text-balance [overflow-wrap:anywhere] md:text-5xl">
-                {title}
-              </h1>
-              {!first && (
-                <p className="mt-3 text-stone-700">{tHome('empty')}</p>
-              )}
-              <Button
-                asChild
-                size="lg"
-                className="mt-5 h-auto min-h-11 max-w-full py-3 whitespace-normal focus-visible:ring-2"
-              >
-                <Link href={href}>
-                  {tHome('explore')}
-                  <ArrowRight aria-hidden="true" />
-                </Link>
-              </Button>
-            </div>
-          </section>
-          {shelf(featured, tHome('curated'))}
-          {shelf(catalog, tHome('browse'))}
+          <StorefrontSpotlight
+            hero={hero}
+            products={Array.from(combinedProductMap.values()).slice(0, 5)}
+          />
           {categories.length > 0 && (
             <nav
               aria-label={tHome('selectedCategories')}
-              className="flex flex-wrap gap-3 border-t pt-6"
+              className="flex items-center gap-3 border-b py-4 sm:gap-6 sm:py-5"
             >
-              {categories.map(category => (
-                <Link
-                  key={category.id}
-                  href={`/products?category=${encodeURIComponent(category.id)}`}
-                  className="hover:bg-muted rounded-full border px-5 py-3 text-sm focus-visible:ring-2"
-                >
-                  {category.name}
-                </Link>
-              ))}
+              <span className="hidden shrink-0 items-center gap-2 border-r pr-6 font-semibold lg:flex">
+                <LayoutGrid aria-hidden className="size-4 text-emerald-700" />
+                {tHome('selectedCategories')}
+              </span>
+              <div className="flex w-full min-w-0 flex-wrap gap-2 py-1">
+                {categories.map(category => (
+                  <Link
+                    key={category.id}
+                    href={`/products?category=${encodeURIComponent(category.id)}`}
+                    className="bg-muted/75 max-w-full min-w-[22%] flex-auto rounded-full px-1.5 py-2.5 text-center text-[13px] font-medium [overflow-wrap:anywhere] transition-colors hover:bg-emerald-900 hover:text-white sm:min-w-0 sm:flex-none sm:px-4 sm:text-sm"
+                  >
+                    {category.name}
+                  </Link>
+                ))}
+              </div>
             </nav>
           )}
+          {shelf(featured, tHome('curated'))}
+          {shelf(catalog, tHome('browse'))}
         </>
       )}
     </div>

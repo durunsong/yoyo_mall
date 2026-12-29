@@ -8,11 +8,6 @@ import './globals.css';
 import { RootProviders } from '@/components/providers/root-providers';
 import { ConditionalLayout } from '@/components/layout/conditional-layout';
 
-// 使用系统字体栈，避免Google Fonts网络问题
-const fontSans = {
-  variable: '--font-sans',
-};
-
 export async function generateMetadata(): Promise<Metadata> {
   const locale = await storefrontLocale();
   const title =
@@ -88,7 +83,7 @@ export default async function RootLayout({
 
   return (
     <html lang={locale} suppressHydrationWarning>
-      <body className={`${fontSans.variable} font-sans antialiased`}>
+      <body className="font-sans antialiased">
         <RootProviders
           authEnabled={authEnabled}
           locale={locale}

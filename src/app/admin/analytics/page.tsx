@@ -180,13 +180,13 @@ export default function AnalyticsPage() {
     <AdminLayout>
       <div className="space-y-6">
         {/* 页面标题 */}
-        <div className="flex items-center justify-between">
+        <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
-        <h1 className="text-3xl font-bold text-gray-900">数据分析</h1>
-        <p className="text-gray-600 mt-1">查看销售数据和分析报表</p>
-      </div>
+            <h1 className="text-3xl font-bold text-foreground">数据分析</h1>
+            <p className="mt-1 text-muted-foreground">查看销售数据和分析报表</p>
+          </div>
           <Select value={period} onValueChange={setPeriod}>
-            <SelectTrigger className="w-[180px]">
+            <SelectTrigger aria-label="统计周期" className="w-full sm:w-[180px]">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>

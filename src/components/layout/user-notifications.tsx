@@ -11,6 +11,7 @@ import { useRouter } from 'next/navigation';
 import { useSession } from 'next-auth/react';
 import { Bell, Package, Heart, Gift, Loader2, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { CountBadge } from '@/components/ui/count-badge';
 import { Badge } from '@/components/ui/badge';
 import {
   DropdownMenu,
@@ -207,21 +208,16 @@ export function UserNotifications() {
         <Button 
           variant="ghost" 
           size="icon" 
-          className="relative hover:bg-gray-100 transition-colors border-none focus:outline-none focus-visible:outline-none focus-visible:ring-0 focus-visible:ring-offset-0"
+          className="relative h-12"
+          aria-describedby={unreadCount ? 'header-notifications-count' : undefined}
           aria-label={t('notifications')}
         >
           <Bell className="h-4 w-4" />
-          {unreadCount > 0 && (
-            <Badge 
-              className="absolute -right-1 -top-1 h-5 w-5 rounded-full p-0 flex items-center justify-center text-[10px] animate-pulse bg-red-500 hover:bg-red-500"
-            >
-              {unreadCount > 9 ? '9+' : unreadCount}
-            </Badge>
-          )}
+          <CountBadge id="header-notifications-count" count={unreadCount} />
         </Button>
       </DropdownMenuTrigger>
 
-      <DropdownMenuContent align="end" className="w-96 p-0">
+      <DropdownMenuContent align="end" className="w-96 max-w-[calc(100vw-1rem)] p-0">
         {/* 头部 */}
         <div className="flex items-center justify-between px-4 py-3 shadow-sm">
           <div className="flex items-center gap-2">

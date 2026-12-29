@@ -1,4 +1,8 @@
 {
+  "previousProduct": "上一件商品",
+  "nextProduct": "下一件商品",
+  "spotlight": "本期精选",
+  "viewAll": "查看全部",
   "unavailable": "暂时无法加载商品。",
   "empty": "目前暂无可售商品。",
   "retry": "重新加载",

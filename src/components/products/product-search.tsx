@@ -53,7 +53,7 @@ export default function ProductSearch({
         autoComplete="off"
         value={searchValue}
         onChange={(e) => setSearchValue(e.target.value)}
-        className="pr-20"
+        className="rounded-full bg-muted/60 pr-20 pl-4"
       />
 
       {searchValue && (

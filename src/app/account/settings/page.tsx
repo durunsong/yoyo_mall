@@ -17,6 +17,7 @@ import {
 } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { DatePicker } from '@/components/ui/date-picker';
 import { Label } from '@/components/ui/label';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Separator } from '@/components/ui/separator';
@@ -476,13 +477,10 @@ function SettingsForm({ userId, role, updateSession }: {
 
                     <div className="space-y-2">
                       <Label htmlFor="dateOfBirth">{t('settings.profile.fields.dateOfBirth')}</Label>
-                      <Input
+                      <DatePicker
                         id="dateOfBirth"
-                        type="date"
                         value={profileForm.dateOfBirth}
-                        onChange={(e) =>
-                          setProfileForm({ ...profileForm, dateOfBirth: e.target.value })
-                        }
+                        onChange={dateOfBirth => setProfileForm({ ...profileForm, dateOfBirth })}
                       />
                     </div>
                   </div>

@@ -6,7 +6,7 @@
 'use client';
 
 import React from 'react';
-import { Globe } from 'lucide-react';
+import { Check, ChevronDown, Globe } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { 
   DropdownMenu, 
@@ -54,8 +54,8 @@ export default function LanguageSwitcher({
           suppressHydrationWarning
         >
           <Globe className="h-4 w-4" />
-          <span className="ml-2" suppressHydrationWarning>{language.flag}</span>
-          <span className="ml-1" suppressHydrationWarning>{language.name}</span>
+          <span className="mx-1.5" suppressHydrationWarning>{language.name}</span>
+          <ChevronDown className="size-3.5 text-muted-foreground" />
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
@@ -65,8 +65,8 @@ export default function LanguageSwitcher({
             onSelect={() => changeLocale(lang.code)}
             className={locale === lang.code ? 'bg-accent' : ''}
           >
-            <span className="mr-2">{lang.flag}</span>
             <span>{lang.name}</span>
+            {locale === lang.code && <Check className="ml-auto size-4" />}
           </DropdownMenuItem>
         ))}
       </DropdownMenuContent>

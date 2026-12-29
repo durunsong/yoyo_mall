@@ -16,6 +16,7 @@ import {
 } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { DatePicker } from '@/components/ui/date-picker';
 import { Label } from '@/components/ui/label';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import {
@@ -30,7 +31,6 @@ import {
   User,
   Mail,
   Phone,
-  Calendar,
   Save,
   Upload,
   Loader2,
@@ -387,18 +387,11 @@ export default function ProfilePage() {
               <div className="grid gap-4 md:grid-cols-2">
                 <div className="space-y-2">
                   <Label htmlFor="dateOfBirth">出生日期</Label>
-                  <div className="flex items-center gap-2">
-                    <Calendar className="h-4 w-4 text-gray-400" />
-                    <Input
-                      id="dateOfBirth"
-                      type="date"
-                      value={profileData.dateOfBirth || ''}
-                      onChange={(e) =>
-                        setProfileData({ ...profileData, dateOfBirth: e.target.value })
-                      }
-                      className="flex-1"
-                    />
-                  </div>
+                  <DatePicker
+                    id="dateOfBirth"
+                    value={profileData.dateOfBirth}
+                    onChange={dateOfBirth => setProfileData({ ...profileData, dateOfBirth })}
+                  />
                 </div>
 
                 <div className="space-y-2">

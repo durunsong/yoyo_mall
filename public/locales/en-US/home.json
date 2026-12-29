@@ -1,4 +1,8 @@
 {
+  "previousProduct": "Previous product",
+  "nextProduct": "Next product",
+  "spotlight": "Spotlight",
+  "viewAll": "View all",
   "unavailable": "The catalog could not be loaded.",
   "empty": "No products are available right now.",
   "retry": "Try again",

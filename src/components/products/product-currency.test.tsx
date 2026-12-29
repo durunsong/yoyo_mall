@@ -25,3 +25,9 @@ it('does not present a single total for mixed or missing currencies', async () =
   expect(cartCurrency([{ currency: 'USD' }, { currency: 'JPY' }])).toBeNull();
   expect(cartCurrency([{}])).toBeNull();
 });
+
+it('prioritizes the offer instead of overlaying two labels on one photo', () => {
+  render(<ProductCard product={{ id: 'bag', name: 'Bag', currency: 'USD', price: 60, originalPrice: 80, featured: true }} />);
+  expect(screen.getByText('specialOffer')).toBeTruthy();
+  expect(screen.queryByText('featured')).toBeNull();
+});

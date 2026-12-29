@@ -2,13 +2,12 @@
 
 import { useState, useEffect } from 'react';
 import { useSession } from 'next-auth/react';
-import { useForm } from 'react-hook-form';
+import { Controller, useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { 
   User, 
   Phone, 
-  Calendar,
   Save,
   History,
   Shield,
@@ -18,6 +17,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { DatePicker } from '@/components/ui/date-picker';
 import { Label } from '@/components/ui/label';
 // import { Textarea } from '@/components/ui/textarea';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
@@ -262,15 +262,13 @@ export function ProfileManagement() {
 
                   <div className="space-y-2">
                     <Label htmlFor="dateOfBirth">{tAccount('labels.dateOfBirth')}</Label>
-                    <div className="relative">
-                      <Calendar className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
-                      <Input
-                        id="dateOfBirth"
-                        type="date"
-                        className="pl-10"
-                        {...form.register('dateOfBirth')}
-                      />
-                    </div>
+                    <Controller
+                      control={form.control}
+                      name="dateOfBirth"
+                      render={({ field }) => (
+                        <DatePicker id="dateOfBirth" value={field.value} onChange={field.onChange} />
+                      )}
+                    />
                   </div>
 
                   {/* 暂时隐藏，等待数据库迁移 */}

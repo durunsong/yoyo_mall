@@ -182,6 +182,7 @@ export default function NewsletterAdminPage() {
                     />
                   </div>
                   <select
+                    aria-label="订阅状态"
                     value={statusFilter}
                     onChange={(e) => setStatusFilter(e.target.value)}
                     className="rounded-md border px-3 py-2"

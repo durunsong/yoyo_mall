@@ -1,4 +1,13 @@
 {
+  "calendar": {
+    "placeholder": "Select date",
+    "clear": "Clear date",
+    "previous": "Previous month",
+    "next": "Next month",
+    "year": "Year",
+    "month": "Month",
+    "today": "Today"
+  },
   "catalogRetry": "Unable to load categories. Retry",
   "chooseVariant": "Choose an option",
   "deliveryLabel": "Delivery",

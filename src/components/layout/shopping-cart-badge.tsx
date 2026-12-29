@@ -7,7 +7,7 @@
 
 import { ShoppingCart } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Badge } from '@/components/ui/badge';
+import { CountBadge } from '@/components/ui/count-badge';
 
 interface ShoppingCartBadgeProps {
   count?: number;
@@ -22,18 +22,11 @@ export default function ShoppingCartBadge({
     <Button 
       variant="ghost" 
       size="icon" 
-      className="relative"
+      className="relative h-12"
       onClick={onClick}
     >
       <ShoppingCart className="h-5 w-5" />
-      {count > 0 && (
-        <Badge 
-          variant="destructive" 
-          className="absolute -top-1 -right-1 h-4 min-w-4 justify-center p-0 text-xs"
-        >
-          {count > 99 ? '99+' : count}
-        </Badge>
-      )}
+      <CountBadge count={count} />
     </Button>
   );
 }
