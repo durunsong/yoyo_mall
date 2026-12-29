@@ -9,6 +9,7 @@ import { useState, useEffect } from 'react';
 import { shippingSchema, type ShippingAddress, type Destination } from '@/lib/shipping-address';
 import { useRouter, useSearchParams } from 'next/navigation';
 import Image from 'next/image';
+import { useAuthModal } from '@/hooks/use-auth-modal';
 import { useSession } from 'next-auth/react';
 import {
   CreditCard,
@@ -16,7 +17,6 @@ import {
   Check,
   ChevronRight,
   Lock,
-  Package,
   Loader2,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -78,15 +78,14 @@ export default function CheckoutPage() {
 
 function Checkout({ resumeOrderId }: { resumeOrderId: string | null }) {
   const router = useRouter();
+  const { openModal } = useAuthModal();
   const { t } = useStaticTranslations('checkout');
   const { data: session, status } = useSession();
   const {
     items: cartItems,
     syncStatus,
     owner,
-    clearCart,
     coupon: appliedCoupon,
-    clearCoupon,
   } = useCartStore();
 
   const [orderItems, setOrderItems] = useState<CartItem[] | null>(null);
@@ -102,11 +101,8 @@ function Checkout({ resumeOrderId }: { resumeOrderId: string | null }) {
   const [setDefault, setDefaultIntent] = useState(false);
   const [invalidField, setInvalidField] = useState('');
   const [source, setSource] = useState('snapshot');
-  const [creatingOrder, setCreatingOrder] = useState(false);
   const [creatingCheckout, setCreatingCheckout] = useState(false);
   const [pendingOrderId, setPendingOrderId] = useState<string | null>(null);
-  const [paymentId, setPaymentId] = useState<string | null>(null);
-  const [paymentIntentId, setPaymentIntentId] = useState<string | null>(null);
   const [resumeLoading, setResumeLoading] = useState(Boolean(resumeOrderId));
   const [serverTotals, setServerTotals] = useState<{
     currency: string;
@@ -118,11 +114,6 @@ function Checkout({ resumeOrderId }: { resumeOrderId: string | null }) {
     discount: number;
     total: number;
   } | null>(null);
-  const [orderResult, setOrderResult] = useState<{
-    id: string;
-    orderNumber: string;
-  } | null>(null);
-  
   const [shippingAddress, setShippingAddress] = useState(blankAddress);
   const destination = destinations.find(d => d.countryCode === shippingAddress.country);
   const email = session?.user?.email ?? '';
@@ -170,7 +161,7 @@ function Checkout({ resumeOrderId }: { resumeOrderId: string | null }) {
 
     const resumePendingOrder = async () => {
       try {
-        const response = await fetch(`/api/orders/${resumeOrderId}`, { cache: 'no-store' });
+        const response = await fetch(`/api/orders/${encodeURIComponent(resumeOrderId)}`, { cache: 'no-store', signal: AbortSignal.timeout(10000) });
         const payload = await response.json();
         const pendingOrder = payload?.data;
         if (!response.ok || !payload?.success || !pendingOrder || pendingOrder.status !== 'PENDING') {
@@ -178,6 +169,10 @@ function Checkout({ resumeOrderId }: { resumeOrderId: string | null }) {
         }
 
         if (!active) return;
+        if (pendingOrder.payments?.some((row: { status: string }) => row.status === 'PROCESSING')) {
+          router.replace(`/checkout/success?orderId=${pendingOrder.id}`);
+          return;
+        }
         setPendingOrderId(pendingOrder.id);
         setSource(pendingOrder.shippingAddressSource);
         setShippingAddress(toForm(pendingOrder.shippingAddress, ''));
@@ -187,8 +182,8 @@ function Checkout({ resumeOrderId }: { resumeOrderId: string | null }) {
             quantity: Number(item.quantity),
             price: Number(item.unitPrice),
             currency: pendingOrder.currency,
-            name: item.product?.name ?? item.productSnapshot?.name ?? t('detail.unknownProduct'),
-            image: item.product?.images?.[0]?.url ?? item.productSnapshot?.image ?? '',
+            name: [item.displayName || t('detail.unknownProduct'), item.productSnapshot?.variant?.name, item.productSnapshot?.variant?.sku].filter(Boolean).join(' · '),
+            image: item.productSnapshot?.image ?? item.product?.images?.[0]?.url ?? '',
             variantId: item.variantId ?? undefined,
             attributes: item.variant?.attributes ?? undefined,
         })));
@@ -308,19 +303,18 @@ function Checkout({ resumeOrderId }: { resumeOrderId: string | null }) {
       const response = await fetch('/api/payments/stripe/create-intent', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ orderId }),
+        body: JSON.stringify({ orderId, resume: Boolean(resumeOrderId) }),
+        signal: AbortSignal.timeout(15000),
       });
 
       const data = await response.json();
       
       if (response.ok && data.success && data.data?.clientSecret) {
         if (['processing', 'succeeded', 'requires_capture'].includes(data.data.stripeStatus)) {
-          router.replace(`/account/orders/${orderId}`);
+          router.replace(`/checkout/success?orderId=${orderId}`);
           return;
         }
         setClientSecret(data.data.clientSecret);
-        setPaymentId(data.data.paymentId ?? null);
-        setPaymentIntentId(data.data.paymentIntentId ?? null);
         setCurrentStep(CheckoutStep.PAYMENT);
       } else {
         throw new Error(t('toast.createPaymentFailed'));
@@ -335,50 +329,6 @@ function Checkout({ resumeOrderId }: { resumeOrderId: string | null }) {
     }
   };
 
-  const handlePaymentSuccess = async () => {
-    if (creatingOrder || !pendingOrderId || !paymentId || !paymentIntentId) return;
-    try {
-      setCreatingOrder(true);
-      const confirmationResponse = await fetch('/api/payments/stripe/confirm', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          paymentIntentId,
-          paymentId,
-        }),
-      });
-
-      const confirmationData = await confirmationResponse.json();
-      if (!confirmationResponse.ok || !confirmationData.success) {
-        throw new Error(t('toast.orderFailed'));
-      }
-
-      const { payment, order } = confirmationData.data;
-      if (payment.status !== 'COMPLETED' || order.id !== pendingOrderId ||
-          !['CONFIRMED', 'PROCESSING', 'SHIPPED', 'DELIVERED'].includes(order.status)) {
-        router.replace(`/account/orders/${pendingOrderId}`);
-        return;
-      }
-      toast.success(t('toast.paymentSuccess'));
-      setOrderResult(order);
-      setCurrentStep(CheckoutStep.REVIEW);
-      clearCart();
-      clearCoupon();
-      await fetch('/api/cart', { method: 'DELETE' });
-    } catch (error) {
-      console.error('创建订单失败:', error);
-      const message =
-        error instanceof Error ? error.message : t('toast.orderFailed');
-      toast.error(message);
-      const handledError =
-        error instanceof Error ? error : new Error(message);
-      (handledError as any).__handled = true;
-      throw handledError;
-    } finally {
-      setCreatingOrder(false);
-    }
-  };
-
   // 如果购物车为空，跳转回购物车
   useEffect(() => {
     if (cartReady && items.length === 0 && !pendingOrderId && !resumeLoading && !resumeOrderId) {
@@ -386,13 +336,7 @@ function Checkout({ resumeOrderId }: { resumeOrderId: string | null }) {
     }
   }, [cartReady, items, pendingOrderId, resumeLoading, resumeOrderId, router]);
 
-  useEffect(() => {
-    if (status === 'unauthenticated') {
-      toast.error(t('toast.loginRequired'));
-      router.push('/cart');
-    }
-  }, [status, router, t]);
-
+  if (status === 'unauthenticated') return <Button onClick={() => openModal('login')}>{t('result.login')}</Button>;
   if (resumeOrderId && (resumeLoading || !pendingOrderId)) return <p role="status">{t('actions.processing')}</p>;
   if (!resumeOrderId && !pendingOrderId && !cartReady) return <CartStatus />;
 
@@ -560,7 +504,7 @@ function Checkout({ resumeOrderId }: { resumeOrderId: string | null }) {
             )}
 
             {/* 支付方式 */}
-            {currentStep === CheckoutStep.PAYMENT && clientSecret && (
+            {currentStep === CheckoutStep.PAYMENT && clientSecret && pendingOrderId && (
               <Card>
                 <CardHeader>
                   <CardTitle className="flex items-center gap-2">
@@ -571,54 +515,14 @@ function Checkout({ resumeOrderId }: { resumeOrderId: string | null }) {
                 <CardContent>
                   <Elements stripe={stripePromise} options={{ clientSecret }}>
                     <PaymentForm
-                      onSuccess={handlePaymentSuccess}
+                      orderId={pendingOrderId}
                       formattedAmount={money(total)}
-                      creatingOrder={creatingOrder}
                     />
                   </Elements>
                 </CardContent>
               </Card>
             )}
 
-            {/* 订单确认 */}
-            {currentStep === CheckoutStep.REVIEW && (
-              <Card>
-                <CardHeader>
-                  <CardTitle className="flex items-center gap-2">
-                    <Package className="h-5 w-5" />
-                    {t('review.title')}
-                  </CardTitle>
-                </CardHeader>
-                <CardContent>
-                  <div className="space-y-4">
-                    <div className="rounded-lg bg-green-50 p-4 text-green-800">
-                      <div className="flex items-center gap-2">
-                        <Check className="h-5 w-5" />
-                        <span className="font-medium">{t('review.successTitle')}</span>
-                      </div>
-                      <p className="mt-2 text-sm">
-                        {orderResult
-                          ? `${t('review.successDescription')} · ${t('review.orderNumberLabel') || '订单号'} ${orderResult.orderNumber}`
-                          : t('review.successDescription')}
-                      </p>
-                    </div>
-                    <Button
-                      className="w-full"
-                      size="lg"
-                      onClick={() =>
-                        router.push(
-                          orderResult
-                            ? `/account/orders/${orderResult.id}`
-                            : '/account/orders',
-                        )
-                      }
-                    >
-                      {t('review.viewOrders')}
-                    </Button>
-                  </div>
-                </CardContent>
-              </Card>
-            )}
           </div>
 
           {/* 右侧：订单摘要 */}
@@ -728,14 +632,14 @@ function Checkout({ resumeOrderId }: { resumeOrderId: string | null }) {
 
 // 支付表单组件
 function PaymentForm({
-  onSuccess,
+  orderId,
   formattedAmount,
-  creatingOrder,
 }: {
-  onSuccess: () => Promise<void>;
+  orderId: string;
   formattedAmount: string;
-  creatingOrder: boolean;
 }) {
+  const router = useRouter();
+  const resultUrl = `/checkout/success?orderId=${encodeURIComponent(orderId)}`;
   const stripe = useStripe();
   const elements = useElements();
   const [processing, setProcessing] = useState(false);
@@ -744,7 +648,7 @@ function PaymentForm({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
-    if (!stripe || !elements) return;
+    if (!stripe || !elements || processing) return;
 
     setProcessing(true);
 
@@ -752,28 +656,20 @@ function PaymentForm({
       const { error } = await stripe.confirmPayment({
         elements,
         confirmParams: {
-          return_url: `${window.location.origin}/checkout/success`,
+          return_url: new URL(resultUrl, window.location.origin).href,
         },
         redirect: 'if_required',
       });
 
-      if (error) {
+      if (error && ['card_error', 'validation_error'].includes(error.type)) {
         toast.error(error.message || t('toast.paymentFailed'));
-      } else {
-        await onSuccess();
+        setProcessing(false);
+        return;
       }
-    } catch (error) {
-      console.error('Payment processing failed:', error);
-      if (!(error as any)?.__handled) {
-        toast.error(
-          error instanceof Error
-            ? error.message
-            : t('toast.paymentProcessingFailed'),
-        );
-      }
-    } finally {
-      setProcessing(false);
+    } catch {
+      // Communication failure does not prove the payment failed. Query instead of charging again.
     }
+    router.replace(resultUrl);
   };
 
   return (
@@ -783,9 +679,9 @@ function PaymentForm({
         type="submit"
         className="w-full"
         size="lg"
-        disabled={!stripe || processing || creatingOrder}
+        disabled={!stripe || processing}
       >
-        {processing || creatingOrder
+        {processing
           ? t('payment.processing')
           : t('payment.payAmount', {
               amount: formattedAmount,

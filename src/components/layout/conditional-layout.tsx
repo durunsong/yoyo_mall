@@ -29,7 +29,7 @@ export function ConditionalLayout({ children }: ConditionalLayoutProps) {
       <main className="flex-1 w-full overflow-x-hidden">{children}</main>
       <Footer />
       {/* 浮动工具栏 */}
-      <FloatingToolbar />
+      {!currentPath.startsWith('/checkout') && <FloatingToolbar />}
       <CartDrawer />
     </div>
   );

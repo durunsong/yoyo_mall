@@ -40,6 +40,7 @@
     "total": "Total"
   },
   "actions": {
+    "checkPayment": "Check payment",
     "payNow": "Pay Now",
     "trackShipment": "Track Shipment",
     "reviewProduct": "Review Product",

@@ -539,6 +539,8 @@ model Inventory {
 
 // 订单模型
 model Order {
+  cartCleanedAt DateTime?
+  resumedPayment Boolean @default(false)
   couponRedemption CouponRedemption?
   checkoutAttemptId String?
   checkoutDigest    String?
@@ -589,6 +591,7 @@ enum ReservationStatus {
 
 // 订单项
 model OrderItem {
+  sourceCartItemId String?
   id              String   @id @default(cuid())
   orderId         String
   productId       String?

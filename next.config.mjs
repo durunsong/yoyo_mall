@@ -1,3 +1,12 @@
+// nextConfig.env is bundled into browser code. Never forward a secret or a free-form value.
+const legacyKey = process.env.STRIPE_PUBLIC_KEY ?? '';
+const useLegacyKey =
+  !process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY &&
+  !process.env.NEXT_PUBLIC_STRIPE_PUBLIC_KEY &&
+  (/^pk_test_[a-zA-Z0-9]+$/.test(legacyKey) ||
+    (process.env.VERCEL_ENV === 'production' &&
+      /^pk_live_[a-zA-Z0-9]+$/.test(legacyKey)));
+
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   // 图片优化配置
@@ -109,6 +118,7 @@ const nextConfig = {
 
   // 环境变量
   env: {
+    ...(useLegacyKey ? { NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY: legacyKey } : {}),
     NEXT_PUBLIC_APP_NAME: 'Yobuy',
     NEXT_PUBLIC_APP_VERSION: '1.5.0',
   },
