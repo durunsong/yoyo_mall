@@ -21,7 +21,7 @@ jest.mock('stripe', () => {
       create: jest.fn(async (input: object) => ({ ...input, id: 'pi_' + mockUser, client_secret: 'test' })),
       retrieve: async () => ({ ...mockIntent, client_secret: 'test' }),
     },
-    refunds: { create: async (input: object) => ({ ...input, status: 'succeeded', id: 'refund' }) },
+    refunds: { create: async (input: object) => ({ ...input, currency: mockIntent.currency, status: 'succeeded', id: randomUUID(), created: 1700000000 }) },
     webhooks: { constructEvent: (body: string) => JSON.parse(body) },
   }));
 });
@@ -129,18 +129,18 @@ integration('cart → order → payment → refund (PostgreSQL and test Stripe t
       (auth as jest.Mock).mockResolvedValue({ user: { id: 'operator', role: 'ADMIN' } });
       const params = Promise.resolve({ id: created.id });
       await prisma.payment.update({ where: { id: paymentId }, data: { currency: wrong } });
-      expect((await refund(post({ amount: 1 }), { params })).status).toBe(409);
+      expect((await refund(post({ operationId: randomUUID(), amount: 1 }), { params })).status).toBe(409);
       await prisma.payment.update({ where: { id: paymentId }, data: { currency } });
-      const partial = await (await refund(post({ amount: 1 }), { params })).json();
+      const partial = await (await refund(post({ operationId: randomUUID(), amount: 1 }), { params })).json();
       expect(partial.data.refundedAmount).toBe(currency === 'JPY' ? 1 : 100);
-      const full = await (await refund(post({}), { params })).json();
+      const full = await (await refund(post({ operationId: randomUUID() }), { params })).json();
       expect(full.data).toMatchObject({ fullyRefunded: true, refundedAmount: minor });
       const settled = await prisma.order.findUniqueOrThrow({ where: { id: created.id } });
       expect(settled.currency).toBe(currency);
       expect(Number(settled.totalAmount)).toBe(price);
       expect(settled.status).toBe('REFUNDED');
       expect((await prisma.coupon.findUniqueOrThrow({ where: { code: couponCode } })).usageCount).toBe(1);
-      expect((await refund(post({}), { params })).status).toBe(409);
+      expect((await refund(post({ operationId: randomUUID() }), { params })).status).toBe(409);
     },
   );
 });

@@ -78,9 +78,12 @@ const base = 'http://127.0.0.1:35019';
         .click();
       await page.fill('#login-email', email);
       await page.fill('#login-password', password);
+      // Authentication reloads the document; a cart response alone can race that navigation.
+      const reload = page.waitForEvent('framenavigated', frame => frame === page.mainFrame());
       const ready = page.waitForResponse(r => r.url() === base + '/api/cart');
       await page.locator('form:has(#login-email) button[type=submit]').click();
-      await ready;
+      await Promise.all([ready, reload]);
+      await page.waitForLoadState('domcontentloaded');
       if (zh) {
         await page.setViewportSize({ width: 390, height: 844 });
         await go('/zh-CN');

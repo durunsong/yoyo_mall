@@ -34,3 +34,5 @@ main `bd920c7` + #19 `d8ceb5b`，Node 22 / PostgreSQL 18.1 / Next 16.3.3。`stri
 - AC1：真实 confirm 和 webhook 路由在换卡后保持 PENDING 与两项占用，记录拒付码；处理中不扣货；成功才扣货核销。界面移除 SDK 返回即成功提示。完整换卡界面留 #22/#27。
 - AC2：实收与原币一致时首次提交写 receivedMinor、paidAt（事件时间，主动确认先到则首次确认时间，保留来源）。重放不改时间，迟到失败返回已确认；错误 ID、归属、金额、取消后收款不推进，事务外登记 payment_reviews，按渠道 ID 查单复核，禁止据此直接发货。历史数据不推断。
 - AC3：券更新故障导致整笔回滚，确认与回调并发重放均成功，仅一次核销。签名失败 400，无写入。新增迁移仅隔离库演练，Prisma diff 无差异。`pnpm exec jest --runInBand --silent` 分库共 145 通过，`pnpm type-check`、Prisma validate、`pnpm build`、双语 532 及缺键注入通过；`pnpm exec eslint src --no-fix` 0 错误、275 警告。Chrome 通过 shipping、reservations、cart-sync、history、variant-selection。#21 共同回归及前台完整换卡链路未据此勾选。
+
+#21 联调：支付与退款共用 webhook，回归命令与结果见 [退款验证](../reconcile-refund-operations/tasks.md)。

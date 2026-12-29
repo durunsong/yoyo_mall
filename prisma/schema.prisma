@@ -638,7 +638,32 @@ model PaymentReview {
   @@map("payment_reviews")
 }
 
+enum RefundState {
+  PENDING
+  SUCCEEDED
+  FAILED
+}
+
+model RefundOperation {
+  id               String      @id
+  paymentId        String
+  payment          Payment     @relation(fields: [paymentId], references: [id], onDelete: Restrict)
+  requestedBy      String
+  reason           String
+  fullBalance      Boolean
+  amountMinor      Decimal     @db.Decimal(12, 0)
+  currency         String
+  state            RefundState @default(PENDING)
+  providerRefundId String?     @unique
+  createdAt        DateTime    @default(now())
+  succeededAt      DateTime?
+
+  @@index([paymentId, state])
+  @@map("refund_operations")
+}
+
 model Payment {
+  refunds               RefundOperation[]
   paidAt                DateTime?
   receivedMinor         Decimal?      @db.Decimal(12, 0)
   initialization        PaymentInitialization?
