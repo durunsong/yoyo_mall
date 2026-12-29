@@ -148,6 +148,7 @@ const base = 'http://127.0.0.1:35022';
     const pay = main.getByRole('button', { name: 'Pay $20.00' });
     await pay.click();
     await a.getByText('Fixture decline').first().waitFor();
+    await require('./offline-sdk.cjs').checkKey(a);
     assert.equal(await a.evaluate(() => window.returnPath), base + url);
     await pay.press('Enter');
     await main.getByText('Checking payment status').waitFor();

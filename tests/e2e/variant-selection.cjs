@@ -391,6 +391,7 @@ const png = Buffer.from(
           .getByRole('button', { name: 'Pay $100.00' });
         await pay.click();
         await page.getByText('Fixture decline').first().waitFor();
+        await require('./offline-sdk.cjs').checkKey(page);
         assert.equal(
           await page.evaluate(() => window.returnPath),
           base + result,

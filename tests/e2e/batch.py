@@ -87,6 +87,7 @@ def run(only, early_paid):
         raise RuntimeError('Use an isolated checkout without dotenv files')
     env = {k: os.environ[k] for k in ('HOME', 'PATH', 'NODE_PATH', 'TMPDIR', 'LANG') if k in os.environ}
     env.update(NEXT_TELEMETRY_DISABLED='1', NEXT_PUBLIC_APP_URL='http://127.0.0.1:35016',
+               STRIPE_PUBLIC_KEY='pk_test_checkoutFixture',
                NEXT_PUBLIC_SHOPPING_ANALYTICS='1', SHOPPING_ANALYTICS='1', YOYO_FUNNEL_E2E='1', YOYO_JOURNEY='1')
     if early_paid:
         env['YOYO_EARLY_PAID'] = '1'
