@@ -3,6 +3,7 @@ import { historicalItem } from '@/lib/server/order-item';
 import { holdCoupon } from '@/lib/payments/coupon-holds';
 import { createHash } from 'node:crypto';
 import { acceptsReviews } from '@/lib/server/reviews';
+import { quoteAccepted, scheduleShopping } from '@/lib/server/funnel';
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { Prisma, type Order } from '@prisma/client';
@@ -298,13 +299,19 @@ export async function POST(request: NextRequest) {
     const userId = session.user.id;
     const checkoutAttemptId = data.quoteId;
     const digest = checkoutDigest(data);
+    const accepted = (order: Order, replayed = false) => {
+      const visit = request.cookies?.get('shopping_visit')?.value;
+      const attempt = request.headers?.get('x-shopping-attempt');
+      if (visit && attempt) scheduleShopping(() => quoteAccepted(visit, attempt, order.id, order.currency, order.marketId));
+      return orderResponse(order, replayed);
+    };
     const replay = async () => {
       if (!checkoutAttemptId) return null;
       const order = await prisma.order.findUnique({
         where: { userId_checkoutAttemptId: { userId, checkoutAttemptId } },
       });
       if (!order) return null;
-      return order.checkoutDigest === digest ? orderResponse(order, true)
+      return order.checkoutDigest === digest ? accepted(order, true)
         : NextResponse.json({ success: false, error: 'ATTEMPT_CHANGED' }, { status: 409 });
     };
     const previous = await replay();
@@ -390,7 +397,7 @@ export async function POST(request: NextRequest) {
     if (result.quote) {
       return NextResponse.json({ success: false, error: data.quoteId ? 'QUOTE_CHANGED' : 'QUOTE_REQUIRED', quote: result.quote }, { status: 409 });
     }
-    return orderResponse(result.order);
+    return accepted(result.order);
   } catch (error) {
     if (error instanceof CouponError || error instanceof PricingError) {
       const code = error instanceof CouponError ? error.code : error.message;

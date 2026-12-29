@@ -1,6 +1,7 @@
 'use client';
 
-import { useState } from 'react';
+import { reportShopping } from '@/lib/performance';
+import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { Heart, Loader2, ShoppingCart, Star } from 'lucide-react';
 
@@ -44,12 +45,24 @@ export default function ProductCard({
 }: ProductCardProps) {
   const { t } = useStaticTranslations('common');
   const [brokenImage, setBrokenImage] = useState<string>();
+  const card = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!card.current || typeof IntersectionObserver === 'undefined') return;
+    const observer = new IntersectionObserver(entries => {
+      if (entries.some(entry => entry.isIntersecting)) {
+        reportShopping('exposure', product.currency, product.id);
+        observer.disconnect();
+      }
+    });
+    observer.observe(card.current);
+    return () => observer.disconnect();
+  }, [product.id, product.currency]);
   const primaryImage = product.image || product.images?.[0]?.url;
   const reviewCount = Array.isArray(product.reviews) ? product.reviews.length : product.reviews ?? 0;
   const inStock = product.inStock ?? true;
 
   return (
-    <Card className={`group relative overflow-hidden transition-[box-shadow,transform] duration-200 hover:-translate-y-0.5 hover:shadow-lg ${className}`}>
+    <Card ref={card} className={`group relative overflow-hidden transition-[box-shadow,transform] duration-200 hover:-translate-y-0.5 hover:shadow-lg ${className}`}>
       <CardContent className="p-0">
         <div className="relative">
           <Link href={`/products/${product.id}`} className="block" aria-label={product.name}>

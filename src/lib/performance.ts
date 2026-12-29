@@ -265,3 +265,29 @@ export function onPageVisibilityChange(callback: (isVisible: boolean) => void) {
 
 
 
+
+// Deliberately separate from gtag: a shopping event must never inherit URL or user fields.
+export function shoppingAllowed() {
+  try {
+    return process.env.NEXT_PUBLIC_SHOPPING_ANALYTICS === '1' && Number(sessionStorage.getItem('shopping-opt-in')) > Date.now();
+  } catch { return false; }
+}
+
+export function reportShopping(
+  kind: 'exposure' | 'detail' | 'variant' | 'add' | 'checkout', currency: string,
+  productId?: string, variantId?: string, attempt?: string,
+) {
+  if (!shoppingAllowed()) return;
+  try {
+    const path = location.pathname.replace(/^\/(en-US|zh-CN)(?=\/|$)/, '') || '/';
+    const source = path.startsWith('/products/') ? 'detail' : path === '/products' ? 'list'
+      : path === '/' ? 'home' : path === '/checkout' ? 'checkout' : path === '/deals' ? 'deals' : 'other';
+    void fetch('/api/shopping-events', {
+      method: 'POST', keepalive: true, referrerPolicy: 'no-referrer', signal: AbortSignal.timeout?.(2000),
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ kind, currency, productId, variantId, attempt, source,
+        action: kind === 'add' ? crypto.randomUUID() : undefined,
+        device: innerWidth < 768 ? 'mobile' : 'desktop', market: 'GLOBAL' }),
+    }).catch(() => undefined);
+  } catch { /* Storage, browser APIs and the receiver are optional. */ }
+}

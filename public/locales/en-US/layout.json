@@ -6,6 +6,9 @@
     "loadError": "Failed to load announcements"
   },
   "footer": {
+    "allowTracking": "Allow anonymous shopping, purchase and refund analytics for 24 hours",
+    "stopTracking": "Stop analytics and erase this visit",
+    "trackingFailed": "Could not save your preference. Please retry.",
     "newsletter": {
       "title": "Subscribe to our newsletter",
       "subtitle": "Get the latest deals and updates",

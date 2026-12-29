@@ -1,3 +1,4 @@
+import { reportShopping } from '@/lib/performance';
 import { claimDraft, finishDraft, guestKey, inspectDraft, lineKey, loadDraft, saveDraft, type Draft } from './guest';
 import { useCartStore } from '@/store/cart-store';
 import type { CartItem } from '@/types';
@@ -184,7 +185,13 @@ function changeGuest(update: (items: Draft['items']) => void) {
   });
 }
 
-export function addToCart(productId: string, quantity = 1, variantId?: string) {
+export async function addToCart(productId: string, quantity = 1, variantId?: string) {
+  await writeAddition(productId, quantity, variantId);
+  const item = state().items.find(row => lineKey(row) === lineKey({ productId, variantId, quantity }));
+  if (item?.currency) reportShopping('add', item.currency, productId, variantId);
+}
+
+function writeAddition(productId: string, quantity = 1, variantId?: string) {
   if (!state().owner) return changeGuest(items => {
     const row = { productId, variantId, quantity };
     const match = items.find(item => lineKey(row) === lineKey(item));

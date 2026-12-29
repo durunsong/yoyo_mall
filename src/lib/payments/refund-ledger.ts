@@ -1,3 +1,4 @@
+import { scheduleShopping, settlement } from '@/lib/server/funnel';
 import type { Payment, Prisma, RefundOperation } from '@prisma/client';
 import type Stripe from 'stripe';
 import { prisma } from '@/lib/prisma';
@@ -200,6 +201,7 @@ export async function reconcileRefund(
         });
       }
     });
+    if (refund.status === 'succeeded') scheduleShopping(() => settlement(orderId));
   } catch (error) {
     if (error instanceof RefundConflict)
       await recordPaymentReview(pi, 'REFUND_CONFLICT');

@@ -98,7 +98,34 @@ const png = Buffer.from(
       await ready;
     };
     await go(page, '/products?search=' + name);
+    const funnel = process.env.YOYO_FUNNEL_E2E === '1';
+    let visitId;
+    if (funnel) {
+      assert(!process.env.STRIPE_SECRET_KEY);
+      assert(!(await ctx.cookies()).some(c => c.name === 'shopping_visit'));
+      await btn(page, /Allow anonymous shopping/).click();
+      await btn(page, /Stop analytics/).waitFor();
+      visitId = (await ctx.cookies()).find(
+        c => c.name === 'shopping_visit',
+      ).value;
+      await go(page, '/products?search=' + name);
+    }
+    const events = () => prisma.shoppingEvent.findMany({ where: { visitId } });
     const card = page.locator(`main a[href="${detail}"]`).first();
+    if (funnel) {
+      await card.scrollIntoViewIfNeeded();
+      for (
+        let i = 0;
+        i < 50 && !(await events()).some(e => e.kind === 'exposure');
+        i++
+      )
+        await page.waitForTimeout(60);
+      assert(
+        (await events()).some(
+          e => e.kind === 'exposure' && e.source === 'list',
+        ),
+      );
+    }
     await card.press('Enter');
     await page.waitForURL(base + detail);
     const add = btn(page, /^Add to Cart$/);
@@ -141,6 +168,17 @@ const png = Buffer.from(
         phone: '2025550100',
       },
     });
+    if (funnel) {
+      // Timeout on a duplicate detail view cannot block selecting or ordering.
+      await page.route(
+        '**/api/shopping-events',
+        async route => {
+          await new Promise(resolve => setTimeout(resolve, 2600));
+          await route.abort().catch(() => {});
+        },
+        { times: 1 },
+      );
+    }
     await go(page, detail);
     for (const [i, v] of variants.entries()) {
       await btn(page, new RegExp(v.name)).press('Enter');
@@ -149,6 +187,22 @@ const png = Buffer.from(
         .first()
         .waitFor();
       await page.getByText(new RegExp(v.sku)).first().waitFor();
+      if (funnel && i === 0) {
+        await page.route(
+          '**/api/cart',
+          r => r.fulfill({ status: 503, json: { success: false } }),
+          { times: 1 },
+        );
+        const failed = page.waitForResponse(
+          r => r.url() === base + '/api/cart' && r.status() === 503,
+        );
+        await add.press('Enter');
+        await failed;
+        await page.waitForResponse(
+          r => r.url() === base + '/api/cart' && r.status() === 200,
+        );
+        assert.equal((await events()).filter(e => e.kind === 'add').length, 0);
+      }
       await add.press('Enter');
       await page
         .getByRole('dialog')
@@ -195,6 +249,127 @@ const png = Buffer.from(
     console.log(
       'keyboard → two SKUs, images, prices 40/60 and holds verified in cart, order and picking',
     );
+    if (funnel) {
+      const {
+        reconcileStripePayment,
+      } = require('../../src/lib/payments/apply-stripe-transition');
+      const {
+        reconcileRefund,
+      } = require('../../src/lib/payments/refund-ledger');
+      const kinds = async () => (await events()).map(e => e.kind).sort();
+      const expected = [
+        'add',
+        'add',
+        'checkout',
+        'detail',
+        'exposure',
+        'quote',
+        'variant',
+        'variant',
+      ];
+      assert.deepEqual(await kinds(), expected);
+      for (const e of await events())
+        assert.equal(
+          [e.currency, e.market, e.device].join(':'),
+          ['checkout', 'quote'].includes(e.kind)
+            ? 'USD:US:desktop'
+            : 'USD:GLOBAL:desktop',
+        );
+      const orderId = data.id,
+        paymentIntentId = randomUUID();
+      const payment = await prisma.payment.create({
+        data: {
+          orderId,
+          provider: 'stripe',
+          providerTransactionId: paymentIntentId,
+          paymentMethod: 'CREDIT_CARD',
+          amount: 100,
+          currency: 'USD',
+        },
+      });
+      const simulate = stripeStatus =>
+        reconcileStripePayment({
+          paymentIntentId,
+          eventType: 'payment_intent.' + stripeStatus,
+          stripeStatus,
+          stripeCurrency: 'usd',
+          receivedMinor: stripeStatus === 'succeeded' ? 10000 : 0,
+          stripeAmountInMinorUnits: 10000,
+        });
+      await simulate('processing');
+      const result = '/checkout/success?orderId=' + orderId;
+      await go(page, result);
+      await page.locator('main').getByText('Checking payment status').waitFor();
+      assert.deepEqual(await kinds(), expected);
+      for (const applied of [true, false])
+        assert.equal((await simulate('succeeded')).firstApplied, applied);
+      const saved = await prisma.order.findUniqueOrThrow({
+        where: { id: orderId },
+      });
+      for (let i = 0; i < 2; i++) {
+        await go(page, result);
+        await page
+          .locator('main')
+          .getByText(saved.orderNumber, { exact: false })
+          .waitFor();
+      }
+      for (let i = 0; i < 2; i++) {
+        const operationId = randomUUID();
+        await prisma.refundOperation.create({
+          data: {
+            id: operationId,
+            paymentId: payment.id,
+            amountMinor: 2000,
+            currency: 'USD',
+            requestedBy: saved.userId,
+            reason: 'test',
+            fullBalance: false,
+            state: 'PENDING',
+          },
+        });
+        const refund = {
+          id: randomUUID(),
+          payment_intent: paymentIntentId,
+          amount: 2000,
+          currency: 'usd',
+          metadata: { orderId, operationId },
+          status: 'succeeded',
+        };
+        await reconcileRefund(refund, new Date());
+        await reconcileRefund(refund, new Date());
+      }
+      for (let i = 0; i < 60 && (await kinds()).length < 11; i++)
+        await page.waitForTimeout(50);
+      assert.deepEqual(
+        await kinds(),
+        expected.concat('purchase', 'refund', 'refund').sort(),
+      );
+      assert(!JSON.stringify(await events()).includes(email));
+      const summary = await ctx.request.get(
+        `/api/shopping-events?from=${new Date(Date.now() - 60000).toISOString()}&to=${new Date(Date.now() + 1000).toISOString()}`,
+      );
+      assert.equal(summary.status(), 200);
+      const report = await summary.json();
+      assert.equal(
+        report.groups.find(g => g.market === 'US').completionRate,
+        1,
+      );
+      assert.equal(report.groups.find(g => g.market === 'GLOBAL').addRate, 1);
+      assert(!JSON.stringify(report).includes(visitId));
+      const erased = page.waitForResponse(
+        r =>
+          r.url() === base + '/api/shopping-events' &&
+          r.request().method() === 'DELETE',
+      );
+      await btn(page, /Stop analytics/).click();
+      assert.equal((await erased).status(), 204);
+      await btn(page, /Allow anonymous shopping/).waitFor();
+      assert.equal((await events()).length, 0);
+      console.log(
+        'consent → failed add excluded → 2 SKUs → quote → processing → paid/reload ×2 → refunds 2 × 20 → erased',
+      );
+      await require('../../src/lib/prisma').prisma.$disconnect();
+    }
     const mobile = await (await context(true)).newPage();
     await go(mobile, '/zh-CN');
     await go(mobile, detail);

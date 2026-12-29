@@ -5,7 +5,8 @@
 
 'use client';
 
-import { useState, useEffect } from 'react';
+import { reportShopping, shoppingAllowed } from '@/lib/performance';
+import { useState, useEffect, useRef } from 'react';
 import { shippingSchema, type ShippingAddress, type Destination } from '@/lib/shipping-address';
 import { useRouter, useSearchParams } from 'next/navigation';
 import Image from 'next/image';
@@ -153,6 +154,14 @@ function Checkout({ resumeOrderId }: { resumeOrderId: string | null }) {
     return () => controller.abort();
   }, [email, status, resumeOrderId, reload]);
   const currency = serverTotals?.currency ?? cartCurrency(items);
+  const analyticsAttempt = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    if (!cartReady || !items.length || !currency || pendingOrderId || resumeOrderId || !shoppingAllowed()) return;
+    if (!analyticsAttempt.current && crypto.randomUUID) {
+      analyticsAttempt.current = crypto.randomUUID();
+      reportShopping('checkout', currency, undefined, undefined, analyticsAttempt.current);
+    }
+  }, [cartReady, items.length, currency, pendingOrderId, resumeOrderId]);
   const money = (amount: number) => currency ? formatCurrency(amount, currency) : '—';
 
   useEffect(() => {
@@ -259,7 +268,10 @@ function Checkout({ resumeOrderId }: { resumeOrderId: string | null }) {
           }
           return fetch('/api/orders', {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: {
+              'Content-Type': 'application/json',
+              ...(shoppingAllowed() && analyticsAttempt.current ? { 'x-shopping-attempt': analyticsAttempt.current } : {}),
+            },
             body: JSON.stringify({ ...JSON.parse(selection), quoteId: quote?.id }),
           });
         });
