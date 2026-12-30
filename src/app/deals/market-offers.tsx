@@ -1,0 +1,155 @@
+import { Prisma } from '@prisma/client';
+import { prisma } from '@/lib/prisma';
+import { promotion } from '@/lib/promotion';
+import { catalogPath, type Locale } from '@/lib/i18n/locale';
+import {
+  catalogScope,
+  priceFields,
+  projectRows,
+} from '@/lib/server/catalog-prices';
+import { cartPrices } from '@/lib/server/cart-pricing';
+import { localizeCatalog } from '@/lib/server/localize-catalog';
+import { storefrontOwner } from '@/lib/server/storefront-locale';
+import { forSale } from '@/lib/server/product-operations';
+import { eligibleCurrency } from '@/lib/server/sales-market';
+import { CouponError, evaluateCoupon, heldCount } from '@/lib/coupon';
+export async function MarketOffers({ locale }: { locale: Locale }) {
+  const scope = await catalogScope();
+  const zh = locale === 'zh-CN';
+  if (!scope?.market || !eligibleCurrency(scope.market, scope.currency))
+    return (
+      <p className="mx-auto max-w-6xl p-5">
+        {zh
+          ? '请先确认购物市场与币种，查看适用的优惠券。'
+          : 'Confirm your shopping market and currency to see available coupons.'}
+      </p>
+    );
+  const { market, currency } = scope;
+  const now = new Date();
+  const offers = await prisma.coupon.findMany({
+    where: {
+      marketId: market.id,
+      currency,
+      promotion: { not: Prisma.DbNull },
+      isActive: true,
+      startsAt: { lte: now },
+      expiresAt: { gt: now },
+    },
+    include: heldCount,
+    orderBy: { expiresAt: 'asc' },
+  });
+  if (!offers.length) return null;
+  const campaigns = offers.map(c => ({
+    ...c,
+    promotion: promotion.parse(c.promotion),
+  }));
+  const owner = await storefrontOwner();
+  const items = owner
+    ? await prisma.cartItem.findMany({
+        where: { userId: owner, product: { status: 'PUBLISHED' } },
+        select: { productId: true, variantId: true, quantity: true },
+      })
+    : [];
+  const basket = await cartPrices(
+    prisma,
+    items,
+    market.countryCode + '.' + currency,
+  );
+  const rows = await prisma.product.findMany({
+    where: {
+      ...forSale(market.countryCode),
+      id: { in: campaigns.flatMap(c => c.promotion.products) },
+    },
+    select: { ...priceFields, name: true, slug: true },
+  });
+  const available = (await projectRows(rows, scope))
+    .filter(row => row.marketStock)
+    .map(({ name, id, slug }) => ({ name, id, slug }));
+  await localizeCatalog('product', available);
+  return (
+    <section className="mx-auto max-w-6xl space-y-4 px-5 py-6">
+      <h2 className="text-xl font-semibold">
+        {zh ? '市场优惠券' : 'Market coupons'}
+      </h2>
+      {campaigns.map(c => {
+        const copy = c.promotion[locale];
+        const products = available.filter(p =>
+          c.promotion.products.includes(p.id),
+        );
+        let reason = zh
+          ? '结算时输入券码，提交订单时复核。'
+          : 'Enter the code at checkout. Availability is rechecked when ordering.';
+        try {
+          evaluateCoupon(c, {
+            code: c.code,
+            market,
+            currency,
+            subtotal: basket.subtotal ?? 0,
+            originalCurrency: basket.originalCurrency,
+            lines: products.length ? basket.lines : [],
+            shippingAmount: 0,
+          });
+        } catch (e) {
+          if (!(e instanceof CouponError)) throw e;
+          reason =
+            e.code === 'COUPON_LIMIT_REACHED'
+              ? zh
+                ? '名额已用完'
+                : 'Usage limit reached'
+              : e.code === 'COUPON_MIN_AMOUNT'
+                ? zh
+                  ? '适用商品未满额'
+                  : 'Minimum not met for eligible items'
+                : e.code === 'COUPON_SCOPE' && !items.length && products.length
+                  ? zh
+                    ? '登录并加购指定商品后核对优惠'
+                    : 'Sign in and add eligible items to check the discount'
+                  : zh
+                    ? '当前购物车不适用'
+                    : 'Not available for this cart';
+        }
+        if (!products.length || basket.subtotal === null)
+          reason = zh ? '商品暂不可用' : 'Items unavailable';
+        const offer =
+          c.type === 'FREE_SHIPPING'
+            ? zh
+              ? '免运费'
+              : 'Free shipping'
+            : c.type === 'PERCENTAGE'
+              ? `${c.value}%`
+              : `${c.value} ${currency}`;
+        return (
+          <article key={c.id} className="space-y-2 rounded-lg border p-5">
+            <span className="text-sm font-medium">
+              {copy.tag} · {market.countryCode} · {offer}
+            </span>
+            <h3 className="text-lg font-bold">{copy.title}</h3>
+            <p>{copy.description}</p>
+            <p>
+              {zh ? '指定商品满' : 'Eligible items from'}{' '}
+              {String(c.minimumAmount)} {currency} ·{' '}
+              {zh ? '每单一券' : 'One coupon per order'} ·{' '}
+              <strong>{c.code}</strong>
+            </p>
+            <p className="text-sm">
+              {c.startsAt?.toISOString()} – {c.expiresAt?.toISOString()} UTC
+            </p>
+            <p>{reason}</p>
+            <ul className="flex flex-wrap gap-4">
+              {products.map(p => (
+                <li key={p.id}>
+                  <a
+                    className="underline"
+                    href={catalogPath(locale, 'products', p)}
+                  >
+                    {p.name}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </article>
+        );
+      })}
+    </section>
+  );
+}

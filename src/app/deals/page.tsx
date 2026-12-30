@@ -1,3 +1,4 @@
+import { MarketOffers } from './market-offers';
 import { storefrontLocale } from '@/lib/server/storefront-locale';
 import { DealsPageClient } from '@/components/products/deals-page-client';
 import { getDiscountedProducts } from '@/lib/server/products';
@@ -11,14 +12,16 @@ export default async function DealsPage() {
   const dictionaries = await getDictionaries(locale, ['common', 'product']);
 
   return (
-    <DealsPageClient
-      initialProducts={products}
-      translations={{
-        common: dictionaries.common,
-        product: dictionaries.product,
-      }}
-      locale={locale}
-    />
+    <>
+      <MarketOffers locale={locale} />
+      <DealsPageClient
+        initialProducts={products}
+        translations={{
+          common: dictionaries.common,
+          product: dictionaries.product,
+        }}
+        locale={locale}
+      />
+    </>
   );
 }
-

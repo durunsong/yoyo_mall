@@ -21,6 +21,7 @@ const pages: Definition[] = [
   ['products', 'products', '商品管理', 'Products', '商品列表 产品 库存 分类'],
   ['orders', 'orders', '订单管理', 'Manage orders', '待处理 订单列表'],
   ['customers', 'users', '用户管理', 'Users', '用户列表 会员 权限'],
+  ['marketing','promotions','营销中心','Promotions','优惠券 活动 折扣 coupon'],
   ['marketing', 'newsletter', '邮件订阅', 'Newsletter', '订阅 邮件列表'],
   ['marketing', 'email', '邮件管理', 'Email', '邮箱'],
   ['store', 'home-config', '首页配置', 'Homepage', '模块'],

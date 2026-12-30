@@ -1,6 +1,7 @@
+import { Prisma } from '@prisma/client';
+import { promotion } from '../promotion';
 import { reviewedRelease } from '@/lib/server/release-copy';
 import { identifyPrompts } from './prompt-identity';
-import type { Prisma } from '@prisma/client';
 import { z } from 'zod';
 import { coverage, type Field } from '../i18n/coverage';
 import { directory } from '../i18n/publication';
@@ -332,6 +333,25 @@ export async function inventory(db: Prisma.TransactionClient, locale: Locale) {
       dest = t?.versions.find(v => v.version === t.published);
     for (const field of ['title', 'body', 'alt'] as const)
       add(footer, `page:${p.id}`, field, src?.[field], dest?.[field]);
+  }
+  const offers = await db.coupon.findMany({
+    where: {
+      promotion: { not: Prisma.DbNull },
+      isActive: true,
+      expiresAt: { gt: now },
+    },
+    select: { id: true, promotion: true },
+  });
+  for (const offer of offers) {
+    const copy = promotion.parse(offer.promotion);
+    for (const field of ['title', 'description', 'tag'] as const)
+      add(
+        '/admin/promotions',
+        `promotion:${offer.id}`,
+        field,
+        copy[other][field],
+        copy[locale][field],
+      );
   }
   const work = new Map(
     (await db.translationWork.findMany({ where: { locale } })).map(t => [

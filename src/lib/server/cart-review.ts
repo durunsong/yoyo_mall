@@ -52,6 +52,7 @@ export async function reviewCart(
         const result = await validateCouponAndCalculateDiscount(
           {
             code: couponCode,
+            lines: target.lines,
             currency,
             market: target.market,
             originalCurrency: target.originalCurrency,

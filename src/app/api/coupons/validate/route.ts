@@ -1,11 +1,14 @@
-import { checkoutPaused, missingCheckoutSchema } from '@/lib/server/checkout-availability';
+import { promotion } from '@/lib/promotion';
+import { requestLanguage } from '@/lib/server/storefront-locale';
+import { preferenceKeys } from '@/lib/shopping-preferences';
+import {
+  checkoutPaused,
+  missingCheckoutSchema,
+} from '@/lib/server/checkout-availability';
 import { NextRequest, NextResponse } from 'next/server';
 import { auth } from '@/lib/auth';
 import { prisma } from '@/lib/prisma';
-import {
-  CouponError,
-  validateCouponAndCalculateDiscount,
-} from '@/lib/coupon';
+import { CouponError, validateCouponAndCalculateDiscount } from '@/lib/coupon';
 import { cartPrices, cartSelection } from '@/lib/server/cart-pricing';
 
 export async function POST(request: NextRequest) {
@@ -19,10 +22,14 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const body = await request.json();
-    const code: string = body.code || body.couponCode || '';
+    const body = await request.json().catch(() => null);
+    const code: string = body?.code || body?.couponCode || '';
 
-    if (!code?.trim()) {
+    if (
+      typeof code !== 'string' ||
+      !code.trim() ||
+      (body.code && body.couponCode && body.code !== body.couponCode)
+    ) {
       return NextResponse.json(
         { success: false, error: 'INVALID_COUPON', message: '请输入优惠券码' },
         { status: 400 },
@@ -36,24 +43,50 @@ export async function POST(request: NextRequest) {
 
     if (cartItems.length === 0) {
       return NextResponse.json(
-        { success: false, error: 'EMPTY_CART', message: '购物车为空，无法使用优惠券' },
+        {
+          success: false,
+          error: 'EMPTY_CART',
+          message: '购物车为空，无法使用优惠券',
+        },
         { status: 400 },
       );
     }
 
-    const { subtotal, currency, market, originalCurrency } = await cartPrices(prisma, cartItems, cartSelection(request, session.user.id));
+    const { lines, subtotal, currency, market, originalCurrency } =
+      await cartPrices(
+        prisma,
+        cartItems,
+        cartSelection(request, session.user.id),
+      );
     const shippingAmount = 0;
     if (!currency || subtotal === null) {
-      return NextResponse.json({ success: false, error: 'INVALID_CURRENCY' }, { status: 400 });
+      return NextResponse.json(
+        { success: false, error: 'INVALID_CURRENCY' },
+        { status: 400 },
+      );
     }
 
-    const { coupon, discountAmount } =
-      await validateCouponAndCalculateDiscount({
-        code, currency, market, originalCurrency,
+    const { coupon, discountAmount } = await validateCouponAndCalculateDiscount(
+      {
+        code,
+        currency,
+        market,
+        originalCurrency,
+        lines,
         subtotal,
         shippingAmount,
-      });
+      },
+    );
 
+    const copy = coupon.promotion
+      ? promotion.parse(coupon.promotion)[
+          await requestLanguage(
+            request.cookies.get(preferenceKeys(session.user.id).locale)
+              ?.value ?? request.cookies.get('locale')?.value,
+            request.headers.get('accept-language'),
+          )
+        ]
+      : null;
     return NextResponse.json({
       success: true,
       data: {
@@ -61,8 +94,8 @@ export async function POST(request: NextRequest) {
         coupon: {
           id: coupon.id,
           code: coupon.code,
-          name: coupon.name,
-          description: coupon.description,
+          name: copy?.title ?? coupon.name,
+          description: copy?.description ?? coupon.description,
           type: coupon.type,
           value: Number(coupon.value),
           minimumAmount: coupon.minimumAmount
@@ -91,4 +124,3 @@ export async function POST(request: NextRequest) {
     );
   }
 }
-

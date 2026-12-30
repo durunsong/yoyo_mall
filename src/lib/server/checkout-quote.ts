@@ -178,6 +178,7 @@ export async function priceBasket(
   const coupon = code
     ? await validateCouponAndCalculateDiscount(
         { code, currency, market, subtotal, shippingAmount: shipping,
+          lines: lines.map(({ productId, totalPrice }) => ({ productId, lineTotal: totalPrice })),
           originalCurrency: products.every(product => product.currency.toUpperCase() === currency) },
         db,
       )

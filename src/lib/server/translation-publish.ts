@@ -1,3 +1,4 @@
+import { promotion } from '../promotion';
 import type { Prisma } from '@prisma/client';
 import { translationsSchema } from '../i18n/campaign';
 import { languageEntries } from '../i18n/publication';
@@ -71,6 +72,21 @@ async function writeField(
       where: { resource_field_locale: ref },
       create: { ...ref, ...data },
       update: data,
+    });
+  } else if (kind === 'promotion') {
+    const saved = await db.coupon.findUniqueOrThrow({ where: { id } });
+    const copy = promotion.parse(saved.promotion);
+    const updated = promotion.parse({
+      ...copy,
+      [locale]: { ...copy[locale], [field]: text },
+    });
+    await db.coupon.update({
+      where: { id, updatedAt: saved.updatedAt },
+      data: {
+        promotion: updated,
+        name: updated['zh-CN'].title,
+        description: updated['zh-CN'].description,
+      },
     });
   } else if (kind === 'policy') {
     if (!row.published || row.text !== text) throw new FieldError('POLICY');

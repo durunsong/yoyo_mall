@@ -20,6 +20,7 @@ CASES = {
     'history': (35019, 'history'), 'refund': (35021, 'refund'),
     'recovery': (35022, 'recovery'), 'cancellation': (35023, 'cancellation'),
     'fulfillment': (35024, 'fulfillment'), 'analytics': (35025, 'analytics'),
+    'promotions': (35026, 'market-promotions'),
     'legacy': (35056, 'legacy-catalog'),
     'visibility': (35055, 'published-products'),
 }
@@ -106,7 +107,7 @@ def browser(db, env):
             time.sleep(.15)
         else:
             raise RuntimeError(f'{db}: startup timeout')
-        preload = ['--require', 'tsx/cjs'] if db in ('reserve', 'variant') else []
+        preload = ['--require', 'tsx/cjs'] if db in ('reserve', 'variant', 'promotions') else []
         sp.run(['node', *preload, f'tests/e2e/{script}.cjs'], env=env, check=True, timeout=160)
         print('PASS browser', db, flush=True)
     finally:

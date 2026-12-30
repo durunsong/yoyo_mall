@@ -853,6 +853,7 @@ model CouponRedemption {
 }
 
 model Coupon {
+  promotion     Json?
   marketId      String?
   currency      String?
   redemptions CouponRedemption[]
