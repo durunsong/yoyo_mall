@@ -35,7 +35,7 @@
 | B5 | [#68 统一市场商品展示与价格筛选](https://github.com/durunsong/yoyo_mall/issues/68) | [align-market-catalog-prices](changes/align-market-catalog-prices/proposal.md) | B3、B4、A5 | [验收](changes/align-market-catalog-prices/design.md) · [规格](changes/align-market-catalog-prices/specs/market-catalog-pricing/spec.md) · [任务](changes/align-market-catalog-prices/tasks.md) | 待关联 |
 | B6 | [#69 切换市场时重算购物车与优惠](https://github.com/durunsong/yoyo_mall/issues/69) | [reprice-cart-on-market-change](changes/reprice-cart-on-market-change/proposal.md) | B5 | [验收](changes/reprice-cart-on-market-change/design.md) · [规格](changes/reprice-cart-on-market-change/specs/cart-market-repricing/spec.md) · [任务](changes/reprice-cart-on-market-change/tasks.md) | 待关联 |
 | B7 | [#70 锁定市场报价并按原币收退](https://github.com/durunsong/yoyo_mall/issues/70) | [freeze-market-checkout-prices](changes/freeze-market-checkout-prices/proposal.md) | B6 | [验收](changes/freeze-market-checkout-prices/design.md) · [规格](changes/freeze-market-checkout-prices/specs/market-order-settlement/spec.md) · [任务](changes/freeze-market-checkout-prices/tasks.md) | 待关联 |
-| B8 | [#71 自动更新汇率并支持人工接管](https://github.com/durunsong/yoyo_mall/issues/71) | automate-exchange-rate-updates | B2 | 验收 · 规格 · 任务 | 待关联 |
+| B8 | [#71 自动更新汇率并支持人工接管](https://github.com/durunsong/yoyo_mall/issues/71) | [automate-exchange-rate-updates](changes/automate-exchange-rate-updates/proposal.md) | B2 | [验收](changes/automate-exchange-rate-updates/design.md) · [规格](changes/automate-exchange-rate-updates/specs/exchange-rate-refresh/spec.md) · [任务](changes/automate-exchange-rate-updates/tasks.md) | 待关联 |
 
 ### 三期 · 后台与店铺装修
 

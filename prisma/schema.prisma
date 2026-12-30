@@ -1239,3 +1239,20 @@ model StorePageVersion {
   @@id([pageId, version])
   @@map("store_page_versions")
 }
+
+model RateRefresh {
+  pair            String    @id
+  source          String
+  enabled         Boolean   @default(false)
+  locked          Boolean   @default(false)
+  revision        Int       @default(1)
+  intervalSeconds Int
+  lifetimeSeconds Int
+  checkedAt       DateTime?
+  successAt       DateTime?
+  observedAt      DateTime?
+  failure         String?
+  operator        String
+
+  @@map("rate_refreshes")
+}

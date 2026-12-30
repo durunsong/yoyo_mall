@@ -24,6 +24,10 @@ module.exports = async (prisma, base) => {
         401,
       );
       assert.equal((await guest.request.get(api)).status(), 401);
+      assert.equal(
+        (await guest.request.patch(api, { data: {} })).status(),
+        401,
+      );
     } finally {
       await guest.close();
     }
@@ -152,6 +156,70 @@ module.exports = async (prisma, base) => {
       old,
     );
     assert.equal(await prisma.rateVersion.count(), 5);
+    await open();
+    const auto = panel.getByRole('region', { name: '自动更新' });
+    const control = name => auto.getByRole('button', { name, exact: true });
+    const action = async (name, result) => {
+      const wait = a.waitForResponse(
+        r => r.url() === base + api && r.request().method() === 'PATCH',
+      );
+      await control(name).press('Enter');
+      assert.equal((await (await wait).json()).result, result);
+      await panel
+        .getByRole('status')
+        .filter({ hasText: /已保存|已更新|重复|较旧|超时|无效/ })
+        .waitFor();
+    };
+    await auto.getByLabel('频率（秒）').fill('1');
+    await auto.getByLabel('有效期（秒）').fill('8');
+    await action('启用模拟源', 'SAVED');
+    const submit = async (rate, time, result) => {
+      await auto.getByLabel('样本时点（UTC）').fill(time);
+      await auto.getByLabel('样本汇率').fill(rate);
+      await action('立即补跑', result);
+    };
+    const time = new Date(Date.now() - 3500).toISOString();
+    await submit('7.31', time, 'PUBLISHED');
+    const [autoVersion] = await history();
+    assert.equal(autoVersion.source, 'fixture');
+    assert.equal((await trial('100', 'USD', 'CNY')).amount, '731.00');
+    await auto.getByText(/上次成功：\d/).waitFor();
+    await submit('7.31', time, 'DUPLICATE');
+    await submit(
+      '7.30',
+      new Date(+new Date(time) - 100).toISOString(),
+      'STALE',
+    );
+    await submit('-8', new Date().toISOString(), 'INVALID');
+    await action('模拟超时', 'TIMEOUT');
+    await auto.getByRole('alert').filter({ hasText: '超时' }).waitFor();
+    assert.equal((await history()).length, 5);
+    await new Promise(resolve =>
+      setTimeout(
+        resolve,
+        Math.max(0, Date.parse(autoVersion.endsAt) - Date.now() + 100),
+      ),
+    );
+    assert.equal((await trial('100', 'USD', 'CNY', 422)).error, 'EXPIRED');
+    await submit('7.32', new Date().toISOString(), 'PUBLISHED');
+    await put({ ...payload, rate: '7.5', revision: 6 }, 200);
+    await open();
+    await auto.getByText('人工锁定中').waitFor();
+    assert(await control('立即补跑').isDisabled());
+    assert.equal((await trial('100', 'USD', 'CNY')).amount, '750.00');
+    await action('解锁并恢复自动', 'SAVED');
+    await submit('7.33', new Date().toISOString(), 'PUBLISHED');
+    assert.equal((await trial('100', 'USD', 'CNY')).amount, '733.00');
+    await action('停用自动更新', 'SAVED');
+    await control('启用模拟源').waitFor();
+    assert.equal((await history()).length, 8);
+    assert.deepEqual(
+      await prisma.order.findUnique({ where: { id: old.id } }),
+      old,
+    );
+    console.log(
+      'Auto FX: 731, duplicate, stale, invalid, timeout, expiry, 732, manual lock 750, resume 733, disabled',
+    );
     await a.goto('/admin/orders/' + old.id);
     await a.getByText(/\$100/).first().waitFor();
     console.log(

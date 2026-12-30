@@ -55,13 +55,49 @@ const errors: Record<string, string> = {
   CONFLICT: '版本已变化。请重新加载并核对最新策略。',
   DIRECTION_CONFLICT: '相反方向的汇率时间有重叠',
 };
-async function history(signal?: AbortSignal): Promise<Version[]> {
+type Refresh = {
+  pair: string;
+  source: string;
+  enabled: boolean;
+  locked: boolean;
+  revision: number;
+  intervalSeconds: number;
+  lifetimeSeconds: number;
+  checkedAt: string | null;
+  successAt: string | null;
+  observedAt: string | null;
+  failure: string | null;
+};
+type History = {
+  versions: Version[];
+  refresh: Refresh[];
+  availableSource: string | null;
+};
+const messages: Record<string, string> = {
+  SAVED: '已保存自动更新设置',
+  PUBLISHED: '汇率已更新',
+  DUPLICATE: '重复样本，未续期',
+  STALE: '样本较旧或已过期',
+  TIMEOUT: '数据源超时',
+  INVALID: '样本无效',
+  SOURCE_FAILED: '数据源请求失败',
+  LOCKED: '人工锁定中',
+  DISABLED: '已停用',
+  NO_SOURCE: '尚未授权数据源',
+  ...errors,
+};
+async function history(signal?: AbortSignal): Promise<History> {
   const response = await fetch(endpoint, { signal });
   if (!response.ok) throw Error();
-  return (await response.json()).versions;
+  return response.json();
 }
 export function ExchangeRates() {
-  const [versions, setVersions] = useState<Version[]>([]);
+  const [state, setHistory] = useState<History>({
+    versions: [],
+    refresh: [],
+    availableSource: null,
+  });
+  const { versions, refresh, availableSource } = state;
   const [terms, setTerms] = useState(initial);
   const [amount, setAmount] = useState('');
   const [notice, setNotice] = useState('');
@@ -72,6 +108,30 @@ export function ExchangeRates() {
   const pair = [base, target].sort().join('/');
   const rows = versions.filter(row => row.pair === pair);
   const revision = rows[0]?.revision ?? 0;
+  const config = refresh.find(row => row.pair === pair);
+  async function update(values: Record<string, unknown>) {
+    setBusy(true);
+    setNotice('');
+    try {
+      const response = await fetch(endpoint, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          ...values,
+          base,
+          target,
+          revision: config?.revision ?? 0,
+        }),
+      });
+      const body = await response.json();
+      setHistory(await history());
+      setNotice(messages[body.result ?? body.error] ?? unavailable);
+    } catch {
+      setNotice(unavailable);
+    } finally {
+      setBusy(false);
+    }
+  }
   const unavailable = '无法确认结果，请重新加载后核对版本。';
   useEffect(() => {
     const controller = new AbortController();
@@ -79,7 +139,7 @@ export function ExchangeRates() {
     void history(signal)
       .then(rows => {
         if (!signal.aborted) {
-          setVersions(rows);
+          setHistory(rows);
           setLoaded(true);
         }
       })
@@ -103,7 +163,7 @@ export function ExchangeRates() {
     setNotice('');
     try {
       if (action === 'reload') {
-        setVersions(await history());
+        setHistory(await history());
         setLoaded(true);
         setTerms(initial);
         return;
@@ -145,7 +205,7 @@ export function ExchangeRates() {
           : '同币恒等';
         setNotice(`${result.target} ${result.amount} · ${reference}`);
       } else {
-        setVersions(await history());
+        setHistory(await history());
         setNotice(
           `已发布 ${result.version.base} → ${result.version.target} v${result.version.revision}`,
         );
@@ -289,6 +349,13 @@ export function ExchangeRates() {
             </Button>
           )}
         </div>
+        <AutomaticRates
+          key={`${pair}:${revision}:${config?.revision}`}
+          config={config}
+          source={availableSource}
+          policy={rows[0]?.base === base ? revision : 0}
+          update={update}
+        />
         <p role="status" className="break-words">
           {busy ? '加载中…' : notice}
         </p>
@@ -323,6 +390,148 @@ export function ExchangeRates() {
           ))}
         </details>
       </fieldset>
+    </section>
+  );
+}
+
+function AutomaticRates({
+  config,
+  source,
+  policy,
+  update,
+}: {
+  config?: Refresh;
+  source: string | null;
+  policy: number;
+  update: (values: Record<string, unknown>) => Promise<void>;
+}) {
+  const [frequency, setFrequency] = useState(
+    String(config?.intervalSeconds ?? 3600),
+  );
+  const [lifetime, setLifetime] = useState(
+    String(config?.lifetimeSeconds ?? 86400),
+  );
+  const [rate, setRate] = useState('');
+  const [observedAt, setObservedAt] = useState('');
+  const run = (timeout: boolean) =>
+    update({ action: 'run', timeout, rate, observedAt });
+  return (
+    <section aria-label="自动更新" className="space-y-3 border-t pt-4">
+      <h3 className="font-semibold">自动更新</h3>
+      {config && (
+        <>
+          <p>
+            {config.source} ·{' '}
+            <strong>
+              {!config.enabled
+                ? '已停用'
+                : config.locked
+                  ? '人工锁定中'
+                  : '已启用'}
+            </strong>
+          </p>
+          <p className="break-words">
+            上次成功：{config.successAt ?? '暂无'} · 样本时点：
+            {config.observedAt ?? '暂无'} · 最近检查：
+            {config.checkedAt ?? '暂无'}
+          </p>
+          {config.failure && (
+            <p role="alert" className="text-destructive">
+              {messages[config.failure] ?? '更新失败'}
+              。原有效期未延长，请核对后补跑。
+            </p>
+          )}
+        </>
+      )}
+      {!source ? (
+        <p>尚未授权数据源，自动更新不可用。请继续维护手动汇率。</p>
+      ) : !policy ? (
+        <p>请先发布所选方向的手动策略。</p>
+      ) : (
+        <>
+          <p>
+            仅供隔离测试的模拟源，未接入正式供应商或生产调度。沿用最近的手动策略；手动发布或恢复将锁定自动更新。
+          </p>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <label>
+              频率（秒）
+              <Input
+                type="number"
+                min={1}
+                max={86400}
+                value={frequency}
+                onChange={e => setFrequency(e.target.value)}
+              />
+            </label>
+            <label>
+              有效期（秒）
+              <Input
+                type="number"
+                min={1}
+                max={604800}
+                value={lifetime}
+                onChange={e => setLifetime(e.target.value)}
+              />
+            </label>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <Button
+              variant="outline"
+              onClick={() =>
+                update({
+                  action: 'enable',
+                  intervalSeconds: Number(frequency),
+                  lifetimeSeconds: Number(lifetime),
+                  policyRevision: policy,
+                })
+              }
+            >
+              {config?.enabled ? '保存更新设置' : '启用模拟源'}
+            </Button>
+            {config?.enabled && (
+              <Button
+                variant="outline"
+                onClick={() =>
+                  update({ action: config.locked ? 'resume' : 'lock' })
+                }
+              >
+                {config.locked ? '解锁并恢复自动' : '人工锁定'}
+              </Button>
+            )}
+          </div>
+          {config?.enabled && (
+            <fieldset disabled={config.locked} className="min-w-0 space-y-2">
+              <label>
+                样本时点（UTC）
+                <Input
+                  placeholder="2026-12-30T01:00:00Z"
+                  value={observedAt}
+                  onChange={e => setObservedAt(e.target.value)}
+                />
+              </label>
+              <label>
+                样本汇率
+                <Input
+                  inputMode="decimal"
+                  value={rate}
+                  onChange={e => setRate(e.target.value)}
+                />
+              </label>
+              <div className="flex flex-wrap gap-2">
+                <Button onClick={() => run(false)}>立即补跑</Button>
+                <Button variant="outline" onClick={() => run(true)}>
+                  模拟超时
+                </Button>
+              </div>
+            </fieldset>
+          )}
+        </>
+      )}
+      {config?.enabled && (
+        <Button variant="outline" onClick={() => update({ action: 'disable' })}>
+          停用自动更新
+        </Button>
+      )}
     </section>
   );
 }
