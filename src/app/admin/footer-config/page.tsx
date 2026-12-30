@@ -5,6 +5,7 @@
 
 'use client';
 
+import { ServiceEditor, VerifyContact } from './service-editor';
 import { useState, useEffect } from 'react';
 import { Plus, Edit, Trash2, Save, X, ChevronDown, ChevronUp, ExternalLink } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -68,6 +69,7 @@ interface FooterSection {
 }
 
 interface FooterContact {
+  updatedAt?: string;
   id?: string;
   type: string;
   label: string;
@@ -112,6 +114,13 @@ export default function FooterConfigPage() {
   useEffect(() => {
     loadData();
   }, []);
+
+  async function refreshReview() {
+    try {
+      const response = await fetch('/api/admin/footer-contacts', { cache: 'no-store' });
+      setBlockers(response.ok ? (await response.json()).blockers : null);
+    } catch { setBlockers(null); }
+  }
 
   const loadData = async () => {
     try {
@@ -432,6 +441,8 @@ export default function FooterConfigPage() {
         ) : <p>必要资料齐全，请按审批记录复核前台内容。</p>}
       </section>
 
+      <ServiceEditor refresh={refreshReview} />
+
       {/* 标签页导航 */}
       <Tabs value={activeTab} onValueChange={setActiveTab}>
         <TabsList className="grid w-full grid-cols-3">
@@ -460,6 +471,7 @@ export default function FooterConfigPage() {
                         <Button
                           variant="ghost"
                           size="sm"
+                          aria-label={`展开或收起${section.title}`}
                           onClick={() => toggleSection(section.id)}
                         >
                           {expandedSections.has(section.id) ? (
@@ -565,6 +577,7 @@ export default function FooterConfigPage() {
                               <Button
                                 variant="ghost"
                                 size="sm"
+                                aria-label={`编辑链接${link.name}`}
                                 onClick={() => {
                                   setCurrentLink(link);
                                   setLinkDialogOpen(true);
@@ -655,7 +668,9 @@ export default function FooterConfigPage() {
                           <Badge variant="outline">{contact.type}</Badge>
                         </TableCell>
                         <TableCell>{contact.label}</TableCell>
-                        <TableCell className="max-w-xs truncate">{contact.value}</TableCell>
+                        <TableCell className="max-w-xs truncate">{contact.value}
+                          {contact.id && contact.updatedAt && contact.isActive && <VerifyContact id={contact.id} updatedAt={contact.updatedAt} refresh={loadData} />}
+                        </TableCell>
                         <TableCell>{contact.icon || '-'}</TableCell>
                         <TableCell>{contact.sortOrder}</TableCell>
                         <TableCell>

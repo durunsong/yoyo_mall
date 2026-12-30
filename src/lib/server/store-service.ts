@@ -1,7 +1,11 @@
 import 'server-only';
-import type { FooterContact } from '@prisma/client';
+import type { ServiceRelease, FooterContact } from '@prisma/client';
 import type { Locale } from '@/lib/i18n/locale';
-import { policySlugs, type PolicySlug } from '@/lib/navigation/support';
+import {
+  topics,
+  editableTopics,
+  type PolicySlug,
+} from '@/lib/navigation/support';
 
 type Approval = { source: string; enabled: boolean };
 type Topics = {
@@ -32,8 +36,10 @@ const reviewed: ServiceReview = {
       },
       returns: {
         ...approval,
-        conditions: '退换申请期限为系统设置的 30 天。申请时需提供可核对的订单信息。',
-        steps: '请通过联系我们页面提交订单号、商品和退换原因。审核结果以订单处理记录为准。',
+        conditions:
+          '退换申请期限为系统设置的 30 天。申请时需提供可核对的订单信息。',
+        steps:
+          '请通过联系我们页面提交订单号、商品和退换原因。审核结果以订单处理记录为准。',
       },
       privacy: {
         ...approval,
@@ -49,12 +55,15 @@ const reviewed: ServiceReview = {
         ...approval,
         area: 'Delivery is currently available to mainland China, the United States, Germany, and Australia.',
         fees: 'Prices are listed in USD. Checkout calculates shipping, tax, duty, and insurance for the destination. All four markets currently use a 6% tax rate, 0 duty, 0 insurance, and 0 standard shipping. The payable total is the quote shown at checkout, valid for 300 seconds.',
-        timing: 'No fixed delivery-day window is configured. After ordering, fulfillment progress is shown on the order.',
+        timing:
+          'No fixed delivery-day window is configured. After ordering, fulfillment progress is shown on the order.',
       },
       returns: {
         ...approval,
-        conditions: 'Return requests follow the store setting of 30 days and require verifiable order details.',
-        steps: 'Submit the order number, item, and reason through the contact page. The order record is the source of the review result.',
+        conditions:
+          'Return requests follow the store setting of 30 days and require verifiable order details.',
+        steps:
+          'Submit the order number, item, and reason through the contact page. The order record is the source of the review result.',
       },
       privacy: {
         ...approval,
@@ -85,7 +94,7 @@ type Contact = Pick<
   FooterContact,
   'id' | 'type' | 'value' | 'isActive' | 'updatedAt'
 >;
-function usable({ type, value }: Contact) {
+export function usable({ type, value }: Contact) {
   const text = value.trim();
   if (type === 'email')
     return (
@@ -103,14 +112,42 @@ function usable({ type, value }: Contact) {
 export function servicePublication<T extends Contact>(
   rows: T[],
   review = reviewed,
+  releases: ServiceRelease[] = [],
+  scope = 'store',
 ) {
-  const policies: Record<Locale, Partial<Record<PolicySlug, string[]>>> = {
+  const policies: Record<
+    Locale,
+    Partial<Record<keyof typeof topics, string[]>>
+  > = {
     'en-US': {},
     'zh-CN': {},
   };
   const blockers: string[] = [];
   for (const locale of ['en-US', 'zh-CN'] as const) {
-    for (const slug of policySlugs) {
+    for (const slug of editableTopics) {
+      const release = releases.find(
+        item =>
+          item.scope === scope && item.slug === slug && item.locale === locale,
+      );
+      const required = slug !== 'help' && slug !== 'faq';
+      // null = only a draft, 0 = explicitly withdrawn (never resurrect an older approval).
+      if (release && release.publishedVersion !== null) {
+        if (
+          release.publishedVersion > 0 &&
+          release.publishedVersion <= release.revision &&
+          release.source.trim() &&
+          release.approved.length === topics[slug].length &&
+          release.approved.every(value => value.trim())
+        )
+          policies[locale][slug] = release.approved;
+        else if (required) blockers.push(`${locale} / ${slug}：审批已失效`);
+        continue;
+      }
+      if (!required) continue;
+      if (scope !== 'store') {
+        blockers.push(`${locale} / ${slug}：本市场未核准`);
+        continue;
+      }
       const item = review.policies[locale]?.[slug];
       const values: Record<string, unknown> = item ?? {};
       const paragraphs = fields[slug].map(field => {
@@ -126,17 +163,32 @@ export function servicePublication<T extends Contact>(
     }
   }
   const contacts = rows.filter(
-    row =>
-      row.isActive &&
-      usable(row) &&
+    row => row.isActive && usable(row) && approvedContact(row),
+  );
+  function approvedContact(row: Contact) {
+    const release = releases.find(
+      item =>
+        item.scope === scope &&
+        item.locale === 'und' &&
+        item.slug === `contact:${row.id}`,
+    );
+    if (release)
+      return (
+        release.publishedVersion === release.revision &&
+        !!release.source.trim() &&
+        release.approved[0] === row.updatedAt.toISOString()
+      );
+    return (
+      scope === 'store' &&
       review.contacts.some(
         record =>
           record.enabled &&
           record.source.trim() &&
           record.id === row.id &&
           record.updatedAt === row.updatedAt.toISOString(),
-      ),
-  );
+      )
+    );
+  }
   if (!contacts.some(row => row.type === 'email' || row.type === 'phone'))
     blockers.push('缺少已核验且启用的邮箱或电话');
   return { policies, contacts, blockers };

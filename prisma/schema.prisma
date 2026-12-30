@@ -1071,3 +1071,17 @@ model CatalogTranslation {
   @@id([resource, field, locale])
   @@map("catalog_translations")
 }
+
+model ServiceRelease {
+  scope            String
+  locale           String
+  slug             String
+  revision         Int      @default(1)
+  draft            String[] @default([])
+  approved         String[] @default([])
+  source           String   @default("")
+  publishedVersion Int?
+
+  @@id([scope, locale, slug])
+  @@map("service_releases")
+}

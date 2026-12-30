@@ -96,3 +96,36 @@ test('contact and footer share one read and recover together', async () => {
     global.fetch = original;
   }
 });
+
+test('old bilingual footer labels are shared by the help page and service navigation', async () => {
+  const original = global.fetch;
+  try {
+    global.fetch = jest.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        sections: [
+          {
+            links: [
+              {
+                href: '/help',
+                name: 'Help',
+                nameEn: 'Buying guide',
+                nameZh: '购物指南',
+              },
+              { href: '/returns', name: 'Returns', nameEn: 'Send it back' },
+            ],
+          },
+        ],
+      }),
+    });
+    render(<StoreInfoPage slug="help" />, { wrapper: FooterConfigProvider });
+    expect(
+      await screen.findByRole('heading', { name: 'Buying guide' }),
+    ).toBeTruthy();
+    expect(
+      screen.getByRole('link', { name: 'Send it back' }).getAttribute('href'),
+    ).toBe('/returns');
+  } finally {
+    global.fetch = original;
+  }
+});
