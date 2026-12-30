@@ -109,8 +109,6 @@ export async function priceBasket(
     const quote = books.get(product.id)?.[unit];
     if (!quote?.sellable)
       throw new PricingError(quote?.reason === 'NOT_FOR_SALE' ? 'NOT_FOR_SALE' : 'INVALID_CURRENCY');
-    // Keep foreign previews out of checkout until B7 records the rate and locks the quote.
-    if (product.currency.toUpperCase() !== currency) throw new PricingError('INVALID_CURRENCY');
     const price = new Prisma.Decimal(quote.amount);
     const totalPrice = price.mul(item.quantity);
     value = value.add(totalPrice);
@@ -126,6 +124,16 @@ export async function priceBasket(
         name: product.name,
         sku: variant?.sku ?? product.sku,
         price: price.toNumber(),
+        pricing: {
+          marketId: market.id,
+          salesRevision: market.salesRevision,
+          unit,
+          baseCurrency: product.currency.toUpperCase(),
+          baseAmount: (variant ?? product).price.toFixed(),
+          source: quote.source,
+          revision: quote.revision,
+          versionId: quote.versionId,
+        },
         currency,
         image: optionImage(product.images, variant?.imageId) ?? null,
         weight: unitWeight?.toNumber() ?? null,
@@ -189,9 +197,22 @@ export async function priceBasket(
   const totals = calculateCheckoutTotals(amounts);
   if (!isCheckoutAmount(totals.total, currency))
     throw new PricingError('INVALID_AMOUNT');
+  const reviewed = { ...totals, currency, delivery: zone.name };
   return {
-    lines,
-    totals: { ...totals, currency, delivery: zone.name },
+    lines: lines.map(line => ({
+      ...line,
+      productSnapshot: {
+        ...line.productSnapshot,
+        pricing: {
+          ...line.productSnapshot.pricing,
+          zoneId: zone.id,
+          couponId: coupon?.coupon.id ?? null,
+          // Order-wide totals, not additional charges per unit.
+          totals: reviewed,
+        },
+      },
+    })),
+    totals: reviewed,
     zone,
     coupon: coupon?.coupon,
     quoteTtlSeconds,
@@ -217,8 +238,10 @@ export async function reviewQuote(
   const fingerprint = createHash('sha256')
     .update(
       JSON.stringify([
-        1,
+        2,
         userId,
+        // Bind the source and immutable rate version even for identical rounded amounts.
+        lines.map(line => line.productSnapshot.pricing),
         { ...selection, items: prices },
         totals,
         market.id,

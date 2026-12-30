@@ -656,6 +656,7 @@ const png = Buffer.from(
       console.log(
         'consent → failed add excluded → 2 SKUs → quote → processing → paid/reload ×2 → refunds 2 × 20 → erased',
       );
+      if (journey) await require('./market-checkout.cjs')(prisma, base);
       await require('../../src/lib/prisma').prisma.$disconnect();
     }
     const mobile = await (await context(true)).newPage();

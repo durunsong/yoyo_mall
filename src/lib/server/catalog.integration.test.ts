@@ -235,8 +235,11 @@ suite('catalog filters on disposable PostgreSQL', () => {
       amount: '699.00',
       source: 'override',
     });
-    // B7 owns foreign order locks and payment. A preview is not authorization to buy.
-    await expect(basket()).rejects.toThrow('INVALID_CURRENCY');
+    expect((await basket()).lines[0].productSnapshot).toMatchObject({
+      price: 699,
+      currency: 'CNY',
+      pricing: { source: 'override', revision: 1, versionId: null },
+    });
     await prisma.marketPrice.create({
       data: { ...data, currency: 'USD', price: 95 },
     });
@@ -268,6 +271,15 @@ suite('catalog filters on disposable PostgreSQL', () => {
       amount: '792.00',
     });
     expect((await basket('USD', v.id)).totals.subtotal).toBe(110);
+    expect((await basket('CNY', v.id)).lines[0].productSnapshot).toMatchObject({
+      price: 792,
+      currency: 'CNY',
+      pricing: {
+        unit: `variant:${v.id}`,
+        source: 'exchange',
+        versionId: rate.id,
+      },
+    });
     await prisma.rateVersion.update({
       where: { id: rate.id },
       data: { endsAt: new Date(1) },
