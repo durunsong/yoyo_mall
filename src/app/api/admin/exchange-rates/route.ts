@@ -1,3 +1,4 @@
+import { availableSource, refreshRate } from '@/lib/server/rate-refresh';
 import { Prisma } from '@prisma/client';
 import { z } from 'zod';
 import { requireAdmin } from '@/lib/authz';
@@ -67,7 +68,12 @@ export async function GET() {
     const versions = await prisma.rateVersion.findMany({
       orderBy: [{ pair: 'asc' }, { revision: 'desc' }],
     });
-    return Response.json({ versions });
+    const refresh = await prisma.rateRefresh.findMany();
+    return Response.json({
+      versions,
+      refresh,
+      availableSource: availableSource(),
+    });
   } catch (e) {
     return failure(e);
   }
@@ -161,7 +167,134 @@ export async function PUT(request: Request) {
         )
           return error('DIRECTION_CONFLICT');
         const version = await db.rateVersion.create({ data: next });
+        await db.rateRefresh.updateMany({
+          where: { pair },
+          data: { locked: true, operator: user.id, revision: { increment: 1 } },
+        });
         return Response.json({ version });
+      },
+      { isolationLevel: 'Serializable' },
+    );
+  } catch (e) {
+    return failure(e);
+  }
+}
+
+const pairFields = {
+  base: code,
+  target: code,
+  revision: z.number().int().nonnegative(),
+};
+const refreshEdit = z.discriminatedUnion('action', [
+  z
+    .object({
+      ...pairFields,
+      action: z.literal('enable'),
+      policyRevision: z.number().int().positive(),
+      intervalSeconds: z.number().int().min(1).max(86400),
+      lifetimeSeconds: z.number().int().min(1).max(604800),
+    })
+    .strict(),
+  z.object({ ...pairFields, action: z.literal('disable') }).strict(),
+  z.object({ ...pairFields, action: z.literal('lock') }).strict(),
+  z.object({ ...pairFields, action: z.literal('resume') }).strict(),
+  z
+    .object({
+      ...pairFields,
+      action: z.literal('run'),
+      rate: z.string().max(40),
+      observedAt: z.string().max(50),
+      timeout: z.boolean(),
+    })
+    .strict(),
+]);
+export async function PATCH(request: Request) {
+  try {
+    const { user } = await requireAdmin();
+    const parsed = refreshEdit.safeParse(
+      await request.json().catch(() => null),
+    );
+    if (!parsed.success) return error('INVALID_INPUT');
+    const input = parsed.data;
+    const { base, target, revision, action } = input;
+    const pair = ratePair(base, target);
+    const source = availableSource();
+    if (action === 'run') {
+      if (source !== 'fixture') return error('NO_SOURCE', 403);
+      const result = await refreshRate(
+        pair,
+        {
+          name: source,
+          read: async () => {
+            if (input.timeout)
+              throw new DOMException('Timeout', 'TimeoutError');
+            return {
+              base,
+              target,
+              rate: input.rate,
+              observedAt: input.observedAt,
+            };
+          },
+        },
+        true,
+        revision,
+      );
+      return Response.json(
+        { result },
+        { status: result === 'CONFLICT' ? 409 : 200 },
+      );
+    }
+    return await prisma.$transaction(
+      async db => {
+        const current = await db.rateRefresh.findUnique({ where: { pair } });
+        if ((current?.revision ?? 0) !== revision)
+          return error('CONFLICT', 409);
+        if (action === 'enable') {
+          if (!source || (current && current.source !== source))
+            return error('NO_SOURCE', 403);
+          const policy = await db.rateVersion.findFirst({
+            where: { pair },
+            orderBy: { revision: 'desc' },
+          });
+          if (
+            !policy ||
+            policy.base !== base ||
+            policy.revision !== input.policyRevision
+          )
+            return error('CONFLICT', 409);
+          if (input.lifetimeSeconds < input.intervalSeconds)
+            return error('INVALID_INPUT');
+          const data = {
+            source,
+            operator: user.id,
+            enabled: true,
+            intervalSeconds: input.intervalSeconds,
+            lifetimeSeconds: input.lifetimeSeconds,
+          };
+          await db.rateRefresh.upsert({
+            where: { pair },
+            create: { ...data, pair },
+            update: { ...data, revision: { increment: 1 } },
+          });
+        } else {
+          if (!current) return error('CONFLICT', 409);
+          if (
+            action === 'resume' &&
+            (!current.enabled || current.source !== source)
+          )
+            return error('NO_SOURCE', 403);
+          await db.rateRefresh.update({
+            where: { pair },
+            data: {
+              operator: user.id,
+              revision: { increment: 1 },
+              ...(action === 'disable'
+                ? { enabled: false }
+                : { locked: action === 'lock' }),
+            },
+          });
+        }
+        return Response.json({ result: 'SAVED' });
       },
       { isolationLevel: 'Serializable' },
     );
