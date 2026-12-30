@@ -15,11 +15,12 @@ export async function generateMetadata(): Promise<Metadata> {
   const locale = await storefrontLocale();
   const title =
     locale === 'zh-CN' ? 'Yobuy - 跨境电商购物平台' : 'Yobuy - Online Store';
-  const description =
-    (await storefrontSettings()).descriptions?.[locale] ||
-    (locale === 'zh-CN'
+  const { descriptions } = await storefrontSettings();
+  const description = descriptions
+    ? descriptions[locale]
+    : locale === 'zh-CN'
       ? '浏览商品，查看购物车和订单。'
-      : 'Browse products, review your cart and track orders.');
+      : 'Browse products, review your cart and track orders.';
   return {
     title: {
       default: title,

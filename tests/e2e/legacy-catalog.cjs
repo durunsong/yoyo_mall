@@ -142,6 +142,21 @@ async function run() {
     assert.equal(await page.locator('#country option[value="US"]').count(), 1);
     await db.product.updateMany({ where: { id: product.id }, data: { status: 'ARCHIVED' } });
     assert.deepEqual((await (await ctx.request.get('/api/wishlist')).json()).data, []);
+    await db.user.update({ where: { email }, data: { role: 'ADMIN' } });
+    const admin = await browser.newContext({ baseURL });
+    await admin.route('**/*', r => new URL(r.request().url()).origin === baseURL ? r.continue() : r.abort());
+    const editor = await admin.newPage();
+    await editor.goto('/zh-CN');
+    await editor.getByRole('button', { name: /^登录$/ }).first().click();
+    await editor.locator('#login-email').fill(email);
+    await editor.locator('#login-password').fill(password);
+    await submitLogin(editor, baseURL);
+    const settings = await admin.request.get('/api/admin/settings');
+    assert.equal(settings.status(), 200);
+    const snapshot = await settings.json();
+    assert.equal(snapshot.readOnly, true);
+    assert.equal(snapshot.data.defaultLanguage, 'zh');
+    assert.equal((await admin.request.put('/api/admin/settings', { data: { defaultLanguage: 'en-US' } })).status(), 503);
   } finally {
     await browser.close();
   }

@@ -8,6 +8,12 @@ jest.mock('@/lib/authz', () => ({
   requireAdmin: jest.fn().mockResolvedValue(undefined),
 }));
 
+jest.mock('@/lib/server/storefront-fields', () => ({
+  storefrontFields: jest
+    .fn()
+    .mockResolvedValue({ settings: { languageDirectory: true } }),
+}));
+
 jest.mock('@/lib/prisma', () => ({
   prisma: {
     systemSettings: {
@@ -22,7 +28,8 @@ jest.mock('@/lib/prisma', () => ({
 
 import type { NextRequest } from 'next/server';
 import { prisma } from '@/lib/prisma';
-import { PUT } from '@/app/api/admin/settings/route';
+import { storefrontFields } from '@/lib/server/storefront-fields';
+import { GET, PUT } from '@/app/api/admin/settings/route';
 
 describe('PUT /api/admin/settings', () => {
   it('does not persist unsupported payment providers as enabled', async () => {
@@ -104,4 +111,54 @@ test('a legacy default-only edit keeps the saved directory and guards against co
       update: { defaultLanguage: 'zh-CN' },
     }),
   );
+});
+
+const edit = (data: object) =>
+  PUT(
+    new Request('http://localhost/api/admin/settings', {
+      method: 'PUT',
+      body: JSON.stringify(data),
+    }) as NextRequest,
+  );
+const published = {
+  defaultLanguage: 'zh-CN',
+  languageDirectory: [{ code: 'zh-CN', state: 'published' }],
+};
+
+test('directory writes require a client version and guard the entire edit', async () => {
+  jest.clearAllMocks();
+  expect((await edit(published)).status).toBe(409);
+  expect(prisma.systemSettings.upsert).not.toHaveBeenCalled();
+  const updatedAt = new Date();
+  expect((await edit({ ...published, updatedAt })).status).toBe(200);
+  expect(prisma.systemSettings.upsert).toHaveBeenCalledWith(
+    expect.objectContaining({
+      where: { id: 'global', updatedAt },
+    }),
+  );
+});
+
+test('legacy admin settings are readable but not writable until migration', async () => {
+  const fields = {
+    settings: { languageDirectory: false, defaultLanguage: true },
+  } as never;
+  jest
+    .mocked(storefrontFields)
+    .mockResolvedValueOnce(fields)
+    .mockResolvedValueOnce(fields);
+  jest
+    .mocked(prisma.systemSettings.findUnique)
+    .mockResolvedValueOnce({ defaultLanguage: 'zh' } as never);
+  const result = await GET(
+    new Request('http://localhost/api/admin/settings') as NextRequest,
+  );
+  expect(await result.json()).toMatchObject({
+    readOnly: true,
+    data: { defaultLanguage: 'zh' },
+  });
+  expect((await edit(published)).status).toBe(503);
+});
+
+test('invalid required site name is rejected instead of writing or crashing', async () => {
+  expect((await edit({ ...published, siteName: null })).status).toBe(400);
 });

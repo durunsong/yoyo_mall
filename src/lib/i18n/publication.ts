@@ -98,6 +98,10 @@ export function resolveField(input: FieldInput) {
   return result(input.original, input.originalLanguage ?? null);
 }
 
+export function hasFieldValue(value: unknown): value is string {
+  return typeof value === 'string' && value.trim().length > 0;
+}
+
 // A report is a snapshot, not a hit counter. A re-publication replaces the previous field.
 export function translationReport(inputs: FieldInput[]) {
   const current = new Map<string, FieldInput>();
@@ -110,7 +114,7 @@ export function translationReport(inputs: FieldInput[]) {
   return {
     fields,
     missing: fields.filter(f => f.missing),
-    blocked: fields.filter((f, i) => rows[i].required && !f.value),
+    blocked: fields.filter((f, i) => rows[i].required && !hasFieldValue(f.value)),
   };
 }
 

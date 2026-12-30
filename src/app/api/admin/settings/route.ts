@@ -6,7 +6,8 @@
 
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
-import { directory, validDirectory } from '@/lib/i18n/publication';
+import { storefrontFields } from '@/lib/server/storefront-fields';
+import { directory, hasFieldValue, validDirectory } from '@/lib/i18n/publication';
 import { hasDictionaries } from '@/lib/server/translations';
 import { requireAdmin } from '@/lib/authz';
 import {
@@ -34,6 +35,12 @@ export async function GET(request: NextRequest) {
         },
         { status: 500 },
       );
+    }
+
+    const { settings: select } = await storefrontFields();
+    if (!select.languageDirectory) {
+      const data = await prisma.systemSettings.findUnique({ where: { id: 'global' }, select });
+      return NextResponse.json({ success: true, readOnly: true, data });
     }
 
     // 获取系统设置，如果不存在则使用默认值
@@ -99,7 +106,10 @@ export async function PUT(request: NextRequest) {
     const body = await request.json();
 
     // 验证必填字段（如果提供的话）
-    if (body.siteName !== undefined && body.siteName.trim() === '') {
+    if (!(await storefrontFields()).settings.languageDirectory) {
+      return NextResponse.json({ success: false, error: '设置暂为只读，请先完成数据库升级' }, { status: 503 });
+    }
+    if (body.siteName !== undefined && !hasFieldValue(body.siteName)) {
       return NextResponse.json(
         {
           success: false,
@@ -138,7 +148,13 @@ export async function PUT(request: NextRequest) {
         );
       }
       // One statement persists the ordered directory and its sole default.
-      if (body.languageDirectory !== undefined) updateData.languageDirectory = entries;
+      if (body.languageDirectory !== undefined) {
+        if (typeof body.updatedAt !== 'string' || !Number.isFinite(Date.parse(body.updatedAt))) {
+          return NextResponse.json({ success: false, error: '缺少设置版本，请刷新后重试' }, { status: 409 });
+        }
+        where.updatedAt = new Date(body.updatedAt);
+        updateData.languageDirectory = entries;
+      }
       updateData.defaultLanguage = body.defaultLanguage;
     }
     if (body.defaultCurrency !== undefined) updateData.defaultCurrency = body.defaultCurrency;

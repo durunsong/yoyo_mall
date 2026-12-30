@@ -4,7 +4,9 @@ import { resolveLocale } from '@/lib/i18n/locale';
 import { legacyLocale } from '@/lib/i18n/publication';
 import { getSystemSettings } from './system-settings';
 
-export const storefrontSettings = cache(getSystemSettings);
+export const storefrontSettings = cache(() =>
+  getSystemSettings({ requireDirectory: true }),
+);
 export const storefrontLocale = cache(async () => {
   const request = await headers();
   const choice = (await cookies()).get('locale')?.value;

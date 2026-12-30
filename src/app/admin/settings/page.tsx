@@ -121,7 +121,9 @@ export default function SettingsPage() {
   const [saving, setSaving] = useState(false);
 
   // 网站基本设置
+  const [readOnly, setReadOnly] = useState(false);
   const [siteSettings, setSiteSettings] = useState({
+    updatedAt: '',
     siteName: 'Yobuy',
     siteDescription: '您的跨境电商平台',
     siteUrl: '',
@@ -241,10 +243,12 @@ export default function SettingsPage() {
         throw new Error(data?.error || '获取系统设置失败');
       }
 
+      setReadOnly(Boolean(data.readOnly));
       if (data.data) {
         const catalog = directory(data.data.languageDirectory, data.data.defaultLanguage);
         // 网站基本信息
         setSiteSettings({
+          updatedAt: data.data.updatedAt,
           siteName: data.data.siteName || 'Yobuy',
           siteDescription: data.data.siteDescription || '',
           siteUrl: data.data.siteUrl || '',
@@ -516,6 +520,7 @@ export default function SettingsPage() {
         throw new Error(data?.error || '保存失败');
       }
 
+      setSiteSettings(current => ({ ...current, updatedAt: data.data.updatedAt }));
       toast.success('网站设置已保存');
     } catch (error) {
       console.error('保存失败:', error);
@@ -733,6 +738,12 @@ export default function SettingsPage() {
     <>
       {settingsLoading ? (
         <SettingsSkeleton />
+      ) : readOnly ? (
+        <section>
+          <h1>系统设置</h1>
+          <p role="status">设置暂为只读，请先完成数据库升级。</p>
+          <p>{siteSettings.siteName} · {siteSettings.defaultLanguage}</p>
+        </section>
       ) : (
         <div className="space-y-6">
         {/* 页面标题 */}

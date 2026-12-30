@@ -13,7 +13,17 @@ export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
   const detail = pathname.startsWith('/products/');
   const home = detail ? request.nextUrl.searchParams.get('lang') : pathname.slice(1);
-  const settings = detail || isLocale(home) ? await getSystemSettings() : undefined;
+  let settings;
+  if (detail || isLocale(home)) {
+    try {
+      settings = await getSystemSettings({ requireDirectory: true });
+    } catch {
+      return new NextResponse('Service temporarily unavailable', {
+        status: 503,
+        headers: { 'Cache-Control': 'no-store', 'Retry-After': '30', 'X-Robots-Tag': 'noindex' },
+      });
+    }
+  }
   const effective = resolveLocale(
     home ?? undefined,
     legacyLocale(request.cookies.get('locale')?.value),

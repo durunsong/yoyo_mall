@@ -9,7 +9,7 @@ import {
   mergeSystemSettings,
 } from '@/lib/settings/system-settings';
 
-export async function getSystemSettings(): Promise<SystemSettings> {
+export async function getSystemSettings(options?: { requireDirectory: boolean }): Promise<SystemSettings> {
   let record;
 
   try {
@@ -18,6 +18,7 @@ export async function getSystemSettings(): Promise<SystemSettings> {
       select: (await storefrontFields()).settings,
     });
   } catch (error) {
+    if (options?.requireDirectory) throw error;
     console.warn('[settings] Falling back to defaults:', error);
     return defaultSystemSettings;
   }

@@ -109,8 +109,20 @@ module.exports = async (prisma, base, member) => {
     await customer
       .locator('meta[name=description][content="Bookcase store"]')
       .waitFor({ state: 'attached' });
+    const stale = await ctx.request.get(endpoint);
+    const { updatedAt } = (await stale.json()).data;
     await a.getByLabel('en-US 发布状态').selectOption('disabled');
     await save();
+    const withdrawn = await read();
+    const oldEdit = await ctx.request.put(endpoint, {
+      data: { ...before, updatedAt, siteName: 'Stale' },
+    });
+    assert.equal(oldEdit.status(), 409);
+    assert.deepEqual(await read(), withdrawn);
+    assert.equal(
+      (await ctx.request.put(endpoint, { data: { siteName: '  ' } })).status(),
+      400,
+    );
     const oldClient = await ctx.request.put(endpoint, {
       data: { defaultLanguage: 'en-US' },
     });
@@ -124,6 +136,21 @@ module.exports = async (prisma, base, member) => {
       0,
     );
     assert.equal((await customer.goto('/fr-FR')).status(), 404);
+    await a.locator('#siteDescription').fill('');
+    await a.getByLabel('zh-CN 站点描述').fill('');
+    await save();
+    await visit('/zh-CN', 'zh-CN');
+    await customer.waitForLoadState('networkidle');
+    assert.equal(await customer.locator('meta[name=description]').count(), 0);
+    await prisma.$executeRaw`ALTER TABLE system_settings RENAME TO unavailable_settings`;
+    try {
+      const outage = await customer.request.get('/en-US', { maxRedirects: 0 });
+      assert.equal(outage.status(), 503);
+      assert.match(outage.headers()['cache-control'], /no-store/);
+    } finally {
+      await prisma.$executeRaw`ALTER TABLE unavailable_settings RENAME TO system_settings`;
+    }
+    await visit('/en-US', 'zh-CN');
     console.log(
       'Language publication, role guard, atomic rejection, fallback, republish, old URLs OK',
     );
