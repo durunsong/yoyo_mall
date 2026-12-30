@@ -197,6 +197,7 @@ model SystemSettings {
   contactEmail             String?
   contactPhone             String?
   defaultLanguage          String            @default("zh-CN")
+  languageDirectory        Json?
   defaultCurrency          String            @default("CNY")
   defaultCountry           String            @default("CN")
   supportedCountries       String[]          @default(["CN", "US", "DE", "AU"])

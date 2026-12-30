@@ -5,6 +5,8 @@
 
 'use client';
 
+import { Languages } from './languages';
+import { directory } from '@/lib/i18n/publication';
 import { useEffect, useMemo, useState } from 'react';
 import { LoadingRegion } from '@/components/ui/skeleton';
 import { SettingsSkeleton } from '@/components/admin/admin-skeleton';
@@ -126,6 +128,7 @@ export default function SettingsPage() {
     contactEmail: '',
     contactPhone: '',
     defaultLanguage: 'en-US',
+    languageDirectory: directory(null).entries,
     defaultCurrency: 'CNY',
   });
 
@@ -239,6 +242,7 @@ export default function SettingsPage() {
       }
 
       if (data.data) {
+        const catalog = directory(data.data.languageDirectory, data.data.defaultLanguage);
         // 网站基本信息
         setSiteSettings({
           siteName: data.data.siteName || 'Yobuy',
@@ -246,7 +250,8 @@ export default function SettingsPage() {
           siteUrl: data.data.siteUrl || '',
           contactEmail: data.data.contactEmail || '',
           contactPhone: data.data.contactPhone || '',
-          defaultLanguage: data.data.defaultLanguage || 'en-US',
+          defaultLanguage: catalog.defaultLanguage,
+          languageDirectory: catalog.entries,
           defaultCurrency: data.data.defaultCurrency || 'CNY',
         });
         
@@ -845,24 +850,6 @@ export default function SettingsPage() {
 
                   <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                     <div className="grid gap-2">
-                      <Label htmlFor="defaultLanguage">默认语言</Label>
-                      <Select
-                        value={siteSettings.defaultLanguage}
-                        onValueChange={(value) =>
-                          setSiteSettings({ ...siteSettings, defaultLanguage: value })
-                        }
-                      >
-                        <SelectTrigger>
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="zh-CN">简体中文</SelectItem>
-                          <SelectItem value="en-US">English</SelectItem>
-                        </SelectContent>
-                      </Select>
-                    </div>
-
-                    <div className="grid gap-2">
                       <Label htmlFor="defaultCurrency">默认货币</Label>
                       <Select
                         value={siteSettings.defaultCurrency}
@@ -883,6 +870,14 @@ export default function SettingsPage() {
                   </div>
                 </div>
 
+                <Languages
+                  entries={siteSettings.languageDirectory}
+                  preferred={siteSettings.defaultLanguage}
+                  original={siteSettings.siteDescription}
+                  onChange={(languageDirectory, defaultLanguage) =>
+                    setSiteSettings(current => ({ ...current, languageDirectory, defaultLanguage }))
+                  }
+                />
                 <div className="flex justify-end">
                   <Button onClick={handleSaveSiteSettings} disabled={saving}>
                     {saving ? (

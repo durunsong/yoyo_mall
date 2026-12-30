@@ -1,4 +1,5 @@
 import 'server-only';
+import { directory, describeStore } from '@/lib/i18n/publication';
 
 import { storefrontFields } from '@/lib/server/storefront-fields';
 import { prisma } from '@/lib/prisma';
@@ -25,8 +26,16 @@ export async function getSystemSettings(): Promise<SystemSettings> {
     return defaultSystemSettings;
   }
 
+  const { languageDirectory, ...publicSettings } = record;
+  const catalog = directory(languageDirectory, record.defaultLanguage);
+  const descriptions = describeStore(catalog, record.siteDescription);
   return mergeSystemSettings({
-    ...record,
+    ...publicSettings,
+    defaultLanguage: catalog.defaultLanguage,
+    availableLanguages: catalog.available,
+    descriptions: Object.fromEntries(
+      descriptions.fields.filter(row => row.value).map(row => [row.target, row.value]),
+    ),
     preferredLogistics:
       record.preferredLogistics &&
       typeof record.preferredLogistics === 'object' &&

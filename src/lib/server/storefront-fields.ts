@@ -28,7 +28,7 @@ async function readFields() {
     },
     settings: {
       siteName: true, siteDescription: true, siteUrl: true, contactEmail: true, contactPhone: true,
-      defaultLanguage: true, defaultCurrency: true, stripeEnabled: true, productDetailConfig: true,
+      languageDirectory: setting('languageDirectory'), defaultLanguage: true, defaultCurrency: true, stripeEnabled: true, productDetailConfig: true,
       defaultCountry: setting('defaultCountry'), supportedCountries: setting('supportedCountries'),
       supportedCurrencies: setting('supportedCurrencies'), autoCurrencySwitch: setting('autoCurrencySwitch'),
       autoLanguageSwitch: setting('autoLanguageSwitch'), defaultMeasurement: setting('defaultMeasurement'),

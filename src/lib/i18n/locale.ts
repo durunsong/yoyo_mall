@@ -6,8 +6,12 @@ export function resolveLocale(
   route?: string,
   choice?: string,
   fallback?: string,
+  available: readonly Locale[] = ['en-US', 'zh-CN'],
 ): Locale {
-  return [route, choice, fallback].find(isLocale) ?? 'en-US';
+  for (const candidate of [route, choice, fallback]) {
+    if (isLocale(candidate) && available.includes(candidate)) return candidate;
+  }
+  return available.includes('en-US') ? 'en-US' : (available[0] ?? 'en-US');
 }
 export function switchTarget(path: string, query: string, next: Locale) {
   if (path.startsWith('/products/')) {

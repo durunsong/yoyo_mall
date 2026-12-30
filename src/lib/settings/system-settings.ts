@@ -1,3 +1,4 @@
+import type { Locale } from '@/lib/i18n/locale';
 import {
   normalizeProductDetailConfig,
   defaultProductDetailConfig,
@@ -12,6 +13,8 @@ export interface SystemSettings {
   contactEmail: string | null;
   contactPhone: string | null;
   defaultLanguage: string;
+  availableLanguages?: Locale[];
+  descriptions?: Partial<Record<Locale,string>>;
   defaultCurrency: string;
   defaultCountry: string;
   supportedCountries: string[];

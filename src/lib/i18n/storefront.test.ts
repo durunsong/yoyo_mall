@@ -18,3 +18,11 @@ test('missing product copy uses the component fallback, not a technical key', ()
     'Reset filters',
   );
 });
+
+test('the published directory constrains explicit routes and subsequent saved preferences', () => {
+  expect(resolveLocale('zh-CN', 'en-US', 'en-US', ['zh-CN', 'en-US'])).toBe(
+    'zh-CN',
+  );
+  expect(resolveLocale(undefined, 'zh-CN', 'en-US', ['en-US'])).toBe('en-US');
+  expect(resolveLocale('en-US', 'en-US', 'zh-CN', ['zh-CN'])).toBe('zh-CN');
+});

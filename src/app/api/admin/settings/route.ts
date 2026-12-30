@@ -6,6 +6,8 @@
 
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
+import { directory, validDirectory } from '@/lib/i18n/publication';
+import { hasDictionaries } from '@/lib/server/translations';
 import { requireAdmin } from '@/lib/authz';
 import {
   defaultProductDetailConfig,
@@ -116,7 +118,29 @@ export async function PUT(request: NextRequest) {
     if (body.siteUrl !== undefined) updateData.siteUrl = body.siteUrl || null;
     if (body.contactEmail !== undefined) updateData.contactEmail = body.contactEmail || null;
     if (body.contactPhone !== undefined) updateData.contactPhone = body.contactPhone || null;
-    if (body.defaultLanguage !== undefined) updateData.defaultLanguage = body.defaultLanguage;
+    const where: { id: string; updatedAt?: Date } = { id: 'global' };
+    if (body.languageDirectory !== undefined || body.defaultLanguage !== undefined) {
+      let entries = body.languageDirectory;
+      if (entries === undefined) {
+        // Older clients submit only the default. Reject a stale edit rather than
+        // restoring a language another admin just disabled.
+        const current = await prisma.systemSettings.findUnique({
+          where: { id: 'global' },
+          select: { languageDirectory: true, updatedAt: true },
+        });
+        entries = directory(current?.languageDirectory).entries;
+        where.updatedAt = current?.updatedAt ?? new Date(0);
+      }
+      if (!(await validDirectory(entries, body.defaultLanguage, hasDictionaries))) {
+        return NextResponse.json(
+          { success: false, error: '请检查重复代码、默认语言及已发布语言的完整词典' },
+          { status: 400 },
+        );
+      }
+      // One statement persists the ordered directory and its sole default.
+      if (body.languageDirectory !== undefined) updateData.languageDirectory = entries;
+      updateData.defaultLanguage = body.defaultLanguage;
+    }
     if (body.defaultCurrency !== undefined) updateData.defaultCurrency = body.defaultCurrency;
     
     // 支付设置
@@ -155,7 +179,7 @@ export async function PUT(request: NextRequest) {
 
     // 更新或创建系统设置
     const settings = await prisma.systemSettings.upsert({
-      where: { id: 'global' },
+      where,
       update: updateData,
       create: {
         id: 'global',
@@ -184,6 +208,9 @@ export async function PUT(request: NextRequest) {
       message: '系统设置已保存',
     });
   } catch (error: any) {
+    if (error.code === 'P2002' || error.code === 'P2025') {
+      return NextResponse.json({ success: false, error: '设置已变化，请刷新后重试' }, { status: 409 });
+    }
     console.error('保存系统设置失败:', error);
     
     const status = error.status || 500;

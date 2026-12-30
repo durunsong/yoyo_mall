@@ -175,6 +175,7 @@ const base = 'http://127.0.0.1:35006';
     console.log(
       'mobile keyboard, named shopping controls and bilingual empty list OK',
     );
+    await require('./language-publication.cjs')(prisma, base, a);
   } finally {
     await b.close();
   }

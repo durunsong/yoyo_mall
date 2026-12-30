@@ -16,16 +16,19 @@ export const LANGUAGES: Language[] = [
   { code: 'en-US', name: 'English', flag: '🇺🇸' },
 ];
 export const StorefrontContext = createContext<{
+  available?: Locale[];
   locale: Locale;
   dictionaries: Record<string, TranslationDictionary>;
 }>({ locale: 'en-US', dictionaries: {} });
 
 export function useI18n() {
-  const { locale } = useContext(StorefrontContext);
+  const { locale, available } = useContext(StorefrontContext);
+  const languages = available?.flatMap(code => LANGUAGES.filter(lang => lang.code === code)) ?? LANGUAGES;
   const router = useRouter();
   const changeLocale = useCallback(
     (next: Locale) => {
       if (!isLocale(next) || next === locale) return;
+      if (available && !available.includes(next)) return;
       document.cookie = `locale=${next}; Path=/; Max-Age=31536000; SameSite=Lax`;
       try {
         localStorage.setItem('locale', next);
@@ -37,12 +40,12 @@ export function useI18n() {
       if (target !== pathname + search) window.location.assign(target + hash);
       else router.refresh(); // Preserve mounted forms, the selected product and cart.
     },
-    [locale, router],
+    [locale, router, available],
   );
   return {
     locale,
     language: LANGUAGES.find(lang => lang.code === locale)!,
-    languages: LANGUAGES,
+    languages,
     changeLocale,
     toggleLocale: () => changeLocale(locale === 'en-US' ? 'zh-CN' : 'en-US'),
   };

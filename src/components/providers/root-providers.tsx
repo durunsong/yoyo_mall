@@ -20,6 +20,7 @@ interface RootProvidersProps {
   children: React.ReactNode;
   authEnabled: boolean;
   locale: Locale;
+  available?: Locale[];
   dictionaries: Record<string, TranslationDictionary>;
 }
 
@@ -27,6 +28,7 @@ export function RootProviders({
   children,
   authEnabled,
   locale,
+  available,
   dictionaries,
 }: RootProvidersProps) {
   const router = useRouter();
@@ -41,7 +43,7 @@ export function RootProviders({
       return;
     try {
       const saved = localStorage.getItem('locale');
-      if (!isLocale(saved)) return;
+      if (!isLocale(saved) || (available && !available.includes(saved))) return;
       document.cookie = `locale=${saved}; Path=/; Max-Age=31536000; SameSite=Lax`;
       if (
         saved !== locale &&
@@ -51,9 +53,9 @@ export function RootProviders({
     } catch {
       /* Storage is optional; the server locale remains valid. */
     }
-  }, [router, locale]);
+  }, [router, locale, available]);
   return (
-    <StorefrontContext.Provider value={{ locale, dictionaries }}>
+    <StorefrontContext.Provider value={{ locale, dictionaries, available }}>
       <AuthProvider authEnabled={authEnabled}>
         {children}
         <Toaster position="top-right" offset={56} gap={8} visibleToasts={4} richColors closeButton />

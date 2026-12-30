@@ -48,9 +48,63 @@ export async function getDictionaries(
   namespaces: string[],
 ): Promise<Record<string, TranslationDictionary>> {
   const entries = await Promise.all(
-    namespaces.map(async (ns) => [ns, await getDictionary(locale, ns)] as const),
+    namespaces.map(async ns => [ns, await getDictionary(locale, ns)] as const),
   );
   return Object.fromEntries(entries);
 }
 
+export const namespaces = [
+  'account',
+  'admin',
+  'auth',
+  'cart',
+  'checkout',
+  'common',
+  'error',
+  'home',
+  'layout',
+  'navigation',
+  'orders',
+  'product',
+];
 
+export function completeDictionary(
+  reference: unknown,
+  candidate: unknown,
+): boolean {
+  if (typeof reference === 'string')
+    return (
+      !!reference.trim() && typeof candidate === 'string' && !!candidate.trim()
+    );
+  if (
+    !reference ||
+    typeof reference !== 'object' ||
+    !candidate ||
+    typeof candidate !== 'object'
+  )
+    return false;
+  const entries = Object.entries(reference);
+  return (
+    entries.length > 0 &&
+    entries.every(([key, value]) =>
+      completeDictionary(value, (candidate as Record<string, unknown>)[key]),
+    )
+  );
+}
+
+// Read the packaged dictionaries directly: the storefront loader can substitute English.
+export async function hasDictionaries(
+  locale: import('@/lib/i18n/locale').Locale,
+) {
+  const reference = locale === 'zh-CN' ? 'en-US' : 'zh-CN';
+  const checks = await Promise.all(
+    namespaces.map(async ns => {
+      const [base, actual] = await Promise.all([
+        readDictionaryFile(reference, ns),
+        readDictionaryFile(locale, ns),
+      ]);
+      return completeDictionary(base, actual);
+    }),
+  );
+  return checks.every(Boolean);
+}

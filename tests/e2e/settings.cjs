@@ -47,7 +47,7 @@ const assert = require('node:assert/strict');
         waitUntil: 'domcontentloaded',
       });
       try {
-        await p.locator('[aria-busy="true"]').first().waitFor();
+        await p.getByRole('status').getByText(locale === 'zh-CN' ? '正在加载' : 'Loading', { exact: true }).first().waitFor();
         release();
         const button = p.getByRole('button', { name: retry, exact: true });
         await button.waitFor();

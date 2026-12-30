@@ -1,8 +1,11 @@
 import { siteOrigin } from '@/lib/site-url';
 // React 19 兼容性已通过shadcn/ui处理
 
-import { storefrontLocale } from '@/lib/server/storefront-locale';
-import { getDictionaries } from '@/lib/server/translations';
+import {
+  storefrontLocale,
+  storefrontSettings,
+} from '@/lib/server/storefront-locale';
+import { getDictionaries, namespaces } from '@/lib/server/translations';
 import type { Metadata } from 'next';
 import './globals.css';
 import { RootProviders } from '@/components/providers/root-providers';
@@ -13,9 +16,10 @@ export async function generateMetadata(): Promise<Metadata> {
   const title =
     locale === 'zh-CN' ? 'Yobuy - 跨境电商购物平台' : 'Yobuy - Online Store';
   const description =
-    locale === 'zh-CN'
+    (await storefrontSettings()).descriptions?.[locale] ||
+    (locale === 'zh-CN'
       ? '浏览商品，查看购物车和订单。'
-      : 'Browse products, review your cart and track orders.';
+      : 'Browse products, review your cart and track orders.');
   return {
     title: {
       default: title,
@@ -63,20 +67,7 @@ export default async function RootLayout({
   children: React.ReactNode;
 }>) {
   const locale = await storefrontLocale();
-  const dictionaries = await getDictionaries(locale, [
-    'account',
-    'admin',
-    'auth',
-    'cart',
-    'checkout',
-    'common',
-    'error',
-    'home',
-    'layout',
-    'navigation',
-    'orders',
-    'product',
-  ]);
+  const dictionaries = await getDictionaries(locale, namespaces);
   const authEnabled = Boolean(
     process.env.AUTH_SECRET || process.env.NEXTAUTH_SECRET,
   );
@@ -87,6 +78,7 @@ export default async function RootLayout({
         <RootProviders
           authEnabled={authEnabled}
           locale={locale}
+          available={(await storefrontSettings()).availableLanguages}
           dictionaries={dictionaries}
         >
           <ConditionalLayout>{children}</ConditionalLayout>

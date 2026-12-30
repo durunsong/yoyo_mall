@@ -27,6 +27,8 @@ export default function LanguageSwitcher({
 }: LanguageSwitcherProps) {
   const { locale, language, languages, changeLocale, toggleLocale } = useI18n();
 
+  if (languages.length < 2) return null;
+
   if (mode === 'button') {
     return (
       <Button 

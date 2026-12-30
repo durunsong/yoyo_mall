@@ -24,7 +24,8 @@ async function run() {
   const draft = await db.product.create({ data: {
     name: 'Not published', sku: 'draft', slug: 'draft', price: 5, categoryId: product.categoryId,
   } });
-  await db.systemSettings.create({ data: { id: 'global', defaultLanguage: 'zh-CN' } });
+  await db.systemSettings.create({ data: { id: 'global', defaultLanguage: 'zh' } });
+  await db.$executeRaw`ALTER TABLE system_settings RENAME COLUMN "languageDirectory" TO hidden_languages`;
   await db.$executeRaw`ALTER TABLE system_settings RENAME COLUMN "defaultCountry" TO hidden_country`;
   await db.$executeRaw`ALTER TABLE product_variants RENAME COLUMN "imageId" TO hidden_image`;
   for (const field of ['hsCode', 'originCountry', 'netWeight', 'volumetricWeight', 'packageDimensions', 'materials', 'compliance']) {

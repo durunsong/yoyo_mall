@@ -1,5 +1,7 @@
 import { prisma } from '@/lib/prisma';
-import { isLocale } from '@/lib/i18n/locale';
+import { getSystemSettings } from '@/lib/server/system-settings';
+import { legacyLocale } from '@/lib/i18n/publication';
+import { isLocale, resolveLocale } from '@/lib/i18n/locale';
 import { NextResponse, type NextRequest } from 'next/server';
 import { getToken } from 'next-auth/jwt';
 
@@ -11,10 +13,17 @@ export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
   const detail = pathname.startsWith('/products/');
   const home = detail ? request.nextUrl.searchParams.get('lang') : pathname.slice(1);
+  const settings = detail || isLocale(home) ? await getSystemSettings() : undefined;
+  const effective = resolveLocale(
+    home ?? undefined,
+    legacyLocale(request.cookies.get('locale')?.value),
+    settings?.defaultLanguage,
+    settings?.availableLanguages,
+  );
   // The root loading boundary streams a 200 before page-level notFound().
   // Check document status before streaming; metadata and content share a request-scoped read.
   if (detail && !request.headers.has('rsc')) {
-    const zh = (isLocale(home) ? home : request.cookies.get('locale')?.value) === 'zh-CN';
+    const zh = effective === 'zh-CN';
     const headers = { 'Cache-Control': 'no-store', 'Content-Type': 'text/html; charset=utf-8', 'X-Robots-Tag': 'noindex' };
     let id: string;
     try { id = decodeURIComponent(pathname.slice('/products/'.length)); }
@@ -28,6 +37,12 @@ export async function proxy(request: NextRequest) {
     }
   }
   if (isLocale(home)) {
+    if (effective !== home) {
+      const url = request.nextUrl.clone();
+      if (detail) url.searchParams.set('lang', effective);
+      else url.pathname = `/${effective}`;
+      return NextResponse.redirect(url);
+    }
     const requestHeaders = new Headers(request.headers);
     requestHeaders.set('x-storefront-home', home);
     const response = NextResponse.next({ request: { headers: requestHeaders } });
