@@ -138,18 +138,16 @@ export async function POST(request: NextRequest) {
     });
 
     if (!emailResult.success) {
-      console.error('发送验证邮件失败:', emailResult.error);
+      console.error('发送验证邮件失败');
       // 即使邮件发送失败，也返回成功，避免暴露系统信息
     }
-
-    console.log('Newsletter 订阅成功:', { email, source });
 
     return NextResponse.json({
       success: true,
       message: '订阅成功！请查收验证邮件以完成订阅',
     });
   } catch (error) {
-    console.error('Newsletter 订阅失败:', error);
+    console.error('Newsletter 订阅失败');
 
     if (error instanceof z.ZodError) {
       return NextResponse.json(

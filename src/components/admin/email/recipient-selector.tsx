@@ -211,10 +211,10 @@ export function EmailRecipientSelector({
           <div className="flex items-center gap-3 rounded-lg border border-slate-200 p-3">
             <div>
               <p className="text-sm font-medium text-slate-900">
-                发送给全部用户
+                发送给全部已验证订阅会员
               </p>
               <p className="text-xs text-slate-500">
-                启用后将忽略手动选择，向当前符合条件的全部用户群发
+                启用后将忽略手动选择，仅发送给当前仍有订阅许可的会员
               </p>
             </div>
             <Switch

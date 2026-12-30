@@ -20,6 +20,7 @@ CASES = {
     'history': (35019, 'history'), 'refund': (35021, 'refund'),
     'recovery': (35022, 'recovery'), 'cancellation': (35023, 'cancellation'),
     'fulfillment': (35024, 'fulfillment'), 'analytics': (35025, 'analytics'),
+    'audiences': (35027, 'audiences'),
     'promotions': (35026, 'market-promotions'),
     'legacy': (35056, 'legacy-catalog'),
     'visibility': (35055, 'published-products'),

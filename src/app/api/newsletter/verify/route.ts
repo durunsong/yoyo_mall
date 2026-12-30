@@ -38,8 +38,13 @@ export async function GET(request: NextRequest) {
     }
 
     // 更新订阅状态为激活
-    await prisma.newsletterSubscriber.update({
-      where: { id: subscriber.id },
+    const verified = await prisma.newsletterSubscriber.updateMany({
+      where: {
+        id: subscriber.id,
+        verifyToken: token,
+        status: 'PENDING',
+        unsubscribedAt: null,
+      },
       data: {
         status: 'ACTIVE',
         confirmedAt: new Date(),
@@ -47,6 +52,10 @@ export async function GET(request: NextRequest) {
       },
     });
 
+    if (!verified.count)
+      return NextResponse.redirect(
+        new URL('/newsletter/verify-error?reason=invalid_token', request.url),
+      );
     // 发送确认邮件
     if (subscriber.unsubscribeToken) {
       const unsubscribeUrl = `${process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000'}/api/newsletter/unsubscribe?token=${subscriber.unsubscribeToken}`;
@@ -60,17 +69,14 @@ export async function GET(request: NextRequest) {
       });
     }
 
-    console.log('Newsletter 邮箱验证成功:', subscriber.email);
-
     // 重定向到成功页面
     return NextResponse.redirect(
       new URL('/newsletter/verify-success', request.url),
     );
-  } catch (error) {
-    console.error('Newsletter 邮箱验证失败:', error);
+  } catch {
+    console.error('Newsletter 邮箱验证失败');
     return NextResponse.redirect(
       new URL('/newsletter/verify-error?reason=server_error', request.url),
     );
   }
 }
-

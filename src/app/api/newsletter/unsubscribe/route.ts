@@ -53,14 +53,12 @@ export async function GET(request: NextRequest) {
       html: UnsubscribeEmailTemplate({}),
     });
 
-    console.log('Newsletter 取消订阅成功:', subscriber.email);
-
     // 重定向到成功页面
     return NextResponse.redirect(
       new URL('/newsletter/unsubscribe-success', request.url),
     );
-  } catch (error) {
-    console.error('Newsletter 取消订阅失败:', error);
+  } catch {
+    console.error('Newsletter 取消订阅失败');
     return NextResponse.redirect(
       new URL('/newsletter/unsubscribe-error?reason=server_error', request.url),
     );

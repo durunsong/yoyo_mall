@@ -22,6 +22,7 @@ model User {
   updatedAt DateTime @updatedAt
 
   // 关联关系
+  marketing      MarketingProfile?
   profile        UserProfile?
   addresses      Address[]
   orders         Order[]
@@ -349,6 +350,26 @@ model ShippingZone {
 }
 
 // Newsletter 订阅者
+model MarketingProfile {
+  userId   String   @id
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tags     String[] @default([])
+  country  String?
+  locale   String?
+  revision Int      @default(1)
+
+  @@map("marketing_profiles")
+}
+
+model AudienceGroup {
+  id       String @id @default(cuid())
+  name     String @unique
+  filter   Json
+  revision Int    @default(1)
+
+  @@map("audience_groups")
+}
+
 model NewsletterSubscriber {
   id               String           @id @default(cuid())
   email            String           @unique
