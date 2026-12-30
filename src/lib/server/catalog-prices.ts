@@ -8,6 +8,12 @@ import { priceBooks, type UnitQuote } from './market-prices';
 import { storedMarket } from './shopping-preferences';
 import type { Market } from './sales-market';
 
+import type { Locale } from '@/lib/i18n/locale';
+
+export type CatalogView = {
+  scope: Scope;
+  language: { target: Locale; fallback: Locale };
+};
 export type Scope = {
   market: Market | null;
   currency: string;

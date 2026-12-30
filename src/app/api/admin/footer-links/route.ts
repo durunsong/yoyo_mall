@@ -4,6 +4,7 @@
  */
 
 import { NextRequest, NextResponse } from 'next/server';
+import { footerDestination } from '@/lib/navigation/support';
 import { auth } from '@/lib/auth';
 import prisma from '@/lib/prisma';
 
@@ -86,6 +87,8 @@ export async function POST(request: NextRequest) {
         { status: 400 }
       );
     }
+
+    if (!footerDestination(href)) return NextResponse.json({ error: '请填写有效的商城页面或 HTTPS 地址' }, { status: 400 });
 
     // 检查区块是否存在
     const section = await prisma.footerSection.findUnique({

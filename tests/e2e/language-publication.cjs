@@ -2,6 +2,12 @@ const assert = require('node:assert/strict');
 const adminSession = require('./admin-session.cjs');
 
 module.exports = async (prisma, base, member) => {
+  assert.equal(
+    (
+      await member.request.put('/api/admin/service-releases', { data: {} })
+    ).status(),
+    403,
+  );
   const endpoint = '/api/admin/settings';
   const prompts = '/api/admin/search-prompts';
   assert.equal((await member.request.get(prompts)).status(), 403);
@@ -114,6 +120,7 @@ module.exports = async (prisma, base, member) => {
     assert.equal(await menu.count(), 2);
     await customer.keyboard.press('Escape');
     await a.setViewportSize({ width: 390, height: 844 });
+    await a.getByLabel('en-US 站点名称').fill('Shelf Works');
     await a.getByLabel('en-US 站点描述').fill('Bookcase store');
     await save();
     await open();
@@ -122,6 +129,12 @@ module.exports = async (prisma, base, member) => {
     await customer
       .locator('meta[name=description][content="Bookcase store"]')
       .waitFor({ state: 'attached' });
+    await customer.locator('footer img[alt="Shelf Works"]').waitFor();
+    assert.equal(
+      (await prisma.systemSettings.findUnique({ where: { id: 'global' } }))
+        .siteName,
+      'Yobuy',
+    );
     const stale = await ctx.request.get(endpoint);
     const { updatedAt } = (await stale.json()).data;
     await a.getByLabel('en-US 发布状态').selectOption('disabled');

@@ -27,6 +27,7 @@ async function run() {
   await db.systemSettings.create({ data: { id: 'global', defaultLanguage: 'zh' } });
   await db.$executeRaw`ALTER TABLE search_prompt_configs RENAME TO hidden_prompts`;
   await db.$executeRaw`ALTER TABLE catalog_translations RENAME TO hidden_translations`;
+  await db.$executeRaw`ALTER TABLE service_releases RENAME TO hidden_service_releases`;
   await db.$executeRaw`ALTER TABLE campaign_copy RENAME TO hidden_campaign_copy`;
   await db.$executeRaw`ALTER TABLE system_settings RENAME COLUMN "languageDirectory" TO hidden_languages`;
   await db.$executeRaw`ALTER TABLE system_settings RENAME COLUMN "defaultCountry" TO hidden_country`;
@@ -58,6 +59,9 @@ async function run() {
     assert.equal((await preview.json()).items[0].available, 3);
     const page = await ctx.newPage();
     ctx.setDefaultTimeout(10000);
+    const service = await ctx.request.get('/api/footer-config');
+    assert.equal(service.status(), 200);
+    assert.equal((await service.json()).policies['en-US'].returns.length, 2);
     await page.goto('/');
     await page.waitForURL('**/zh-CN');
     await page.getByText(product.name, { exact: true }).first().waitFor();

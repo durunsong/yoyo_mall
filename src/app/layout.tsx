@@ -18,9 +18,9 @@ import { ConditionalLayout } from '@/components/layout/conditional-layout';
 
 export async function generateMetadata(): Promise<Metadata> {
   const locale = await storefrontLocale();
-  const title =
-    locale === 'zh-CN' ? 'Yobuy - 跨境电商购物平台' : 'Yobuy - Online Store';
-  const { descriptions } = await storefrontSettings();
+  const { descriptions, names, siteName } = await storefrontSettings();
+  const brand = names?.[locale] || siteName;
+  const title = `${brand} - ${locale === 'zh-CN' ? '跨境电商购物平台' : 'Online Store'}`;
   const description = descriptions
     ? descriptions[locale]
     : locale === 'zh-CN'
@@ -29,7 +29,7 @@ export async function generateMetadata(): Promise<Metadata> {
   return {
     title: {
       default: title,
-      template: '%s | Yobuy',
+      template: `%s | ${brand}`,
     },
     description,
     authors: [{ name: 'Yobuy Team' }],
@@ -41,7 +41,7 @@ export async function generateMetadata(): Promise<Metadata> {
       url: './',
       title,
       description,
-      siteName: 'Yobuy',
+      siteName: brand,
     },
     twitter: {
       card: 'summary_large_image',
@@ -73,7 +73,8 @@ export default async function RootLayout({
   children: React.ReactNode;
 }>) {
   const locale = await storefrontLocale();
-  const [copy, dictionaries, prompts, preferences] = await Promise.all([
+  const [settings, copy, dictionaries, prompts, preferences] = await Promise.all([
+    storefrontSettings(),
     campaignCopies(['brand'], locale),
     getDictionaries(locale, namespaces),
     storefrontPrompts().catch(() => emptyPrompts),
@@ -90,11 +91,11 @@ export default async function RootLayout({
           preferences={preferences}
           authEnabled={authEnabled}
           locale={locale}
-          available={(await storefrontSettings()).availableLanguages}
+          available={settings.availableLanguages}
           dictionaries={dictionaries}
         >
           <PromptProvider value={presentPrompts(prompts, locale)}>
-            <ConditionalLayout introduction={copy.get('brand')?.description}>{children}</ConditionalLayout>
+            <ConditionalLayout brand={settings.names?.[locale] || settings.siteName} introduction={copy.get('brand')?.description}>{children}</ConditionalLayout>
           </PromptProvider>
         </RootProviders>
       </body>

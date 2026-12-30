@@ -4,6 +4,7 @@
  */
 
 import { NextRequest, NextResponse } from 'next/server';
+import { footerDestination } from '@/lib/navigation/support';
 import { auth } from '@/lib/auth';
 import prisma from '@/lib/prisma';
 
@@ -89,6 +90,8 @@ export async function PUT(
         { status: 404 }
       );
     }
+
+    if (href !== undefined && href !== existing.href && !footerDestination(href)) return NextResponse.json({ error: '请填写有效的商城页面或 HTTPS 地址' }, { status: 400 });
 
     // 更新链接
     const link = await prisma.footerLink.update({

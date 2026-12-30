@@ -30,8 +30,48 @@ function mount(...heroes: { title: string; image: string; href: string }[]) {
       value={{ locale: 'en-US', dictionaries: { home, common } }}
     >
       <HomePageClient
+        blocks={[
+          {
+            id: 'banner',
+            order: 1,
+            enabled: true,
+            type: 'banner',
+            config: { autoplay: false, interval: 5 },
+          },
+          {
+            id: 'categories',
+            order: 2,
+            enabled: true,
+            type: 'category-nav',
+            config: {
+              title: '',
+              displayType: 'grid',
+              showIcon: true,
+              limit: 8,
+            },
+          },
+          {
+            id: 'shelf',
+            order: 3,
+            enabled: true,
+            type: 'product-section',
+            config: {
+              title: '',
+              subtitle: '',
+              type: 'featured',
+              layout: 'grid',
+              columns: 4,
+              showRating: true,
+              showPrice: false,
+              showDiscount: true,
+              productIds: ['0', '1'],
+              limit: 2,
+            },
+          },
+        ]}
         sections={[
           {
+            moduleId: 'shelf',
             type: 'featured',
             title: '',
             subtitle: '',

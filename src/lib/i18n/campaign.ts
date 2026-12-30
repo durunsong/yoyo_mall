@@ -40,8 +40,9 @@ export const fields = {
   brand: ['description'],
   'product-section': ['title', 'subtitle', 'buttonText'],
   'category-nav': ['title'],
-  'promo-banner': ['title', 'description', 'buttonText'],
-  'brand-showcase': ['title', 'description'],
+  'promo-banner': ['title', 'description', 'buttonText', 'imageUrl'],
+  'brand-showcase': ['title', 'description', 'buttonText', 'imageUrl'],
+  'content-cards': ['title', 'description', 'buttonText', 'imageUrl'],
 } as const satisfies Record<string, readonly CopyKey[]>;
 export type Copy = Partial<Record<CopyKey, string>>;
 export type Translations = Partial<Record<Locale, Copy>>;

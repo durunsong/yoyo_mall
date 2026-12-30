@@ -142,3 +142,45 @@ test('a missing English image uses the original asset, not the Chinese promotion
       .success,
   ).toBe(false);
 });
+
+test('six ordered modules share one plan; unconfirmed samples, invalid targets and unknowns stay hidden', () => {
+  const tile = {
+    type: 'brand-showcase',
+    id: 'brand',
+    enabled: true,
+    order: 4,
+    config: { title: 'Original', linkUrl: '/products/a', confirmed: true },
+    translations: { 'en-US': { title: 'Studio', imageUrl: '/en.jpg' } },
+  };
+  const plan = homePlan([
+    { type: 'banner', enabled: true, order: 1 },
+    { ...tile, id: 'card', type: 'content-cards', order: 6 },
+    { ...tile, id: 'promo', type: 'promo-banner', order: 2 },
+    { type: 'category-nav', enabled: true, order: 3 },
+    tile,
+    section(['a'], 5),
+    { ...tile, id: 'legacy', config: { title: 'Sample' } },
+    { ...tile, type: 'unknown' },
+    ...[
+      '//bad',
+      '/admin',
+      '/products/..',
+      '/products/a?redirect=x',
+      'javascript:bad',
+    ].map(linkUrl => ({ ...tile, config: { ...tile.config, linkUrl } })),
+  ]);
+  expect(plan.blocks.map(b => b.type)).toEqual([
+    'banner',
+    'promo-banner',
+    'category-nav',
+    'brand-showcase',
+    'product-section',
+    'content-cards',
+  ]);
+  expect(plan.blocks[3]).toMatchObject({
+    config: { title: 'Studio', imageUrl: '/en.jpg' },
+  });
+  expect(
+    homePlan([{ ...tile, enabled: false }]).blocks.map(b => b.type),
+  ).toEqual(['banner', 'category-nav']);
+});

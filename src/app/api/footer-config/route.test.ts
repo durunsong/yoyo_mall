@@ -1,8 +1,10 @@
 /** @jest-environment node */
 
+jest.mock('@/lib/server/store-pages', () => ({ publicPages: jest.fn().mockResolvedValue({ links:[] }) }));
 jest.mock('@/lib/prisma', () => ({
   __esModule: true,
   default: {
+    serviceRelease: { findMany: jest.fn().mockResolvedValue([]) },
     footerSection: { findMany: jest.fn() },
     footerContact: { findMany: jest.fn() },
     footerSocial: { findMany: jest.fn() },

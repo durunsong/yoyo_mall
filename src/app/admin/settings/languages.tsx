@@ -57,7 +57,7 @@ export function Languages({ entries, preferred, original, onChange }: Props) {
         仅已发布的语言出现在商城。更换默认语言后才能停用原默认项。当前支持简体中文与
         English，其他语言可保存为草稿。
       </p>
-      {entries.map(({ code, state, description }, index) => (
+      {entries.map(({ code, state, description, siteName }, index) => (
         <fieldset
           key={code}
           className="min-w-0 space-y-3 rounded-lg border px-4 pb-4"
@@ -107,6 +107,10 @@ export function Languages({ entries, preferred, original, onChange }: Props) {
               })}
             </div>
           </div>
+          <label className="grid gap-1 text-sm">
+            {code} 站点名称
+            <Input value={siteName ?? ''} maxLength={100} placeholder="未配置时使用默认译名或品牌原名" onChange={e => patch(index, { siteName: e.target.value })} />
+          </label>
           <label className="grid gap-1 text-sm">
             {code} 站点描述
             <Input

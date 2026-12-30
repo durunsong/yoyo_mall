@@ -1136,6 +1136,20 @@ model CatalogTranslation {
   @@map("catalog_translations")
 }
 
+model ServiceRelease {
+  scope            String
+  locale           String
+  slug             String
+  revision         Int      @default(1)
+  draft            String[] @default([])
+  approved         String[] @default([])
+  source           String   @default("")
+  publishedVersion Int?
+
+  @@id([scope, locale, slug])
+  @@map("service_releases")
+}
+
 // A cleared price retains its revision to reject stale edits.
 model MarketPrice {
   marketId     String
@@ -1172,4 +1186,56 @@ model CatalogTransfer {
   @@id([operator, batch, key])
   @@index([productId])
   @@map("catalog_transfers")
+}
+
+// Scheduled overrides. The live HomeConfig remains the permanent store baseline.
+model HomeRelease {
+  id          String    @id @default(cuid())
+  scope       String
+  timezone    String    @default("UTC")
+  startsAt    DateTime
+  endsAt      DateTime
+  modules     Json
+  banners     Json
+  revision    Int       @default(1)
+  restoredFrom String?
+  editedBy    String
+  publishedBy String?
+  publishedAt DateTime?
+  withdrawnBy String?
+  withdrawnAt DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@index([scope, startsAt, endsAt])
+  @@map("home_releases")
+}
+
+model StorePage {
+  id        String @id @default(cuid())
+  slug      String
+  scope     String
+  locale    String
+  revision  Int @default(1)
+  published Int?
+  versions  StorePageVersion[]
+  @@unique([scope, locale, slug])
+  @@map("store_pages")
+}
+
+model StorePageVersion {
+  pageId String
+  version Int
+  page StorePage @relation(fields:[pageId], references:[id])
+  title String
+  body String
+  image String
+  alt String
+  header Boolean
+  footer Boolean
+  order Int
+  author String
+  createdAt DateTime @default(now())
+  @@id([pageId, version])
+  @@map("store_page_versions")
 }

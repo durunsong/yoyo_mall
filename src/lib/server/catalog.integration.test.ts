@@ -1,4 +1,5 @@
 /** @jest-environment node */
+import { changeRelease, liveRelease, ReleaseError } from './home-release-store';
 import { priceBooks } from './market-prices';
 import { priceBasket } from './checkout-quote';
 import { randomUUID } from 'node:crypto';
@@ -745,5 +746,168 @@ suite('catalog transfer on a disposable catalog', () => {
     expect(
       (await prisma.product.findUniqueOrThrow({ where: { id: p.id } })).name,
     ).toBe('changed');
+  });
+});
+
+suite('scheduled home overrides', () => {
+  beforeAll(() => {
+    const db = new URL(process.env.DATABASE_URL!);
+    if (db.hostname !== '127.0.0.1' || db.pathname !== '/yoyo_catalog_test')
+      throw Error('Test DB only');
+  });
+  afterAll(() => prisma.$disconnect());
+  it('keeps the legacy baseline intact; serializes publication, replays and restores snapshots', async () => {
+    const old = await prisma.homeConfig.create({ data: { modules: [] } });
+    const input = {
+      action: 'save',
+      scope: 'store',
+      startsAt: new Date(Date.now() - 60000).toISOString(),
+      endsAt: new Date(Date.now() + 60000).toISOString(),
+      modules: [
+        { id: 'hero', type: 'banner', enabled: true, order: 1, config: {} },
+      ],
+    };
+    const banner = await prisma.homeBanner.create({
+      data: { imageUrl: '/icons/share.svg' },
+    });
+    const save = () => changeRelease(input, 'editor');
+    const draft = await save();
+    expect(await liveRelease('US')).toBeUndefined();
+    const publish = (id: string, revision = 1) =>
+      changeRelease({ action: 'publish', id, revision }, 'publisher');
+    await prisma.homeBanner.delete({ where: { id: banner.id } });
+    await expect(publish(draft.id)).rejects.toThrow('素材');
+    await prisma.homeBanner.create({ data: banner });
+    await changeRelease({ ...input, id: draft.id, revision: 1 }, 'editor2');
+    await expect(publish(draft.id)).rejects.toThrow('过期');
+    const other = await save();
+    const race = await Promise.allSettled([
+      publish(draft.id, 2),
+      publish(other.id),
+    ]);
+    expect(race.filter(r => r.status === 'fulfilled')).toHaveLength(1);
+    expect(race.find(r => r.status === 'rejected')?.reason).toBeInstanceOf(
+      ReleaseError,
+    );
+    const live = (await liveRelease('US'))!;
+    expect(live.publishedBy).toBe('publisher');
+    expect((await publish(live.id, live.revision)).publishedAt).toEqual(
+      live.publishedAt,
+    );
+    await changeRelease(
+      { action: 'withdraw', id: live.id, revision: live.revision },
+      'admin',
+    );
+    expect(await liveRelease('US')).toBeUndefined();
+    const restore = await changeRelease(
+      { ...input, action: 'restore', id: live.id, revision: live.revision },
+      'admin',
+    );
+    expect(restore).toMatchObject({
+      restoredFrom: live.id,
+      editedBy: 'admin',
+      publishedAt: null,
+      banners: live.banners,
+    });
+    expect(restore.id).not.toBe(live.id);
+    await publish(restore.id);
+    await prisma.$executeRaw`ALTER TABLE home_releases RENAME TO suspended_releases`;
+    try {
+      for (let i = 0; i < 2; i++)
+        expect(await liveRelease('US')).toBeUndefined();
+      expect(
+        await prisma.homeConfig.findUnique({ where: { id: old.id } }),
+      ).toEqual(old);
+    } finally {
+      await prisma.$executeRaw`ALTER TABLE suspended_releases RENAME TO home_releases`;
+    }
+    expect((await liveRelease('GB'))?.id).toBe(restore.id);
+    expect(await prisma.homeRelease.count()).toBe(3);
+  });
+});
+
+suite('published custom pages', () => {
+  beforeAll(() => {
+    const db = new URL(process.env.DATABASE_URL!);
+    if (db.hostname !== '127.0.0.1' || db.pathname !== '/yoyo_catalog_test')
+      throw Error('Test DB only');
+  });
+  afterAll(() => prisma.$disconnect());
+  it('keeps legacy links and frozen images across new drafts, conflicts, rollback and withdrawal', async () => {
+    const { writePage, readPages, mediaInUse } = await import('./store-pages');
+    const old = await prisma.footerSection.create({
+      data: {
+        key: randomUUID(),
+        title: 'Old',
+        links: {
+          create: { href: 'https://example.invalid/help', name: 'Help' },
+        },
+      },
+      include: { links: true },
+    });
+    const data = {
+      slug: 'guide',
+      scope: 'store',
+      locale: 'en-US',
+      title: 'New guide',
+      body: 'How to',
+      order: 1,
+      image: '/icons/share.svg',
+      alt: 'Share',
+      header: true,
+      footer: true,
+    };
+    const draft = await writePage({ action: 'save', data }, 'editor');
+    expect(await readPages('store', 'en-US')).toHaveLength(0);
+    await expect(
+      writePage({ action: 'save', data }, 'editor'),
+    ).rejects.toMatchObject({ code: 'P2002' });
+    const ref = { id: draft.id, revision: 1, published: null };
+    await writePage({ ...ref, action: 'publish' }, 'admin');
+    await writePage(
+      {
+        ...ref,
+        published: 1,
+        action: 'save',
+        data: { ...data, image: '/icons/web-logo.svg' },
+      },
+      'editor',
+    );
+    await expect(
+      writePage({ ...ref, action: 'withdraw' }, 'admin'),
+    ).rejects.toThrow();
+    expect((await readPages('store', 'en-US'))[0]).toMatchObject({
+      image: data.image,
+    });
+    await writePage(
+      { ...ref, action: 'publish', revision: 2, published: 1 },
+      'admin',
+    );
+    expect(await mediaInUse(['icons/share.svg'])).toBe(true);
+    expect((await readPages('GB', 'en-US'))[0]).toMatchObject({
+      image: '/icons/web-logo.svg',
+    });
+    await prisma.$executeRaw`ALTER TABLE store_pages RENAME TO hidden_pages`;
+    try {
+      for (let i = 0; i < 2; i++)
+        expect(await readPages('store', 'en-US')).toEqual([]);
+      expect(
+        await prisma.footerSection.findUnique({
+          where: { id: old.id },
+          include: { links: true },
+        }),
+      ).toEqual(old);
+    } finally {
+      await prisma.$executeRaw`ALTER TABLE hidden_pages RENAME TO store_pages`;
+    }
+    expect(await readPages('store', 'en-US')).toHaveLength(1);
+    await writePage(
+      { ...ref, action: 'withdraw', revision: 2, published: 2 },
+      'admin',
+    );
+    expect(await readPages('store', 'en-US')).toHaveLength(0);
+    expect(
+      await prisma.storePageVersion.count({ where: { pageId: draft.id } }),
+    ).toBe(2);
   });
 });

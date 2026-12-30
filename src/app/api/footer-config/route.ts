@@ -4,8 +4,10 @@
  */
 
 import { NextRequest, NextResponse } from 'next/server';
+import { publicPages } from '@/lib/server/store-pages';
 import { servicePublication } from '@/lib/server/store-service';
-import { optionalInfo } from '@/lib/navigation/support';
+import { serviceReleases } from '@/lib/server/service-releases';
+import { footerDestination } from '@/lib/navigation/support';
 import prisma from '@/lib/prisma';
 
 /**
@@ -15,7 +17,7 @@ import prisma from '@/lib/prisma';
 export async function GET(request: NextRequest) {
   try {
     // 并行获取所有Footer配置数据
-    const [sections, contacts, socials] = await Promise.all([
+    const [sections, contacts, socials, releases, pages] = await Promise.all([
       // 获取所有激活的区块及其链接
       prisma.footerSection.findMany({
         where: { isActive: true },
@@ -37,24 +39,22 @@ export async function GET(request: NextRequest) {
         where: { isActive: true },
         orderBy: { sortOrder: 'asc' },
       }),
+      serviceReleases(),
+      publicPages(),
     ]);
 
-    const published = servicePublication(contacts);
+    const published = servicePublication(contacts, undefined, releases);
     return NextResponse.json(
       {
         sections: sections
           .map(section => ({
             ...section,
-            links: section.links.filter(
-              link =>
-                link.href.trim() &&
-                link.href.trim() !== '#' &&
-                !optionalInfo(link.href.trim()),
-            ),
+            links: section.links.filter(link => footerDestination(link.href)),
           }))
           .filter(section => section.links.length > 0),
         contacts: published.contacts,
         policies: published.policies,
+        pages: pages.links,
         socials,
       },
       { headers: { 'Cache-Control': 'no-store' } },

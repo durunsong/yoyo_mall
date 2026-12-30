@@ -95,3 +95,35 @@ test('default review publishes the approved store email only', () => {
     servicePublication([{ ...approved, updatedAt: new Date(0) }]).contacts,
   ).toEqual([]);
 });
+
+test('only the approved revision in this exact market can replace a policy', () => {
+  const version = {
+    scope: 'US',
+    locale: 'en-US',
+    slug: 'returns',
+    draft: ['pending'],
+    revision: 4,
+    approved: ['limits', 'steps'],
+    source: 'review-1',
+    publishedVersion: 3,
+  };
+  expect(
+    servicePublication([], review, [version], 'US').policies['en-US'].returns,
+  ).toEqual(['limits', 'steps']);
+  expect(
+    servicePublication([], review, [version], 'DE').policies['en-US'].returns,
+  ).toBeUndefined();
+  expect(
+    servicePublication([], review, [version], 'US').policies['zh-CN'].returns,
+  ).toBeUndefined();
+  for (const changed of [
+    { source: '' },
+    { publishedVersion: 0 },
+    { approved: ['partial'] },
+  ]) {
+    expect(
+      servicePublication([], review, [{ ...version, ...changed }], 'US')
+        .policies['en-US'].returns,
+    ).toBeUndefined();
+  }
+});
