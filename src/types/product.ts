@@ -47,6 +47,8 @@ export type ProductDetailData = ReturnType<typeof import('@/lib/server/variants'
   id: string;
   name: string;
   slug: string;
+  metaTitle?: string | null;
+  metaDesc?: string | null;
   description: string | null;
   shortDesc: string | null;
   sku: string;

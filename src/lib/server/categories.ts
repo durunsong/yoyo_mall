@@ -1,3 +1,4 @@
+import { localizeCatalog } from '@/lib/server/localize-catalog';
 import 'server-only';
 
 import { prisma } from '@/lib/prisma';
@@ -38,6 +39,7 @@ export async function getTopCategories(limit = 8): Promise<CategorySummary[]> {
     take: limit,
   });
 
+  await localizeCatalog('category', categories);
   return categories.map(mapCategory);
 }
 
@@ -47,6 +49,7 @@ export async function getActiveCategories(): Promise<CategorySummary[]> {
     include: { _count: { select: { products: { where: { status: 'PUBLISHED' } } } } },
     orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }, { id: 'asc' }],
   });
+  await localizeCatalog('category', categories);
   const byId = new Map(categories.map(c => [c.id, c]));
   const counts = new Map<string, number>();
   for (const category of categories) {

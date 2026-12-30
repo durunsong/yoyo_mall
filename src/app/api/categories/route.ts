@@ -1,4 +1,6 @@
+import { localizeCatalog } from '@/lib/server/localize-catalog';
 import { NextRequest, NextResponse } from 'next/server';
+import { requireAdmin } from '@/lib/authz';
 import { z } from 'zod';
 import type { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
@@ -48,13 +50,15 @@ export async function GET(request: NextRequest) {
     const query = categoryQuerySchema.parse(params);
 
     // 构建查询条件
-    const where: any = {};
+    const management = searchParams.get('scope') === 'admin';
+    if (management) await requireAdmin();
+    const where: Prisma.CategoryWhereInput = management ? {} : { isActive: true };
     
     if (query.parentId !== undefined) {
       where.parentId = query.parentId || null;
     }
     
-    if (query.isActive !== undefined) {
+    if (management && query.isActive !== undefined) {
       where.isActive = query.isActive;
     }
 
@@ -69,7 +73,7 @@ export async function GET(request: NextRequest) {
         orderBy: { sortOrder: 'asc' },
       },
       _count: {
-        select: { products: true },
+        select: { products: management ? true : { where: { status: 'PUBLISHED' } } },
       },
     };
 
@@ -82,7 +86,7 @@ export async function GET(request: NextRequest) {
           price: true,
           status: true,
           images: {
-            select: { url: true, alt: true },
+            select: { id: true, url: true, alt: true },
             take: 1,
             orderBy: { sortOrder: 'asc' },
           },
@@ -105,6 +109,7 @@ export async function GET(request: NextRequest) {
       orderBy,
     });
 
+    if (!management && query.parentId !== '') await localizeCatalog('category', categories);
     // 递归计算分类及其所有子分类的商品总数
     const calculateTotalProducts = (categoryId: string, allCats: any[]): number => {
       const category = allCats.find(c => c.id === categoryId);
@@ -134,11 +139,12 @@ export async function GET(request: NextRequest) {
       };
 
       const allCategories = await prisma.category.findMany({
-        where: query.isActive !== undefined ? { isActive: query.isActive } : {},
+        where: { isActive: where.isActive },
         include,
         orderBy,
       });
 
+      if (!management) await localizeCatalog('category', allCategories);
       // 为每个分类计算包含子分类的商品总数
       const categoriesWithTotalCount = allCategories.map(cat => ({
         ...cat,
@@ -162,10 +168,10 @@ export async function GET(request: NextRequest) {
 
     // 为非树形结构查询也计算总商品数
     const allCategoriesForCount = await prisma.category.findMany({
-      where: query.isActive !== undefined ? { isActive: query.isActive } : {},
+      where: { isActive: where.isActive },
       include: {
         _count: {
-          select: { products: true },
+          select: { products: management ? true : { where: { status: 'PUBLISHED' } } },
         },
       },
     });
@@ -187,6 +193,9 @@ export async function GET(request: NextRequest) {
       },
     });
   } catch (error) {
+    if (error instanceof Error && 'status' in error && (error.status === 401 || error.status === 403)) {
+      return NextResponse.json({ success: false, error: error.message }, { status: error.status });
+    }
     console.error('获取分类列表失败:', error);
 
     if (error instanceof z.ZodError) {

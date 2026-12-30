@@ -1,3 +1,4 @@
+import { localizeCatalog } from '@/lib/server/localize-catalog';
 import { storefrontFields } from '@/lib/server/storefront-fields';
 import { published, reviewStats } from '@/lib/server/reviews';
 import { NextRequest, NextResponse } from 'next/server';
@@ -7,6 +8,7 @@ import { prisma } from '@/lib/prisma';
 import { revalidateProductPages } from '@/lib/server/revalidate';
 
 const productImageSchema = z.object({
+  id: z.string().min(1).optional(),
   url: z.string().url('图片URL格式不正确'),
   alt: z.string().optional().nullable(),
   sortOrder: z.number().int().min(0).optional(),
@@ -57,6 +59,7 @@ export async function GET(
           orderBy: { sortOrder: 'asc' },
         },
         variants: {
+          where: { isActive: true },
           select: {
             ...fields.variant,
             attributes: true,
@@ -95,6 +98,7 @@ export async function GET(
     // 计算平均评分
     const { averageRating } = (await reviewStats([id])).get(id)!;
 
+    await localizeCatalog('product', [product]);
     // 计算库存信息
     const availableQuantity = product.inventory
       ? product.inventory.quantity - product.inventory.reservedQuantity
@@ -147,9 +151,6 @@ async function updateProduct(
   try {
     const { id } = await params;
     const body = await request.json();
-    
-    // 打印请求体，用于调试
-    console.log('更新商品请求体:', JSON.stringify(body, null, 2));
     
     // 验证数据
     const validationResult = updateProductSchema.safeParse(body);
@@ -217,7 +218,7 @@ async function updateProduct(
 
     const { images, comparePrice, inventoryQuantity, lowStockThreshold, trackInventory, ...rest } = data;
 
-    if (trackInventory !== undefined && trackInventory !== existingProduct.trackInventory) {
+    if (images || (trackInventory !== undefined && trackInventory !== existingProduct.trackInventory)) {
       const session = await auth();
       if (!session?.user?.id || !['ADMIN', 'SUPER_ADMIN'].includes(session.user.role ?? '')) {
         return NextResponse.json({ success: false, error: 'UNAUTHORIZED' }, { status: 403 });
@@ -244,17 +245,30 @@ async function updateProduct(
       });
 
       if (images) {
-        await tx.productImage.deleteMany({ where: { productId: id } });
-
-        if (images.length > 0) {
-          await tx.productImage.createMany({
-            data: images.map((image, index) => ({
-              productId: id,
-              url: image.url,
-              alt: image.alt ?? `${rest.name ?? existingProduct.name} 图片 ${index + 1}`,
-              sortOrder: image.sortOrder ?? index,
-            })),
-          });
+        const existing = await tx.productImage.findMany({
+          where: { productId: id }, orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }],
+        });
+        const remaining = new Map(existing.map(image => [image.id, image]));
+        const explicit = new Set(images.map(image => image.id).filter(Boolean));
+        for (const [index, image] of images.entries()) {
+          // Older editors send URLs only. Never reuse an ID reserved by an explicit edit.
+          const previous = image.id ? remaining.get(image.id) : existing.find(old =>
+            remaining.has(old.id) && !explicit.has(old.id) && old.url === image.url,
+          );
+          if (image.id && !previous) throw new Error('INVALID_IMAGE_ID');
+          const values = { url: image.url, alt: image.alt === undefined ? previous?.alt : image.alt,
+            sortOrder: image.sortOrder ?? index };
+          if (previous) {
+            remaining.delete(previous.id);
+            await tx.productImage.update({ where: { id: previous.id, productId: id }, data: values });
+          } else {
+            await tx.productImage.create({ data: { productId: id, ...values } });
+          }
+        }
+        if (remaining.size) {
+          const removed = [...remaining.keys()];
+          await tx.productVariant.updateMany({ where: { productId: id, imageId: { in: removed } }, data: { imageId: null } });
+          await tx.productImage.deleteMany({ where: { productId: id, id: { in: removed } } });
         }
       }
 
@@ -325,6 +339,9 @@ async function updateProduct(
       data: product,
     });
   } catch (error) {
+    if (error instanceof Error && error.message === 'INVALID_IMAGE_ID') {
+      return NextResponse.json({ success: false, error: 'INVALID_IMAGE_ID' }, { status: 400 });
+    }
     console.error('更新商品失败:', error);
 
     if (error instanceof z.ZodError) {

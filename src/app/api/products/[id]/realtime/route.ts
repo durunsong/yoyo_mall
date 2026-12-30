@@ -1,3 +1,4 @@
+import { localizeCatalog } from '@/lib/server/localize-catalog';
 import { storefrontFields } from '@/lib/server/storefront-fields';
 import { optionQuery, productOptions } from '@/lib/server/variants';
 import { NextResponse } from 'next/server';
@@ -37,6 +38,7 @@ export async function GET(
       );
     }
 
+    await localizeCatalog('product', [product]);
     const availableQuantity = product.inventory
       ? Math.max(0, product.inventory.quantity - product.inventory.reservedQuantity)
       : 0;

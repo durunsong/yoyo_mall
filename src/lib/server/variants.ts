@@ -7,7 +7,7 @@ export const optionQuery = (imageId: boolean) => ({
   select: {
     id: true, name: true, sku: true, price: true, comparePrice: true, imageId,
     inventory: true,
-    attributes: { select: { name: true, value: true } },
+    attributes: { select: { id: true, name: true, value: true } },
   },
 } satisfies Prisma.ProductVariantFindManyArgs);
 
@@ -29,7 +29,7 @@ export function productOptions(product: {
       price: Number(v.price),
       imageId: v.imageId ?? null,
       comparePrice: v.comparePrice?.toNumber() ?? null,
-      attributes: v.attributes,
+      attributes: v.attributes.map(({ name, value }) => ({ name, value })),
       availableQuantity: available,
       inStock: !requiresHold(product) || available > 0,
       isLowStock:

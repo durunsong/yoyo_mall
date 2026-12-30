@@ -25,6 +25,7 @@ async function run() {
     name: 'Not published', sku: 'draft', slug: 'draft', price: 5, categoryId: product.categoryId,
   } });
   await db.systemSettings.create({ data: { id: 'global', defaultLanguage: 'zh' } });
+  await db.$executeRaw`ALTER TABLE catalog_translations RENAME TO hidden_translations`;
   await db.$executeRaw`ALTER TABLE system_settings RENAME COLUMN "languageDirectory" TO hidden_languages`;
   await db.$executeRaw`ALTER TABLE system_settings RENAME COLUMN "defaultCountry" TO hidden_country`;
   await db.$executeRaw`ALTER TABLE product_variants RENAME COLUMN "imageId" TO hidden_image`;
@@ -71,6 +72,7 @@ async function run() {
     await page.locator('#login-email').fill(email);
     await page.locator('#login-password').fill(password);
     await submitLogin(page, baseURL);
+    assert.equal((await ctx.request.put('/api/admin/catalog-translations', {data:{}})).status(),403);
     const add = await ctx.request.post('/api/cart', { data: {
       productId: product.id, variantId: option.id, quantity: 1,
     } });

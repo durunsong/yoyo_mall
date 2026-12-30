@@ -99,6 +99,8 @@ export function generateSEOMetadata({
  * 商品 SEO 元数据
  */
 export function generateProductSEO(product: {
+  metaTitle?: string | null;
+  metaDesc?: string | null;
   id: string;
   name: string;
   description: string;
@@ -109,11 +111,11 @@ export function generateProductSEO(product: {
   inStock: boolean;
 }): Metadata {
   const { id, locale, name, currency, price } = product;
-  const title = locale === 'zh-CN' ? `${name} · 商品详情` : `${name} · Product details`;
+  const title = product.metaTitle || (locale === 'zh-CN' ? `${name} · 商品详情` : `${name} · Product details`);
   const canonical = productUrl(id, locale);
   const base = generateSEOMetadata({
     title, canonicalUrl: canonical, ogImage: product.images[0],
-    description: product.description || `${title} · ${currency} ${price}`,
+    description: product.metaDesc || product.description || `${title} · ${currency} ${price}`,
   });
   return {
     ...base,

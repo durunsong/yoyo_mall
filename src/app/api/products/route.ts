@@ -1,3 +1,4 @@
+import { localizeCatalog } from '@/lib/server/localize-catalog';
 import { storefrontFields } from '@/lib/server/storefront-fields';
 import { published, reviewStats } from '@/lib/server/reviews';
 import { NextRequest, NextResponse } from 'next/server';
@@ -155,7 +156,7 @@ export async function GET(request: NextRequest) {
           images: {
             select: { id: true, url: true, alt: true, sortOrder: true },
             orderBy: { sortOrder: 'asc' },
-            take: 3,
+            ...(management ? {} : { take: 3 }),
           },
           inventory: {
             select: { quantity: true, reservedQuantity: true },
@@ -175,6 +176,7 @@ export async function GET(request: NextRequest) {
       prisma.product.count({ where }),
     ]);
 
+    if (!management) await localizeCatalog('product', products);
     // 处理商品数据
     const stats = await reviewStats(products.map(p => p.id));
     const formattedProducts = products.map(product => ({

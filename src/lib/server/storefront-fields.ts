@@ -7,11 +7,12 @@ async function readFields() {
   const rows = await prisma.$queryRaw<{ table_name: string; column_name: string }[]>`
     SELECT table_name, column_name FROM information_schema.columns
     WHERE table_schema = current_schema()
-      AND table_name IN ('products', 'product_variants', 'system_settings')`;
+      AND table_name IN ('products', 'product_variants', 'system_settings', 'catalog_translations')`;
   const columns = new Set(rows.map(row => `${row.table_name}.${row.column_name}`));
   const product = (name: string) => columns.has(`products.${name}`);
   const setting = (name: string) => columns.has(`system_settings.${name}`);
   return {
+    catalogTranslations: columns.has('catalog_translations.sourceVersion'),
     product: {
       id: true, name: true, slug: true, description: true, shortDesc: true, sku: true,
       price: true, comparePrice: true, currency: true, weight: true, dimensions: true,
