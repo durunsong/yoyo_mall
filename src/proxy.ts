@@ -17,7 +17,7 @@ export async function proxy(request: NextRequest) {
     );
   if (privatePage && !pathname.startsWith('/admin')) return hiddenPage(request);
   const route =
-    /^\/(?:(en-US|zh-CN)\/)?(products|categories|pages)(?:\/([^/]+))?$/.exec(
+    /^\/(?:(en-US|zh-CN)\/)?(products|categories|pages|deals)(?:\/([^/]+))?$/.exec(
       pathname,
     );
   const home = pathname.slice(1);
@@ -72,7 +72,8 @@ export async function proxy(request: NextRequest) {
       forwarded.delete('x-storefront-resource');
       if (isLocale(requested)) forwarded.set('x-storefront-home', effective);
       const init = { request: { headers: forwarded } };
-      if (route?.[2] === 'pages') return NextResponse.next(init);
+      if (route?.[2] === 'pages' || route?.[2] === 'deals')
+        return NextResponse.next(init);
       if (route) {
         const kind = route[2] === 'products' ? 'products' : 'categories';
         if (route[3]) {
@@ -195,6 +196,7 @@ function hiddenPage(request: NextRequest) {
 
 export const config = {
   matcher: [
+    '/:locale(en-US|zh-CN)/deals',
     '/:locale(en-US|zh-CN)/pages/:slug',
     '/:section(account|checkout|cart|payment|orders|wishlist)/:path*',
     '/products/:id?',

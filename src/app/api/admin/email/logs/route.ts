@@ -1,3 +1,4 @@
+import { campaignLogs } from '@/lib/server/campaigns';
 import { NextRequest, NextResponse } from 'next/server';
 import { AdminEmailStatus } from '@prisma/client';
 import { z } from 'zod';
@@ -15,7 +16,10 @@ export async function GET(request: NextRequest) {
   try {
     const session = await auth();
     if (!session?.user?.email) {
-      return NextResponse.json({ success: false, error: '未授权' }, { status: 401 });
+      return NextResponse.json(
+        { success: false, error: '未授权' },
+        { status: 401 },
+      );
     }
 
     const admin = await prisma.user.findUnique({
@@ -31,11 +35,19 @@ export async function GET(request: NextRequest) {
     }
 
     const { searchParams } = new URL(request.url);
+    if (searchParams.get('campaigns') === '1')
+      return NextResponse.json(await campaignLogs(), {
+        headers: { 'Cache-Control': 'private, no-store' },
+      });
     const rawQuery: Record<string, string | undefined> = {};
-    if (searchParams.has('page')) rawQuery.page = searchParams.get('page') ?? undefined;
-    if (searchParams.has('limit')) rawQuery.limit = searchParams.get('limit') ?? undefined;
-    if (searchParams.has('search')) rawQuery.search = searchParams.get('search') ?? undefined;
-    if (searchParams.has('status')) rawQuery.status = searchParams.get('status') ?? undefined;
+    if (searchParams.has('page'))
+      rawQuery.page = searchParams.get('page') ?? undefined;
+    if (searchParams.has('limit'))
+      rawQuery.limit = searchParams.get('limit') ?? undefined;
+    if (searchParams.has('search'))
+      rawQuery.search = searchParams.get('search') ?? undefined;
+    if (searchParams.has('status'))
+      rawQuery.status = searchParams.get('status') ?? undefined;
 
     const query = querySchema.parse(rawQuery);
 
@@ -84,7 +96,10 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({
       success: true,
       data: {
-        logs,
+        logs: logs.map(log => ({
+          ...log,
+          failureReason: log.failureCount ? '未投递 ' + log.failureCount : null,
+        })),
         pagination: {
           page: query.page,
           limit: query.limit,
@@ -95,7 +110,6 @@ export async function GET(request: NextRequest) {
       },
     });
   } catch (error) {
-    console.error('获取邮件发送记录失败:', error);
     if (error instanceof z.ZodError) {
       return NextResponse.json(
         { success: false, error: '参数错误', details: error.flatten() },
@@ -109,4 +123,3 @@ export async function GET(request: NextRequest) {
     );
   }
 }
-

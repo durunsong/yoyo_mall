@@ -18,6 +18,8 @@ import { Button } from '@/components/ui/button';
 
 interface EmailRichTextEditorProps {
   value: string;
+  restricted?: boolean;
+  label?: string;
   onChange: (value: string) => void;
   placeholder?: string;
   className?: string;
@@ -38,6 +40,8 @@ const toolbarButtons = [
  */
 export function EmailRichTextEditor({
   value,
+  restricted,
+  label,
   onChange,
   placeholder = '请输入邮件正文，支持富文本、图片、链接等内容',
   className,
@@ -101,26 +105,31 @@ export function EmailRichTextEditor({
             <btn.icon className="h-4 w-4" />
           </Button>
         ))}
-        <Button
-          type="button"
-          size="icon"
-          variant="ghost"
-          className="h-8 w-8"
-          onClick={handleLink}
-          title="插入链接"
-        >
-          <Link2 className="h-4 w-4" />
-        </Button>
-        <Button
-          type="button"
-          size="icon"
-          variant="ghost"
-          className="h-8 w-8"
-          onClick={handleImage}
-          title="插入图片"
-        >
-          <Image className="h-4 w-4" />
-        </Button>
+        {!restricted && (
+          <>
+            {' '}
+            <Button
+              type="button"
+              size="icon"
+              variant="ghost"
+              className="h-8 w-8"
+              onClick={handleLink}
+              title="插入链接"
+            >
+              <Link2 className="h-4 w-4" />
+            </Button>
+            <Button
+              type="button"
+              size="icon"
+              variant="ghost"
+              className="h-8 w-8"
+              onClick={handleImage}
+              title="插入图片"
+            >
+              <Image className="h-4 w-4" />
+            </Button>
+          </>
+        )}{' '}
         <Button
           type="button"
           size="icon"
@@ -135,13 +144,16 @@ export function EmailRichTextEditor({
       <div className="relative min-h-[260px]">
         {showPlaceholder && (
           <div
-            className="pointer-events-none absolute inset-0 select-none px-3 py-2 text-sm"
+            className="pointer-events-none absolute inset-0 px-3 py-2 text-sm select-none"
             dangerouslySetInnerHTML={{ __html: placeholderHtml }}
           />
         )}
         <div
           ref={editorRef}
           className="prose prose-slate max-w-none px-3 py-2 text-sm focus:outline-none"
+          role="textbox"
+          aria-multiline="true"
+          aria-label={label ?? placeholder}
           contentEditable
           suppressContentEditableWarning
           onInput={handleInput}
@@ -150,4 +162,3 @@ export function EmailRichTextEditor({
     </div>
   );
 }
-

@@ -390,7 +390,28 @@ model NewsletterSubscriber {
 }
 
 // Newsletter 发送记录
+model CampaignDelivery {
+  id           String @id @default(cuid())
+  campaignId   String
+  campaign     NewsletterCampaign @relation(fields: [campaignId],references: [id])
+  customerId   String
+  subscriberId String
+  addressKey   String
+  dispatchKey  String? @unique
+  locale       String
+  state        String @default("READY")
+  attempts     Int @default(0)
+  updatedAt    DateTime @updatedAt
+
+  @@unique([campaignId,addressKey])
+  @@map("campaign_deliveries")
+}
+
 model NewsletterCampaign {
+  release        Json?
+  reviewedBy     String?
+  reviewedAt     DateTime?
+  deliveries     CampaignDelivery[]
   id             String         @id @default(cuid())
   subject        String
   content        String         @db.Text

@@ -15,13 +15,15 @@ export function resolveLocale(
 }
 export function switchTarget(path: string, query: string, next: Locale) {
   if (
-    /^\/(en-US|zh-CN)\/(products|categories|pages)(?:\/|$)/.test(path) ||
+    /^\/(en-US|zh-CN)\/(products|categories|pages|deals)(?:\/|$)/.test(path) ||
     (/^\/(products|categories|pages)(?:\/|$)/.test(path) &&
       new URLSearchParams(query).has('lang'))
   ) {
     const params = new URLSearchParams(query);
     params.delete('lang');
-    const target = localLink(next, path.replace(/^\/(en-US|zh-CN)\//, '/'));
+    const target = path.endsWith('/deals')
+      ? `/${next}/deals`
+      : localLink(next, path.replace(/^\/(en-US|zh-CN)\//, '/'));
     return params.toString() ? `${target}?${params}` : target;
   }
   return (path === '/' || isLocale(path.slice(1)) ? `/${next}` : path) + query;

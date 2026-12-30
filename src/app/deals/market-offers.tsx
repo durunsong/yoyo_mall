@@ -119,7 +119,11 @@ export async function MarketOffers({ locale }: { locale: Locale }) {
               ? `${c.value}%`
               : `${c.value} ${currency}`;
         return (
-          <article key={c.id} className="space-y-2 rounded-lg border p-5">
+          <article
+            id={`offer-${c.code}`}
+            key={c.id}
+            className="space-y-2 rounded-lg border p-5"
+          >
             <span className="text-sm font-medium">
               {copy.tag} · {market.countryCode} · {offer}
             </span>
