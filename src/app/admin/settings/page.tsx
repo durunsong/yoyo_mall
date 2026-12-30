@@ -6,6 +6,7 @@
 'use client';
 
 import { ExchangeRates } from './exchange-rates';
+import { SearchPrompts } from './search-prompts';
 import { SalesMarkets } from './sales-markets';
 import { CampaignEditor } from '@/components/admin/campaign-editor';
 
@@ -915,6 +916,7 @@ export default function SettingsPage() {
                 <ExchangeRates />
               </CardContent>
             </Card>
+            <SearchPrompts />
           </TabsContent>
 
           {/* 支付设置 */}

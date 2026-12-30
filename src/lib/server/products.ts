@@ -1,5 +1,7 @@
 import { localizeCatalog } from '@/lib/server/localize-catalog';
 import 'server-only';
+import { matchingAlias } from '@/lib/products/prompts';
+import { storefrontPrompts } from './search-prompts';
 import { published, reviewStats } from './reviews';
 
 import { optionQuery, productOptions } from './variants';
@@ -325,51 +327,92 @@ async function resolveCategoryIds(categoryIdentifier: string) {
   return ids;
 }
 
-export async function getProductList(query: ProductListQuery): Promise<ProductListResult> {
+// Match translation rows before pagination, not as a one-to-many join on product cards.
+async function translatedIds(contains: string) {
+  if (!(await storefrontFields()).catalogTranslations) return [];
+  const prefix = 'product:';
+  const rows = await prisma.catalogTranslation.findMany({
+    where: {
+      resource: { startsWith: prefix }, published: true, source: false,
+      locale: { in: ['zh-CN', 'en-US'] },
+      field: { in: ['name', 'description', 'shortDesc', 'aliases'] },
+      text: { contains, mode: 'insensitive' },
+    },
+    distinct: ['resource'], select: { resource: true },
+  });
+  return rows.map(row => row.resource.slice(prefix.length));
+}
+
+async function textMatches(term: string): Promise<Prisma.ProductWhereInput[]> {
+  // Prisma contains uses LIKE: keep user-supplied wildcards literal.
+  const contains = term.replace(/[\\%_]/g, '\\$&');
+  const match = { contains, mode: 'insensitive' as const };
+  return [
+    { name: match }, { shortDesc: match }, { description: match }, { tags: { has: term } },
+    { sku: match }, { variants: { some: { isActive: true, sku: match } } },
+    { id: { in: await translatedIds(contains) } },
+  ];
+}
+
+export async function queryPublishedProducts<T>(
+  query: ProductListQuery & { status?: string },
+  read: (args: Pick<Prisma.ProductFindManyArgs, 'where' | 'orderBy' | 'skip' | 'take'>) => Promise<T[]>,
+) {
   const page = Math.max(1, query.page ?? 1);
   const limit = Math.max(1, Math.min(100, query.limit ?? 10));
   const skip = (page - 1) * limit;
+  const filters: Prisma.ProductWhereInput[] = [{ status: 'PUBLISHED', category: { isActive: true } }];
+  let invalid = false;
+  if (query.category && query.category !== 'all') {
+    const ids = await resolveCategoryIds(query.category);
+    invalid = ids.length === 0;
+    filters.push({ categoryId: { in: ids } });
+  }
+  if (query.inStock) filters.push(availableProducts());
+  if (query.minPrice != null || query.maxPrice != null) {
+    filters.push({ price: { gte: query.minPrice ?? undefined, lte: query.maxPrice ?? undefined } });
+  }
+  const sortBy = query.sortBy ?? 'createdAt';
+  const sortOrder = query.sortOrder ?? (sortBy === 'createdAt' ? 'desc' : 'asc');
+  const orderBy: Prisma.ProductOrderByWithRelationInput[] = [{ [sortBy]: sortOrder }, { id: 'asc' }];
+  if (query.status && query.status !== 'PUBLISHED') filters.push({ id: { in: [] } });
+  const term = query.search?.trim();
+  const exact: Prisma.ProductWhereInput = { OR: [
+    { sku: { equals: term, mode: 'insensitive' } },
+    { variants: { some: { isActive: true, sku: { equals: term, mode: 'insensitive' } } } },
+  ] };
+  if (term) {
+    const alias = matchingAlias(await storefrontPrompts(), term);
+    const conditions = await textMatches(term);
+    // One explicit expansion only; a keyword is never interpreted as another alias.
+    if (alias?.kind === 'product') conditions.push({ id: alias.target });
+    if (alias?.kind === 'category') conditions.push({ categoryId: { in: await resolveCategoryIds(alias.target) } });
+    if (alias?.kind === 'keyword') conditions.push(...await textMatches(alias.target));
+    filters.push({ OR: conditions });
+  }
+  const where = { AND: filters };
+  // Rank exact matches before slicing. Exclude them on every subsequent page.
+  const ids = term ? (await prisma.product.findMany({ where: { AND: [where, exact] }, select: { id: true }, orderBy })).map(p => p.id) : [];
+  const pinned = ids.slice(skip, skip + limit);
+  const [matches, rest, total] = await Promise.all([
+    pinned.length ? read({ where: { ...where, id: { in: pinned } }, orderBy }) : [],
+    pinned.length === limit ? [] : read({
+      where: ids.length ? { ...where, id: { notIn: ids } } : where,
+      orderBy, skip: Math.max(0, skip - ids.length), take: limit - pinned.length,
+    }),
+    prisma.product.count({ where }),
+  ]);
+  return { products: [...matches, ...rest], total, invalid, sortBy, sortOrder };
+}
+
+export async function getProductList(query: ProductListQuery): Promise<ProductListResult> {
+  const page = Math.max(1, query.page ?? 1);
+  const limit = Math.max(1, Math.min(100, query.limit ?? 10));
 
   try {
-    const filters: Prisma.ProductWhereInput[] = [{ status: 'PUBLISHED', category: { isActive: true } }];
-    let invalid = false;
-    if (query.category && query.category !== 'all') {
-      const ids = await resolveCategoryIds(query.category);
-      invalid = ids.length === 0;
-      filters.push({ categoryId: { in: ids } });
-    }
-    if (query.inStock) filters.push(availableProducts());
-    if (query.minPrice != null || query.maxPrice != null) {
-      filters.push({ price: { gte: query.minPrice ?? undefined, lte: query.maxPrice ?? undefined } });
-    }
-    const sortBy = query.sortBy ?? 'createdAt';
-    const sortOrder = query.sortOrder ?? (sortBy === 'createdAt' ? 'desc' : 'asc');
-    const orderBy: Prisma.ProductOrderByWithRelationInput[] = [{ [sortBy]: sortOrder }, { id: 'asc' }];
-    const term = query.search?.trim();
-    const exact: Prisma.ProductWhereInput = { OR: [
-      { sku: { equals: term, mode: 'insensitive' } },
-      { variants: { some: { isActive: true, sku: { equals: term, mode: 'insensitive' } } } },
-    ] };
-    if (term) filters.push({ OR: [exact,
-      { name: { contains: term, mode: 'insensitive' } },
-      { description: { contains: term, mode: 'insensitive' } },
-      { sku: { contains: term, mode: 'insensitive' } }, { tags: { has: term } },
-    ] });
-    const where = { AND: filters };
-    // Rank exact matches before slicing. Exclude them on every subsequent page.
-    const ids = term ? (await prisma.product.findMany({ where: { AND: [where, exact] }, select: { id: true }, orderBy })).map(p => p.id) : [];
-    const pinned = ids.slice(skip, skip + limit);
     const select = await homepageSelect();
-    const [matches, rest, total] = await Promise.all([
-      pinned.length ? prisma.product.findMany({ where: { ...where, id: { in: pinned } }, select, orderBy }) : [],
-      pinned.length === limit ? [] : prisma.product.findMany({
-        where: ids.length ? { ...where, id: { notIn: ids } } : where,
-        select, orderBy, skip: Math.max(0, skip - ids.length), take: limit - pinned.length,
-      }),
-      prisma.product.count({ where }),
-    ]);
-    const products = [...matches, ...rest];
-
+    const { products, total, invalid, sortBy, sortOrder } = await queryPublishedProducts(query,
+      args => prisma.product.findMany({ ...args, select }));
     const pagination: ProductListPagination = {
       page,
       limit,

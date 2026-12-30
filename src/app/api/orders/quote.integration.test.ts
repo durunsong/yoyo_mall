@@ -103,22 +103,98 @@ integration('order review with disposable PostgreSQL', () => {
     await untouched();
     expect((await send({ currency: 'USD' })).quote.currency).toBe('USD');
   });
+  it('freezes the same first-visit browser language as the storefront without changing the market', async () => {
+    const { send, body } = await fixture();
+    const { quote } = await send();
+    const response = await POST(
+      new NextRequest('http://localhost/api/orders', {
+        method: 'POST',
+        headers: { 'Accept-Language': 'zh-CN,en;q=0.8' },
+        body: JSON.stringify({ ...body, quoteId: quote.id }),
+      }),
+    );
+    expect(response.status).toBe(201);
+    const { id } = (await response.json()).data;
+    expect(await prisma.order.findUnique({ where: { id } })).toMatchObject({
+      transactionLocale: 'zh-CN',
+      currency: 'USD',
+    });
+  });
+  it('freezes published copy at confirmation independently of the quote and replay locale', async () => {
+    const { send, product, body } = await fixture();
+    const { quote } = await send();
+    const data = {
+      resource: 'product:' + product.id,
+      field: 'name',
+      locale: 'zh-CN',
+      text: '旅行箱',
+      published: true,
+      sourceVersion: 'fixture',
+    };
+    await prisma.catalogTranslation.create({ data });
+    const response = await POST(
+      new NextRequest('http://localhost/api/orders', {
+        method: 'POST',
+        headers: { cookie: 'locale=zh-CN' },
+        body: JSON.stringify({ ...body, quoteId: quote.id }),
+      }),
+    );
+    expect(response.status).toBe(201);
+    const { id } = (await response.json()).data;
+    await prisma.catalogTranslation.updateMany({
+      where: { resource: data.resource },
+      data: { text: '换名' },
+    });
+    expect((await send({ quoteId: quote.id })).data.id).toBe(id);
+    expect(
+      await prisma.order.findUnique({
+        where: { id },
+        include: { items: true },
+      }),
+    ).toMatchObject({
+      transactionLocale: 'zh-CN',
+      items: [{ productSnapshot: { name: '旅行箱', sku: product.sku } }],
+    });
+  });
   it('requires an explicit option and snapshots both chosen SKUs and their prices', async () => {
     const { product, send, line, untouched } = await fixture();
-    const variants = await Promise.all([40, 60].map(price => prisma.productVariant.create({ data: {
-      productId: product.id, name: String(price), sku: randomUUID(), price, inventory: { create: { quantity: 2 } },
-    } })));
+    const variants = await Promise.all(
+      [40, 60].map(price =>
+        prisma.productVariant.create({
+          data: {
+            productId: product.id,
+            name: String(price),
+            sku: randomUUID(),
+            price,
+            inventory: { create: { quantity: 2 } },
+          },
+        }),
+      ),
+    );
     expect((await send()).error).toBe('VARIANT_REQUIRED');
     await untouched();
     await prisma.cartItem.delete({ where: { id: line.id } });
-    const items = variants.map(v => ({ productId: product.id, variantId: v.id, quantity: 1 }));
-    await prisma.cartItem.createMany({ data: items.map(item => ({ ...item, userId: line.userId })) });
+    const items = variants.map(v => ({
+      productId: product.id,
+      variantId: v.id,
+      quantity: 1,
+    }));
+    await prisma.cartItem.createMany({
+      data: items.map(item => ({ ...item, userId: line.userId })),
+    });
     const { quote } = await send({ items });
     expect(quote.subtotal).toBe(100);
     const order = await send({ items, quoteId: quote.id });
-    const rows = await prisma.orderItem.findMany({ where: { orderId: order.data.id }, orderBy: { unitPrice: 'asc' } });
+    const rows = await prisma.orderItem.findMany({
+      where: { orderId: order.data.id },
+      orderBy: { unitPrice: 'asc' },
+    });
     expect(rows.map(row => Number(row.unitPrice))).toEqual([40, 60]);
-    for (const [i, row] of rows.entries()) expect(row.productSnapshot).toMatchObject({ sku: variants[i].sku, variant: { id: variants[i].id } });
+    for (const [i, row] of rows.entries())
+      expect(row.productSnapshot).toMatchObject({
+        sku: variants[i].sku,
+        variant: { id: variants[i].id },
+      });
   });
   it('requotes changed freight, rejects expired codes and rechecks a reduced subtotal', async () => {
     const { send, key, line, body, untouched } = await fixture();

@@ -12,6 +12,8 @@ const base = 'http://127.0.0.1:35014';
 (async () => {
   const browser = await chromium.launch({ channel: 'chrome' });
   try {
+    await require('./search-prompts.cjs')(prisma, base, browser);
+    await require('./bilingual-search.cjs')(prisma, base, browser);
     const code = 'SKU' + randomUUID().slice(0, 8);
     const parent = await prisma.category.create({
       data: { name: code + 'Parent', slug: code },
@@ -126,7 +128,7 @@ const base = 'http://127.0.0.1:35014';
       await prisma.$transaction(
         async tx => {
           await tx.$executeRaw`LOCK TABLE products IN ACCESS EXCLUSIVE MODE`;
-          await go('/products?category=' + code);
+          await go('/products?category=' + code + '&search=' + code);
           await main
             .getByRole('button', {
               name: mobile ? /加载失败/ : /Unable to load products/,

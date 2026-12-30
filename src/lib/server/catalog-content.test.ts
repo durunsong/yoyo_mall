@@ -34,3 +34,11 @@ test('same names and reordering never transfer image or option text; unconfirmed
   expect(book.variants.map(x => x.name)).toEqual(['白色', 'White']);
   expect(book.name).toBe('书架');
 });
+
+test('aliases are editable only on products and never added to public card fields', () => {
+  const editor = { id: 'p', aliases: '' };
+  expect(collectFields('product', [editor]).map(f => f.field)).toEqual(['aliases']);
+  expect(collectFields('category', [editor])).toEqual([]);
+  const card = { id: 'p', name: '书架' };
+  expect(collectFields('product', [card]).map(f => f.field)).toEqual(['name']);
+});

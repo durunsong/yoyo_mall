@@ -1,3 +1,4 @@
+import { preferenceKeys } from '@/lib/shopping-preferences';
 import { prisma } from '@/lib/prisma';
 import { getSystemSettings } from '@/lib/server/system-settings';
 import { legacyLocale } from '@/lib/i18n/publication';
@@ -24,9 +25,13 @@ export async function proxy(request: NextRequest) {
       });
     }
   }
+  const secret = process.env.AUTH_SECRET || process.env.NEXTAUTH_SECRET;
+  const user = secret && (detail || isLocale(home))
+    ? await getToken({ req: request, secret, secureCookie: request.cookies.has('__Secure-authjs.session-token') }) : null;
+  const key = preferenceKeys(typeof user?.id === 'string' ? user.id : null).locale;
   const effective = resolveLocale(
     home ?? undefined,
-    legacyLocale(request.cookies.get('locale')?.value),
+    legacyLocale(request.cookies.get(key)?.value ?? request.cookies.get('locale')?.value),
     settings?.defaultLanguage,
     settings?.availableLanguages,
   );
@@ -57,7 +62,7 @@ export async function proxy(request: NextRequest) {
     requestHeaders.set('x-storefront-home', home);
     const response = NextResponse.next({ request: { headers: requestHeaders } });
     if (!request.headers.has('next-router-prefetch') && request.headers.get('purpose') !== 'prefetch') {
-      response.cookies.set('locale', home, { path: '/', sameSite: 'lax', maxAge: 31536000 });
+      response.cookies.set(key, home, { path: '/', sameSite: 'lax', maxAge: 31536000 });
     }
     return response;
   }

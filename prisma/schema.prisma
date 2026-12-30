@@ -37,6 +37,7 @@ model User {
 
 // 用户档案
 model UserProfile {
+  notificationLocale String?
   id          String    @id @default(cuid())
   userId      String    @unique
   firstName   String?
@@ -464,6 +465,8 @@ enum NotificationCategory {
 }
 
 model UserNotification {
+  messageLocale String?
+  emailState    String?
   id          String               @id
   userId      String
   type        NotificationType
@@ -559,6 +562,7 @@ model Inventory {
 
 // 订单模型
 model Order {
+  transactionLocale String?
   actions OrderAction[]
   cancelAfter DateTime?
   cancellationStartedAt DateTime?
@@ -1138,4 +1142,12 @@ model MarketPrice {
 
   @@id([marketId, currency, unit])
   @@map("market_prices")
+}
+
+model SearchPromptConfig {
+  id       String @id
+  revision Int
+  config   Json
+
+  @@map("search_prompt_configs")
 }

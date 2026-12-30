@@ -2,7 +2,7 @@
 
 import { CartItemsSkeleton, CartSkeleton } from '@/components/cart/cart-skeleton';
 
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { useSession } from 'next-auth/react';
 import { cartStatusFor, useCartStore } from '@/store/cart-store';
 import { useStaticTranslations } from '@/hooks/use-i18n';
@@ -16,7 +16,13 @@ export function CartSync() {
   const owner = status === 'authenticated' ? data?.user?.id ?? null : null;
   useEffect(() => connectCart(owner, status === 'loading'), [owner, status]);
   const review = useCartStore(cart => cart.owner === owner && cart.syncStatus === 'review' ? cart.review : undefined);
-  const { t } = useStaticTranslations('cart');
+  const { t, locale } = useStaticTranslations('cart');
+  const lastLanguage = useRef(locale);
+  useEffect(() => {
+    if (lastLanguage.current === locale) return;
+    lastLanguage.current = locale;
+    if (status !== 'loading') void refreshCart();
+  }, [locale, status]);
   if (!review) return null;
   return <section aria-label={t('guest.review')} className="fixed inset-x-3 bottom-4 z-50 mx-auto max-h-[75vh] max-w-lg space-y-3 overflow-auto rounded-xl border bg-background p-5 shadow-xl">
     <h2 className="font-semibold">{t('guest.review')}</h2>

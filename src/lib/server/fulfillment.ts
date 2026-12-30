@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { prisma } from '@/lib/prisma';
-import { sendEmail } from '@/lib/resend';
+import { recordMessage, sendMessage, deliverMessage } from './order-messages';
 import { shippingSchema } from '@/lib/shipping-address';
 import { toStripeMinorUnits } from '@/lib/payments/stripe-transition';
 import { cancelResponse } from './cancel-order';
@@ -23,39 +23,36 @@ const actions = z.discriminatedUnion('action', [
     })
     .strict(),
   z.object({ action: z.literal('DELIVER'), ...operation }).strict(),
+  z.object({ action: z.literal('RETRY_MAIL'), messageId: value }).strict(),
   z.object({ action: z.literal('NOTIFY'), shipmentId: value }).strict(),
 ]);
 class Conflict extends Error {}
 async function notify(orderId: string, id: string) {
-  const claimed = await prisma.shipment.updateMany({
-    where: { id, orderId, notification: { in: ['FAILED', 'PENDING'] } },
-    data: { notification: 'SENDING' },
+  const key = `shipped:${id}`;
+  const claimed = await prisma.$transaction(async tx => {
+    const result = await tx.shipment.updateMany({
+      where: { id, orderId, notification: { in: ['FAILED', 'PENDING'] } },
+      data: { notification: 'SENDING' },
+    });
+    if (!result.count) return false;
+    // Only an explicit retry may create the missing message for an old shipment.
+    if (!(await tx.userNotification.findUnique({ where: { id: key } }))) {
+      const shipment = await tx.shipment.findUniqueOrThrow({ where: { id } });
+      await recordMessage(tx, orderId, {
+        kind: 'shipped',
+        id,
+        carrier: shipment.carrier ?? '',
+        tracking: shipment.trackingNumber ?? '',
+      });
+    }
+    return true;
   });
-  if (!claimed.count) {
+  if (!claimed) {
     const row = await prisma.shipment.findFirst({ where: { id, orderId } });
     if (!row?.notification) throw new Conflict();
     return row.notification;
   }
-  const row = await prisma.shipment.findUniqueOrThrow({
-    where: { id },
-    include: {
-      order: {
-        select: { orderNumber: true, user: { select: { email: true } } },
-      },
-    },
-  });
-  const to = row.order.user.email;
-  const text = `${row.order.orderNumber} · ${row.carrier} · ${row.trackingNumber}`;
-  const sent =
-    to &&
-    (await sendEmail({
-      to,
-      subject: 'Order shipped / 订单已发货',
-      text,
-      html: `<p>${text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')}</p>`,
-      idempotencyKey: `shipped:${id}`,
-    }).catch(() => ({ success: false })));
-  const notification = sent && sent.success ? 'SENT' : 'FAILED';
+  const notification = await sendMessage(key);
   await prisma.shipment.update({
     where: { id },
     data: {
@@ -70,6 +67,11 @@ async function perform(
   operator: string,
   input: z.infer<typeof actions>,
 ) {
+  if (input.action === 'RETRY_MAIL') {
+    const notification = await deliverMessage(orderId, input.messageId, true);
+    if (!notification) throw new Conflict();
+    return { notification };
+  }
   if (input.action === 'NOTIFY')
     return { notification: await notify(orderId, input.shipmentId) };
   const { action, operationId, reason } = input;
@@ -156,6 +158,13 @@ async function perform(
       },
     });
     await tx.order.update({ where: { id: orderId }, data: { status } });
+    if (shipmentId && input.action === 'SHIP')
+      await recordMessage(tx, orderId, {
+        kind: 'shipped',
+        id: shipmentId,
+        carrier: input.carrier,
+        tracking: input.trackingNumber,
+      });
     return { status, shipmentId, replay: false };
   });
   // A failed notification cannot undo the shipment. Only an explicit retry may resend.

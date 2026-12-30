@@ -149,6 +149,13 @@ const png = Buffer.from(
         .waitFor();
       await page.keyboard.press('Escape');
       await go(page, '/cart');
+      await require('./cart-language.cjs')(
+        prisma,
+        page,
+        product,
+        variants[0],
+        true,
+      );
       await btn(page, /Proceed to Checkout/).click();
     }
     const email = `${key}@example.invalid`,
@@ -235,6 +242,13 @@ const png = Buffer.from(
     for (const v of variants)
       await page.locator('main').getByText(new RegExp(v.sku)).waitFor();
     if (journey) {
+      await require('./cart-language.cjs')(
+        prisma,
+        page,
+        product,
+        variants[0],
+        false,
+      );
       // Two physical edits must return the same variant to the original count.
       for (const name of ['Increase quantity', 'Decrease quantity']) {
         const changed = page.waitForResponse(
@@ -332,6 +346,47 @@ const png = Buffer.from(
         journey && !i ? 2 : 1,
       ]),
     );
+    if (journey) {
+      assert.equal(lines[0].productSnapshot.name, 'Writing desk');
+      assert.equal(lines[0].productSnapshot.variant.name, 'Ocean blue');
+      assert.equal(
+        lines[0].productSnapshot.variant.attributes[0].value,
+        'Azure',
+      );
+      assert.equal(lines[1].productSnapshot.variant.name, 'Sand');
+      await prisma.catalogTranslation.updateMany({
+        where: { resource: 'product:' + product.id, locale: 'en-US' },
+        data: { text: 'Replacement name' },
+      });
+      const account = await ctx.newPage();
+      await go(account, '/account/settings');
+      await account.getByRole('tab', { name: 'Preferences' }).press('Enter');
+      const field = account.getByLabel('Order message language');
+      await field.waitFor();
+      assert.equal(await field.inputValue(), '');
+      const patch = account.waitForResponse(
+        r =>
+          r.url().endsWith('/api/user/profile') &&
+          r.request().method() === 'PATCH',
+      );
+      await field.selectOption('zh-CN');
+      assert.equal((await patch).status(), 200);
+      await go(account, '/account/orders/' + data.id);
+      await account
+        .locator('main')
+        .getByText('Writing desk', { exact: true })
+        .first()
+        .waitFor();
+      await account
+        .locator('main')
+        .getByText(/Ocean blue.*Azure/)
+        .waitFor();
+      assert.doesNotMatch(
+        await account.locator('main').innerText(),
+        /Replacement name/,
+      );
+      await account.close();
+    }
     const picking = await ctx.newPage();
     await go(picking, '/admin/orders/' + data.id);
     for (const v of variants)
@@ -504,6 +559,62 @@ const png = Buffer.from(
         assert.deepEqual(
           [final.refundedAmount, final.available, final.fullyRefunded],
           [10000, 0, true],
+        );
+        assert.equal(saved.transactionLocale, 'en-US');
+        const messages = await prisma.userNotification.findMany({
+          where: { userId: saved.userId, link: '/account/orders/' + orderId },
+        });
+        assert.deepEqual(
+          messages.map(m => m.title).sort(),
+          ['支付成功', '订单已发货', '退款成功', '退款成功', '退款成功'].sort(),
+        );
+        for (const m of messages) {
+          assert.equal(m.messageLocale, 'zh-CN');
+          assert(m.message.includes(saved.orderNumber));
+          if (m.category !== 'ORDER_SHIPPED')
+            assert.equal(m.emailState, 'FAILED');
+        }
+        const account = await ctx.newPage();
+        await account.setViewportSize({ width: 390, height: 844 });
+        await go(account, '/account/notifications');
+        const inbox = account.locator('main');
+        await inbox
+          .getByRole('button', { name: '支付成功', exact: true })
+          .waitFor();
+        assert.equal(
+          await inbox
+            .getByRole('button', { name: '退款成功', exact: true })
+            .count(),
+          3,
+        );
+        await inbox
+          .getByRole('button', { name: '订单已发货', exact: true })
+          .press('Enter');
+        await account.waitForURL('**/account/orders/' + orderId);
+        await inbox
+          .getByText('Writing desk', { exact: true })
+          .first()
+          .waitFor();
+        await go(account, '/admin/orders/' + orderId);
+        const retry = account.waitForResponse(
+          r =>
+            r.request().method() === 'PUT' &&
+            r.url().endsWith('/api/admin/orders/' + orderId),
+        );
+        await account
+          .getByRole('button', { name: '重试邮件' })
+          .first()
+          .press('Enter');
+        assert.equal((await (await retry).json()).data.notification, 'FAILED');
+        assert.equal(
+          await prisma.userNotification.count({
+            where: { userId: saved.userId, link: '/account/orders/' + orderId },
+          }),
+          5,
+        );
+        await account.close();
+        console.log(
+          'Receipt language separate from UI, five unique messages, frozen product and safe mail retry OK',
         );
         const paid = await prisma.payment.findMany({
           where: { orderId },

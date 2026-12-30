@@ -291,3 +291,25 @@ export function CampaignEmailTemplate({
   `.trim();
 }
 
+
+// The in-app copy and mail body are frozen together. No live product or customer text.
+export function orderMessageTemplate(
+  locale: 'en-US' | 'zh-CN',
+  orderNumber: string,
+  event:
+    | { kind: 'shipped'; carrier: string; tracking: string }
+    | { kind: 'paid' | 'refund'; amount: number; currency: string },
+) {
+  const zh = locale === 'zh-CN';
+  const title = {
+    paid: zh ? '支付成功' : 'Payment received',
+    shipped: zh ? '订单已发货' : 'Order shipped',
+    refund: zh ? '退款成功' : 'Refund issued',
+  }[event.kind];
+  const detail = event.kind === 'shipped'
+    ? `${event.carrier} · ${event.tracking}`
+    : new Intl.NumberFormat(locale, {
+        style: 'currency', currency: event.currency, currencyDisplay: 'code',
+      }).format(event.amount);
+  return { title, message: `${zh ? '订单' : 'Order'} #${orderNumber} · ${title} · ${detail}` };
+}
