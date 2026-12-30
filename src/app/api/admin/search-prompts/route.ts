@@ -35,6 +35,7 @@ async function handle(request: Request) {
         400,
       );
     const { config, revision } = parsed.data;
+    for (const item of config.items) item.id ??= crypto.randomUUID();
     const visible = await visiblePrompts(config);
     if (config.items.some(i => i.enabled && !visible.items.includes(i)))
       return reply({ error: '目标已下架或不存在，请更换或停用该项。' }, 400);

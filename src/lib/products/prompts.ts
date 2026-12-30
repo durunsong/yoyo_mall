@@ -5,6 +5,11 @@ import { buildProductSearchHref } from './query';
 const label = z.string().trim().max(80);
 const itemSchema = z
   .object({
+    id: z
+      .string()
+      .uuid()
+      .or(z.string().regex(/^[a-f0-9]{64}$/))
+      .optional(),
     kind: z.enum(['product', 'category', 'keyword']),
     target: z.string().trim().min(1).max(128),
     enabled: z.boolean(),
@@ -32,6 +37,8 @@ export const configSchema = z
   .object({ zh: label, en: label, items: z.array(itemSchema).max(30) })
   .strict()
   .refine(config => {
+    const ids = config.items.flatMap(i => (i.id ? [i.id] : []));
+    if (new Set(ids).size !== ids.length) return false;
     const terms = config.items
       .filter(i => i.enabled)
       .flatMap(i => [...new Set(aliases(i))]);

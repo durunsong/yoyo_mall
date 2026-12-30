@@ -1,0 +1,350 @@
+import { identifyPrompts } from './prompt-identity';
+import type { Prisma } from '@prisma/client';
+import { z } from 'zod';
+import { coverage, type Field } from '../i18n/coverage';
+import { directory } from '../i18n/publication';
+import type { Locale } from '../i18n/locale';
+import { fields, translationsSchema } from '../i18n/campaign';
+import { editableTopics } from '../navigation/support';
+import { configSchema } from '../products/prompts';
+import { collectFields, version } from './catalog-content';
+
+const moduleSchema = z.object({
+  id: z.string().min(1),
+  enabled: z.literal(true),
+  type: z.string(),
+  config: z.record(z.unknown()),
+  translations: translationsSchema.optional(),
+});
+const productEditor = '/admin/products';
+const footer = '/admin/footer-config';
+const settings = '/admin/settings';
+const home = '/admin/home-config';
+const str = (s: unknown) => (typeof s === 'string' ? s : '');
+const identity = (resource: string, field: string) =>
+  JSON.stringify([resource, field]);
+
+// Enumerate known copy only. Never walk arbitrary JSON, customer records or notification history.
+export async function inventory(db: Prisma.TransactionClient, locale: Locale) {
+  const now = new Date();
+  const store = await db.systemSettings.findUnique({
+    where: { id: 'global' },
+    select: {
+      siteName: true,
+      siteDescription: true,
+      languageDirectory: true,
+      defaultLanguage: true,
+    },
+  });
+  const language = directory(
+    store?.languageDirectory,
+    store?.defaultLanguage,
+  ).entries.find(e => e.code === locale);
+  const other = locale === 'en-US' ? 'zh-CN' : 'en-US';
+  const entries: Field[] = [];
+  function add(
+    editor: string,
+    resource: string,
+    field: string,
+    source: unknown,
+    target: unknown,
+    published = true,
+    translatedFrom?: string,
+  ) {
+    const original = str(source),
+      text = str(target);
+    if (!original.trim() && !text.trim()) return;
+    entries.push({
+      editor,
+      resource,
+      field,
+      locale,
+      original,
+      text,
+      sourceVersion: version(original),
+      required: !!original.trim(),
+      published: published && !!text.trim(),
+      translatedFrom,
+    });
+  }
+  if (store) {
+    add(
+      settings,
+      'settings:global',
+      'siteName',
+      store.siteName,
+      language?.siteName,
+      language?.state === 'published',
+    );
+    add(
+      settings,
+      'settings:global',
+      'description',
+      store.siteDescription,
+      language?.description,
+      language?.state === 'published',
+    );
+  }
+  const categories = await db.category.findMany({
+    where: { isActive: true },
+    select: { id: true, name: true, description: true },
+  });
+  const products = await db.product.findMany({
+    where: {
+      status: 'PUBLISHED',
+      category: { isActive: true },
+      AND: [
+        { OR: [{ saleFrom: null }, { saleFrom: { lte: now } }] },
+        { OR: [{ saleUntil: null }, { saleUntil: { gt: now } }] },
+      ],
+    },
+    select: {
+      id: true,
+      name: true,
+      shortDesc: true,
+      description: true,
+      metaTitle: true,
+      metaDesc: true,
+      images: { select: { id: true, alt: true } },
+      variants: {
+        where: { isActive: true },
+        select: {
+          id: true,
+          name: true,
+          attributes: { select: { id: true, name: true, value: true } },
+        },
+      },
+    },
+  });
+  const translated = new Map(
+    (await db.catalogTranslation.findMany({ where: { locale } })).map(t => [
+      identity(t.resource, t.field),
+      t,
+    ]),
+  );
+  for (const f of [
+    ...collectFields('product', products),
+    ...collectFields('category', categories),
+  ]) {
+    const t = translated.get(identity(f.resource, f.field));
+    add(
+      productEditor,
+      f.resource,
+      f.field,
+      f.original,
+      t?.text,
+      t?.published,
+      t?.sourceVersion,
+    );
+  }
+  const prompts = await db.searchPromptConfig.findUnique({
+    where: { id: 'global' },
+  });
+  const config = configSchema.safeParse(prompts?.config);
+  if (config.success) {
+    const [source, target] =
+      locale === 'en-US' ? (['zh', 'en'] as const) : (['en', 'zh'] as const);
+    add(
+      settings,
+      'search:global',
+      'placeholder',
+      config.data[source],
+      config.data[target],
+    );
+    const visible = {
+      product: new Set(products.map(p => p.id)),
+      category: new Set(categories.map(c => c.id)),
+    };
+    for (const item of identifyPrompts(config.data).items) {
+      if (
+        !item.enabled ||
+        (item.kind !== 'keyword' && !visible[item.kind].has(item.target))
+      )
+        continue;
+      const resource = 'prompt:' + item.id;
+      add(settings, resource, 'label', item[source], item[target]);
+      add(
+        settings,
+        resource,
+        'aliases',
+        item[`${source}Aliases`],
+        item[`${target}Aliases`],
+      );
+    }
+  }
+  const active = await db.homeConfig.findFirst({
+    where: { isActive: true },
+    orderBy: { updatedAt: 'desc' },
+  });
+  const modules = (raw: unknown, scope: string) => {
+    for (const entry of Array.isArray(raw) ? raw : []) {
+      const result = moduleSchema.safeParse(entry);
+      if (!result.success) continue;
+      const m = result.data;
+      if (
+        !Object.hasOwn(fields, m.type) ||
+        m.config.enabled === false ||
+        m.config.confirmed === false
+      )
+        continue;
+      for (const field of fields[m.type as keyof typeof fields])
+        if (field !== 'imageUrl')
+          add(
+            home,
+            `${scope}:${m.id}`,
+            field,
+            str(m.config[field]) || m.translations?.[other]?.[field],
+            m.translations?.[locale]?.[field],
+          );
+    }
+  };
+  modules(active?.modules, 'module');
+  for (const release of await db.homeRelease.findMany({
+    where: {
+      publishedAt: { not: null },
+      withdrawnAt: null,
+      endsAt: { gt: now },
+    },
+    select: { id: true, modules: true },
+  }))
+    modules(release.modules, `release:${release.id}`);
+  const copies = new Map(
+    (await db.campaignCopy.findMany()).map(r => [
+      r.resource,
+      translationsSchema.safeParse(r.translations).data,
+    ]),
+  );
+  function campaign(
+    kind: 'banner' | 'announcement' | 'detail' | 'brand',
+    editor: string,
+    resource: string,
+    raw: Record<string, unknown>,
+  ) {
+    const copy = copies.get(resource);
+    for (const field of fields[kind])
+      if (field !== 'imageUrl')
+        add(
+          editor,
+          resource,
+          field,
+          str(raw[field]) || copy?.[other]?.[field],
+          copy?.[locale]?.[field],
+        );
+  }
+  for (const b of await db.homeBanner.findMany({
+    where: { isActive: true },
+    select: { id: true, altText: true },
+  }))
+    campaign('banner', home + '/banners', `banner:${b.id}`, b);
+  for (const a of await db.announcement.findMany({
+    where: { isActive: true },
+    select: { id: true, title: true, content: true },
+  }))
+    campaign('announcement', settings, `announcement:${a.id}`, a);
+  campaign('detail', settings, 'detail', {});
+  campaign('brand', footer, 'brand', {});
+  for (const section of await db.footerSection.findMany({
+    where: { isActive: true },
+    include: { links: { where: { isActive: true } } },
+  })) {
+    add(
+      footer,
+      `section:${section.id}`,
+      'title',
+      section.title,
+      locale === 'en-US' ? section.titleEn : section.titleZh,
+    );
+    for (const l of section.links)
+      add(
+        footer,
+        `link:${l.id}`,
+        'name',
+        l.name,
+        locale === 'en-US' ? l.nameEn : l.nameZh,
+      );
+  }
+  const policies = await db.serviceRelease.findMany({
+    where: {
+      slug: { in: [...editableTopics] },
+      locale: { in: [other, locale] },
+    },
+    select: {
+      scope: true,
+      locale: true,
+      slug: true,
+      approved: true,
+      publishedVersion: true,
+      draft: true,
+    },
+  });
+  for (const p of policies.filter(
+    r => r.locale === other && r.publishedVersion,
+  )) {
+    const t = policies.find(
+      r => r.scope === p.scope && r.locale === locale && r.slug === p.slug,
+    );
+    p.approved.forEach((s, i) =>
+      add(
+        footer,
+        `policy:${p.scope}:${p.slug}`,
+        String(i),
+        s,
+        t?.publishedVersion ? t.approved[i] : t?.draft[i],
+        !!t?.publishedVersion,
+      ),
+    );
+  }
+  const pages = await db.storePage.findMany({
+    where: { published: { not: null } },
+    include: {
+      versions: {
+        select: { version: true, title: true, body: true, alt: true },
+      },
+    },
+  });
+  for (const p of pages.filter(p => p.locale === other)) {
+    const t = pages.find(
+      r => r.scope === p.scope && r.locale === locale && r.slug === p.slug,
+    );
+    const src = p.versions.find(v => v.version === p.published),
+      dest = t?.versions.find(v => v.version === t.published);
+    for (const field of ['title', 'body', 'alt'] as const)
+      add(footer, `page:${p.id}`, field, src?.[field], dest?.[field]);
+  }
+  const work = new Map(
+    (await db.translationWork.findMany({ where: { locale } })).map(t => [
+      identity(t.resource, t.field),
+      t,
+    ]),
+  );
+  return coverage(
+    entries.map(f => {
+      const task = work.get(identity(f.resource, f.field));
+      const liveVersion = version([f.text, f.published, f.translatedFrom]);
+      const current = task?.liveVersion === liveVersion;
+      const confirmed = task?.verifiedLive === liveVersion;
+      const candidate = task?.draft ?? '';
+      const stale =
+        !!task && (!current || task.sourceVersion !== f.sourceVersion);
+      const review = candidate
+        ? task?.state === 'pending'
+          ? 'pending'
+          : 'draft'
+        : undefined;
+      const translatedFrom = confirmed
+        ? (task.verifiedSource ?? undefined)
+        : f.translatedFrom;
+      return {
+        ...f,
+        translatedFrom,
+        liveVersion,
+        candidate,
+        review,
+        stale,
+        key: version([f.resource, f.field, locale]),
+        revision: version([f.sourceVersion, liveVersion, task?.revision]),
+        catalog: f.editor === productEditor,
+      };
+    }),
+  );
+}

@@ -46,6 +46,7 @@ export async function audit(
 
 // Do not log raw paths, query strings, bodies, provider errors or user-supplied reasons.
 const resources = [
+  'translations',
   'settings',
   'exchange-rates',
   'market-prices',

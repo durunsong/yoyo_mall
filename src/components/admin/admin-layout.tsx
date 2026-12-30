@@ -1,5 +1,6 @@
 'use client';
 
+import { Workbench } from '@/app/admin/translations/workbench';
 import { useState } from 'react';
 import { useSession, signOut } from 'next-auth/react';
 import { useI18n } from '@/hooks/use-i18n';
@@ -286,6 +287,13 @@ export function AdminLayout({
                 <span>{zh ? '/ 订单详情' : '/ Order details'}</span>
               )}
             </nav>
+          )}
+          {params?.get('translate') && (
+            <Workbench
+              key={params.toString()}
+              id={params.get('translate')!}
+              locale={params.get('target') === 'zh-CN' ? 'zh-CN' : 'en-US'}
+            />
           )}
           {children}
         </main>

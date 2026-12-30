@@ -1273,3 +1273,22 @@ model AdminAudit {
   @@index([createdAt])
   @@map("admin_audit")
 }
+
+// The work queue never replaces a published translation or stores a copy of user data.
+model TranslationWork {
+  resource       String
+  field          String
+  locale         String
+  sourceVersion  String
+  liveVersion    String
+  verifiedSource String?
+  verifiedLive   String?
+  draft          String?
+  state          String
+  revision       Int      @default(1)
+  operator       String
+  updatedAt      DateTime @updatedAt
+
+  @@id([resource, field, locale])
+  @@map("translation_work")
+}

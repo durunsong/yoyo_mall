@@ -1,3 +1,4 @@
+import { identifyPrompts } from './prompt-identity';
 import { catalogScope } from './catalog-prices';
 import { forSale } from '@/lib/server/product-operations';
 import 'server-only';
@@ -15,7 +16,7 @@ export async function readPrompts() {
     where: { id: 'global' },
   });
   return row
-    ? { revision: row.revision, config: configSchema.parse(row.config) }
+    ? { revision: row.revision, config: identifyPrompts(configSchema.parse(row.config)) }
     : { revision: 0, config: emptyPrompts };
 }
 // Only the authorized editor requests the complete target picker. Storefront requests check the configured IDs.

@@ -1,0 +1,142 @@
+import { z } from 'zod';
+import { requireAdmin } from '@/lib/authz';
+import { prisma } from '@/lib/prisma';
+import { tracked } from '@/lib/server/audit-route';
+import { audit } from '@/lib/server/admin-audit';
+import { inventory } from '@/lib/server/translation-inventory';
+import { hasDictionaries } from '@/lib/server/translations';
+import {
+  revalidateHome,
+  revalidateProductPages,
+} from '@/lib/server/revalidate';
+const language = z.enum(['zh-CN', 'en-US']);
+const key = z.string().regex(/^[a-f0-9]{64}$/);
+const command = z
+  .object({
+    key,
+    revision: key,
+    action: z.enum(['draft', 'verify', 'publish']),
+    text: z.string().trim().min(1).max(50000).optional(),
+  })
+  .strict();
+function fail(status: number): never {
+  throw Object.assign(new Error('TRANSLATION_ERROR'), { status });
+}
+async function handle(req: Request) {
+  try {
+    const { user } = await requireAdmin();
+    const params = new URL(req.url).searchParams;
+    const locale = language.parse(params.get('locale'));
+    if (req.method === 'GET') {
+      const [report, dictionary] = await Promise.all([
+        prisma.$transaction(db => inventory(db, locale), {
+          isolationLevel: 'RepeatableRead',
+        }),
+        hasDictionaries(locale),
+      ]);
+      const id = params.get('key');
+      const rows = id
+        ? report.rows.filter(r => r.key === key.parse(id))
+        : report.rows;
+      return Response.json(
+        { ...report, rows, dictionary },
+        { headers: { 'Cache-Control': 'private, no-store' } },
+      );
+    }
+    const cmd = command.parse(await req.json());
+    await prisma.$transaction(
+      async db => {
+        const row = (await inventory(db, locale)).rows.find(
+          r => r.key === cmd.key,
+        );
+        if (!row || row.revision !== cmd.revision) fail(409);
+        const { resource, field, sourceVersion, liveVersion } = row;
+        const id = { resource, field, locale };
+        if (cmd.action === 'publish') {
+          // The existing manual catalog approval is the only direct publishing path in D1.
+          if (
+            !row.catalog ||
+            row.stale ||
+            !row.candidate ||
+            row.review !== 'draft'
+          )
+            fail(409);
+          const values = {
+            text: row.candidate,
+            sourceVersion,
+            source: false,
+            published: true,
+          };
+          await db.catalogTranslation.upsert({
+            where: { resource_field_locale: id },
+            create: { ...id, ...values },
+            update: values,
+          });
+          await db.translationWork.delete({
+            where: { resource_field_locale: id },
+          });
+        } else {
+          if (
+            cmd.action === 'verify' &&
+            (!row.original.trim() ||
+              !row.published ||
+              row.candidate ||
+              row.catalog)
+          )
+            fail(409);
+          if (
+            cmd.action === 'draft' &&
+            (!cmd.text ||
+              (row.catalog && field !== 'description' && cmd.text.length > 500))
+          )
+            fail(400);
+          const values = {
+            sourceVersion,
+            liveVersion,
+            ...(cmd.action === 'verify'
+              ? { verifiedSource: sourceVersion, verifiedLive: liveVersion }
+              : {}),
+            operator: user.id,
+            state: cmd.action === 'draft' ? 'draft' : 'verified',
+            draft: cmd.action === 'draft' ? cmd.text! : null,
+          };
+          await db.translationWork.upsert({
+            where: { resource_field_locale: id },
+            create: { ...id, ...values },
+            update: { ...values, revision: { increment: 1 } },
+          });
+        }
+        await audit(
+          db,
+          user.id,
+          `translation.${locale}.${cmd.action}`,
+          row.key,
+          row.revision,
+        );
+      },
+      { isolationLevel: 'Serializable' },
+    );
+    if (cmd.action === 'publish')
+      await Promise.all([revalidateHome(), revalidateProductPages()]);
+    return Response.json({ success: true });
+  } catch (error) {
+    const status =
+      error instanceof SyntaxError || error instanceof z.ZodError
+        ? 400
+        : error instanceof Error &&
+            'status' in error &&
+            typeof error.status === 'number'
+          ? error.status
+          : error instanceof Error &&
+              'code' in error &&
+              ['P2034', 'P2002', 'P2025'].includes(String(error.code))
+            ? 409
+            : 503;
+    return Response.json(
+      { error: status === 409 ? 'STALE' : 'UNAVAILABLE' },
+      { status },
+    );
+  }
+}
+export const GET = handle;
+export const POST = tracked(handle);

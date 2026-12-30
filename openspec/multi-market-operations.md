@@ -53,7 +53,7 @@
 
 | 编号 | 子 Issue | Change ID | 直接前置 | 接续 | PR |
 | --- | --- | --- | --- | --- | --- |
-| D1 | [#79 集中盘点缺译与过期译文](https://github.com/durunsong/yoyo_mall/issues/79) | track-translation-coverage | A2、A4、A5、A6、A7、C1 | 验收 · 规格 · 任务 | 待关联 |
+| D1 | [#79 集中盘点缺译与过期译文](https://github.com/durunsong/yoyo_mall/issues/79) | [track-translation-coverage](changes/track-translation-coverage/proposal.md) | A2、A4、A5、A6、A7、C1 | [验收](changes/track-translation-coverage/design.md) · [规格](changes/track-translation-coverage/specs/translation-coverage/spec.md) · [任务](changes/track-translation-coverage/tasks.md) | 待关联 |
 | D2 | [#80 批量生成受保护的 AI 翻译草稿](https://github.com/durunsong/yoyo_mall/issues/80) | draft-protected-ai-translations | D1 | 验收 · 规格 · 任务 | 待关联 |
 | D3 | [#81 审核发布并恢复翻译版本](https://github.com/durunsong/yoyo_mall/issues/81) | review-translation-releases | D2、C3、C4、C7 | 验收 · 规格 · 任务 | 待关联 |
 

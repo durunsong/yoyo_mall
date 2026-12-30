@@ -33,6 +33,13 @@ const pages: Definition[] = [
     'Product translations',
     '译文 多语言 分类',
   ],
+  [
+    'languages',
+    'translations',
+    '翻译中心',
+    'Translation center',
+    '覆盖率 缺译 过期 审核',
+  ],
   ['data', 'analytics', '数据分析', 'Analytics', '报表 统计'],
   ['system', 'notifications', '通知管理', 'Notifications', '消息 提醒'],
   ['system', 'settings', '系统设置', 'Settings', '配置'],
