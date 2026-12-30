@@ -7,6 +7,11 @@ import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { prisma } from '@/lib/prisma';
 import { auth } from '@/lib/auth';
+import { isAdmin } from '@/lib/admin-access';
+import { template } from '@/lib/server/catalog-template';
+import { exportRows, transfer, verifyDraft } from '@/lib/server/catalog-transfer';
+import { revalidateProductPages } from '@/lib/server/revalidate';
+import { operationFailure } from '@/lib/server/product-operations';
 
 // 批量操作验证schema
 const bulkOperationSchema = z.object({
@@ -25,14 +30,28 @@ export async function POST(request: NextRequest) {
   try {
     // 验证管理员权限
     const session = await auth();
-    if (!session?.user?.id || session.user.role !== 'ADMIN') {
+    if (!session?.user?.id || !isAdmin(session.user.role)) {
       return NextResponse.json(
         { success: false, error: 'UNAUTHORIZED', message: '需要管理员权限' },
         { status: 403 },
       );
     }
 
-    const body = await request.json();
+    const raw = await request.text();
+    if (Buffer.byteLength(raw) > 2_100_000) return Response.json({ error: 'LIMIT' }, { status: 413 });
+    const body = JSON.parse(raw);
+    if (body?.action === 'export') {
+      const ids = z.array(z.string().min(1)).min(1).max(50).parse(body.productIds);
+      const file = await exportRows(ids);
+      return Response.json(file, { headers: { 'Cache-Control': 'private, no-store' } });
+    }
+    if (body?.action === 'preview' || body?.action === 'confirm') {
+      const file = template.parse(body.file);
+      const results = await transfer(file, session.user.id, body.action === 'confirm');
+      if (results.some(r => r.status === 'saved')) await revalidateProductPages();
+      return Response.json({ results });
+    }
+    if (session.user.role !== 'ADMIN') return Response.json({ error: 'FORBIDDEN' }, { status: 403 });
     const { action, productIds, data } = bulkOperationSchema.parse(body);
 
     console.log('批量操作请求:', { action, productIds, data });
@@ -49,14 +68,12 @@ export async function POST(request: NextRequest) {
           );
         }
 
-        result = await prisma.product.updateMany({
-          where: {
-            id: { in: productIds },
-          },
-          data: {
-            status: data.status,
-          },
-        });
+        result = await prisma.$transaction(async tx => {
+          if (data.status === 'PUBLISHED') {
+            for (const id of productIds) await verifyDraft(tx, id);
+          }
+          return tx.product.updateMany({ where: { id: { in: productIds } }, data: { status: data.status } });
+        }, { isolationLevel: 'Serializable' });
 
         message = `成功更新 ${result.count} 个商品状态为 ${data.status}`;
         break;
@@ -177,7 +194,9 @@ export async function POST(request: NextRequest) {
       },
     });
   } catch (error) {
-    console.error('批量操作失败:', error);
+    const failure = operationFailure(error);
+    if (failure) return failure;
+    if (error instanceof SyntaxError) return Response.json({ error: 'INVALID_FILE' }, { status: 400 });
 
     if (error instanceof z.ZodError) {
       return NextResponse.json(

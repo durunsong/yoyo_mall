@@ -1159,3 +1159,17 @@ model SearchPromptConfig {
 
   @@map("search_prompt_configs")
 }
+
+model CatalogTransfer {
+  operator  String
+  batch     String
+  key       String
+  digest    String
+  productId String?
+  created   Boolean
+  updatedAt DateTime @updatedAt
+
+  @@id([operator, batch, key])
+  @@index([productId])
+  @@map("catalog_transfers")
+}

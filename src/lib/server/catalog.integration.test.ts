@@ -599,3 +599,151 @@ suite('managed SKU operations', () => {
     expect(await getProductDetail(old.id)).toBeNull();
   });
 });
+
+suite('catalog transfer on a disposable catalog', () => {
+  beforeAll(() => {
+    const u = new URL(process.env.DATABASE_URL!);
+    if (u.hostname !== '127.0.0.1' || u.pathname !== '/yoyo_catalog_test')
+      throw Error('Test DB only');
+  });
+  afterAll(() => prisma.$disconnect());
+  it('round-trips localized SKU prices, rolls back one failed product and replays only unfinished work', async () => {
+    const { exportRows, transfer } = await import('./catalog-transfer');
+    const key = randomUUID();
+    const market = await prisma.marketConfig.create({
+      data: {
+        countryCode: 'XZ',
+        countryName: 'test',
+        taxRate: 0,
+        dutyRate: 0,
+        insuranceRate: 0,
+        quoteTtlSeconds: 300,
+        shippingZones: { create: { code: key, name: key, baseFee: 0 } },
+      },
+    });
+    const p = await prisma.product.create({
+      data: {
+        sku: key,
+        slug: key,
+        name: '盘',
+        description: 'keep',
+        price: 17,
+        category: { create: { name: key, slug: key } },
+        images: { create: { url: 'https://example.invalid/test.png' } },
+        variants: {
+          create: ['A', 'B'].map(name => ({
+            name,
+            sku: key + name,
+            price: 12,
+            inventory: { create: { quantity: 5, reservedQuantity: 2 } },
+          })),
+        },
+      },
+      include: { variants: true, images: true },
+    });
+    const v = p.variants[0];
+    await prisma.productVariant.update({
+      where: { id: v.id },
+      data: { imageId: p.images[0].id },
+    });
+    await prisma.catalogTranslation.create({
+      data: {
+        resource: 'variant:' + v.id,
+        field: 'name',
+        locale: 'zh-CN',
+        text: '红色',
+        published: true,
+        sourceVersion: 'old',
+      },
+    });
+    const unit = 'variant:' + v.id;
+    await prisma.marketPrice.create({
+      data: {
+        unit,
+        marketId: market.id,
+        currency: 'USD',
+        revision: 1,
+        enabled: true,
+        price: 10,
+        operator: 'seed',
+      },
+    });
+    const file = await exportRows([p.id]);
+    const r = file.rows[0];
+    r.description = '';
+    r.prices[0].price = '11';
+    const copy = {
+      ...r,
+      key: key + '2',
+      operation: 'create' as const,
+      sku: key + 'COPY',
+      variants: r.variants.map(a => ({ ...a, sku: a.sku + 'COPY' })),
+    };
+    file.rows.push(copy);
+    const run = (confirm: boolean) => transfer(file, 'op', confirm);
+    expect((await run(true))[0].error).toBe('preview');
+    expect((await run(false)).map(a => a.status)).toEqual(['update', 'create']);
+    await prisma.product.update({
+      where: { id: p.id },
+      data: { name: 'changed' },
+    });
+    expect((await run(true)).map(a => a.status)).toEqual(['error', 'saved']);
+    expect(
+      (await prisma.marketPrice.findFirstOrThrow({ where: { unit } })).revision,
+    ).toBe(1);
+    const fresh = (await exportRows([p.id])).rows[0];
+    fresh.prices[0].price = '11';
+    fresh.description = '';
+    file.rows[0] = fresh;
+    expect((await run(false)).map(a => a.status)).toEqual([
+      'update',
+      'replayed',
+    ]);
+    // Make the last statement fail *after* price and product writes in this disposable clone.
+    await prisma.$executeRaw`ALTER TABLE catalog_transfers ADD CONSTRAINT simulated_outage CHECK ("productId" IS NULL) NOT VALID`;
+    try {
+      expect((await run(true)).map(a => a.status)).toEqual([
+        'error',
+        'replayed',
+      ]);
+      expect((await exportRows([p.id])).rows[0].revision).toBe(fresh.revision);
+    } finally {
+      await prisma.$executeRaw`ALTER TABLE catalog_transfers DROP CONSTRAINT simulated_outage`;
+    }
+    expect((await run(true)).map(a => a.status)).toEqual(['saved', 'replayed']);
+    expect((await run(true)).map(a => a.status)).toEqual([
+      'replayed',
+      'replayed',
+    ]);
+    const result = (await exportRows([p.id])).rows[0];
+    expect(result).toMatchObject({
+      description: 'keep',
+      name: 'changed',
+      translations: [{ text: '红色' }],
+      prices: [{ unit, price: '11', currency: 'USD' }],
+    });
+    const clone = await prisma.product.findUniqueOrThrow({
+      where: { sku: copy.sku },
+      include: { variants: { include: { inventory: true } }, images: true },
+    });
+    expect(clone.status).toBe('DRAFT');
+    expect(clone.variants).toHaveLength(2);
+    expect(
+      clone.variants.every(
+        a => a.inventory?.quantity === 0 && a.inventory.reservedQuantity === 0,
+      ),
+    ).toBe(true);
+    expect(clone.variants.find(a => a.imageId)?.imageId).toBe(
+      clone.images[0].id,
+    );
+    const bad = await exportRows([p.id]);
+    bad.rows[0].name = 'partial';
+    bad.rows[0].prices[0].marketId = 'missing';
+    expect((await transfer(bad, 'op', false))[0].error).toBe(
+      'prices.0.marketId',
+    );
+    expect(
+      (await prisma.product.findUniqueOrThrow({ where: { id: p.id } })).name,
+    ).toBe('changed');
+  });
+});

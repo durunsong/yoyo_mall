@@ -65,6 +65,7 @@ import { SkuEditor, draftFields, openDraft, type EditorData } from './sku-editor
 import { MarketPriceEditor } from './market-price-editor';
 import { CatalogEditor } from './catalog-editor';
 import { ImageUpload } from '@/components/admin/image-upload';
+import { CatalogTransfer } from './catalog-transfer';
 import { BulkActions } from '@/components/admin/bulk-actions';
 import { PaginationControls } from '@/components/ui/pagination-controls';
 import { ProductsPageSkeleton } from '@/components/admin/admin-skeleton';
@@ -277,9 +278,9 @@ function ProductList({ id }: { id: string }) {
   }, []);
 
   // 获取商品列表
-  const fetchProducts = async () => {
+  const fetchProducts = async (background = false) => {
     try {
-      setLoading(true);
+      if (!background) setLoading(true);
       const payload = await requestJson<ApiResponse<Product[]>>(
         `/api/products?limit=100&scope=admin${id ? `&id=${encodeURIComponent(id)}` : ''}`,
         { cache: 'no-store' },
@@ -1401,6 +1402,7 @@ function ProductList({ id }: { id: string }) {
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-2">
+              <CatalogTransfer ids={selectedProducts} reload={() => fetchProducts(true)} />
               <Button variant="outline" onClick={handleOpenCreateCategory}>
                 <Plus className="mr-2 h-4 w-4" />
                 新增分类
@@ -1567,6 +1569,7 @@ function ProductList({ id }: { id: string }) {
                         <TableRow key={product.id}>
                         <TableCell>
                           <Checkbox
+                            aria-label={`选择商品 ${product.name}`}
                             checked={selectedProducts.includes(product.id)}
                             onCheckedChange={() => toggleProductSelection(product.id)}
                           />

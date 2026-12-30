@@ -1,3 +1,4 @@
+import { verifyDraft } from '@/lib/server/catalog-transfer';
 import { isAdmin } from '@/lib/authz';
 import { operations, operationFailure, writeOptions, saveQuantity, forSale } from '@/lib/server/product-operations';
 import { catalogScope, projectRows } from '@/lib/server/catalog-prices';
@@ -290,6 +291,7 @@ async function updateProduct(
       }
       if (variants) await writeOptions(tx, product, variants);
       else if (rest.sku && await tx.productVariant.findFirst({ where: { sku: product.sku } })) throw Error('SKU');
+      if (rest.status === 'PUBLISHED' && existingProduct.status !== 'PUBLISHED') await verifyDraft(tx, id);
     }, { isolationLevel: 'Serializable' });
 
     const product = await prisma.product.findUnique({
