@@ -78,7 +78,20 @@ async function handle(request: Request, write: boolean) {
             allowed.delete(key);
             const identity = { resource, field, locale };
             if (!text) {
-              await tx.catalogTranslation.deleteMany({ where: identity });
+              // Clearing the last managed name must not restore legacy bilingual indexing.
+              if (field === 'name' && /^(product|category):/.test(resource)) {
+                await tx.catalogTranslation.updateMany({
+                  where: identity,
+                  data: {
+                    text: '',
+                    published: false,
+                    source: false,
+                    sourceVersion: version(current.original),
+                  },
+                });
+              } else {
+                await tx.catalogTranslation.deleteMany({ where: identity });
+              }
             } else {
               const values = {
                 text,

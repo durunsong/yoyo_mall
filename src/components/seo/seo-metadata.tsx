@@ -1,5 +1,5 @@
-import type { Locale } from '@/lib/i18n/locale';
-import { siteOrigin, productUrl } from '@/lib/site-url';
+import { catalogPath, type Locale } from '@/lib/i18n/locale';
+import { siteOrigin, languageLinks } from '@/lib/site-url';
 /**
  * SEO 元数据组件
  * 用于设置页面的 SEO 信息
@@ -29,7 +29,7 @@ export function generateSEOMetadata({
 }: SEOMetadataProps): Metadata {
   const siteName = 'Yobuy';
   const baseUrl = siteOrigin();
-  
+
   const fullTitle = title.includes(siteName) ? title : `${title} - ${siteName}`;
   const url = canonicalUrl || baseUrl;
   const imageUrl = ogImage ? new URL(ogImage, baseUrl).href : undefined;
@@ -38,7 +38,7 @@ export function generateSEOMetadata({
     title: fullTitle,
     description,
     keywords: keywords.join(', '),
-    
+
     // Open Graph
     openGraph: {
       title: fullTitle,
@@ -98,10 +98,47 @@ export function generateSEOMetadata({
 /**
  * 商品 SEO 元数据
  */
+export function localizedSEO(input: {
+  title: string;
+  description: string;
+  image?: string;
+  locale: Locale;
+  locales: Locale[];
+  path: (locale: Locale) => string;
+  noindex?: boolean;
+}): Metadata {
+  const { title, description, image, locale, locales, path } = input;
+  const languages = languageLinks(locales, path);
+  const canonical = languages[locale] ?? Object.values(languages)[0];
+  const hidden = input.noindex || !languages[locale];
+  const images = image
+    ? [{ url: new URL(image, siteOrigin()).href, alt: title }]
+    : [];
+  return {
+    title,
+    description,
+    alternates: { canonical, languages },
+    openGraph: {
+      title,
+      description,
+      images,
+      url: canonical,
+      type: 'website',
+      locale: locale.replace('-', '_'),
+    },
+    twitter: { card: 'summary_large_image', title, description, images },
+    robots: { index: !hidden, follow: !hidden },
+  };
+}
+
 export function generateProductSEO(product: {
   metaTitle?: string | null;
   metaDesc?: string | null;
   id: string;
+  slug?: string;
+  locales: Locale[];
+  marketKey?: string;
+  noindex?: boolean;
   name: string;
   description: string;
   price: number | null;
@@ -110,27 +147,37 @@ export function generateProductSEO(product: {
   locale: Locale;
   inStock: boolean;
 }): Metadata {
-  const { id, locale, name, currency, price } = product;
-  const title = product.metaTitle || (locale === 'zh-CN' ? `${name} · 商品详情` : `${name} · Product details`);
-  const canonical = productUrl(id, locale);
-  const base = generateSEOMetadata({
-    title, canonicalUrl: canonical, ogImage: product.images[0],
-    description: product.metaDesc || product.description || (price === null ? title : `${title} · ${currency} ${price}`),
+  const { locale, locales, name, currency } = product;
+  const hidden =
+    !!product.marketKey || product.noindex || !locales.includes(locale);
+  const price = hidden ? null : product.price;
+  const title =
+    product.metaTitle ||
+    (locale === 'zh-CN' ? `${name} · 商品详情` : `${name} · Product details`);
+  const base = localizedSEO({
+    title,
+    locale,
+    locales,
+    noindex: hidden,
+    path: lang => catalogPath(lang, 'products', product),
+    image: product.images[0],
+    description:
+      product.metaDesc ||
+      product.description ||
+      (price === null ? title : `${title} · ${currency} ${price}`),
   });
   return {
     ...base,
-    title,
-    openGraph: { ...base.openGraph, locale: locale.replace('-', '_') },
-    alternates: { canonical, languages: {
-      'zh-CN': productUrl(id, 'zh-CN'), 'en-US': productUrl(id, 'en-US'),
-    } },
-    other: {
-      ...(price !== null && {
-        'product:price:amount': price.toString(),
-        'product:price:currency': currency,
-      }),
-      'product:availability': product.inStock ? 'in stock' : 'out of stock',
-    },
+    other:
+      price === null
+        ? {}
+        : {
+            'product:price:amount': price.toString(),
+            'product:price:currency': currency,
+            'product:availability': product.inStock
+              ? 'in stock'
+              : 'out of stock',
+          },
   };
 }
 
@@ -171,17 +218,7 @@ export function generateArticleSEO(article: {
  */
 export const defaultSEOConfig = {
   title: 'Yobuy - 跨境电商独立站',
-  description: '专业的跨境电商平台，提供优质商品和完善的购物体验。支持多语言、多币种、多种支付方式。',
-  keywords: [
-    '跨境电商',
-    '在线购物',
-    '独立站',
-    '电商平台',
-    '国际购物',
-    'Yobuy',
-  ],
+  description:
+    '专业的跨境电商平台，提供优质商品和完善的购物体验。支持多语言、多币种、多种支付方式。',
+  keywords: ['跨境电商', '在线购物', '独立站', '电商平台', '国际购物', 'Yobuy'],
 };
-
-
-
-

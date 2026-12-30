@@ -238,7 +238,7 @@ export function ProductsPageClient({
   return (
     <div className="container mx-auto px-4 py-8" aria-busy={isPending}>
       <div className="mb-6">
-        <h1 className="mb-2 text-3xl font-bold text-gray-900">{t('productList')}</h1>
+        <h1 className="mb-2 text-3xl font-bold text-gray-900">{categories.find(c=>c.id===initialQuery.category || c.slug===initialQuery.category)?.name ?? t('productList')}</h1>
         <p className="text-gray-600">{t('discoverProducts')}</p>
       </div>
 

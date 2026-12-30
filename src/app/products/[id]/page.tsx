@@ -1,3 +1,5 @@
+import { productLanguages } from '@/lib/server/public-index';
+import { isCheckoutAmount } from '@/lib/payments/stripe-transition';
 import { headers } from 'next/headers';
 import { catalogPath } from '@/lib/i18n/locale';
 import { storefrontLocale } from '@/lib/server/storefront-locale';
@@ -14,22 +16,53 @@ import { auth } from '@/lib/auth';
 
 interface ProductDetailPageProps {
   params: Promise<{ id: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
 }
 
 export const dynamic = 'force-dynamic';
 
-const readProduct = cache(async (id:string) => {
+const readProduct = cache(async (id: string) => {
   const resource = (await headers()).get('x-storefront-resource');
   return getProductDetail(resource ? decodeURIComponent(resource) : id);
 });
 
-export async function generateMetadata({ params }: ProductDetailPageProps) {
+async function shareState(
+  product: NonNullable<Awaited<ReturnType<typeof readProduct>>>,
+  searchParams: ProductDetailPageProps['searchParams'],
+) {
+  const [params, locale, locales] = await Promise.all([
+    searchParams,
+    storefrontLocale(),
+    productLanguages(product.id),
+  ]);
+  const noindex =
+    !!product.marketKey ||
+    !locales.includes(locale) ||
+    Object.keys(params).some(k => !['lang', 'tab', 'variant'].includes(k));
+  const validPrice = (price: number | null) =>
+    price !== null && price > 0 && isCheckoutAmount(price, product.currency);
+  const variants = product.variants.filter(v => validPrice(v.price));
+  const price =
+    noindex || !validPrice(product.price)
+      ? null
+      : product.requiresVariant
+        ? variants.length
+          ? Math.min(...variants.map(v => v.price))
+          : null
+        : product.price;
+  return { noindex, locale, locales, price, variants };
+}
+
+export async function generateMetadata({
+  params,
+  searchParams,
+}: ProductDetailPageProps) {
   const { id } = await params;
   const product = await readProduct(id);
   if (!product) notFound();
   return generateProductSEO({
     ...product,
-    locale: await storefrontLocale(),
+    ...(await shareState(product, searchParams)),
     images: product.images.map(image => image.url),
     description: product.shortDesc || product.description || '',
   });
@@ -37,6 +70,7 @@ export async function generateMetadata({ params }: ProductDetailPageProps) {
 
 export default async function ProductDetailPage({
   params,
+  searchParams,
 }: ProductDetailPageProps) {
   const { id } = await params;
   const product = await readProduct(id);
@@ -45,8 +79,12 @@ export default async function ProductDetailPage({
     notFound();
   }
 
-  const [settings, session, copy] = await Promise.all([getSystemSettings(), auth(), campaignCopies(['detail'])]);
-  const locale = await storefrontLocale();
+  const [settings, session, copy] = await Promise.all([
+    getSystemSettings(),
+    auth(),
+    campaignCopies(['detail']),
+  ]);
+  const { locale, price, variants } = await shareState(product, searchParams);
   const translations = await getDictionaries(locale, ['product', 'common']);
 
   const relatedProducts =
@@ -75,9 +113,12 @@ export default async function ProductDetailPage({
     sku: product.sku,
     description: product.shortDesc || product.description || undefined,
     image: product.images.map(image => new URL(image.url, siteOrigin()).href),
-    offers: product.price === null ? undefined : product.requiresVariant
-      ? product.variants.map(offer)
-      : offer({ sku: product.sku, price: product.price, inStock: product.inStock }),
+    offers:
+      price === null
+        ? undefined
+        : product.requiresVariant
+          ? variants.map(offer)
+          : offer({ sku: product.sku, price, inStock: product.inStock }),
   };
   return (
     <>

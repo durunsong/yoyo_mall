@@ -3,6 +3,11 @@ import { switchTarget } from '@/lib/i18n/locale';
 import robots from '@/app/robots';
 import sitemap from '@/app/sitemap';
 import { prisma } from '@/lib/prisma';
+jest.mock('@/lib/server/public-index', () => ({
+  siteLanguages: async () => ['zh-CN', 'en-US'],
+  articleLanguages: async () => new Map(),
+  catalogLanguages: async () => () => [],
+}));
 jest.mock('@/lib/prisma', () => ({
   prisma: {
     product: { findMany: jest.fn() },
@@ -12,6 +17,7 @@ jest.mock('@/lib/prisma', () => ({
 test('canonical, locale and availability match the selected public product', () => {
   const meta = generateProductSEO({
     id: 'old',
+    locales: ['en-US', 'zh-CN'],
     name: 'Bag',
     description: 'Bag',
     currency: 'EUR',
@@ -21,7 +27,7 @@ test('canonical, locale and availability match the selected public product', () 
     locale: 'en-US',
   });
   expect(meta.alternates?.canonical).toEqual(
-    expect.stringMatching(/\/products\/old\?lang=en-US$/),
+    expect.stringMatching(/\/en-US\/products\/old$/),
   );
   expect(meta.other?.['product:availability']).toBe('out of stock');
   expect(meta.openGraph?.locale).toBe('en_US');
@@ -38,7 +44,12 @@ test('only active categories and published products join public sitemap', async 
     expect.objectContaining({ where: { isActive: true } }),
   );
   expect(prisma.product.findMany).toHaveBeenCalledWith(
-    expect.objectContaining({ where: { status: 'PUBLISHED' } }),
+    expect.objectContaining({
+      where: expect.objectContaining({
+        status: 'PUBLISHED',
+        category: { isActive: true },
+      }),
+    }),
   );
   expect(JSON.stringify(robots().rules)).toContain('/payment');
 });

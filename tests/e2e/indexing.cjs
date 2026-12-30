@@ -56,6 +56,7 @@ const base = 'http://127.0.0.1:35016';
       '/checkout',
       '/payment',
       c.id,
+      c.slug,
       c.categoryId,
     ])
       assert.ok(!xml.includes(text));
@@ -69,18 +70,20 @@ const base = 'http://127.0.0.1:35016';
     for (const lang of ['zh-CN', 'en-US']) {
       for (const item of [a, b]) {
         const path = '/products/' + item.id + '?lang=' + lang;
-        assert.ok(urls.includes(base + path));
+        const canonical = `${base}/${lang}/products/${item.slug}`;
+        assert.ok(urls.includes(canonical));
+        assert.ok(!urls.includes(base + path));
         assert.equal((await go(path + '&tab=reviews')).status(), 200);
         // Next streams tags for browsers; link unfurlers must receive a complete head.
         const response = await ctx.request.get(path, {
           headers: { 'user-agent': 'facebookexternalhit/1.1' },
         });
         const head = (await response.text()).split('</head>')[0];
-        assert.ok(head.includes(`rel="canonical" href="${base + path}"`));
+        assert.ok(head.includes(`rel="canonical" href="${canonical}"`));
         assert.ok(head.includes(item.name));
         assert.ok(head.includes('property="og:image"'));
         const attr = (selector, key) => p.locator(selector).getAttribute(key);
-        assert.equal(await attr('link[rel=canonical]', 'href'), base + path);
+        assert.equal(await attr('link[rel=canonical]', 'href'), canonical);
         assert.equal(await p.locator('html').getAttribute('lang'), lang);
         assert.ok((await p.title()).includes(item.name));
         assert.ok(
@@ -95,7 +98,7 @@ const base = 'http://127.0.0.1:35016';
         for (const locale of ['zh-CN', 'en-US'])
           assert.equal(
             await attr(`link[hreflang="${locale}"]`, 'href'),
-            base + '/products/' + item.id + '?lang=' + locale,
+            `${base}/${locale}/products/${item.slug}`,
           );
         await p
           .getByRole('heading', { name: item.name, exact: true })
@@ -134,6 +137,7 @@ const base = 'http://127.0.0.1:35016';
           await tx.$executeRaw`LOCK TABLE products IN ACCESS EXCLUSIVE MODE`;
           const failed = await go(path);
           assert.equal(failed.status(), 503);
+          assert.equal(failed.headers()['x-robots-tag'], 'noindex');
           assert.match(failed.headers()['cache-control'], /no-store/);
           assert.equal(
             await p.locator('script[type="application/ld+json"]').count(),
@@ -154,7 +158,8 @@ const base = 'http://127.0.0.1:35016';
         'historic ID, head, prices, stock, 404 vs 503 → retry OK',
       );
     }
-    await require('./catalog-links.cjs')(prisma,base,browser);
+    await require('./localized-index.cjs')(prisma, base, browser);
+    await require('./catalog-links.cjs')(prisma, base, browser);
   } finally {
     await browser.close();
   }

@@ -11,8 +11,13 @@ import { isAdmin } from '@/lib/admin-access';
 
 export async function proxy(request: NextRequest) {
   const { pathname, searchParams } = request.nextUrl;
+  const privatePage =
+    /^\/(account|checkout|cart|payment|orders|wishlist|admin)(?:\/|$)/.test(
+      pathname,
+    );
+  if (privatePage && !pathname.startsWith('/admin')) return hiddenPage(request);
   const route =
-    /^\/(?:(en-US|zh-CN)\/)?(products|categories)(?:\/([^/]+))?$/.exec(
+    /^\/(?:(en-US|zh-CN)\/)?(products|categories|pages)(?:\/([^/]+))?$/.exec(
       pathname,
     );
   const home = pathname.slice(1);
@@ -67,6 +72,7 @@ export async function proxy(request: NextRequest) {
       forwarded.delete('x-storefront-resource');
       if (isLocale(requested)) forwarded.set('x-storefront-home', effective);
       const init = { request: { headers: forwarded } };
+      if (route?.[2] === 'pages') return NextResponse.next(init);
       if (route) {
         const kind = route[2] === 'products' ? 'products' : 'categories';
         if (route[3]) {
@@ -176,11 +182,21 @@ export async function proxy(request: NextRequest) {
     return NextResponse.rewrite(url);
   }
 
-  return NextResponse.next();
+  return isAdminPage ? hiddenPage(request) : NextResponse.next();
+}
+
+function hiddenPage(request: NextRequest) {
+  const headers = new Headers(request.headers);
+  headers.set('x-private-page', '1');
+  const result = NextResponse.next({ request: { headers } });
+  result.headers.set('X-Robots-Tag', 'noindex, nofollow');
+  return result;
 }
 
 export const config = {
   matcher: [
+    '/:locale(en-US|zh-CN)/pages/:slug',
+    '/:section(account|checkout|cart|payment|orders|wishlist)/:path*',
     '/products/:id?',
     '/categories/:id?',
     '/:locale(en-US|zh-CN)/products/:id?',

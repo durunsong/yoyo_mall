@@ -46,8 +46,13 @@ const base = 'http://localhost:35006';
       countryCode: 'US',
       countryName: 'Test',
       currency: 'USD',
-      taxRate: 0, dutyRate: 0, insuranceRate: 0, quoteTtlSeconds: 300,
-      shippingZones: { create: { code: randomUUID(), name: 'Local test', baseFee: 0 } },
+      taxRate: 0,
+      dutyRate: 0,
+      insuranceRate: 0,
+      quoteTtlSeconds: 300,
+      shippingZones: {
+        create: { code: randomUUID(), name: 'Local test', baseFee: 0 },
+      },
     },
   });
   const product = '/products/' + id;
@@ -72,8 +77,16 @@ const base = 'http://localhost:35006';
     await a.waitForFunction(
       title => document.title.includes(title),
       new URL(a.url()).pathname.includes('/products/')
-        ? locale === 'en-US' ? 'Product details' : '商品详情'
-        : locale === 'en-US' ? 'Online Store' : '跨境电商',
+        ? locale === 'en-US'
+          ? 'Product details'
+          : '商品详情'
+        : new URL(a.url()).pathname.endsWith('/products')
+          ? locale === 'en-US'
+            ? 'Product List'
+            : '商品列表'
+          : locale === 'en-US'
+            ? 'Online Store'
+            : '跨境电商',
     );
     assert.doesNotMatch(
       await a.locator('body').innerText(),
@@ -122,12 +135,16 @@ const base = 'http://localhost:35006';
     await selected.click();
     await a.waitForURL(base + translated);
     await lang('zh-CN');
-    await a.getByText('请在结算时根据收货地址确认运费。').waitFor();
+    await a
+      .getByRole('main')
+      .getByText('请在结算时根据收货地址确认运费。')
+      .waitFor();
     await a.getByRole('tab', { name: /评价/ }).click();
     await a.getByText('该商品暂无评价', { exact: true }).waitFor();
     await change('en-US');
     await a.getByText('No reviews yet', { exact: true }).waitFor();
     await a
+      .getByRole('main')
       .getByText('Check shipping costs for your address at checkout.')
       .waitFor();
     const added = a.waitForResponse(

@@ -1,3 +1,7 @@
+import { cache } from 'react';
+import { localizedSEO } from '@/components/seo/seo-metadata';
+import { siteLanguages } from '@/lib/server/public-index';
+import { storedMarket } from '@/lib/server/shopping-preferences';
 import { catalogPath } from '@/lib/i18n/locale';
 import { storefrontLocale } from '@/lib/server/storefront-locale';
 import Link from 'next/link';
@@ -10,17 +14,39 @@ import { createTranslator } from '@/lib/i18n/dictionary';
 
 export const dynamic = 'force-dynamic';
 
-export default async function CategoriesPage() {
+const load = cache(async () => {
   const categories = await getActiveCategories().catch(() => null);
   const locale = await storefrontLocale();
   const dictionaries = await getDictionaries(locale, ['common']);
+  return { categories, locale, dictionaries };
+});
+export async function generateMetadata({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, unknown>>;
+}) {
+  const { locale, dictionaries, categories } = await load();
   const t = createTranslator(dictionaries.common);
-
+  return localizedSEO({
+    locale,
+    locales: await siteLanguages(),
+    path: l => catalogPath(l, 'categories'),
+    title: t('categoriesDescription'),
+    description: t('categoriesSubtitle') || t('categoriesDescription'),
+    noindex:
+      !categories ||
+      !!(await storedMarket()) ||
+      Object.keys(await searchParams).length > 0,
+  });
+}
+export default async function CategoriesPage() {
+  const { locale, dictionaries, categories } = await load();
+  const t = createTranslator(dictionaries.common);
   return (
     <div className="min-h-screen bg-gray-50">
       <div className="container mx-auto px-4 py-8">
         <div className="mb-8">
-          <p className="text-sm uppercase tracking-widest text-blue-600">
+          <p className="text-sm tracking-widest text-blue-600 uppercase">
             {t('categoryHeading')}
           </p>
           <h1 className="mb-3 text-3xl font-bold text-gray-900">
@@ -31,10 +57,19 @@ export default async function CategoriesPage() {
           </p>
         </div>
 
-        {!categories ? <p role="alert"><Link href={catalogPath(locale, 'categories')} prefetch={false}>{t('catalogRetry')}</Link></p> : categories.length > 0 ? (
+        {!categories ? (
+          <p role="alert">
+            <Link href={catalogPath(locale, 'categories')} prefetch={false}>
+              {t('catalogRetry')}
+            </Link>
+          </p>
+        ) : categories.length > 0 ? (
           <div className="grid gap-6 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
-            {categories.map((category) => (
-              <Link key={category.id} href={catalogPath(locale, 'categories', category)}>
+            {categories.map(category => (
+              <Link
+                key={category.id}
+                href={catalogPath(locale, 'categories', category)}
+              >
                 <Card className="group h-full transition-shadow hover:shadow-lg">
                   <CardContent className="flex h-full flex-col p-6">
                     <div className="mb-4 flex h-16 w-16 items-center justify-center rounded-lg bg-blue-100 text-blue-600 transition-colors group-hover:bg-blue-600 group-hover:text-white">
@@ -49,7 +84,9 @@ export default async function CategoriesPage() {
                       </p>
                     )}
                     <Badge variant="secondary" className="mt-auto w-max">
-                      {t('productsCount', { count: category.productCount ?? 0 })}
+                      {t('productsCount', {
+                        count: category.productCount ?? 0,
+                      })}
                     </Badge>
                   </CardContent>
                 </Card>
@@ -64,14 +101,10 @@ export default async function CategoriesPage() {
             <h3 className="mb-2 text-lg font-semibold text-gray-900">
               {t('categoriesEmptyTitle')}
             </h3>
-            <p className="text-gray-600">
-              {t('categoriesEmptyDescription')}
-            </p>
+            <p className="text-gray-600">{t('categoriesEmptyDescription')}</p>
           </div>
         )}
       </div>
     </div>
   );
 }
-
-

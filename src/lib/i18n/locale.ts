@@ -15,8 +15,8 @@ export function resolveLocale(
 }
 export function switchTarget(path: string, query: string, next: Locale) {
   if (
-    /^\/(en-US|zh-CN)\/(products|categories)(?:\/|$)/.test(path) ||
-    (/^\/(products|categories)(?:\/|$)/.test(path) &&
+    /^\/(en-US|zh-CN)\/(products|categories|pages)(?:\/|$)/.test(path) ||
+    (/^\/(products|categories|pages)(?:\/|$)/.test(path) &&
       new URLSearchParams(query).has('lang'))
   ) {
     const params = new URLSearchParams(query);
@@ -44,7 +44,7 @@ export function catalogPath(
 
 export function localLink(locale: Locale, href: string) {
   if (href === '/') return `/${locale}`;
-  return /^\/(products|categories)(?:[/?#]|$)/.test(href)
+  return /^\/(products|categories|pages)(?:[/?#]|$)/.test(href)
     ? `/${locale}${href}`
     : href;
 }

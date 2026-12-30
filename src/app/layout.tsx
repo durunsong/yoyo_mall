@@ -1,3 +1,4 @@
+import { headers } from 'next/headers';
 import { campaignCopies } from '@/lib/server/campaign';
 import { shoppingPreferences } from '@/lib/server/shopping-preferences';
 import { PromptProvider } from '@/components/products/search-prompts';
@@ -19,6 +20,7 @@ import { ConditionalLayout } from '@/components/layout/conditional-layout';
 export async function generateMetadata(): Promise<Metadata> {
   const locale = await storefrontLocale();
   const { descriptions, names, siteName } = await storefrontSettings();
+  const privatePage = (await headers()).has('x-private-page');
   const brand = names?.[locale] || siteName;
   const title = `${brand} - ${locale === 'zh-CN' ? '跨境电商购物平台' : 'Online Store'}`;
   const description = descriptions
@@ -53,7 +55,7 @@ export async function generateMetadata(): Promise<Metadata> {
       shortcut: '/icons/web-icon.svg',
       apple: '/icons/web-icon.svg',
     },
-    robots: {
+    robots: privatePage ? { index: false, follow: false } : {
       index: true,
       follow: true,
       googleBot: {

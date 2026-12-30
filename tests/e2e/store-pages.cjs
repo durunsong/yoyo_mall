@@ -54,16 +54,14 @@ module.exports = async (db, a, page) => {
       r => r.fulfill({ json: { success: true, urls: [copy.image] } }),
       { times: 1 },
     );
-    await form
-      .locator('input[type=file]')
-      .setInputFiles({
-        name: 'size.png',
-        mimeType: 'image/png',
-        buffer: Buffer.from(
-          'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=',
-          'base64',
-        ),
-      });
+    await form.locator('input[type=file]').setInputFiles({
+      name: 'size.png',
+      mimeType: 'image/png',
+      buffer: Buffer.from(
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=',
+        'base64',
+      ),
+    });
     await form.getByLabel('移除图片 1').waitFor();
     await form.getByLabel('图片替代文本').fill(copy.alt);
   };
@@ -87,7 +85,10 @@ module.exports = async (db, a, page) => {
       .context()
       .addCookies([{ name: 'shopping', value: country + '.USD', url: origin }]);
     const loaded = page.waitForResponse(
-      r => r.url().endsWith('/api/footer-config') && r.status() === 200,
+      r =>
+        r.url().endsWith('/api/footer-config') &&
+        r.status() === 200 &&
+        r.request().headers().referer === origin + '/' + copy.locale,
     );
     await page.goto('/' + copy.locale);
     const links = (await (await loaded).json()).pages;
@@ -117,6 +118,13 @@ module.exports = async (db, a, page) => {
     await article.getByText(copy.body).waitFor();
     const image = article.getByAltText(copy.alt);
     assert.equal(await image.getAttribute('src'), copy.image);
+    await image.scrollIntoViewIfNeeded();
+    await page.waitForFunction(src => {
+      const img = document.querySelector('article img');
+      return (
+        img?.getAttribute('src') === src && img.complete && img.naturalWidth > 0
+      );
+    }, copy.image);
     assert.ok(
       await image.evaluate(async img => {
         await img.decode();
