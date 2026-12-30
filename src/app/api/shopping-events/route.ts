@@ -31,12 +31,12 @@ export async function POST(req: NextRequest) {
     const body = await req.json().catch(() => null);
     if (
       z
-        .object({ consent: z.literal(true) })
+        .object({ consent: z.literal(true), search: z.literal(true).optional() })
         .strict()
         .safeParse(body).success
     ) {
       const visit = await prisma.shoppingVisit.create({
-        data: { expiresAt: new Date(Date.now() + 86400000) },
+        data: { expiresAt: new Date(Date.now() + 86400000), searchConsent: body.search === true },
       });
       const res = response(204);
       res.cookies.set(cookie, visit.id, {
@@ -52,10 +52,16 @@ export async function POST(req: NextRequest) {
     if (
       !visitId ||
       !(await prisma.shoppingVisit.findFirst({
-        where: { id: visitId, expiresAt: { gt: new Date() } },
+        where: { id: visitId, expiresAt: { gt: new Date() },
+          ...(['search', 'result-click'].includes(body?.kind) ? { searchConsent: true } : {}),
+        },
       }))
     )
       return response(403);
+    if (body?.kind === 'search' || body?.kind === 'result-click') {
+      const { acceptSearch } = await import('@/lib/server/search-outcomes');
+      return response(await acceptSearch(visitId, body));
+    }
     const parsed = event.safeParse(body);
     if (!parsed.success) return response(400);
     const { action, ...row } = parsed.data;

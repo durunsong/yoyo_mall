@@ -22,6 +22,9 @@ suite('consent and event sink', () => {
         headers: { cookie, 'Content-Type': 'application/json' },
         body: JSON.stringify(body),
       });
+    process.env.SHOPPING_ANALYTICS = '0';
+    expect((await POST(request({ kind: 'search' }))).status).toBe(404);
+    process.env.SHOPPING_ANALYTICS = '1';
     const attempt = randomUUID();
     const data = {
       kind: 'checkout',

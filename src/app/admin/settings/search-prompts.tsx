@@ -1,5 +1,7 @@
 'use client';
 
+import { useSearchParams } from 'next/navigation';
+import { publicTerm } from '@/lib/products/search-outcomes';
 import { useEffect, useState } from 'react';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -26,6 +28,8 @@ const selectClass =
   'shop-field flex items-center justify-between h-10 w-full min-w-0 px-3';
 
 export function SearchPrompts() {
+  const params = useSearchParams();
+  const alias = publicTerm(params?.get('alias') ?? '');
   const [data, setData] = useState<Editor>();
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState('');
@@ -76,7 +80,10 @@ export function SearchPrompts() {
       ),
     });
   }
-  function add() {
+  function add(fromReport = false) {
+    const country = params?.get('market');
+    const term = fromReport ? (alias ?? '') : '';
+    const zh = params?.get('language') === 'zh-CN';
     patch({
       items: [
         ...config.items,
@@ -87,8 +94,12 @@ export function SearchPrompts() {
           enabled: true,
           zh: '',
           en: '',
-          zhAliases: '',
-          enAliases: '',
+          country:
+            fromReport && country && countries.includes(country)
+              ? country
+              : undefined,
+          zhAliases: zh ? term : '',
+          enAliases: zh ? '' : term,
         },
       ],
     });
@@ -118,7 +129,27 @@ export function SearchPrompts() {
     }
   }
   return (
-    <Card className="mt-6 p-5">
+    <Card id="search-prompts" className="mt-6 p-5">
+      {alias && (
+        <div className="flex flex-wrap items-center gap-3">
+          <span>
+            {alias} · {params?.get('market')} · {params?.get('language')}
+          </span>
+          <Button
+            type="button"
+            disabled={saving || config.items.length >= 30}
+            onClick={() => add(true)}
+          >
+            带入同义词
+          </Button>
+          <a
+            className="underline"
+            href={`/products?search=${encodeURIComponent(alias)}`}
+          >
+            重新搜索
+          </a>
+        </div>
+      )}
       <h2 className="text-lg font-semibold">搜索提示与热搜</h2>
       <p className="text-muted-foreground mt-1 mb-4 text-sm">
         顶栏和商品列表共用。提示留空时使用默认文案，缺少名称的语言不显示该项。
@@ -296,7 +327,7 @@ export function SearchPrompts() {
           <Button
             variant="outline"
             disabled={config.items.length >= 30}
-            onClick={add}
+            onClick={() => add()}
           >
             添加热搜
           </Button>

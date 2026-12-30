@@ -1076,6 +1076,8 @@ model ShoppingVisit {
   id String @id @default(uuid())
   expiresAt DateTime
   events ShoppingEvent[]
+  searchConsent Boolean @default(false)
+  searches SearchSubmission[]
   @@map("shopping_visits")
 }
 
@@ -1328,4 +1330,30 @@ model TranslationDecision {
   @@index([key, id])
   @@index([resource, action])
   @@map("translation_decisions")
+}
+
+model SearchSubmission {
+  key       String @id
+  visitId   String
+  visit     ShoppingVisit @relation(fields: [visitId], references: [id], onDelete: Cascade)
+  term      String
+  market    String
+  locale    String
+  hits      Int
+  shown     String[]
+  clicks    SearchClick[]
+  at        DateTime @default(now())
+  @@index([at])
+  @@index([visitId])
+  @@map("search_submissions")
+}
+
+model SearchClick {
+  key         String @id
+  submission  String
+  search      SearchSubmission @relation(fields: [submission], references: [key], onDelete: Cascade)
+  productId   String
+  at          DateTime @default(now())
+  @@index([submission])
+  @@map("search_clicks")
 }

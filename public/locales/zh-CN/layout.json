@@ -6,7 +6,7 @@
     "loadError": "加载公告失败"
   },
   "footer": {
-    "allowTracking": "允许在 24 小时内匿名统计购物、支付与退款",
+    "allowTracking": "允许在 24 小时内匿名统计购物、搜索、支付与退款",
     "stopTracking": "停止统计并删除本次访问记录",
     "trackingFailed": "未能保存偏好，请重试。",
     "newsletter": {

@@ -5,6 +5,7 @@
 
 'use client';
 
+import { submittedSearch } from '@/lib/products/search-tracking';
 import { useSearchPrompts } from './search-prompts';
 
 import { useStaticTranslations } from '@/hooks/use-i18n';
@@ -41,7 +42,9 @@ export default function ProductSearch({
       onSubmit={(event) => {
         event.preventDefault();
         const term = String(new FormData(event.currentTarget).get('search') ?? '');
-        router.push(buildProductSearchHref(term));
+        const href = buildProductSearchHref(term);
+        submittedSearch(term, href);
+        router.push(href);
         onSearch?.(term);
       }}
     >

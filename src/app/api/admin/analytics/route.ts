@@ -6,6 +6,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { queueWhere } from '@/lib/admin-navigation';
 import { isAdmin } from '@/lib/admin-access';
+import { searchReport } from '@/lib/server/search-outcomes';
 import { commerceReport } from '@/lib/server/commerce-report';
 import { auth } from '@/lib/auth';
 import { prisma } from '@/lib/prisma';
@@ -317,6 +318,7 @@ export async function GET(request: NextRequest) {
       success: true,
       data: {
         commerce,
+        search: await searchReport(from, to).catch(() => null),
         overview: {
           currency,
           totalOrders,

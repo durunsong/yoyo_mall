@@ -4,7 +4,8 @@ import { EmptyPicks, useSearchPrompts } from './search-prompts';
 
 import { ProductGridSkeleton } from '@/components/ui/skeleton';
 
-import { useEffect, useMemo, useState, useTransition } from 'react';
+import { completedSearch, submittedSearch } from '@/lib/products/search-tracking';
+import { useEffect, useRef, useMemo, useState, useTransition } from 'react';
 import { useRouter, useSearchParams, usePathname } from 'next/navigation';
 import { useStaticTranslations } from '@/hooks/use-i18n';
 import { useSession } from 'next-auth/react';
@@ -92,12 +93,28 @@ export function ProductsPageClient({
     });
   };
 
+  const resultClick = useRef<ReturnType<typeof completedSearch>>(undefined);
+  useEffect(() => {
+    resultClick.current = undefined;
+    const capture = () => {
+      const click = completedSearch(initialQuery, status === 'ready', initialPagination.total, initialProducts.map(p => p.id));
+      if (click) resultClick.current = click;
+    };
+    capture();
+    window.addEventListener('search-submitted', capture);
+    return () => window.removeEventListener('search-submitted', capture);
+  }, [initialQuery, status, initialPagination, initialProducts]);
+
   const handleSearchSubmit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setCurrentPage(1);
     const fields = new FormData(event.currentTarget);
     const price = (key: string) => fields.get(key) === '' ? null : Number(fields.get(key));
-    navigateWithQuery({ search: String(fields.get('search') ?? '').trim(), minPrice: price('minPrice'), maxPrice: price('maxPrice'), inStock: fields.has('inStock'), page: 1 });
+    const search = String(fields.get('search') ?? '').trim();
+    const overrides = { search, minPrice: price('minPrice'), maxPrice: price('maxPrice'), inStock: fields.has('inStock'), page: 1 };
+    const href = buildProductQueryString({ pathname, currentSearch: searchParams?.toString(), overrides });
+    submittedSearch(search, href);
+    startTransition(() => router.push(href));
   };
 
   const handleCategoryChange = (category: string) => {
@@ -322,6 +339,7 @@ export function ProductsPageClient({
               <ProductCard
                 key={product.id}
                 product={product}
+                onResultClick={() => resultClick.current?.(product.id)}
                 onAddToCart={handleAddToCart}
                 onAddToWishlist={handleToggleWishlist}
                 isWishlisted={wishlistStore.items.some((item) => item.productId === product.id)}

@@ -57,9 +57,11 @@ export function Footer({ brand = 'Yobuy', introduction }: { brand?: string; intr
       const result = await fetch('/api/shopping-events', {
         method: tracking ? 'DELETE' : 'POST', signal: AbortSignal.timeout(4000), referrerPolicy: 'no-referrer',
         headers: { 'Content-Type': 'application/json' },
-        body: tracking ? undefined : JSON.stringify({ consent: true }),
+        body: tracking ? undefined : JSON.stringify({ consent: true, search: true }),
       });
       if (!result.ok) throw Error();
+      if (tracking) sessionStorage.removeItem('search-opt-in');
+      else sessionStorage.setItem('search-opt-in', 'yes');
       if (tracking) sessionStorage.removeItem('shopping-opt-in');
       else sessionStorage.setItem('shopping-opt-in', String(Date.now() + 86400000));
       window.dispatchEvent(new Event('shopping-consent'));

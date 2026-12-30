@@ -34,6 +34,7 @@ interface ProductCardProps {
     currency: string;
     image?: string;
   }) => void | Promise<void>;
+  onResultClick?: () => void;
   onAddToWishlist?: (productId: string) => void;
   isWishlisted?: boolean;
   wishlistLoading?: boolean;
@@ -48,6 +49,7 @@ interface ProductCardProps {
 export default function ProductCard({
   product,
   onAddToCart,
+  onResultClick,
   onAddToWishlist,
   isWishlisted = false,
   wishlistLoading = false,
@@ -92,6 +94,7 @@ export default function ProductCard({
       >
         <div className={list ? 'relative w-2/5 max-w-52 shrink-0' : 'relative'}>
           <Link
+            onClick={onResultClick}
             href={`/products/${product.id}`}
             className="block"
             aria-label={product.name}
@@ -164,6 +167,7 @@ export default function ProductCard({
 
         <div className="flex min-w-0 flex-1 flex-col gap-1.5 p-3 sm:p-4">
           <Link
+            onClick={onResultClick}
             href={`/products/${product.id}`}
             className="text-foreground line-clamp-2 text-sm font-medium [overflow-wrap:anywhere] hover:underline sm:text-base"
           >
@@ -209,7 +213,7 @@ export default function ProductCard({
                 asChild
                 className="bg-muted text-foreground hover:bg-muted/70 h-auto min-h-10 max-w-full rounded-full px-3 text-xs whitespace-normal"
               >
-                <Link href={`/products/${product.id}#options`}>
+                <Link onClick={onResultClick} href={`/products/${product.id}#options`}>
                   {t('chooseVariant')}
                 </Link>
               </Button>
