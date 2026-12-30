@@ -1,4 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { orderFilters, queueWhere } from '@/lib/admin-navigation';
+import { isAdmin } from '@/lib/admin-access';
+import type { Prisma } from '@prisma/client';
 import { z } from 'zod';
 import { auth } from '@/lib/auth';
 import { prisma } from '@/lib/prisma';
@@ -6,17 +9,7 @@ import { prisma } from '@/lib/prisma';
 const querySchema = z.object({
   page: z.coerce.number().min(1).optional().default(1),
   limit: z.coerce.number().min(1).max(100).optional().default(20),
-  status: z
-    .enum([
-      'PENDING',
-      'CONFIRMED',
-      'PROCESSING',
-      'SHIPPED',
-      'DELIVERED',
-      'CANCELLED',
-      'REFUNDED',
-    ])
-    .optional(),
+  status: z.enum(orderFilters).optional(),
   search: z.string().optional(),
 });
 
@@ -26,7 +19,7 @@ export async function GET(request: NextRequest) {
 
     if (
       !session?.user?.id ||
-      !['ADMIN', 'SUPER_ADMIN'].includes(session.user.role ?? '')
+      !isAdmin(session.user.role)
     ) {
       return NextResponse.json(
         { success: false, error: 'UNAUTHORIZED', message: '需要管理员权限' },
@@ -42,11 +35,7 @@ export async function GET(request: NextRequest) {
       search: searchParams.get('search') || undefined,
     });
 
-    const where: any = {};
-
-    if (query.status) {
-      where.status = query.status;
-    }
+    const where: Prisma.OrderWhereInput = query.status ? queueWhere(query.status) : {};
 
     if (query.search) {
       where.OR = [
@@ -101,7 +90,7 @@ export async function GET(request: NextRequest) {
             },
           },
         },
-        orderBy: { createdAt: 'desc' },
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
         skip,
         take: query.limit,
       }),
@@ -136,7 +125,7 @@ export async function GET(request: NextRequest) {
         totalPages: Math.ceil(total / query.limit),
       },
       counts: {
-        total,
+        total: Object.values(counts).reduce((sum, count) => sum + count, 0),
         PENDING: counts.PENDING ?? 0,
         CONFIRMED: counts.CONFIRMED ?? 0,
         PROCESSING: counts.PROCESSING ?? 0,

@@ -5,6 +5,7 @@
 
 'use client';
 
+import { useSearchParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { UserManagementSkeleton } from '@/components/admin/admin-skeleton';
 import {
@@ -86,6 +87,11 @@ interface Pagination {
 }
 
 export default function UsersPage() {
+  const id = useSearchParams()?.get('id') || '';
+  return <UserList key={id} id={id} />;
+}
+
+function UserList({ id }: { id: string }) {
   const [users, setUsers] = useState<User[]>([]);
   const [loading, setLoading] = useState(true);
   const [pagination, setPagination] = useState<Pagination>({
@@ -140,6 +146,7 @@ export default function UsersPage() {
         limit: pagination.limit.toString(),
       });
 
+      if (id) params.set('id', id);
       if (search) params.append('search', search);
       if (roleFilter !== 'all') params.append('role', roleFilter);
       if (statusFilter !== 'all') params.append('status', statusFilter);

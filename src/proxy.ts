@@ -6,9 +6,7 @@ import { isLocale, resolveLocale } from '@/lib/i18n/locale';
 import { NextResponse, type NextRequest } from 'next/server';
 import { getToken } from 'next-auth/jwt';
 
-function isAdminRole(role?: string | null) {
-  return role === 'ADMIN' || role === 'SUPER_ADMIN';
-}
+import { isAdmin } from '@/lib/admin-access';
 
 export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
@@ -92,7 +90,7 @@ export async function proxy(request: NextRequest) {
   }
 
   const role = (token as unknown as { role?: string }).role;
-  if (!isAdminRole(role)) {
+  if (!isAdmin(role)) {
     if (isAdminApi) {
       return NextResponse.json({ error: 'FORBIDDEN' }, { status: 403 });
     }

@@ -135,6 +135,7 @@ export async function GET(request: NextRequest) {
 
       // 构建查询条件
       const where: Prisma.ProductWhereInput = {
+        ...(searchParams.get('id') ? { id: searchParams.get('id')! } : {}),
         AND: [
           // 搜索条件
           query.search ? {

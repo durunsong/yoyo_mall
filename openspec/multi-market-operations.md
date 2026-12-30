@@ -41,7 +41,7 @@
 
 | 编号 | 子 Issue | Change ID | 直接前置 | 接续 | PR |
 | --- | --- | --- | --- | --- | --- |
-| C1 | [#72 重组后台工作台与功能导航](https://github.com/durunsong/yoyo_mall/issues/72) | reorganize-admin-navigation | 无 | 验收 · 规格 · 任务 | 待关联 |
+| C1 | [#72 重组后台工作台与功能导航](https://github.com/durunsong/yoyo_mall/issues/72) | [reorganize-admin-navigation](changes/reorganize-admin-navigation/proposal.md) | 无 | [验收](changes/reorganize-admin-navigation/design.md) · [规格](changes/reorganize-admin-navigation/specs/admin-navigation/spec.md) · [任务](changes/reorganize-admin-navigation/tasks.md) | 待关联 |
 | C2 | [#73 补齐首页三类模块的前台展示](https://github.com/durunsong/yoyo_mall/issues/73) | render-merchandising-modules | A5、B5、C1 | 验收 · 规格 · 任务 | 待关联 |
 | C3 | [#74 按市场预览定时发布并恢复装修版本](https://github.com/durunsong/yoyo_mall/issues/74) | schedule-market-home-releases | C2、B4 | 验收 · 规格 · 任务 | 待关联 |
 | C4 | [#75 管理店铺导航自定义页面与本地化素材](https://github.com/durunsong/yoyo_mall/issues/75) | publish-localized-store-pages | C1、A6、B1 | 验收 · 规格 · 任务 | 待关联 |

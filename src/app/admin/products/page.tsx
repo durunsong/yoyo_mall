@@ -6,6 +6,8 @@
 
 'use client';
 
+import { useSearchParams } from 'next/navigation';
+import { useI18n } from '@/hooks/use-i18n';
 import { useEffect, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
 import {
@@ -166,6 +168,13 @@ interface ProductFormData {
 }
 
 export default function ProductsPage() {
+  const id = useSearchParams()?.get('id') || '';
+  return <ProductList key={id} id={id} />;
+}
+
+function ProductList({ id }: { id: string }) {
+  const translations = useSearchParams()?.get('view') === 'translations';
+  const { locale } = useI18n();
   const [products, setProducts] = useState<Product[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
   const [loading, setLoading] = useState(true);
@@ -265,7 +274,7 @@ export default function ProductsPage() {
     try {
       setLoading(true);
       const payload = await requestJson<ApiResponse<Product[]>>(
-        '/api/products?limit=100&scope=admin',
+        `/api/products?limit=100&scope=admin${id ? `&id=${encodeURIComponent(id)}` : ''}`,
         { cache: 'no-store' },
         '加载商品列表失败',
       );
@@ -1322,6 +1331,9 @@ export default function ProductsPage() {
 
   return (
     <>
+      {translations && <p className="mb-4 border-l-2 border-emerald-600 pl-3 text-sm" role="status">
+        {locale === 'zh-CN' ? '商品翻译：编辑商品或分类，再选择「编辑译文」。' : 'Product translations: edit a product or category, then select 编辑译文.'}
+      </p>}
       {/* 商品管理主容器，左侧分类面板在大屏保持窄列，移动端自动换行 */}
       <div className="grid gap-4 lg:grid-cols-[minmax(200px,240px)_1fr] xl:grid-cols-[minmax(220px,280px)_1fr]">
         <div className="space-y-4">

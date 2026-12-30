@@ -12,10 +12,14 @@ export function CommercePanel({ report }: { report: CommerceReport }) {
         按成功时间入账。销量按收款订单统计，不按退款金额推算退货；履约为这些订单的当前进度。
       </p>
       {report.unverified > 0 && (
-        <p role="status">
-          全库缺少时间或凭据不一致：{report.unverified}{' '}
-          项待核对，未计入对应金额。
-        </p>
+        <details>
+          <summary className="cursor-pointer">全库缺少时间或凭据不一致：{report.unverified} 项待核对，未计入对应金额。</summary>
+          <ul className="max-h-56 overflow-auto">
+            {report.exceptions.map((row,index) => <li key={index}>
+              <Link className="underline" href={`/admin/orders/${row.orderId}`}>{row.orderNumber} · {row.kind === 'payment' ? '收款' : '退款'}</Link>
+            </li>)}
+          </ul>
+        </details>
       )}
       {!report.groups.length && <p>区间内暂无已核实资金流水</p>}
       <div className="grid gap-4 xl:grid-cols-2">

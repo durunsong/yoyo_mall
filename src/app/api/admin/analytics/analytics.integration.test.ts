@@ -119,6 +119,10 @@ suite('commerce analytics', () => {
       expect.objectContaining({ currency: 'EUR', net: 5000 }),
     );
     expect(first.unverified).toBeGreaterThan(0);
+    expect(first.exceptions).toHaveLength(first.unverified);
+    expect(first.exceptions).toContainEqual(expect.objectContaining({
+      kind: 'payment', orderId: expect.any(String), orderNumber: expect.any(String),
+    }));
     expect(
       first.groups.find((x: { currency: string }) => x.currency === 'USD')
         .products[0],
