@@ -76,16 +76,18 @@ const png = Buffer.from(
           : { width: 1280, height: 900 },
       });
       ctx.setDefaultTimeout(9000);
-      await ctx.route('**/*', r => {
-        const url = new URL(r.request().url());
-        if (url.origin !== base) return r.abort();
-        if (
+      // Do not resolve every localhost request a second time during a login
+      // navigation. Intercept only external traffic and the image fixtures.
+      await ctx.route(
+        url =>
+          url.origin !== base ||
           url.pathname === '/_next/image' ||
-          url.pathname.startsWith('/test-')
-        )
-          return r.fulfill({ contentType: 'image/png', body: png });
-        return r.continue();
-      });
+          url.pathname.startsWith('/test-'),
+        route =>
+          new URL(route.request().url()).origin === base
+            ? route.fulfill({ contentType: 'image/png', body: png })
+            : route.abort(),
+      );
       return ctx;
     };
     const ctx = await context(false);

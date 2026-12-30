@@ -3,7 +3,13 @@ const assert = require('node:assert/strict');
 
 // Isolated Node fixture only. The Next server never gets Stripe configuration.
 module.exports = function offlineRefund(orderId, userId, currency = 'usd') {
-  if (process.env.YOYO_CONVERSION_TEST === '1') {
+  const segment = new URL(process.env.DATABASE_URL).pathname.match(
+    /^\/yoyo_market_(journey|currency|fulfillment)_test$/,
+  )?.[1];
+  if (segment) {
+    assert.equal(new URL(process.env.DATABASE_URL).hostname, '127.0.0.1');
+    assert.equal(process.env[`YOYO_MARKET_${segment.toUpperCase()}_TEST`], '1');
+  } else if (process.env.YOYO_CONVERSION_TEST === '1') {
     const uri = new URL(process.env.DATABASE_URL);
     assert.equal(uri.hostname, '127.0.0.1');
     assert.equal(uri.pathname, '/yoyo_conversion_test');
@@ -35,11 +41,12 @@ module.exports = function offlineRefund(orderId, userId, currency = 'usd') {
     requestRefund,
     reconcileRefund,
   } = require('../../src/lib/payments/refund-ledger');
-  return async amount => {
+  return async (amount, returnId) => {
     const operationId = randomUUID();
     const balance = await requestRefund(orderId, userId, {
       reason: 'requested_by_customer',
       amount,
+      ...(returnId ? { returnId } : {}),
       operationId,
     });
     assert.equal(balance.state, 'SUCCEEDED');

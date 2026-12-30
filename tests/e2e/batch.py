@@ -5,12 +5,15 @@ import json
 import os
 from pathlib import Path
 import secrets
+import shutil
+import tempfile
 import signal
 import socket
 import subprocess as sp
 import time
 
 CASES = {
+    'upgrade': (35042, 'market-upgrade'),
     'address': (35004, 'shipping'), 'cart': (35005, 'cart-sync'),
     'locale': (35006, 'storefront-localization'), 'reserve': (35007, 'reservations'),
     'home': (35008, 'storefront-home'), 'support': (35009, 'store-service'),
@@ -31,6 +34,20 @@ CASES = {
     'legacy': (35056, 'legacy-catalog'),
     'visibility': (35055, 'published-products'),
 }
+# Every segment has its own two-market sample plus the responsible feature's
+# existing recovery/denial cases. The complete batch runs each case only once.
+SEGMENTS = {
+    'market_locale': 'locale settings catalog variant support',
+    'market_price': 'address catalog cart guest variant market_journey',
+    'market_admin': 'analytics catalog home settings reserve refund',
+    'market_translation': 'catalog home support',
+    'market_growth': 'catalog indexing promotions audiences mail',
+    'market_fulfillment': 'lanes landed fulfillment returns ledger conversion',
+    'market_currency': 'cart variant',
+    'market_journey': '',
+}
+for port, segment in enumerate(SEGMENTS, 35034):
+    CASES[segment] = (port, 'market-operations')
 JEST = 'address cart currency reserve quote catalog reviews attempt history transition refund recovery cancellation fulfillment analytics funnel'.split()
 ROOT = Path(__file__).resolve().parents[2]
 IMAGE = 'postgres:18.1-alpine3.23'
@@ -61,6 +78,71 @@ def check_schema(container, env):
     if changes != retained:
         raise RuntimeError(f'Unexpected migration drift: {changes ^ retained}')
     print('PASS migration history, retained legacy objects and cart index', flush=True)
+
+
+def check_upgrade(container, base, env, create):
+    # Start at main's last migration. Never use a schema push or a shared database.
+    old = '20261229001100_shopping_events'
+    target, restored = 'yoyo_upgrade_test', 'yoyo_restored_test'
+    create(target)
+    local = dict(env, DATABASE_URL=base + target, YOYO_UPGRADE_TEST='1')
+    migrations = Path('prisma/migrations')
+    history = sorted(p.parent.name for p in migrations.glob('*/migration.sql'))
+    baseline = history[:history.index(old) + 1]
+    def sql(query, name=target):
+        return docker('exec', '-i', container, 'psql', '-XqAt', '-U', 'postgres', '-v', 'ON_ERROR_STOP=1',
+                      '-d', name, input=query)
+
+    def snapshot(name, versions):
+        rows = sql('SELECT migration_name FROM _prisma_migrations WHERE finished_at IS NOT NULL ORDER BY 1', name)
+        if rows.splitlines() != versions:
+            raise RuntimeError('Unexpected upgrade migration history')
+        index = sql("SELECT indexdef FROM pg_indexes WHERE indexname='cart_items_no_variant_key'", name)
+        if 'UNIQUE INDEX' not in index or 'WHERE ("variantId" IS NULL)' not in index:
+            raise RuntimeError('Lost null-variant cart uniqueness')
+        actual = sql('''SELECT p.name,p.slug,p.price,i.quantity,i."reservedQuantity",c.quantity,
+                         o.currency,o."totalAmount",t.currency,t."receivedMinor"
+                         FROM products p JOIN inventory i ON p.id=i."productId"
+                         JOIN cart_items c ON c."productId"=p.id JOIN orders o ON o."userId"=c."userId"
+                         JOIN payments t ON t."orderId"=o.id''', name)
+        if actual != '旧书架|legacy-shelf|12.00|7|3|1|USD|12.00|USD|1200':
+            raise RuntimeError('Legacy commerce mismatch: ' + actual)
+        print('PASS snapshot', name, versions[-1], actual, flush=True)
+
+    with tempfile.TemporaryDirectory() as directory:
+        temp = Path(directory)
+        shutil.copyfile('prisma/schema.prisma', temp / 'schema.prisma')
+        (temp / 'migrations').mkdir()
+        shutil.copyfile(migrations / 'migration_lock.toml', temp / 'migrations/migration_lock.toml')
+        for entry in baseline:
+            shutil.copytree(migrations / entry, temp / 'migrations' / entry)
+        sp.run(['pnpm', 'exec', 'prisma', 'migrate', 'deploy', '--schema', str(temp / 'schema.prisma')],
+               env=local, check=True, stdout=sp.DEVNULL)
+    sql('''INSERT INTO users(id,email,"updatedAt") VALUES ('buyer','buyer@example.invalid',now());
+           INSERT INTO categories(id,name,slug,"updatedAt") VALUES ('cat','家具','furniture',now());
+           INSERT INTO products(id,name,slug,sku,price,"categoryId","updatedAt",status)
+           VALUES ('old-shelf','旧书架','legacy-shelf','BOOK',12,'cat',now(),'PUBLISHED');
+           INSERT INTO inventory(id,"productId",quantity,"reservedQuantity","updatedAt") VALUES ('i','old-shelf',7,3,now());
+           INSERT INTO cart_items(id,"userId","productId",quantity,"updatedAt") VALUES ('c','buyer','old-shelf',1,now());
+           INSERT INTO orders(id,"orderNumber","userId",currency,subtotal,"totalAmount","updatedAt",status)
+           VALUES ('o','LEGACY-01','buyer','USD',12,12,now(),'CONFIRMED');
+           INSERT INTO payments(id,"orderId","paymentMethod",provider,amount,currency,status,"paidAt","receivedMinor","updatedAt")
+           VALUES ('t','o','CREDIT_CARD','stripe',12,'USD','COMPLETED',now(),1200,now());''')
+    snapshot(target, baseline)
+    docker('exec', container, 'pg_dump', '-U', 'postgres', '-Fc', '-f', '/tmp/legacy.dump', target)
+    for iteration in range(2):
+        sp.run(['pnpm', 'db:migrate:deploy'], env=local, check=True, stdout=sp.DEVNULL)
+        result = sp.check_output(['node', '--require', 'tsx/cjs', 'scripts/confirm-catalog-source.ts',
+                                  'product', 'old-shelf', 'zh-CN', '--apply'], env=local, text=True)
+        count = json.loads(result)['count']
+        if (iteration == 0 and count < 1) or (iteration == 1 and count != 0):
+            raise RuntimeError('Unexpected backfill count')
+        print('PASS source confirmation', count, flush=True)
+        snapshot(target, history)
+    create(restored)
+    docker('exec', container, 'pg_restore', '-U', 'postgres', '--exit-on-error', '-d', restored, '/tmp/legacy.dump')
+    snapshot(restored, baseline)
+    return local
 
 
 def check_preflight(container, env):
@@ -161,6 +243,8 @@ def run(only, early_paid):
         check_schema(container, env)
         sp.run(['pnpm', 'build'], env=env, check=True)
         def prepare(db, slow=False):
+            if db == 'upgrade':
+                return check_upgrade(container, base, env, create)
             name = f'yoyo_{db}_test'
             create(name, 'shopping_template')
             connection = base + name + '?connection_limit=5' + ('&socket_timeout=2' if slow else '')
@@ -174,6 +258,8 @@ def run(only, early_paid):
                 sp.run(['pnpm', 'exec', 'jest', '--runInBand', '--silent', *tests], env=prepare(db), check=True)
                 # Browser cases with the same required DB name must start from an empty store.
                 docker('exec', container, 'dropdb', '-U', 'postgres', f'yoyo_{db}_test')
+        if only:
+            only = set(only).union(*(SEGMENTS.get(key, '').split() for key in only))
         cases = [key for key in CASES if not only or key in only]
         with concurrent.futures.ThreadPoolExecutor(2) as pool:
             jobs = {key: pool.submit(browser, key, prepare(key, key in ('home', 'catalog', 'indexing'))) for key in cases}
