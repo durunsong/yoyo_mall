@@ -115,7 +115,7 @@ module.exports = async (db, base) => {
     await page.waitForURL(u => u.searchParams.get('maxPrice') === '800');
     const result = await (
       await ctx.request.get(
-        '/api' + new URL(page.url()).pathname + new URL(page.url()).search,
+        '/api/products' + new URL(page.url()).search,
       )
     ).json();
     assert.equal(result.pagination.total, 2);
@@ -127,7 +127,7 @@ module.exports = async (db, base) => {
       .first()
       .waitFor();
     await page.goBack();
-    await main.locator(`a[href="/products/${b.id}"]`).first().press('Enter');
+    await main.locator(`a[href="/en-US/products/${b.slug}"]`).first().press('Enter');
     await page
       .getByRole('button', { name: /Green.*JPY\s*650/ })
       .first()

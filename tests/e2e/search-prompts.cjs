@@ -36,7 +36,7 @@ module.exports = async (db, base, browser) => {
   );
   await results.goto(submitted);
   await results
-    .locator(`main a[href="/products/${item.id}"]`)
+    .locator(`main a[href$="/products/${item.slug}"]`)
     .first()
     .waitFor();
   await results.close();
@@ -142,7 +142,7 @@ module.exports = async (db, base, browser) => {
         : ['Bluetooth Headphones', 'Studio edition', 'Weekly pick'];
       const destinations = [
         `/products?category=${item.categoryId}`,
-        `/products/${item.id}`,
+        `/products/${item.slug}`,
         '/products?search=STUDIO-BT',
       ];
       for (const [i, path] of destinations.entries()) {
@@ -157,9 +157,9 @@ module.exports = async (db, base, browser) => {
           for (let n = 0; n <= i; n++) await input.press('ArrowDown');
           await input.press('Enter');
         }
-        await page.waitForURL(base + path);
+        await page.waitForURL(base + '/' + locale + path);
         await page.reload({ waitUntil: 'domcontentloaded' });
-        assert.equal(page.url(), base + path);
+        assert.equal(page.url(), base + '/' + locale + path);
         await page
           .locator('main')
           .getByText('Studio Pods', { exact: true })
@@ -189,7 +189,7 @@ module.exports = async (db, base, browser) => {
       await input.press('Enter');
       await page.waitForURL(/search=audio-special/);
       await page
-        .locator(`main a[href="/products/${item.id}"]`)
+        .locator(`main a[href$="/products/${item.slug}"]`)
         .first()
         .waitFor();
       for (const term of ['wireless-sound', 'editors-pick', 'audio-special']) {

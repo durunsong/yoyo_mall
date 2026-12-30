@@ -1,3 +1,4 @@
+import { headers } from 'next/headers';
 import { storefrontLocale } from '@/lib/server/storefront-locale';
 import { ProductsPageClient } from '@/components/products/product-list-client';
 import { getProductList, type ProductListQuery } from '@/lib/server/products';
@@ -47,6 +48,8 @@ function parseQuery(searchParams?: ProductsSearchParams): ProductListQuery {
 export default async function ProductsPage({ searchParams }: ProductsPageProps) {
   const resolvedSearchParams = await searchParams;
   const query = parseQuery(resolvedSearchParams);
+  const category = (await headers()).get('x-storefront-resource');
+  if (category) query.category = decodeURIComponent(category);
 
   const locale = await storefrontLocale();
 

@@ -350,9 +350,11 @@ export async function getRelatedProducts(options: {
 }
 
 export async function resolveCategoryIds(categoryIdentifier: string) {
-  const category = await prisma.category.findFirst({
+  const path = await prisma.catalogPath.findUnique({ where: { kind_segment: { kind: 'categories', segment: categoryIdentifier } } });
+  if (!path) return [];
+  const category = await prisma.category.findUnique({
     where: {
-      isActive: true, OR: [{ id: categoryIdentifier }, { slug: categoryIdentifier }],
+      isActive: true, id: path.resource,
     },
     select: { id: true },
   });

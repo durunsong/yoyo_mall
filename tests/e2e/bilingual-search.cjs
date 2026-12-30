@@ -77,7 +77,8 @@ module.exports = async (db, base, browser) => {
     const main = page.locator('main');
     const go = path => page.goto(path, { waitUntil: 'domcontentloaded' });
     const action = locator => (mobile ? locator.tap() : locator.press('Enter'));
-    const card = id => main.locator(`a[href="/products/${id}"]`).first();
+    const path = (id, zh) => `/${zh ? 'zh-CN' : 'en-US'}/products/${[book, similar].find(p=>p.id===id).slug}`;
+    const card = (id, zh) => main.locator(`a[href="${path(id,zh)}"]`).first();
     const check = async (expected, total, zh = mobile) => {
       const response = await page.request.get(
         '/api/products' + new URL(page.url()).search,
@@ -95,14 +96,14 @@ module.exports = async (db, base, browser) => {
           exact: true,
         })
         .waitFor();
-      for (const id of expected) await card(id).waitFor();
+      for (const id of expected) await card(id,zh).waitFor();
       if (expected.length)
         assert.equal(
           await main
-            .locator('a[href^="/products/"]')
+            .locator('a[href*="/products/"]')
             .first()
             .getAttribute('href'),
-          `/products/${expected[0]}`,
+          path(expected[0], zh),
         );
     };
     assert.equal(
@@ -126,7 +127,7 @@ module.exports = async (db, base, browser) => {
       await header.press('Enter');
       await page.waitForURL(
         u =>
-          u.pathname === '/products' && u.searchParams.get('search') === term,
+          u.pathname === `/${locale}/products` && u.searchParams.get('search') === term,
       );
       const ids = index === 3 ? [book.id, similar.id] : [book.id];
       await check(ids, ids.length);
@@ -156,7 +157,7 @@ module.exports = async (db, base, browser) => {
     await action(
       main.getByRole('button', { name: mobile ? '重置筛选' : 'Reset filters' }),
     );
-    await page.waitForURL(base + '/products');
+    await page.waitForURL(base + `/${locale}/products`);
     await go(
       `/products?search=BILLY&category=${category.id}&sortBy=price&sortOrder=asc&limit=1`,
     );
@@ -174,14 +175,15 @@ module.exports = async (db, base, browser) => {
         .getByRole('link', { name: book.name, exact: true })
         .first()
         .waitFor();
-      assert.equal(page.url(), url);
+      assert.equal(page.url(), url.replace('/en-US/', '/zh-CN/'));
     }
-    await action(card(book.id));
-    await page.waitForURL('**/products/' + book.id);
+    const localized = url.replace('/en-US/', '/zh-CN/');
+    await action(card(book.id,true));
+    await page.waitForURL(base + path(book.id,true));
     await page.goBack({ waitUntil: 'domcontentloaded' });
     await check([book.id], 2, true);
     await page.reload({ waitUntil: 'domcontentloaded' });
-    assert.equal(page.url(), url);
+    assert.equal(page.url(), localized);
     await check([book.id], 2, true);
     await page.close();
     console.log(

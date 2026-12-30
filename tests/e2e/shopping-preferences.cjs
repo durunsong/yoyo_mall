@@ -83,7 +83,7 @@ module.exports = async (db, base, browser, login) => {
     );
     await button(zh ? '确认偏好' : 'Confirm preferences').press('Enter');
     const response = await finished;
-    assert.equal(response.status(), 200, await response.text());
+    assert.equal(response.status(), 200);
     await page
       .getByRole('dialog', { name: /Shopping preferences|购物偏好/ })
       .waitFor({ state: 'detached' });
@@ -92,13 +92,19 @@ module.exports = async (db, base, browser, login) => {
     await page.goto('/zh-CN');
     await page.locator('html[lang=zh-CN]').waitFor();
     await page.goto('/en-US');
+    await page.locator('header a[href="/en-US/products"]:visible').first().press('Enter');
+    await page.waitForURL(base + '/en-US/products');
     const list = '/products?category=office&search=Slate';
-    await page.goto(list);
+    await page.getByRole('main').getByRole('textbox').fill('Slate');
+    await page.getByRole('main').getByRole('textbox').press('Enter');
+    await page.waitForURL(base + '/en-US/products?search=Slate');
     await page
-      .locator(`main a[href="/products/${p.id}"]`)
+      .locator(`main a[href="/en-US/products/${p.slug}"]`)
       .first()
       .press('Enter');
     await page.getByRole('button', { name: /Sky/ }).first().press('Enter');
+    const link = page.url();
+    assert.equal(link,base + `/en-US/products/slate?variant=${p.variants[0].id}`);
     await button('Add to Cart').press('Enter');
     await page
       .getByRole('dialog')
@@ -126,6 +132,18 @@ module.exports = async (db, base, browser, login) => {
       p.variants[0].id,
     );
     await page.locator('button[aria-label="打开购物车"]').filter({ hasText: '1' }).first().waitFor({ state: 'attached' });
+    const selected = page.url();
+    assert.equal(selected,link.replace('/en-US/', '/zh-CN/'));
+    const other = await ctx.newPage();
+    const shared = await other.goto(link);
+    assert.match(await shared.text(),/<html[^>]*lang="en-US"/);
+    await other.getByRole('button',{name:/Sky/,pressed:true}).first().waitFor();
+    await other.goto('/en-US/categories/office');
+    await other.locator('main a[href="/en-US/products/slate"]').first().waitFor();
+    assert.equal((await read()).previous,'US.USD');
+    assert.equal((await ctx.cookies()).find(c=>c.name==='locale').value,'zh-CN');
+    assert.equal(await other.evaluate(()=>JSON.parse(localStorage.getItem('yoyo:guest')).items[0].variantId),p.variants[0].id);
+    await other.close();
     await open(true);
     await select('配送至').selectOption('DE');
     assert.deepEqual(

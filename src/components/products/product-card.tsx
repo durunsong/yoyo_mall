@@ -1,4 +1,5 @@
 'use client';
+import { catalogPath } from '@/lib/i18n/locale';
 
 import { reportShopping } from '@/lib/performance';
 import { useEffect, useRef, useState } from 'react';
@@ -14,6 +15,7 @@ import { Card, CardContent } from '@/components/ui/card';
 
 interface ProductCardProps {
   product: {
+    slug?: string;
     id: string;
     name: string;
     price: number;
@@ -61,6 +63,7 @@ export default function ProductCard({
   className = '',
 }: ProductCardProps) {
   const { t, locale } = useStaticTranslations('common');
+  const href = catalogPath(locale, 'products', product);
   const [brokenImage, setBrokenImage] = useState<string>();
   const card = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -95,7 +98,7 @@ export default function ProductCard({
         <div className={list ? 'relative w-2/5 max-w-52 shrink-0' : 'relative'}>
           <Link
             onClick={onResultClick}
-            href={`/products/${product.id}`}
+            href={href}
             className="block"
             aria-label={product.name}
           >
@@ -168,7 +171,7 @@ export default function ProductCard({
         <div className="flex min-w-0 flex-1 flex-col gap-1.5 p-3 sm:p-4">
           <Link
             onClick={onResultClick}
-            href={`/products/${product.id}`}
+            href={href}
             className="text-foreground line-clamp-2 text-sm font-medium [overflow-wrap:anywhere] hover:underline sm:text-base"
           >
             {product.name}
@@ -213,7 +216,7 @@ export default function ProductCard({
                 asChild
                 className="bg-muted text-foreground hover:bg-muted/70 h-auto min-h-10 max-w-full rounded-full px-3 text-xs whitespace-normal"
               >
-                <Link onClick={onResultClick} href={`/products/${product.id}#options`}>
+                <Link onClick={onResultClick} href={`${href}#options`}>
                   {t('chooseVariant')}
                 </Link>
               </Button>

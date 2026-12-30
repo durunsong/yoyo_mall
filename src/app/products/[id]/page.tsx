@@ -1,7 +1,9 @@
+import { headers } from 'next/headers';
+import { catalogPath } from '@/lib/i18n/locale';
 import { storefrontLocale } from '@/lib/server/storefront-locale';
 import { cache } from 'react';
 import { generateProductSEO } from '@/components/seo/seo-metadata';
-import { productUrl, siteOrigin } from '@/lib/site-url';
+import { siteOrigin } from '@/lib/site-url';
 import { notFound } from 'next/navigation';
 import { ProductDetailClient } from '@/components/products/product-detail-client';
 import { getProductDetail, getRelatedProducts } from '@/lib/server/products';
@@ -16,7 +18,10 @@ interface ProductDetailPageProps {
 
 export const dynamic = 'force-dynamic';
 
-const readProduct = cache(getProductDetail);
+const readProduct = cache(async (id:string) => {
+  const resource = (await headers()).get('x-storefront-resource');
+  return getProductDetail(resource ? decodeURIComponent(resource) : id);
+});
 
 export async function generateMetadata({ params }: ProductDetailPageProps) {
   const { id } = await params;
@@ -53,7 +58,7 @@ export default async function ProductDetailPage({
         })
       : [];
 
-  const shareUrl = productUrl(product.id, locale);
+  const shareUrl = siteOrigin() + catalogPath(locale, 'products', product);
   const offer = (p: { sku: string; price: number; inStock: boolean }) => ({
     '@type': 'Offer',
     url: shareUrl,

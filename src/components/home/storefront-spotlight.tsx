@@ -1,4 +1,5 @@
 'use client';
+import { catalogPath } from '@/lib/i18n/locale';
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
@@ -49,7 +50,7 @@ export function StorefrontSpotlight({
   const title = (hero ? hero.title : product?.name) || t('browse');
   const image = hero?.image ?? product?.image ?? product?.images?.[0]?.url;
   const href =
-    hero?.href ?? (!hero && product ? `/products/${product.id}` : '/products');
+    hero?.href ?? catalogPath(locale, 'products', hero ? undefined : product);
   const buttonClass =
     'grid size-10 place-items-center rounded-full border border-white/35 transition-colors hover:bg-white/15 active:bg-white/25';
 

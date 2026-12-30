@@ -65,7 +65,7 @@ const base = 'http://127.0.0.1:35014';
       await action(
         main.getByRole('link', { name: new RegExp(code + 'Parent') }),
       );
-      await p.waitForURL('**/products?category=' + code);
+      await p.waitForURL('**/categories/' + code);
       await main
         .getByRole('link', { name: 'Exact ' + code, exact: true })
         .first()
@@ -125,7 +125,7 @@ const base = 'http://127.0.0.1:35014';
           name: mobile ? '重置筛选' : 'Reset filters',
         }),
       );
-      await p.waitForURL(base + '/products');
+      await p.waitForURL(base + (mobile ? '/zh-CN' : '/en-US') + '/products');
       await prisma.$transaction(
         async tx => {
           await tx.$executeRaw`LOCK TABLE products IN ACCESS EXCLUSIVE MODE`;

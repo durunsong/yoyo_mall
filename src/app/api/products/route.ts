@@ -291,12 +291,14 @@ export async function POST(request: NextRequest) {
     // 优先使用前端传来的 slug；否则根据名称生成。为空则兜底为时间戳。
     const rawSlug = data.slug && data.slug.trim() ? data.slug : productData.name;
     const baseSlug = slugify(rawSlug) || `p-${Date.now()}`;
-    // 保证 slug 唯一：若已存在则追加时间戳
-    let slug = baseSlug;
-    const existWithSlug = await prisma.product.findUnique({ where: { slug } });
-    if (existWithSlug) {
-      slug = `${baseSlug}-${Date.now()}`;
+    // Explicit slugs may not take over a historical link. Derived names may use a suffix.
+    const reserved = await prisma.catalogPath.findUnique({
+      where: { kind_segment: { kind: 'products', segment: baseSlug } },
+    });
+    if (data.slug?.trim() && reserved) {
+      return NextResponse.json({ success: false, error: 'SLUG_EXISTS', message: 'URL 标识已使用' }, { status: 409 });
     }
+    const slug = reserved ? `${baseSlug}-${Date.now()}` : baseSlug;
 
     const { variants, ...publication } = draft ?? {};
     const product = await prisma.$transaction(async tx => {

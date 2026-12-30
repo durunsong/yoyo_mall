@@ -222,7 +222,7 @@ module.exports = async (db, base) =>
       await option('iPhone pick').waitFor();
       await field.press('ArrowDown');
       await field.press('Enter');
-      await page.waitForURL('**/products/' + phone.id);
+      await page.waitForURL('**/products/' + phone.slug);
       await page.goto('/products?search=wave&limit=1');
       await page
         .locator('main')
@@ -231,7 +231,7 @@ module.exports = async (db, base) =>
       await option('Best selling').click();
       await page.waitForURL(/sortBy=sales/);
       await page
-        .locator(`main a[href="/products/${phone.id}"]`)
+        .locator(`main a[href="/en-US/products/${phone.slug}"]`)
         .first()
         .waitFor();
       await page.goto('/products?search=no-matching-phrase');

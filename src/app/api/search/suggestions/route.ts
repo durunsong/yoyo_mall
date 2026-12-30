@@ -4,7 +4,7 @@ import { presentPrompts } from '@/lib/products/prompts';
 import { storefrontPrompts } from '@/lib/server/search-prompts';
 import { catalogScope, rankedRows } from '@/lib/server/catalog-prices';
 import { forSale } from '@/lib/server/product-operations';
-import { localizeCatalog } from '@/lib/server/localize-catalog';
+import { localizeCatalog, shoppingLanguage } from '@/lib/server/localize-catalog';
 import { availableProducts, resolveCategoryIds } from '@/lib/server/products';
 import { storefrontLocale } from '@/lib/server/storefront-locale';
 
@@ -20,10 +20,12 @@ export async function GET(req: Request) {
   if (!recommend && (!q || q.length > 80)) return reply([]);
   const config = await storefrontPrompts();
   if (!recommend && !config.suggestions) return reply([]);
-  const [scope, locale] = await Promise.all([
+  const [scope, preferred] = await Promise.all([
     catalogScope(),
     storefrontLocale(),
   ]);
+  const language = await shoppingLanguage(params.get('locale') ?? preferred);
+  const locale = language.target;
   const country = scope?.market?.countryCode;
   const links = presentPrompts(
     config,
@@ -111,7 +113,7 @@ export async function GET(req: Request) {
       orderBy: [{ name: 'asc' }, { id: 'asc' }],
       take: 8,
     });
-    await localizeCatalog('product', candidates);
+    await localizeCatalog('product', candidates, prisma, language);
     for (const { id, name } of candidates)
       if (!byHref.has(`/products/${id}`)) byHref.set(`/products/${id}`, name);
   }

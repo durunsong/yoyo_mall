@@ -1,4 +1,5 @@
 'use client';
+import { catalogPath } from '@/lib/i18n/locale';
 
 import { useMemo, useState } from 'react';
 import Link from 'next/link';
@@ -54,7 +55,7 @@ export function HomePageClient({
   heroes,
   failed,
 }: HomePageClientProps) {
-  const { t: tHome } = useStaticTranslations('home');
+  const { t: tHome, locale } = useStaticTranslations('home');
   const categoryTitle = categoryOptions?.title || tHome('selectedCategories');
   const router = useRouter();
   const { openCart } = useCartStore();
@@ -199,7 +200,7 @@ export function HomePageClient({
             )}
           </div>
           <Link
-            href="/products"
+            href={catalogPath(locale, 'products')}
             className="group flex shrink-0 items-center gap-2 py-2 text-sm font-medium text-emerald-800 hover:underline dark:text-emerald-300"
           >
             {options?.buttonText || tHome('viewAll')}
@@ -279,7 +280,7 @@ export function HomePageClient({
                       {categories.map(category => (
                         <Link
                           key={category.id}
-                          href={`/products?category=${encodeURIComponent(category.id)}`}
+                          href={catalogPath(locale, 'categories', category)}
                           className="bg-muted/75 max-w-full min-w-[22%] flex-auto rounded-full px-1.5 py-2.5 text-center text-[13px] font-medium [overflow-wrap:anywhere] transition-colors hover:bg-emerald-900 hover:text-white sm:min-w-0 sm:flex-none sm:px-4 sm:text-sm"
                         >
                           {category.name}

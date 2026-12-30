@@ -1,3 +1,4 @@
+import { catalogWriteError } from '@/lib/server/catalog-path';
 import { forSale } from '@/lib/server/product-operations';
 import { catalogScope } from '@/lib/server/catalog-prices';
 import { localizeCatalog } from '@/lib/server/localize-catalog';
@@ -223,12 +224,13 @@ export async function GET(request: NextRequest) {
 // 创建分类
 export async function POST(request: NextRequest) {
   try {
+    await requireAdmin();
     const body = await request.json();
     const data = createCategorySchema.parse(body);
 
     // 检查slug是否已存在
-    const existingCategory = await prisma.category.findUnique({
-      where: { slug: data.slug },
+    const existingCategory = await prisma.catalogPath.findUnique({
+      where: { kind_segment: { kind: 'categories', segment: data.slug } },
     });
 
     if (existingCategory) {
@@ -278,6 +280,8 @@ export async function POST(request: NextRequest) {
       data: category,
     }, { status: 201 });
   } catch (error) {
+    const denied = catalogWriteError(error);
+    if (denied) return denied;
     console.error('创建分类失败:', error);
 
     if (error instanceof z.ZodError) {

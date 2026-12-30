@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { prisma } from '@/lib/prisma';
 import { publicTerm, summarizeSearch } from '../products/search-outcomes';
 import { eventKey, enabled } from './funnel';
-import { storefrontLocale } from './storefront-locale';
+import { storefrontLocale, requestLanguage } from './storefront-locale';
 import { catalogScope, priceFields } from './catalog-prices';
 import { queryPublishedProducts } from './products';
 const id = z.string().regex(/^[a-zA-Z0-9_-]{1,128}$/);
@@ -12,6 +12,7 @@ const event = z.discriminatedUnion('kind', [
   z
     .object({
       kind: z.literal('search'),
+      locale: z.enum(['en-US', 'zh-CN']).optional(),
       action,
       term: z.string().max(48),
       hits: z.number().int().nonnegative(),
@@ -87,7 +88,11 @@ export async function acceptSearch(visitId: string, input: unknown) {
         key,
         visitId,
         market,
-        locale: await storefrontLocale(),
+        locale: await requestLanguage(
+          await storefrontLocale(),
+          null,
+          row.locale,
+        ),
         term,
         hits: total,
         shown,

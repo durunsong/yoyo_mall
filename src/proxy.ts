@@ -1,113 +1,134 @@
 import { currentRole, rejected } from '@/lib/server/admin-audit';
 import { preferenceKeys } from '@/lib/shopping-preferences';
-import { prisma } from '@/lib/prisma';
+import { resolveCatalogPath } from '@/lib/server/catalog-path';
 import { getSystemSettings } from '@/lib/server/system-settings';
 import { legacyLocale } from '@/lib/i18n/publication';
-import { isLocale, resolveLocale } from '@/lib/i18n/locale';
+import { catalogPath, isLocale, resolveLocale } from '@/lib/i18n/locale';
 import { NextResponse, type NextRequest } from 'next/server';
 import { getToken } from 'next-auth/jwt';
 
 import { isAdmin } from '@/lib/admin-access';
 
 export async function proxy(request: NextRequest) {
-  const { pathname } = request.nextUrl;
-  const detail = pathname.startsWith('/products/');
-  const home = detail
-    ? request.nextUrl.searchParams.get('lang')
-    : pathname.slice(1);
-  let settings;
-  if (detail || isLocale(home)) {
-    try {
-      settings = await getSystemSettings({ requireDirectory: true });
-    } catch {
-      return new NextResponse('Service temporarily unavailable', {
-        status: 503,
-        headers: {
-          'Cache-Control': 'no-store',
-          'Retry-After': '30',
-          'X-Robots-Tag': 'noindex',
-        },
-      });
-    }
-  }
+  const { pathname, searchParams } = request.nextUrl;
+  const route =
+    /^\/(?:(en-US|zh-CN)\/)?(products|categories)(?:\/([^/]+))?$/.exec(
+      pathname,
+    );
+  const home = pathname.slice(1);
   const secret = process.env.AUTH_SECRET || process.env.NEXTAUTH_SECRET;
-  const user =
-    secret && (detail || isLocale(home))
-      ? await getToken({
-          req: request,
-          secret,
-          secureCookie: request.cookies.has('__Secure-authjs.session-token'),
-        })
-      : null;
-  const key = preferenceKeys(
-    typeof user?.id === 'string' ? user.id : null,
-  ).locale;
-  const effective = resolveLocale(
-    home ?? undefined,
-    legacyLocale(
-      request.cookies.get(key)?.value ?? request.cookies.get('locale')?.value,
-    ),
-    settings?.defaultLanguage,
-    settings?.availableLanguages,
-  );
-  // The root loading boundary streams a 200 before page-level notFound().
-  // Check document status before streaming; metadata and content share a request-scoped read.
-  if (detail && !request.headers.has('rsc')) {
-    const zh = effective === 'zh-CN';
+  if (route || isLocale(home)) {
+    const requested = route
+      ? (route[1] ?? legacyLocale(searchParams.get('lang') ?? undefined))
+      : home;
     const headers = {
       'Cache-Control': 'no-store',
       'Content-Type': 'text/html; charset=utf-8',
       'X-Robots-Tag': 'noindex',
     };
-    let id: string;
+    let zh = requested === 'zh-CN';
+    const missing = () =>
+      new NextResponse(
+        zh ? '商品或分类不存在或已下架' : 'Product or category unavailable',
+        { status: 404, headers },
+      );
     try {
-      id = decodeURIComponent(pathname.slice('/products/'.length));
-    } catch {
-      return new NextResponse(null, { status: 404, headers });
-    }
-    try {
-      const product = await prisma.product.findUnique({
-        where: { id, status: 'PUBLISHED' },
-        select: { id: true },
-      });
-      if (!product)
-        return new NextResponse(
-          zh ? '商品不存在或已下架' : 'Product unavailable',
-          { status: 404, headers },
-        );
+      const settings = await getSystemSettings({ requireDirectory: true });
+      const user = secret
+        ? await getToken({
+            req: request,
+            secret,
+            secureCookie: request.cookies.has('__Secure-authjs.session-token'),
+          })
+        : null;
+      const keys = preferenceKeys(
+        typeof user?.id === 'string' ? user.id : null,
+      );
+      const effective = resolveLocale(
+        requested,
+        legacyLocale(
+          request.cookies.get(keys.locale)?.value ??
+            request.cookies.get('locale')?.value,
+        ),
+        settings.defaultLanguage,
+        settings.availableLanguages,
+      );
+      zh = effective === 'zh-CN';
+      const url = request.nextUrl.clone();
+      if (isLocale(requested) && requested !== effective) {
+        if (!route) url.pathname = `/${effective}`;
+        else if (route[1])
+          url.pathname = pathname.replace(`/${route[1]}/`, `/${effective}/`);
+        else url.searchParams.set('lang', effective);
+        return NextResponse.redirect(url);
+      }
+      const forwarded = new Headers(request.headers);
+      forwarded.delete('x-storefront-home');
+      forwarded.delete('x-storefront-resource');
+      if (isLocale(requested)) forwarded.set('x-storefront-home', effective);
+      const init = { request: { headers: forwarded } };
+      if (route) {
+        const kind = route[2] === 'products' ? 'products' : 'categories';
+        if (route[3]) {
+          let segment;
+          try {
+            segment = decodeURIComponent(route[3]);
+          } catch {
+            return missing();
+          }
+          const country = request.cookies.get(keys.market)?.value.split('.')[0];
+          const row = await resolveCatalogPath(
+            kind,
+            segment,
+            effective,
+            country,
+          );
+          if (!row) return missing();
+          if (
+            (!route[1] && kind === 'categories') ||
+            (route[1] &&
+              row.path !== pathname &&
+              segment !== row.slug &&
+              row.path !== catalogPath(effective, kind, { id: segment }))
+          ) {
+            url.pathname = row.path;
+            url.searchParams.delete('lang');
+            return NextResponse.redirect(url);
+          }
+          forwarded.set(
+            'x-storefront-resource',
+            encodeURIComponent(kind === 'products' ? row.id : row.slug),
+          );
+        }
+        return NextResponse.next(init);
+      }
+      const response = NextResponse.next(init);
+      // Keep the historic explicit home visit. Neither catalog URLs nor speculative reads persist a choice.
+      if (
+        request.headers.get('sec-fetch-dest') === 'document' &&
+        !request.headers.has('rsc') &&
+        !request.headers.has('next-router-prefetch') &&
+        ![
+          request.headers.get('purpose'),
+          request.headers.get('sec-purpose'),
+        ].some(v => v?.includes('prefetch'))
+      ) {
+        response.cookies.set(keys.locale, effective, {
+          path: '/',
+          sameSite: 'lax',
+          maxAge: 31536000,
+        });
+      }
+      return response;
     } catch {
       const label = zh
-        ? '暂时无法加载商品，请重试'
-        : 'Product temporarily unavailable. Retry';
+        ? '暂时无法加载，请重试'
+        : 'Temporarily unavailable. Retry';
       return new NextResponse(
         `<!doctype html><html lang="${zh ? 'zh-CN' : 'en-US'}"><title>${label}</title><main><a href="">${label}</a></main></html>`,
-        { status: 503, headers },
+        { status: 503, headers: { ...headers, 'Retry-After': '30' } },
       );
     }
-  }
-  if (isLocale(home)) {
-    if (effective !== home) {
-      const url = request.nextUrl.clone();
-      if (detail) url.searchParams.set('lang', effective);
-      else url.pathname = `/${effective}`;
-      return NextResponse.redirect(url);
-    }
-    const requestHeaders = new Headers(request.headers);
-    requestHeaders.set('x-storefront-home', home);
-    const response = NextResponse.next({
-      request: { headers: requestHeaders },
-    });
-    if (
-      !request.headers.has('next-router-prefetch') &&
-      request.headers.get('purpose') !== 'prefetch'
-    ) {
-      response.cookies.set(key, home, {
-        path: '/',
-        sameSite: 'lax',
-        maxAge: 31536000,
-      });
-    }
-    return response;
   }
   const isAdminPage = pathname.startsWith('/admin');
   const privateAnnouncement =
@@ -160,7 +181,10 @@ export async function proxy(request: NextRequest) {
 
 export const config = {
   matcher: [
-    '/products/:id',
+    '/products/:id?',
+    '/categories/:id?',
+    '/:locale(en-US|zh-CN)/products/:id?',
+    '/:locale(en-US|zh-CN)/categories/:id?',
     '/en-US',
     '/zh-CN',
     '/admin/:path*',

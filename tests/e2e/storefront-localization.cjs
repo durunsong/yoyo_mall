@@ -71,7 +71,7 @@ const base = 'http://localhost:35006';
     await a.locator(`html[lang="${locale}"]`).waitFor();
     await a.waitForFunction(
       title => document.title.includes(title),
-      new URL(a.url()).pathname.startsWith('/products/')
+      new URL(a.url()).pathname.includes('/products/')
         ? locale === 'en-US' ? 'Product details' : '商品详情'
         : locale === 'en-US' ? 'Online Store' : '跨境电商',
     );
@@ -107,19 +107,20 @@ const base = 'http://localhost:35006';
     await login(a, ctx);
     await go('/products?search=' + keyword + '&page=2&limit=1');
     await lang('en-US');
-    const selected = a.locator('main a[href^="/products/"]').first();
+    const selected = a.locator('main a[href*="/products/"]').first();
     await selected.waitFor();
     const link = await selected.getAttribute('href');
     const url = a.url();
     await change('zh-CN');
     assert.equal(a.url(), url);
-    assert.equal(await selected.getAttribute('href'), link);
+    const translated = link.replace('/en-US/', '/zh-CN/');
+    assert.equal(await selected.getAttribute('href'), translated);
     await a.getByRole('button', { name: '重置筛选' }).waitFor();
     console.log(
       'explicit locale, unknown path, keyboard switch with filters/page/link preserved OK',
     );
     await selected.click();
-    await a.waitForURL(base + link);
+    await a.waitForURL(base + translated);
     await lang('zh-CN');
     await a.getByText('请在结算时根据收货地址确认运费。').waitFor();
     await a.getByRole('tab', { name: /评价/ }).click();

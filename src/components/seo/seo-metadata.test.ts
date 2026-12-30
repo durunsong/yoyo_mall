@@ -27,7 +27,7 @@ test('canonical, locale and availability match the selected public product', () 
   expect(meta.openGraph?.locale).toBe('en_US');
   expect(
     switchTarget('/products/old', '?tab=reviews&lang=en-US', 'zh-CN'),
-  ).toBe('/products/old?tab=reviews&lang=zh-CN');
+  ).toBe('/zh-CN/products/old?tab=reviews');
 });
 test('only active categories and published products join public sitemap', async () => {
   jest.mocked(prisma.product.findMany).mockResolvedValue([]);

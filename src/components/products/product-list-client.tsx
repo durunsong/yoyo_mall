@@ -1,4 +1,5 @@
 'use client';
+import { catalogPath } from '@/lib/i18n/locale';
 
 import { EmptyPicks, useSearchPrompts } from './search-prompts';
 
@@ -6,7 +7,7 @@ import { ProductGridSkeleton } from '@/components/ui/skeleton';
 
 import { completedSearch, submittedSearch } from '@/lib/products/search-tracking';
 import { useEffect, useRef, useMemo, useState, useTransition } from 'react';
-import { useRouter, useSearchParams, usePathname } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { useStaticTranslations } from '@/hooks/use-i18n';
 import { useSession } from 'next-auth/react';
 import { Filter, Search } from 'lucide-react';
@@ -46,12 +47,16 @@ export function ProductsPageClient({
   initialQuery,
   translations,
 }: ProductsPageClientProps) {
-  const { t: fallback, preferences } = useStaticTranslations('common');
+  const { t: fallback, preferences, locale } = useStaticTranslations('common');
   const unit = preferences?.confirmed ? ` (${preferences.currency})` : '';
   const t = useMemo(() => createTranslator(translations), [translations]);
   const router = useRouter();
-  const pathname = usePathname() ?? '/products';
+  const pathname = catalogPath(locale, 'products');
   const searchParams = useSearchParams();
+  // Category pages carry the filter in the path rather than the query string.
+  const params = new URLSearchParams(searchParams?.toString());
+  if (initialQuery.category && initialQuery.category !== 'all') params.set('category', initialQuery.category);
+  const currentSearch = params.toString();
   const [isPending, startTransition] = useTransition();
   const { data: session } = useSession();
   const wishlistStore = useWishlistStore();
@@ -86,7 +91,7 @@ export function ProductsPageClient({
       router.push(
         buildProductQueryString({
           pathname,
-          currentSearch: searchParams?.toString(),
+          currentSearch,
           overrides,
         }),
       );
@@ -112,7 +117,7 @@ export function ProductsPageClient({
     const price = (key: string) => fields.get(key) === '' ? null : Number(fields.get(key));
     const search = String(fields.get('search') ?? '').trim();
     const overrides = { search, minPrice: price('minPrice'), maxPrice: price('maxPrice'), inStock: fields.has('inStock'), page: 1 };
-    const href = buildProductQueryString({ pathname, currentSearch: searchParams?.toString(), overrides });
+    const href = buildProductQueryString({ pathname, currentSearch, overrides });
     submittedSearch(search, href);
     startTransition(() => router.push(href));
   };
@@ -352,7 +357,7 @@ export function ProductsPageClient({
           {effectiveTotalPages > 1 && (
             <div className="mt-8">
               <PaginationControls
-                hrefForPage={page => buildProductQueryString({ pathname, currentSearch: searchParams?.toString(), overrides: { page } })}
+                hrefForPage={page => buildProductQueryString({ pathname, currentSearch, overrides: { page } })}
                 currentPage={currentPage}
                 totalPages={effectiveTotalPages}
                 onPageChange={handlePageChange}

@@ -151,10 +151,10 @@ async function toggle(enabled) {
       await score.waitFor();
       await score.locator('..').getByText('(25)', { exact: true }).waitFor();
       await page
-        .locator(`main a[href="/products/${sample.id}"]`)
+        .locator(`main a[href="/${zh ? 'zh-CN' : 'en-US'}/products/${sample.slug}"]`)
         .first()
         .press('Enter');
-      await page.waitForURL(base + '/products/' + sample.id);
+      await page.waitForURL(base + (zh ? '/zh-CN' : '/en-US') + '/products/' + sample.slug);
       await page
         .getByRole('main')
         .getByText(/4\.2 \/ 5（25/)

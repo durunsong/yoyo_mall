@@ -5,6 +5,7 @@
  */
 
 'use client';
+import { localLink } from '@/lib/i18n/locale';
 
 import { shoppingAllowed } from '@/lib/performance';
 import { useState, useSyncExternalStore } from 'react';
@@ -178,7 +179,7 @@ export function Footer({ brand = 'Yobuy', introduction }: { brand?: string; intr
           {/* Company Info */}
           <div className="lg:col-span-1">
             <div className="mb-4">
-              <Link href="/" className="flex items-center">
+              <Link href={`/${locale}`} prefetch={false} className="flex items-center">
                 <Image
                   src="/icons/web-logo.svg"
                   alt={brand}
@@ -216,7 +217,7 @@ export function Footer({ brand = 'Yobuy', introduction }: { brand?: string; intr
                   <Link className="text-sm text-gray-300 hover:underline" href={page.href}>{page.name}</Link>
                 </li>
               ))}
-              {services.map(link => <li key={link.href}><Link className="text-sm text-gray-300 hover:underline" href={link.href}>{link.name}</Link></li>)}
+              {services.map(link => <li key={link.href}><Link className="text-sm text-gray-300 hover:underline" href={localLink(locale,link.href)}>{link.name}</Link></li>)}
             </ul>
           </nav>
           {sections.map((section) => (
@@ -226,7 +227,7 @@ export function Footer({ brand = 'Yobuy', introduction }: { brand?: string; intr
                   {section.links.map((link) => (
                     <li key={link.id}>
                       <Link
-                        href={link.href}
+                        href={localLink(locale,link.href)}
                         target={link.openInNew ? '_blank' : undefined}
                         rel={link.openInNew ? 'noopener noreferrer' : undefined}
                         className="text-sm text-gray-300 transition-colors hover:text-white"

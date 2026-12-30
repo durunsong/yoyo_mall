@@ -220,7 +220,7 @@ module.exports = async (db, a, page, ids) => {
     await region
       .getByRole('link', { name: zh ? '查看本周' : 'Browse picks' })
       .waitFor();
-    await region.locator(`a[href="/products/${ids[1]}"]`).first().waitFor();
+    await region.locator(`a[href="/${zh ? 'zh-CN' : 'en-US'}/products/home-test-1"]`).first().waitFor();
     await page.getByRole('region', { name: '精选商品' }).waitFor();
     await page
       .getByText(zh ? '本周新品到货' : 'New this week', { exact: true })

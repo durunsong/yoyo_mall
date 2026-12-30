@@ -14,12 +14,37 @@ export function resolveLocale(
   return available.includes('en-US') ? 'en-US' : (available[0] ?? 'en-US');
 }
 export function switchTarget(path: string, query: string, next: Locale) {
-  if (path.startsWith('/products/')) {
+  if (
+    /^\/(en-US|zh-CN)\/(products|categories)(?:\/|$)/.test(path) ||
+    (/^\/(products|categories)(?:\/|$)/.test(path) &&
+      new URLSearchParams(query).has('lang'))
+  ) {
     const params = new URLSearchParams(query);
-    if (params.has('lang')) {
-      params.set('lang', next);
-      return `${path}?${params}`;
-    }
+    params.delete('lang');
+    const target = localLink(next, path.replace(/^\/(en-US|zh-CN)\//, '/'));
+    return params.toString() ? `${target}?${params}` : target;
   }
   return (path === '/' || isLocale(path.slice(1)) ? `/${next}` : path) + query;
+}
+
+export function catalogPath(
+  locale: Locale,
+  kind: 'products' | 'categories',
+  resource?: { id: string; slug?: string | null },
+) {
+  const segment =
+    resource &&
+    (resource.slug && !/^(?:\.{1,2})$|[/\\\u0000-\u001f]/.test(resource.slug)
+      ? resource.slug
+      : resource.id);
+  return (
+    `/${locale}/${kind}` + (segment ? `/${encodeURIComponent(segment)}` : '')
+  );
+}
+
+export function localLink(locale: Locale, href: string) {
+  if (href === '/') return `/${locale}`;
+  return /^\/(products|categories)(?:[/?#]|$)/.test(href)
+    ? `/${locale}${href}`
+    : href;
 }

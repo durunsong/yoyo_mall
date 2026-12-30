@@ -290,7 +290,7 @@ async function checkHeader(admin) {
             1,
           );
           const cta = page.getByRole('link', { name: t.explore, exact: true });
-          assert.equal(await cta.getAttribute('href'), href);
+          assert.equal(await cta.getAttribute('href'), `/${locale}/products/home-test-${i}`);
           await cta.focus();
           await page.keyboard.press('Tab');
           await page.keyboard.press('Shift+Tab');
@@ -349,7 +349,7 @@ async function checkHeader(admin) {
           );
           if (width === 390) {
             await featured.getByText(labels[i], { exact: true }).click();
-            await page.waitForURL(base + href);
+            await page.waitForURL(base + `/${locale}/products/home-test-${i}`);
           }
         }
         console.log('published', i, locale, 'desktop + 320/390/430');
@@ -386,7 +386,7 @@ async function checkHeader(admin) {
       await page
         .getByRole('link', { name: '去看看', exact: true })
         .getAttribute('href'),
-      '/products',
+      '/zh-CN/products',
     );
     await seed();
     await prisma.$transaction(

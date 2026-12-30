@@ -4,6 +4,7 @@
  */
 
 'use client';
+import { localLink } from '@/lib/i18n/locale';
 
 import { isAdmin } from '@/lib/admin-access';
 
@@ -87,7 +88,7 @@ export function ShadcnHeader({ brand = 'Yobuy' }: { brand?: string }) {
   const wishlistCount = wishlistItems.length;
 
   // 获取翻译后的导航项
-  const navItems = getNavItems(tNav).map(item => item.href === '/admin' ? item : { ...item, label: navigation.label(item.href, item.label) });
+  const navItems = getNavItems(tNav).map(item => item.href === '/admin' ? item : { ...item, href: localLink(locale, item.href), label: navigation.label(item.href, item.label) });
 
   navItems.push(
     ...navigation.pages.filter(page => page.header).map(page => ({
@@ -124,7 +125,7 @@ export function ShadcnHeader({ brand = 'Yobuy' }: { brand?: string }) {
           <div className="flex h-16 items-center justify-between gap-1 lg:gap-3 xl:gap-6">
             {/* Logo */}
             <div className="flex items-center">
-              <Link href="/" className="flex items-center">
+              <Link prefetch={false} href={`/${locale}`} className="flex items-center">
                 <Image
                   src="/icons/web-logo.svg"
                   alt={brand}

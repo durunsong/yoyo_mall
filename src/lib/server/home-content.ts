@@ -1,3 +1,4 @@
+import { catalogPath, localLink } from '@/lib/i18n/locale';
 import 'server-only';
 import type { HomeRelease } from '@prisma/client';
 import type { Locale } from '@/lib/i18n/locale';
@@ -74,6 +75,23 @@ export async function homeContent(
     if (target.kind === 'category') return categoryIds.has(target.id);
     return available.length > 0;
   }
+  // Resolve stored IDs only after checking visibility; never mutate a release snapshot.
+  function publicHref(href: string) {
+    const target = destination(href);
+    if (target?.kind === 'product')
+      return catalogPath(
+        locale,
+        'products',
+        selected.find(p => p.id === target.id),
+      );
+    if (target?.kind === 'category')
+      return catalogPath(
+        locale,
+        'categories',
+        linked.find(c => c.id === target.id),
+      );
+    return localLink(locale, href);
+  }
   const heroes = banners.flatMap(b => {
     if (b.linkUrl?.startsWith('/products') && !visible(b.linkUrl)) return [];
     return [
@@ -81,7 +99,7 @@ export async function homeContent(
         image: b.imageUrl,
         title: b.altText?.trim(),
         buttonText: b.buttonText,
-        href: b.linkUrl ?? undefined,
+        href: b.linkUrl ? publicHref(b.linkUrl) : undefined,
       },
     ];
   });
@@ -103,7 +121,14 @@ export async function homeContent(
           ]
         : [];
     }
-    return visible(b.config.linkUrl) ? [b] : [];
+    return visible(b.config.linkUrl)
+      ? [
+          {
+            ...b,
+            config: { ...b.config, linkUrl: publicHref(b.config.linkUrl) },
+          },
+        ]
+      : [];
   });
   return {
     blocks,

@@ -1,4 +1,5 @@
 'use client';
+import { localLink } from '@/lib/i18n/locale';
 
 import {
   createContext,
@@ -36,7 +37,7 @@ function useDiscovery(query: string) {
     const controller = new AbortController();
     const signal = controller.signal;
     const timer = setTimeout(() => {
-      fetch('/api/search/suggestions?' + query, { signal, cache: 'no-store' })
+      fetch('/api/search/suggestions?' + query + '&locale=' + locale, { signal, cache: 'no-store' })
         .then(async res => {
           if (!res.ok) throw Error();
           const { items } = await res.json();
@@ -50,10 +51,11 @@ function useDiscovery(query: string) {
       clearTimeout(timer);
       controller.abort();
     };
-  }, [key, query]);
+  }, [key, query, locale]);
   return result?.key === key ? result.items : [];
 }
 export function EmptyPicks({ title }: { title: string }) {
+  const { locale } = useI18n();
   const items = useDiscovery('mode=recommend');
   if (!items.length) return null;
   return (
@@ -64,7 +66,7 @@ export function EmptyPicks({ title }: { title: string }) {
           <a
             key={i.href}
             className="rounded border px-4 py-3 underline"
-            href={i.href}
+            href={localLink(locale, i.href)}
           >
             {i.label}
           </a>
@@ -81,6 +83,7 @@ export function useSearchPrompts(
   const { placeholder, items: hot, suggestions } = useContext(Context);
   const id = useId();
   const router = useRouter();
+  const { locale } = useI18n();
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(-1);
   const term = value.trim();
@@ -96,7 +99,7 @@ export function useSearchPrompts(
   function choose(index: number) {
     close();
     const item = items[index];
-    router.push(item.href);
+    router.push(localLink(locale, item.href));
     onChoose?.(item.label);
   }
   function onKeyDown(e: KeyboardEvent<HTMLInputElement>) {

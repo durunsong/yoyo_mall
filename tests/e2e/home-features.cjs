@@ -159,9 +159,9 @@ module.exports = async (db, a, page, ids) => {
         .waitFor();
     const filter = type => main.locator(`[data-home-module="${type}"]`);
     const shelfLinks = await filter('product-section')
-      .locator('a[href^="/products/"]')
+      .locator('a[href*="/products/"]')
       .evaluateAll(links => links.map(l => l.getAttribute('href')));
-    assert.deepEqual([...new Set(shelfLinks)], [path(ids[1]), path(ids[0])]);
+    assert.deepEqual([...new Set(shelfLinks)], [`/${locale}/products/home-test-1`, `/${locale}/products/home-test-0`]);
     if (locale === 'en-US')
       await filter('promo-banner')
         .locator('img')
@@ -173,11 +173,11 @@ module.exports = async (db, a, page, ids) => {
     );
     for (const [i, type] of expected.entries()) {
       const link = filter(type)
-        .locator(i === 4 ? 'a[href^="/products/"]' : 'a')
+        .locator(i === 4 ? 'a[href*="/products/"]' : 'a')
         .first();
       const href = await link.getAttribute('href');
-      if (i % 2 === 1) assert.equal(href, features[(i - 1) / 2][3]);
-      assert.match(href, /^\/products(\/|\?category=)/);
+      if (i % 2 === 1) assert.equal(href, `/${locale}/`+['products/home-test-2','categories/home-test-category-1','products/home-test-3'][(i-1)/2]);
+      assert.match(href, /^\/(?:(?:en-US|zh-CN)\/)?(?:products|categories)(\/|\?category=)/);
       await link.press('Enter');
       await page.waitForURL(new URL(href, page.url()).href);
       await page.locator('main h1:visible').first().waitFor();

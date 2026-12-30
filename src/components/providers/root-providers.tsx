@@ -63,7 +63,8 @@ export function RootProviders({
     // Existing browsers may have only the pre-cookie preference. Never override an explicit URL.
     if (
       preferences?.owner ||
-      isLocale(window.location.pathname.slice(1)) ||
+      isLocale(window.location.pathname.split('/')[1]) ||
+      isLocale(new URLSearchParams(window.location.search).get('lang')) ||
       document.cookie
         .split('; ')
         .some(item => /^locale=(en-US|zh-CN)$/.test(item))

@@ -154,6 +154,7 @@ const base = 'http://127.0.0.1:35016';
         'historic ID, head, prices, stock, 404 vs 503 → retry OK',
       );
     }
+    await require('./catalog-links.cjs')(prisma,base,browser);
   } finally {
     await browser.close();
   }

@@ -13,7 +13,7 @@ module.exports = async (db, base) =>
       null,
       'Empty consented sample has no denominator',
     );
-    await db.product.update({
+    const product = await db.product.update({
       where: { id },
       data: { name: 'Cobalt Bowl', sku: 'cobalt-test' },
     });
@@ -120,7 +120,7 @@ module.exports = async (db, base) =>
         page.locator('form[role=search]:visible input'),
       );
       const clicked = wait('result-click');
-      await page.locator(`main a[href="/products/${id}"]`).first().click();
+      await page.locator(`main a[href="/en-US/products/${product.slug}"]`).first().click();
       assert.equal((await clicked).status(), 204);
       const replay = data => guest.request.post(events, { data });
       for (const body of observed)
@@ -207,13 +207,13 @@ module.exports = async (db, base) =>
       await a.getByText('搜索配置已保存').waitFor();
       await choose('IE', 'en-US');
       await page.goto('/products?search=bowlspecial');
-      await page.locator(`main a[href="/products/${id}"]`).first().waitFor();
+      await page.locator(`main a[href="/en-US/products/${product.slug}"]`).first().waitFor();
       assert.equal((await report()).empty, 1);
       await page.route('**/api/shopping-events', r =>
         event(r.request())?.kind === 'search' ? r.abort() : r.continue(),
       );
       await submit('Cobalt', false);
-      await page.locator(`main a[href="/products/${id}"]`).first().waitFor();
+      await page.locator(`main a[href="/en-US/products/${product.slug}"]`).first().waitFor();
       assert.equal((await report()).total, 3);
       await page.getByRole('button', { name: /Stop analytics/ }).click();
       await page
@@ -223,7 +223,7 @@ module.exports = async (db, base) =>
       assert.equal(await db.searchClick.count(), 0);
       assert.equal((await replay(observed[0])).status(), 403);
       await submit('Bowl', false);
-      await page.locator(`main a[href="/products/${id}"]`).first().waitFor();
+      await page.locator(`main a[href="/en-US/products/${product.slug}"]`).first().waitFor();
       assert.equal((await report()).total, 0);
       console.log(
         'Search outcomes: opt-in, 3 searches, 1 miss, click, dedup, IE/AU, privacy, alias repair, receiver failure, withdrawal and continued shopping OK',

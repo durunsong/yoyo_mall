@@ -70,3 +70,15 @@ it('provides a readable accessible name even when shopping keys are missing', ()
   );
   expect(screen.getByRole('button', { name: '暂无内容' })).toBeTruthy();
 });
+
+it('keeps native input entered before React takes over the localized form', () => {
+  const onSearch = jest.fn();
+  const view = render(<ProductSearch onSearch={onSearch} />);
+  const field = screen.getByRole('textbox') as HTMLInputElement;
+  field.value = '书架'; // Native text can precede the first onChange listener.
+  view.rerender(<ProductSearch onSearch={onSearch} placeholder="Search" />);
+  const form = screen.getByRole('search');
+  expect(form.getAttribute('action')).toBe('/en-US/products');
+  fireEvent.submit(form);
+  expect(onSearch).toHaveBeenCalledWith('书架');
+});

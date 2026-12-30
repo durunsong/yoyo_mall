@@ -67,7 +67,13 @@ export function resetPriceFilters(
   previous: string,
   currency?: string,
 ) {
-  if (!currency || pathname !== '/products' || previous.split('.')[1] === currency)
+  if (
+    !currency ||
+    !/^\/(?:(?:zh-CN|en-US)\/)?(?:products|categories\/[^/]+)$/.test(
+      pathname,
+    ) ||
+    previous.split('.')[1] === currency
+  )
     return search;
   const params = new URLSearchParams(search);
   if (!params.has('minPrice') && !params.has('maxPrice')) return search;

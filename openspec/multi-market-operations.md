@@ -63,7 +63,7 @@
 | --- | --- | --- | --- | --- | --- |
 | E1 | [#82 按市场提供搜索联想和零结果推荐](https://github.com/durunsong/yoyo_mall/issues/82) | [extend-market-search-discovery](changes/extend-market-search-discovery/proposal.md) | A4、B5、C1 | [验收](changes/extend-market-search-discovery/design.md) · [规格](changes/extend-market-search-discovery/specs/market-search-suggestions/spec.md) · [任务](changes/extend-market-search-discovery/tasks.md) | 待关联 |
 | E2 | [#83 统计热词与无结果搜索](https://github.com/durunsong/yoyo_mall/issues/83) | [measure-search-outcomes](changes/measure-search-outcomes/proposal.md) | E1 | [验收](changes/measure-search-outcomes/design.md) · [规格](changes/measure-search-outcomes/specs/search-outcome-analytics/spec.md) · [任务](changes/measure-search-outcomes/tasks.md) | 待关联 |
-| E3 | [#84 让语言化商品与分类链接可分享](https://github.com/durunsong/yoyo_mall/issues/84) | enable-localized-catalog-links | A2、B4、C4 | 验收 · 规格 · 任务 | 待关联 |
+| E3 | [#84 让语言化商品与分类链接可分享](https://github.com/durunsong/yoyo_mall/issues/84) | [enable-localized-catalog-links](changes/enable-localized-catalog-links/proposal.md) | A2、B4、C4 | [验收](changes/enable-localized-catalog-links/design.md) · [规格](changes/enable-localized-catalog-links/specs/localized-catalog-routing/spec.md) · [任务](changes/enable-localized-catalog-links/tasks.md) | 待关联 |
 | E4 | [#85 统一多语言索引与商品分享卡](https://github.com/durunsong/yoyo_mall/issues/85) | publish-localized-search-metadata | E3、B5、D3 | 验收 · 规格 · 任务 | 待关联 |
 | E5 | [#86 按市场投放优惠券和促销活动](https://github.com/durunsong/yoyo_mall/issues/86) | target-market-promotions | B7、C3、D1 | 验收 · 规格 · 任务 | 待关联 |
 | E6 | [#87 维护客户分组与订阅受众](https://github.com/durunsong/yoyo_mall/issues/87) | segment-consenting-customers | C1、C7、B1 | 验收 · 规格 · 任务 | 待关联 |

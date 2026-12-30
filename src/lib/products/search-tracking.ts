@@ -68,6 +68,7 @@ export function completedSearch(
   if (!ready || !allowed() || expires < Date.now()) return;
   const stored = send({
     kind: 'search',
+    locale: document.documentElement.lang,
     term,
     action,
     hits,

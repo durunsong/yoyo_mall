@@ -90,7 +90,7 @@ const png = Buffer.from(
     };
     const ctx = await context(false);
     const page = await ctx.newPage();
-    const detail = `/products/${product.id}`;
+    const detail = `/en-US/products/${product.slug}`;
     const btn = (p, name) => p.getByRole('button', { name }).first();
     const go = async (p, path) => {
       const ready = p.waitForResponse(r =>
@@ -359,6 +359,13 @@ const png = Buffer.from(
         data: { text: 'Replacement name' },
       });
       const account = await ctx.newPage();
+      const choices = async () => (await ctx.cookies()).filter(c=>/^(locale|shopping)(-|$)/.test(c.name)).map(c=>[c.name,c.value]).sort();
+      const beforePrefetch = await choices();
+      for(const path of ['/zh-CN', '/zh-CN/products', '/zh-CN/products/'+product.id]) {
+        const prefetched = await ctx.request.get(path,{headers:{'next-router-prefetch':'1',purpose:'prefetch'}});
+        assert.equal(prefetched.status(),200);
+      }
+      assert.deepEqual(await choices(),beforePrefetch);
       await go(account, '/account/settings');
       await account.getByRole('tab', { name: 'Preferences' }).press('Enter');
       const field = account.getByLabel('Order message language');
@@ -661,7 +668,7 @@ const png = Buffer.from(
     }
     const mobile = await (await context(true)).newPage();
     await go(mobile, '/zh-CN');
-    await go(mobile, detail);
+    await go(mobile, `/zh-CN/products/${product.slug}`);
     await btn(mobile, /Sand/).tap();
     await mobile.getByText(new RegExp(variants[1].sku)).first().waitFor();
     await mobile.locator('footer').first().scrollIntoViewIfNeeded();

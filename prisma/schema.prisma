@@ -1357,3 +1357,13 @@ model SearchClick {
   @@index([submission])
   @@map("search_clicks")
 }
+
+// Both languages resolve the same immutable resource, even after a slug changes.
+model CatalogPath {
+  kind     String
+  segment  String
+  resource String
+
+  @@id([kind, segment])
+  @@map("catalog_paths")
+}

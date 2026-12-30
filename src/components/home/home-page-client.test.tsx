@@ -103,9 +103,9 @@ it('keeps manual previews in sync and puts category links ahead of the shelf', (
   ).toBe('/Shoes.jpg');
   expect(
     screen.getByRole('link', { name: home.explore }).getAttribute('href'),
-  ).toBe('/products/1');
+  ).toBe('/en-US/products/Shoes');
   const category = screen.getByRole('link', { name: 'Sport' });
-  expect(category.getAttribute('href')).toBe('/products?category=a%26b');
+  expect(category.getAttribute('href')).toBe('/en-US/categories/sport');
   expect(
     category.compareDocumentPosition(
       screen.getByRole('region', { name: home.curated }),

@@ -104,8 +104,10 @@ module.exports = async (db, a, page, ids) => {
   await dialog.waitFor({ state: 'hidden' });
   async function period(start, end) {
     const times = dates(start, end);
-    await a.getByLabel('开始 UTC').fill(times.startsAt.slice(0, 19));
-    await a.getByLabel('结束 UTC').fill(times.endsAt.slice(0, 19));
+    // datetime-local normalizes zero seconds away; use the native canonical value.
+    const local = iso => iso.slice(0, 19).replace(/:00$/, '');
+    await a.getByLabel('开始 UTC').fill(local(times.startsAt));
+    await a.getByLabel('结束 UTC').fill(local(times.endsAt));
   }
   async function action(scope, name) {
     const response = a.waitForResponse(

@@ -1,3 +1,5 @@
+import { catalogWriteError } from '@/lib/server/catalog-path';
+import { requireAdmin } from '@/lib/authz';
 import { forSale } from '@/lib/server/product-operations';
 import { catalogScope } from '@/lib/server/catalog-prices';
 import { localizeCatalog } from '@/lib/server/localize-catalog';
@@ -67,6 +69,7 @@ export async function PATCH(
   { params }: { params: Promise<{ id: string }> },
 ) {
   try {
+    await requireAdmin();
     const { id } = await params;
     const body = await request.json();
     const data = updateCategorySchema.parse(body);
@@ -83,8 +86,8 @@ export async function PATCH(
     }
 
     if (data.slug && data.slug !== existingCategory.slug) {
-      const slugExists = await prisma.category.findUnique({
-        where: { slug: data.slug },
+      const slugExists = await prisma.catalogPath.findFirst({
+        where: { kind: 'categories', segment: data.slug, resource: { not: id } },
       });
 
       if (slugExists) {
@@ -137,6 +140,8 @@ export async function PATCH(
       data: updatedCategory,
     });
   } catch (error) {
+    const denied = catalogWriteError(error);
+    if (denied) return denied;
     console.error('更新分类失败:', error);
 
     if (error instanceof z.ZodError) {
@@ -163,6 +168,7 @@ export async function DELETE(
   { params }: { params: Promise<{ id: string }> },
 ) {
   try {
+    await requireAdmin();
     const { id } = await params;
 
     const category = await prisma.category.findUnique({
@@ -212,6 +218,8 @@ export async function DELETE(
       message: '分类删除成功',
     });
   } catch (error) {
+    const denied = catalogWriteError(error);
+    if (denied) return denied;
     console.error('删除分类失败:', error);
     return NextResponse.json(
       { success: false, error: 'INTERNAL_ERROR', message: '服务器内部错误' },

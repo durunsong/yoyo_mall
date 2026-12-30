@@ -20,6 +20,7 @@ const productImageSchema = z.object({
 
 // 商品更新验证
 const updateProductSchema = z.object({
+  slug: z.string().trim().min(1).max(255).regex(/^[\p{L}\p{N}_-]+$/u).optional(),
   operations: operations.optional(),
   previousQuantity: z.number().int().nonnegative().nullable().optional(),
   expectedUpdate: z.string().datetime().optional(),
@@ -238,7 +239,10 @@ async function updateProduct(
         typeof comparePrice === 'number' && comparePrice > 0 ? comparePrice : null;
     }
 
-    // Display names are editable, published URLs stay stable.
+    // Only an explicit slug edit rotates the URL. The database also guards races and imports.
+    if (data.slug && await prisma.catalogPath.findFirst({ where: { kind: 'products', segment: data.slug, resource: { not: id } } })) {
+      return NextResponse.json({ success: false, error: 'SLUG_EXISTS', message: 'URL 标识已使用' }, { status: 409 });
+    }
     await prisma.$transaction(async (tx) => {
       const product = await tx.product.update({
         where: { id, updatedAt: expectedUpdate ?? existingProduct.updatedAt },

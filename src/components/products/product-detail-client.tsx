@@ -1,4 +1,5 @@
 'use client';
+import { catalogPath } from '@/lib/i18n/locale';
 
 import { reportShopping } from '@/lib/performance';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -510,16 +511,16 @@ export function ProductDetailClient({
       </div>}
       <div className="container mx-auto px-4 py-8">
         <nav className="mb-6 flex items-center gap-2 text-sm text-gray-600">
-          <Link href="/" className="hover:text-gray-900">
+          <Link href={`/${locale}`} prefetch={false} className="hover:text-gray-900">
             {tCommon('home')}
           </Link>
           <span>/</span>
-          <Link href="/products" className="hover:text-gray-900">
+          <Link href={catalogPath(locale, 'products')} className="hover:text-gray-900">
             {tCommon('products')}
           </Link>
           <span>/</span>
           <Link
-            href={`/products?category=${product.category.id}`}
+            href={catalogPath(locale, 'categories', product.category)}
             className="hover:text-gray-900"
           >
             {product.category.name}
@@ -965,7 +966,7 @@ export function ProductDetailClient({
               </Button>
               <ShareMenu
                 shareConfig={shareConfig}
-                url={shareUrl}
+                url={selected ? `${shareUrl}?variant=${encodeURIComponent(selected.id)}` : shareUrl}
                 title={product.name}
                 description={product.shortDesc || ''}
                 image={primaryImageUrl}
@@ -1023,7 +1024,12 @@ export function ProductDetailClient({
             </Card>
 
             <div className="space-y-6">
-              <Tabs key={String(reviewTab)} defaultValue={reviewTab && reviewsConfig.enabled ? 'reviews' : 'description'}>
+              <Tabs onValueChange={value => {
+                const url = new URL(window.location.href);
+                if (value === 'reviews') url.searchParams.set('tab', value);
+                else url.searchParams.delete('tab');
+                window.history.replaceState(null, '', url);
+              }} key={String(reviewTab)} defaultValue={reviewTab && reviewsConfig.enabled ? 'reviews' : 'description'}>
                 <TabsList>
                   <TabsTrigger value="description">
                     {tProduct('description') || 'Description'}
