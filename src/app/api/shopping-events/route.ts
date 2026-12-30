@@ -1,3 +1,5 @@
+import { liveOffer } from '@/lib/server/visit-dimensions';
+import { preferenceKeys } from '@/lib/shopping-preferences';
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { auth } from '@/lib/auth';
@@ -9,6 +11,11 @@ const id = z.string().regex(/^[a-zA-Z0-9_-]{1,80}$/);
 const event = z
   .object({
     kind: z.enum(['exposure', 'detail', 'variant', 'add', 'checkout']),
+    locale: z.enum(['en-US', 'zh-CN']).optional(),
+    campaign: z
+      .string()
+      .regex(/^[A-Z0-9_-]{3,40}$/)
+      .optional(),
     source: z.enum(['list', 'detail', 'checkout', 'home', 'deals', 'other']),
     currency: z.string().regex(/^[A-Z]{3}$/),
     market: z.string().regex(/^(GLOBAL|[A-Z]{2})$/),
@@ -31,12 +38,18 @@ export async function POST(req: NextRequest) {
     const body = await req.json().catch(() => null);
     if (
       z
-        .object({ consent: z.literal(true), search: z.literal(true).optional() })
+        .object({
+          consent: z.literal(true),
+          search: z.literal(true).optional(),
+        })
         .strict()
         .safeParse(body).success
     ) {
       const visit = await prisma.shoppingVisit.create({
-        data: { expiresAt: new Date(Date.now() + 86400000), searchConsent: body.search === true },
+        data: {
+          expiresAt: new Date(Date.now() + 86400000),
+          searchConsent: body.search === true,
+        },
       });
       const res = response(204);
       res.cookies.set(cookie, visit.id, {
@@ -52,8 +65,12 @@ export async function POST(req: NextRequest) {
     if (
       !visitId ||
       !(await prisma.shoppingVisit.findFirst({
-        where: { id: visitId, expiresAt: { gt: new Date() },
-          ...(['search', 'result-click'].includes(body?.kind) ? { searchConsent: true } : {}),
+        where: {
+          id: visitId,
+          expiresAt: { gt: new Date() },
+          ...(['search', 'result-click'].includes(body?.kind)
+            ? { searchConsent: true }
+            : {}),
         },
       }))
     )
@@ -65,6 +82,33 @@ export async function POST(req: NextRequest) {
     const parsed = event.safeParse(body);
     if (!parsed.success) return response(400);
     const { action, ...row } = parsed.data;
+    const owner = (await auth())?.user?.id ?? null;
+    const saved = req.cookies.get(preferenceKeys(owner).market)?.value;
+    const [country, denomination, extra] = saved?.split('.') ?? [];
+    let confirmed = false;
+    if (
+      country &&
+      !extra &&
+      denomination === row.currency &&
+      /^[A-Z]{2}$/.test(country)
+    ) {
+      const market = await prisma.marketConfig.findUnique({
+        where: { countryCode: country },
+        select: { allowedCurrencies: true, currency: true },
+      });
+      if (
+        market &&
+        (market.allowedCurrencies.length
+          ? market.allowedCurrencies
+          : [market.currency]
+        ).includes(row.currency)
+      ) {
+        row.market = country;
+        confirmed = true;
+      }
+    }
+    row.campaign =
+      (await liveOffer(row.campaign, row.market, row.currency)) ?? undefined;
     if (row.kind === 'checkout' ? !row.attempt : !row.productId)
       return response(400);
     if (
@@ -80,7 +124,7 @@ export async function POST(req: NextRequest) {
       !(await prisma.product.findFirst({
         where: {
           id: row.productId,
-          currency: row.currency,
+          currency: confirmed ? undefined : row.currency,
           ...(row.variantId
             ? { variants: { some: { id: row.variantId } } }
             : {}),

@@ -1,3 +1,4 @@
+import { OfferLink } from './offer-link';
 import { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
 import { promotion } from '@/lib/promotion';
@@ -142,12 +143,7 @@ export async function MarketOffers({ locale }: { locale: Locale }) {
             <ul className="flex flex-wrap gap-4">
               {products.map(p => (
                 <li key={p.id}>
-                  <a
-                    className="underline"
-                    href={catalogPath(locale, 'products', p)}
-                  >
-                    {p.name}
-                  </a>
+                  <OfferLink code={c.code} name={p.name} href={catalogPath(locale, 'products', p)}/>
                 </li>
               ))}
             </ul>

@@ -1,3 +1,4 @@
+import { conversionReport } from '@/lib/server/market-conversion';
 import { reportingOptions } from '@/lib/server/reporting-currency';
 /**
  * 管理后台 - 数据分析API
@@ -68,6 +69,7 @@ export async function GET(request: NextRequest) {
     const options = reportingOptions.safeParse({ timeZone:searchParams.get('timeZone')??'UTC',target:searchParams.get('reportCurrency')??'USD' });
     if(!options.success)return NextResponse.json({ error:'INVALID_REPORT_OPTIONS' },{ status:400 });
     const commerce = await commerceReport(from, to,searchParams.has('reportCurrency')?options.data:undefined);
+    if(searchParams.get('conversion')==='1')return NextResponse.json({ success:true,data:await conversionReport(commerce,searchParams) });
     if(searchParams.has('reportCurrency'))return NextResponse.json({ success:true,data:{ commerce } });
     // Legacy revenue series has only one numeric slot. Never combine currencies in it.
     const currency =

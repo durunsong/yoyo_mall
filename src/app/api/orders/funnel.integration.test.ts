@@ -28,6 +28,7 @@ suite('consent and event sink', () => {
     const attempt = randomUUID();
     const data = {
       kind: 'checkout',
+      locale: 'zh-CN',
       currency: 'USD',
       device: 'mobile',
       source: 'checkout',
@@ -42,7 +43,7 @@ suite('consent and event sink', () => {
       (await POST(request({ ...data, email: 'never@example.invalid' }))).ok,
     ).toBe(false);
     expect((await POST(request({ ...data, kind: 'purchase' }))).ok).toBe(false);
-    await POST(request(data));
+    expect((await POST(request(data))).status).toBe(204);
     await POST(request(data));
     const id = randomUUID();
     const order = await prisma.order.create({
@@ -100,6 +101,9 @@ suite('consent and event sink', () => {
       'refund',
       'refund',
     ]);
+    expect(
+      (await rows()).every(r => 'locale' in r && r.locale === 'zh-CN'),
+    ).toBe(true);
     expect(JSON.stringify(await rows())).not.toMatch(
       /@example|admin|payment_intent|secret|address/,
     );

@@ -31,10 +31,22 @@ export async function quoteAccepted(
       select: { countryCode: true },
     }));
   const market = destination ? destination.countryCode : checkout.market;
-  if (market !== checkout.market)
+  const products = [
+    ...new Set(
+      (
+        await prisma.orderItem.findMany({
+          where: { orderId },
+          select: { productId: true },
+        })
+      ).flatMap(i => (i.productId ? [i.productId] : [])),
+    ),
+  ];
+  const locale = checkout.locale;
+  const campaign = checkout.market === market ? checkout.campaign : null;
+  if (market !== checkout.market || products.length)
     await prisma.shoppingEvent.update({
       where: { key: checkout.key },
-      data: { market },
+      data: { market, products, campaign },
     });
   await prisma.shoppingEvent.createMany({
     data: [
@@ -46,6 +58,9 @@ export async function quoteAccepted(
         market,
         device,
         source: 'checkout',
+        locale,
+        campaign,
+        products,
         attempt,
       },
     ],
@@ -79,7 +94,17 @@ export async function settlement(orderId: string) {
   });
   if (!paid?.paidAt) return;
   const { visitId, device, market, currency, attempt } = quote;
-  const base = { visitId, device, market, currency, attempt, source: 'ledger' };
+  const base = {
+    visitId,
+    device,
+    market,
+    currency,
+    attempt,
+    source: 'ledger',
+    locale: quote.locale,
+    campaign: quote.campaign,
+    products: quote.products,
+  };
   await prisma.shoppingEvent.createMany({
     data: [
       {

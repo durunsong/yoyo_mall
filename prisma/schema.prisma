@@ -1175,6 +1175,9 @@ model ShoppingVisit {
 }
 
 model ShoppingEvent {
+  locale String?
+  campaign String?
+  products String[] @default([])
   key String @id
   visitId String
   visit ShoppingVisit @relation(fields: [visitId], references: [id], onDelete: Cascade)
@@ -1426,6 +1429,9 @@ model TranslationDecision {
 }
 
 model SearchSubmission {
+  device String?
+  campaign String?
+  currency String?
   key       String @id
   visitId   String
   visit     ShoppingVisit @relation(fields: [visitId], references: [id], onDelete: Cascade)

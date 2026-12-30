@@ -1,3 +1,4 @@
+import { liveOffer } from './visit-dimensions';
 import { z } from 'zod';
 import { prisma } from '@/lib/prisma';
 import { publicTerm, summarizeSearch } from '../products/search-outcomes';
@@ -12,6 +13,11 @@ const event = z.discriminatedUnion('kind', [
   z
     .object({
       kind: z.literal('search'),
+      device: z.enum(['mobile', 'desktop']).optional(),
+      campaign: z
+        .string()
+        .regex(/^[A-Z0-9_-]{3,40}$/)
+        .optional(),
       locale: z.enum(['en-US', 'zh-CN']).optional(),
       action,
       term: z.string().max(48),
@@ -81,13 +87,17 @@ export async function acceptSearch(visitId: string, input: unknown) {
     JSON.stringify(shown) !== JSON.stringify(row.shown)
   )
     return 409;
-  const market = (await catalogScope())?.market?.countryCode ?? 'GLOBAL';
+  const scope = await catalogScope();
+  const market = scope?.market?.countryCode ?? 'GLOBAL';
   await prisma.searchSubmission.createMany({
     data: [
       {
         key,
         visitId,
         market,
+        device: row.device,
+        currency: scope?.market ? scope.currency : null,
+        campaign: await liveOffer(row.campaign, market, scope?.currency),
         locale: await requestLanguage(
           await storefrontLocale(),
           null,

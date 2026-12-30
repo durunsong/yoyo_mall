@@ -1,3 +1,4 @@
+import { MarketConversion } from './market-conversion';
 import { ReportingCurrency } from './reporting-currency';
 import Link from 'next/link';
 import { formatCurrency } from '@/lib/currency';
@@ -84,6 +85,7 @@ export function CommercePanel({ report }: { report: CommerceReport }) {
           );
         })}
       </div>
+      <MarketConversion key={'f'+report.from+report.to} from={report.from} to={report.to}/>
       <ReportingCurrency key={report.from+report.to} from={report.from} to={report.to}/>
     </section>
   );

@@ -1,5 +1,5 @@
 'use client';
-import { shoppingAllowed } from '../performance';
+import { shoppingAllowed, shoppingDimensions } from '../performance';
 import { publicTerm } from './search-outcomes';
 import type { ProductListQuery } from '../server/products';
 function allowed() {
@@ -68,6 +68,7 @@ export function completedSearch(
   if (!ready || !allowed() || expires < Date.now()) return;
   const stored = send({
     kind: 'search',
+    ...shoppingDimensions(),
     locale: document.documentElement.lang,
     term,
     action,

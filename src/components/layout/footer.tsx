@@ -61,6 +61,7 @@ export function Footer({ brand = 'Yobuy', introduction }: { brand?: string; intr
         body: tracking ? undefined : JSON.stringify({ consent: true, search: true }),
       });
       if (!result.ok) throw Error();
+      sessionStorage.removeItem('shopping-offer');
       if (tracking) sessionStorage.removeItem('search-opt-in');
       else sessionStorage.setItem('search-opt-in', 'yes');
       if (tracking) sessionStorage.removeItem('shopping-opt-in');

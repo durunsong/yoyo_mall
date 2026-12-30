@@ -78,7 +78,7 @@
 | F3 | [#91 让跨境包裹进度可追踪](https://github.com/durunsong/yoyo_mall/issues/91) | [track-cross-border-shipments](changes/track-cross-border-shipments/proposal.md) | F1、A7 | [验收](changes/track-cross-border-shipments/design.md) · [规格](changes/track-cross-border-shipments/specs/shipment-progress/spec.md) · [任务](changes/track-cross-border-shipments/tasks.md) | 待关联 |
 | F4 | [#92 跟踪退换申请与原币退款](https://github.com/durunsong/yoyo_mall/issues/92) | [manage-cross-border-returns](changes/manage-cross-border-returns/proposal.md) | F3、F2、C7 | [验收](changes/manage-cross-border-returns/design.md) · [规格](changes/manage-cross-border-returns/specs/order-line-aftercare/spec.md) · [任务](changes/manage-cross-border-returns/tasks.md) | 待关联 |
 | F5 | [#93 按市场核对原币与报表折算](https://github.com/durunsong/yoyo_mall/issues/93) | [reconcile-market-reporting-currencies](changes/reconcile-market-reporting-currencies/proposal.md) | B7、B8、F4 | [验收](changes/reconcile-market-reporting-currencies/design.md) · [规格](changes/reconcile-market-reporting-currencies/specs/market-currency-reporting/spec.md) · [任务](changes/reconcile-market-reporting-currencies/tasks.md) | 待关联 |
-| F6 | [#94 分析市场转化商品和经营异常](https://github.com/durunsong/yoyo_mall/issues/94) | analyze-market-conversion | E2、E7、F5 | 验收 · 规格 · 任务 | 待关联 |
+| F6 | [#94 分析市场转化商品和经营异常](https://github.com/durunsong/yoyo_mall/issues/94) | [analyze-market-conversion](changes/analyze-market-conversion/proposal.md) | E2、E7、F5 | [验收](changes/analyze-market-conversion/design.md) · [规格](changes/analyze-market-conversion/specs/market-performance-analysis/spec.md) · [任务](changes/analyze-market-conversion/tasks.md) | 待关联 |
 
 ### 六期收口 · 跨期 E2E
 
