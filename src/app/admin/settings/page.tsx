@@ -5,6 +5,7 @@
 
 'use client';
 
+import { ExchangeRates } from './exchange-rates';
 import { SalesMarkets } from './sales-markets';
 import { Languages } from './languages';
 import { directory } from '@/lib/i18n/publication';
@@ -908,6 +909,7 @@ export default function SettingsPage() {
                   </Button>
                 </div>
                 <SalesMarkets />
+                <ExchangeRates />
               </CardContent>
             </Card>
           </TabsContent>

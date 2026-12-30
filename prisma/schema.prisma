@@ -1075,3 +1075,27 @@ model ShoppingEvent {
   @@index([at])
   @@map("shopping_events")
 }
+
+// Append-only trading policies, independent of historical reporting rates.
+model RateVersion {
+  id         String   @id @default(cuid())
+  pair       String
+  revision   Int
+  base       String
+  target     String
+  rate       Decimal  @db.Decimal(24, 12)
+  source     String
+  startsAt   DateTime
+  endsAt     DateTime
+  adjustment Decimal  @db.Decimal(9, 4)
+  precision  Int
+  rounding   String
+  ending     String?
+  reversible Boolean
+  operator   String
+  restoredFrom String?
+  createdAt  DateTime @default(now())
+
+  @@unique([pair, revision])
+  @@map("rate_versions")
+}

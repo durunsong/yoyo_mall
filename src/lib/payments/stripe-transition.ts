@@ -76,8 +76,12 @@ const ZERO_DECIMAL_CURRENCIES = new Set([
 
 const HISTORICAL_CURRENCIES = new Set(Intl.supportedValuesOf('currency'));
 
+export function paymentPrecision(currency: string) {
+  return ZERO_DECIMAL_CURRENCIES.has(currency.toLowerCase()) ? 0 : 2;
+}
+
 function stripeScale(currency: string) {
-  return ZERO_DECIMAL_CURRENCIES.has(currency.toLowerCase()) ? 1 : 100;
+  return 10 ** paymentPrecision(currency);
 }
 
 export function isCheckoutAmount(amount: number, currency: string): boolean {
