@@ -1,3 +1,4 @@
+import { forSale } from '@/lib/server/product-operations';
 import { Prisma } from '@prisma/client';
 import type { NextRequest } from 'next/server';
 import { preferenceKeys } from '@/lib/shopping-preferences';
@@ -36,7 +37,7 @@ export async function cartPrices(
     comparePrice: true,
   };
   const products = await db.product.findMany({
-    where: { id: { in: items.map(i => i.productId) }, status: 'PUBLISHED' },
+    where: { id: { in: items.map(i => i.productId) }, ...forSale(market?.countryCode) },
     select: {
       ...unit,
       currency: true,
@@ -115,7 +116,5 @@ export async function blockedInCart(
   line: Line,
 ) {
   const selection = cartSelection(request, owner);
-  return (
-    selection && (await cartPrices(db, [line], selection)).lines[0].unavailable
-  );
+  return (await cartPrices(db, [line], selection)).lines[0].unavailable;
 }

@@ -61,6 +61,7 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import Image from 'next/image';
+import { SkuEditor, draftFields, openDraft, type EditorData } from './sku-editor';
 import { MarketPriceEditor } from './market-price-editor';
 import { CatalogEditor } from './catalog-editor';
 import { ImageUpload } from '@/components/admin/image-upload';
@@ -110,6 +111,11 @@ const resolveImageUrl = (src?: string | null) => {
 
 // 商品接口定义
 interface Product {
+  editor: EditorData;
+  updatedAt: string;
+  weight?: string;
+  metaTitle?: string;
+  metaDesc?: string;
   id: string;
   name: string;
   slug: string;
@@ -201,6 +207,7 @@ function ProductList({ id }: { id: string }) {
     trackInventory: true,
     allowOutOfStock: false,
   });
+  const [draft, setDraft] = useState(() => openDraft());
   const [imageUrls, setImageUrls] = useState<string[]>([]);
   const [selectedProducts, setSelectedProducts] = useState<string[]>([]);
   const [submitting, setSubmitting] = useState(false);
@@ -349,6 +356,7 @@ function ProductList({ id }: { id: string }) {
 
   // 重置表单
   const resetForm = () => {
+    setDraft(openDraft());
     setFormData({
       name: '',
       shortDesc: '',
@@ -375,6 +383,7 @@ function ProductList({ id }: { id: string }) {
   // 打开编辑对话框
   const handleOpenEditDialog = (product: Product) => {
     setSelectedProduct(product);
+    setDraft(openDraft(product));
     setFormData({
       name: product.name,
       shortDesc: product.shortDesc || '',
@@ -733,6 +742,7 @@ function ProductList({ id }: { id: string }) {
 
   const renderProductForm = (idPrefix: 'add' | 'edit') => (
     <div className="space-y-6">
+      <h3 className="font-semibold">基础信息与媒体</h3>
       <div className="grid gap-6 lg:grid-cols-[1.6fr_1fr]">
         <div className="space-y-4">
           <div className="grid gap-2">
@@ -895,6 +905,7 @@ function ProductList({ id }: { id: string }) {
           </div>
         </div>
       </div>
+      <SkuEditor draft={draft} change={setDraft} images={imageUrls} source={idPrefix === 'edit' ? selectedProduct ?? undefined : undefined} />
     </div>
   );
 
@@ -990,8 +1001,8 @@ function ProductList({ id }: { id: string }) {
       }
 
       const normalizedComparePrice = parsePositiveNumber(formData.comparePrice);
-      const inventoryQuantityValue = parseNonNegativeInt(formData.inventoryQuantity, 0);
-      const lowStockThresholdValue = parseNonNegativeInt(formData.lowStockThreshold, 10);
+      const inventoryQuantityValue = Number(formData.inventoryQuantity || 0);
+      const lowStockThresholdValue = Number(formData.lowStockThreshold || 10);
       const imagesPayload = buildImagePayload(formData.name);
 
       const response = await requestJson<ApiResponse<Product>>(
@@ -1000,6 +1011,7 @@ function ProductList({ id }: { id: string }) {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
+            ...draftFields(draft),
             name: formData.name,
             slug: `${slug}-${Date.now()}`,
             shortDesc: formData.shortDesc,
@@ -1063,8 +1075,8 @@ function ProductList({ id }: { id: string }) {
       }
 
       const normalizedComparePrice = parsePositiveNumber(formData.comparePrice);
-      const inventoryQuantityValue = parseNonNegativeInt(formData.inventoryQuantity, 0);
-      const lowStockThresholdValue = parseNonNegativeInt(formData.lowStockThreshold, 10);
+      const inventoryQuantityValue = Number(formData.inventoryQuantity || 0);
+      const lowStockThresholdValue = Number(formData.lowStockThreshold || 10);
       const imagesPayload = buildImagePayload(formData.name || selectedProduct.name, selectedProduct.images);
 
       await requestJson<ApiResponse<Product>>(
@@ -1073,7 +1085,10 @@ function ProductList({ id }: { id: string }) {
           method: 'PATCH',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
+            ...draftFields(draft),
             name: formData.name,
+            expectedUpdate: selectedProduct.updatedAt,
+            previousQuantity: selectedProduct.inventory?.quantity ?? null,
             shortDesc: formData.shortDesc || '',
             description: formData.description || '',
             sku: formData.sku,
@@ -1538,6 +1553,11 @@ function ProductList({ id }: { id: string }) {
                   <Table className="w-full">
                   <TableBody>
                     {paginatedProducts.map((product) => {
+                      const variants = product.editor.variants;
+                      const stocks = variants.length ? variants.filter(v => v.isActive).map(v => v.inventory) : [product.inventory];
+                      const held = stocks.reduce((sum, stock) => sum + (stock?.reservedQuantity ?? 0), 0);
+                      const available = stocks.reduce((sum, stock) => sum + (stock?.quantity ?? 0), 0) - held;
+                      const low = stocks.some(stock => stock && stock.quantity - (stock.reservedQuantity ?? 0) <= (stock.lowStockThreshold ?? 10));
                       const priceValue = Number(product.price ?? 0);
                       const comparePriceValue = Number(product.comparePrice ?? 0);
                       const hasComparePrice = Number.isFinite(comparePriceValue) && comparePriceValue > 0;
@@ -1583,26 +1603,18 @@ function ProductList({ id }: { id: string }) {
                         <TableCell>
                           <div>
                             <div className="font-medium">
-                              ${priceValue.toFixed(2)}
+                              {product.currency} {priceValue.toFixed(2)}
                             </div>
                             {hasComparePrice && (
                               <div className="text-sm text-gray-400 line-through">
-                                ${comparePriceValue.toFixed(2)}
+                                {product.currency} {comparePriceValue.toFixed(2)}
                               </div>
                             )}
                           </div>
                         </TableCell>
                         <TableCell>
-                          <Badge
-                            variant={
-                              (product.inventory?.quantity || 0) > 10
-                                ? 'default'
-                                : (product.inventory?.quantity || 0) > 0
-                                  ? 'secondary'
-                                  : 'destructive'
-                            }
-                          >
-                            {product.inventory?.quantity || 0}
+                          <Badge variant={!available ? 'destructive' : low ? 'secondary' : 'default'}>
+                            可售 {available} · 预留 {held}
                           </Badge>
                         </TableCell>
                         <TableCell>{product.category?.name || '-'}</TableCell>
@@ -1854,7 +1866,7 @@ function ProductList({ id }: { id: string }) {
 
       {/* 添加商品对话框 */}
       <Dialog open={isAddDialogOpen} onOpenChange={setIsAddDialogOpen}>
-        <DialogContent className="max-w-4xl">
+        <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-4xl">
           <DialogHeader>
             <DialogTitle>添加新商品</DialogTitle>
             <DialogDescription>填写商品信息添加新商品到系统中</DialogDescription>
@@ -1886,7 +1898,7 @@ function ProductList({ id }: { id: string }) {
 
       {/* 编辑商品对话框 */}
       <Dialog open={isEditDialogOpen} onOpenChange={setIsEditDialogOpen}>
-        <DialogContent className="max-w-4xl">
+        <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-4xl">
           <DialogHeader>
             <DialogTitle>编辑商品</DialogTitle>
             <DialogDescription>修改商品信息</DialogDescription>

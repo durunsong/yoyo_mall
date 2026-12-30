@@ -1,3 +1,4 @@
+import { forSale } from '@/lib/server/product-operations';
 import { catalogScope, priceFields, projectRows } from '@/lib/server/catalog-prices';
 import { localizeCatalog } from '@/lib/server/localize-catalog';
 /**
@@ -41,7 +42,7 @@ export async function GET(request: NextRequest) {
     const wishlistItems = await prisma.wishlistItem.findMany({
       where: {
         userId: user.id,
-        product: { status: 'PUBLISHED' },
+        product: { ...forSale((await catalogScope())?.market?.countryCode) },
       },
       include: {
         product: {
@@ -127,7 +128,7 @@ export async function POST(request: NextRequest) {
 
     // 验证商品是否存在
     const product = await prisma.product.findUnique({
-      where: { id: productId, status: 'PUBLISHED' },
+      where: { id: productId, ...forSale((await catalogScope())?.market?.countryCode) },
       select: { id: true },
     });
 

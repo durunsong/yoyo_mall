@@ -1,3 +1,5 @@
+import { catalogScope } from './catalog-prices';
+import { forSale } from '@/lib/server/product-operations';
 import 'server-only';
 import { cache } from 'react';
 import { prisma } from '@/lib/prisma';
@@ -23,7 +25,7 @@ export async function targets(config?: PromptConfig) {
   const [product, category] = await Promise.all([
     prisma.product.findMany({
       where: {
-        status: 'PUBLISHED',
+        ...(config ? forSale((await catalogScope())?.market?.countryCode) : { status: 'PUBLISHED' as const }),
         category: { isActive: true },
         id: { in: ids('product') },
       },

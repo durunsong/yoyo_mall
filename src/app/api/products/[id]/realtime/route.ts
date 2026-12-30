@@ -1,3 +1,4 @@
+import { forSale } from '@/lib/server/product-operations';
 import { catalogScope, priceFields, projectRows } from '@/lib/server/catalog-prices';
 import { localizeCatalog } from '@/lib/server/localize-catalog';
 import { storefrontFields } from '@/lib/server/storefront-fields';
@@ -14,8 +15,9 @@ export async function GET(
 ) {
   try {
     const { id } = await params;
+    const scope = await catalogScope();
     const raw = await prisma.product.findUnique({
-      where: { id, status: 'PUBLISHED' },
+      where: { id, ...forSale(scope?.market?.countryCode) },
       select: {
         ...priceFields, variants: optionQuery((await storefrontFields()).variant.imageId), _count: { select: { variants: true } },
         price: true,
@@ -39,7 +41,7 @@ export async function GET(
       );
     }
 
-    const [product] = await projectRows([raw], await catalogScope());
+    const [product] = await projectRows([raw], scope);
     await localizeCatalog('product', [product]);
     const availableQuantity = product.inventory
       ? Math.max(0, product.inventory.quantity - product.inventory.reservedQuantity)

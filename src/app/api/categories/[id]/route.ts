@@ -1,3 +1,5 @@
+import { forSale } from '@/lib/server/product-operations';
+import { catalogScope } from '@/lib/server/catalog-prices';
 import { localizeCatalog } from '@/lib/server/localize-catalog';
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
@@ -20,6 +22,7 @@ export async function GET(
 ) {
   try {
     const { id } = await params;
+    const publishedProducts = forSale((await catalogScope())?.market?.countryCode);
 
     const category = await prisma.category.findUnique({
       where: { id, isActive: true },
@@ -33,7 +36,7 @@ export async function GET(
           orderBy: { sortOrder: 'asc' },
         },
         _count: {
-          select: { products: { where: { status: 'PUBLISHED' } } },
+          select: { products: { where: publishedProducts } },
         },
       },
     });

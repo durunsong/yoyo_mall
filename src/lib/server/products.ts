@@ -1,3 +1,4 @@
+import { forSale } from '@/lib/server/product-operations';
 import { catalogScope, project, projectRows, rankedRows, type Projected, type Scope } from './catalog-prices';
 import { localizeCatalog } from '@/lib/server/localize-catalog';
 import 'server-only';
@@ -161,7 +162,7 @@ async function marketCards(
 ) {
   const rows = await rankedRows(
     scope,
-    { status: 'PUBLISHED', category: { isActive: true }, ...filter },
+    { ...forSale(scope?.market?.countryCode), category: { isActive: true }, ...filter },
     [{ createdAt: 'desc' }, { id: 'asc' }],
   );
   const selected = rows
@@ -170,7 +171,7 @@ async function marketCards(
     )
     .slice(0, limit);
   const products = await prisma.product.findMany({
-    where: { id: { in: selected.map(row => row.id) }, status: 'PUBLISHED' },
+    where: { id: { in: selected.map(row => row.id) }, ...forSale(scope?.market?.countryCode) },
     select: await homepageSelect(),
   });
   const byId = new Map(products.map(row => [row.id, row]));
@@ -189,7 +190,7 @@ export async function getHomepageProducts(limit = 10, ids?: string[]): Promise<H
   if (scope) return marketCards(scope, limit, ids ? { id: { in: ids } } : {});
   const products = await prisma.product.findMany({
     where: {
-      status: 'PUBLISHED', category: { isActive: true },
+      ...forSale(), category: { isActive: true },
       ...(ids && { id: { in: ids } }),
       ...availableProducts(),
     },
@@ -206,7 +207,7 @@ export async function getDiscountedProducts(limit = 20): Promise<HomepageProduct
     if (scope) return marketCards(scope, limit, {}, true);
     const products = await prisma.product.findMany({
       where: {
-        status: 'PUBLISHED',
+        ...forSale(),
         comparePrice: {
           not: null,
         },
@@ -305,12 +306,13 @@ async function mapProductDetail(product: Projected<RawProductDetail>): Promise<P
 }
 
 export async function getProductDetail(productId: string): Promise<ProductDetailData | null> {
+  const scope = await catalogScope();
   const product = await prisma.product.findUnique({
-    where: { id: productId, status: 'PUBLISHED' },
+    where: { id: productId, ...forSale(scope?.market?.countryCode) },
     select: await detailSelect(),
   });
   if (!product) return null;
-  const [priced] = await projectRows([product], await catalogScope());
+  const [priced] = await projectRows([product], scope);
   await localizeCatalog('product', [priced]);
   return mapProductDetail(priced);
 }
@@ -329,7 +331,7 @@ export async function getRelatedProducts(options: {
       });
     const products = await prisma.product.findMany({
       where: {
-        status: 'PUBLISHED',
+        ...forSale(),
         categoryId: options.categoryId,
         NOT: { id: options.excludeProductId },
       },
@@ -412,7 +414,7 @@ export async function queryPublishedProducts<T extends Parameters<typeof project
   const page = Math.max(1, query.page ?? 1);
   const limit = Math.max(1, Math.min(100, query.limit ?? 10));
   const skip = (page - 1) * limit;
-  const filters: Prisma.ProductWhereInput[] = [{ status: 'PUBLISHED', category: { isActive: true } }];
+  const filters: Prisma.ProductWhereInput[] = [{ ...forSale(scope?.market?.countryCode), category: { isActive: true } }];
   let invalid = false;
   if (query.category && query.category !== 'all') {
     const ids = await resolveCategoryIds(query.category);

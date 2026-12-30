@@ -1,3 +1,4 @@
+import { forSale } from '@/lib/server/product-operations';
 import { catalogScope, rankedRows } from './catalog-prices';
 import { localizeCatalog } from '@/lib/server/localize-catalog';
 import 'server-only';
@@ -30,7 +31,7 @@ async function countPrices(
   for (const count of counts.values()) count.products = 0;
   const products = await rankedRows(scope, {
     categoryId: { in: [...counts.keys()] },
-    status: 'PUBLISHED',
+    ...forSale(scope.market?.countryCode),
   });
   for (const row of products) counts.get(row.categoryId)!.products++;
 }
@@ -40,7 +41,7 @@ export async function getTopCategories(limit = 8): Promise<CategorySummary[]> {
     where: { isActive: true },
     include: {
       _count: {
-        select: { products: { where: { status: 'PUBLISHED' } } },
+        select: { products: { where: { ...forSale() } } },
       },
     },
     orderBy: [
@@ -62,7 +63,7 @@ export async function getTopCategories(limit = 8): Promise<CategorySummary[]> {
 export async function getActiveCategories(): Promise<CategorySummary[]> {
   const categories = await prisma.category.findMany({
     where: { isActive: true },
-    include: { _count: { select: { products: { where: { status: 'PUBLISHED' } } } } },
+    include: { _count: { select: { products: { where: { ...forSale() } } } } },
     orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }, { id: 'asc' }],
   });
   await countPrices(categories);

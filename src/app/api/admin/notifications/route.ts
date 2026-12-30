@@ -51,32 +51,21 @@ export async function GET(_request: NextRequest) {
       take: 10,
     });
 
-    // 获取低库存商品(通过 inventory 表查询)
-    const lowStockProducts = await prisma.product.findMany({
-      where: {
-        status: 'PUBLISHED',
-        inventory: {
-          quantity: {
-            lte: 10,
-          },
-        },
-      },
-      select: {
-        id: true,
-        name: true,
-        inventory: {
-          select: {
-            quantity: true,
-          },
-        },
-      },
-      orderBy: {
-        inventory: {
-          quantity: 'asc',
-        },
-      },
-      take: 5,
-    });
+    // One stable notification per inventory row and threshold crossing. Existing low stocks start at cycle zero.
+    const lowStockProducts = await prisma.$queryRaw<{
+      id: string; stockId: string; sku: string; name: string; available: number;
+      reservedQuantity: number; lowStockThreshold: number; stockCycle: number; since: Date;
+    }[]>`
+      SELECT p.id, i.id AS "stockId", COALESCE(v.sku,p.sku) AS sku, p.name,
+             i.quantity-i."reservedQuantity" AS available, i."reservedQuantity", i."lowStockThreshold",
+             i."stockCycle", COALESCE(i."lowStockSince",i."createdAt") AS since
+      FROM inventory i LEFT JOIN product_variants v ON v.id=i."variantId"
+      JOIN products p ON p.id=COALESCE(v."productId",i."productId")
+      WHERE p.status='PUBLISHED' AND p."trackInventory" AND i.quantity-i."reservedQuantity"<=i."lowStockThreshold"
+        AND (p."saleFrom" IS NULL OR p."saleFrom"<=CURRENT_TIMESTAMP)
+        AND (p."saleUntil" IS NULL OR p."saleUntil">CURRENT_TIMESTAMP)
+        AND (v."isActive" OR (i."variantId" IS NULL AND NOT EXISTS(SELECT 1 FROM product_variants x WHERE x."productId"=p.id)))
+      ORDER BY since DESC, i.id LIMIT 20`;
 
     // 获取最近的用户注册
     const recentUsers = await prisma.user.findMany({
@@ -113,14 +102,14 @@ export async function GET(_request: NextRequest) {
 
       // 库存预警通知
       ...lowStockProducts.map((product) => ({
-        id: `admin-stock-${session.user.id}-${product.id}`,
+        id: `admin-stock-${session.user.id}-${product.stockId}-${product.stockCycle}`,
         type: 'product' as const,
         category: 'PRODUCT_RESTOCKED' as const,
         title: '库存预警',
-        message: `商品 "${product.name}" 库存不足,当前库存: ${product.inventory?.quantity || 0}`,
+        message: `${product.name} · ${product.sku} 可售 ${product.available}，预留 ${product.reservedQuantity}，阈值 ${product.lowStockThreshold}`,
         url: `/admin/products?id=${product.id}`,
         read: false,
-        createdAt: new Date().toISOString(),
+        createdAt: product.since.toISOString(),
       })),
 
       // 新用户注册通知

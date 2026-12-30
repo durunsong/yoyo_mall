@@ -167,6 +167,7 @@ const base = 'http://127.0.0.1:35007';
     console.log(
       'changed flags → simulated success + replay → only original stock deducted once',
     );
+    await require('./product-operations.cjs')(prisma,base,browser);
   } finally {
     await browser.close();
   }

@@ -1,3 +1,5 @@
+import { isAdmin } from '@/lib/authz';
+import { operations, operationFailure, writeOptions, saveQuantity, forSale } from '@/lib/server/product-operations';
 import { catalogScope, projectRows } from '@/lib/server/catalog-prices';
 import { localizeCatalog } from '@/lib/server/localize-catalog';
 import { storefrontFields } from '@/lib/server/storefront-fields';
@@ -17,6 +19,9 @@ const productImageSchema = z.object({
 
 // 商品更新验证
 const updateProductSchema = z.object({
+  operations: operations.optional(),
+  previousQuantity: z.number().int().nonnegative().nullable().optional(),
+  expectedUpdate: z.string().datetime().optional(),
   name: z.string().min(1, '商品名称不能为空').max(255, '商品名称过长').optional(),
   description: z.string().optional(),
   shortDesc: z.string().max(500, '简短描述过长').optional(),
@@ -24,15 +29,15 @@ const updateProductSchema = z.object({
   price: z.number().min(0, '价格不能为负数').optional(),
   comparePrice: z.number().min(0, '对比价格不能为负数').optional().nullable(),
   currency: z.string().optional(),
-  weight: z.number().min(0, '重量不能为负数').optional(),
+  weight: z.number().min(0, '重量不能为负数').nullable().optional(),
   dimensions: z.string().optional(),
   categoryId: z.string().optional(),
   status: z.enum(['DRAFT', 'PUBLISHED', 'ARCHIVED']).optional(),
   isDigital: z.boolean().optional(),
   trackInventory: z.boolean().optional(),
   allowOutOfStock: z.boolean().optional(),
-  inventoryQuantity: z.number().int().min(0, '库存不能为负数').optional(),
-  lowStockThreshold: z.number().int().min(0, '低库存阈值不能为负数').optional(),
+  inventoryQuantity: z.number().int().min(0, '库存不能为负数').max(2147483647).optional(),
+  lowStockThreshold: z.number().int().min(0, '低库存阈值不能为负数').max(2147483647).optional(),
   metaTitle: z.string().optional(),
   metaDesc: z.string().optional(),
   tags: z.array(z.string()).optional(),
@@ -48,8 +53,9 @@ export async function GET(
     const { id } = await params;
 
     const fields = await storefrontFields();
+    const scope = await catalogScope(new URL(request.url).searchParams);
     const raw = await prisma.product.findUnique({
-      where: { id, status: 'PUBLISHED' },
+      where: { id, ...forSale(scope?.market?.countryCode) },
       select: {
         ...fields.product,
         category: {
@@ -99,7 +105,7 @@ export async function GET(
     // 计算平均评分
     const { averageRating } = (await reviewStats([id])).get(id)!;
 
-    const [product] = await projectRows([raw], await catalogScope(new URL(request.url).searchParams));
+    const [product] = await projectRows([raw], scope);
     await localizeCatalog('product', [product]);
     // 计算库存信息
     const availableQuantity = product.inventory
@@ -114,7 +120,7 @@ export async function GET(
       availableQuantity,
       inStock: product.marketStock ?? (availableQuantity > 0 || product.allowOutOfStock),
       isLowStock: product.inventory
-        ? availableQuantity <= (product.inventory.lowStockThreshold || 10)
+        ? availableQuantity <= (product.inventory.lowStockThreshold ?? 10)
         : false,
     };
 
@@ -153,6 +159,8 @@ async function updateProduct(
 ) {
   try {
     const { id } = await params;
+    const user = (await auth())?.user;
+    if (!user?.id || !isAdmin(user.role)) return NextResponse.json({ error: 'FORBIDDEN' }, { status: user?.id ? 403 : 401 });
     const body = await request.json();
     
     // 验证数据
@@ -219,31 +227,20 @@ async function updateProduct(
       }
     }
 
-    const { images, comparePrice, inventoryQuantity, lowStockThreshold, trackInventory, ...rest } = data;
-
-    if (images || (trackInventory !== undefined && trackInventory !== existingProduct.trackInventory)) {
-      const session = await auth();
-      if (!session?.user?.id || !['ADMIN', 'SUPER_ADMIN'].includes(session.user.role ?? '')) {
-        return NextResponse.json({ success: false, error: 'UNAUTHORIZED' }, { status: 403 });
-      }
-    }
-    const updateData: any = { ...rest, trackInventory };
+    const { operations: draft, expectedUpdate, previousQuantity, images, comparePrice, inventoryQuantity, lowStockThreshold, trackInventory, ...rest } = data;
+    if (draft && (!expectedUpdate || (inventoryQuantity !== undefined && previousQuantity === undefined))) throw Error('STALE');
+    const { variants, ...publication } = draft ?? {};
+    const updateData = { ...rest, ...publication, trackInventory, comparePrice };
 
     if (comparePrice !== undefined) {
       updateData.comparePrice =
         typeof comparePrice === 'number' && comparePrice > 0 ? comparePrice : null;
     }
 
-    if (rest.name && rest.name !== existingProduct.name) {
-      updateData.slug = rest.name.toLowerCase()
-        .replace(/[^\w\s-]/g, '')
-        .replace(/\s+/g, '-')
-        .trim();
-    }
-
+    // Display names are editable, published URLs stay stable.
     await prisma.$transaction(async (tx) => {
-      await tx.product.update({
-        where: { id },
+      const product = await tx.product.update({
+        where: { id, updatedAt: expectedUpdate ?? existingProduct.updatedAt },
         data: updateData,
       });
 
@@ -283,22 +280,7 @@ async function updateProduct(
         const shouldTrack = trackInventory ?? existingProduct.trackInventory;
 
         if (shouldTrack) {
-          const quantity = inventoryQuantity ?? existingInventory?.quantity ?? 0;
-          const lowStock = lowStockThreshold ?? existingInventory?.lowStockThreshold ?? 10;
-
-          await tx.inventory.upsert({
-            where: { productId: id },
-            update: {
-              ...(inventoryQuantity !== undefined && { quantity: inventoryQuantity }),
-              ...(lowStockThreshold !== undefined && { lowStockThreshold: lowStockThreshold }),
-            },
-            create: {
-              productId: id,
-              quantity,
-              reservedQuantity: existingInventory?.reservedQuantity ?? 0,
-              lowStockThreshold: lowStock,
-            },
-          });
+          await saveQuantity(tx, { productId: id }, inventoryQuantity, lowStockThreshold, previousQuantity);
         } else if (existingInventory) {
           // 已建单仍按原库存 ID 结算，不能删除仍在持有的库存。
           await tx.inventory.deleteMany({
@@ -306,7 +288,9 @@ async function updateProduct(
           });
         }
       }
-    });
+      if (variants) await writeOptions(tx, product, variants);
+      else if (rest.sku && await tx.productVariant.findFirst({ where: { sku: product.sku } })) throw Error('SKU');
+    }, { isolationLevel: 'Serializable' });
 
     const product = await prisma.product.findUnique({
       where: { id },
@@ -345,7 +329,8 @@ async function updateProduct(
     if (error instanceof Error && error.message === 'INVALID_IMAGE_ID') {
       return NextResponse.json({ success: false, error: 'INVALID_IMAGE_ID' }, { status: 400 });
     }
-    console.error('更新商品失败:', error);
+    const failure = operationFailure(error);
+    if (failure) return failure;
 
     if (error instanceof z.ZodError) {
       return NextResponse.json(
@@ -372,6 +357,8 @@ export async function DELETE(
   { params }: { params: Promise<{ id: string }> },
 ) {
   try {
+    const user = (await auth())?.user;
+    if (!user?.id || !isAdmin(user.role)) return NextResponse.json({ error: 'FORBIDDEN' }, { status: user?.id ? 403 : 401 });
     const { id } = await params;
 
     // 检查商品是否存在

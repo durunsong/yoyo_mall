@@ -1,3 +1,4 @@
+import { forSale } from '@/lib/server/product-operations';
 import { priceBooks, restricted } from './market-prices';
 import { optionImage } from './variants';
 import { createHash, randomUUID } from 'node:crypto';
@@ -75,7 +76,7 @@ export async function priceBasket(
   if (!policy) throw new InvalidShipping('country');
   const { taxRate, dutyRate, dutyThreshold, insuranceRate, quoteTtlSeconds } = policy;
   const products = await db.product.findMany({
-    where: { id: { in: items.map(i => i.productId) }, status: 'PUBLISHED' },
+    where: { id: { in: items.map(i => i.productId) }, ...forSale(market.countryCode) },
     include: {
       inventory: true,
       category: { select: { slug: true, name: true } },

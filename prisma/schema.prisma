@@ -105,6 +105,10 @@ model Category {
 
 // 商品模型
 model Product {
+  brand             String?
+  saleFrom          DateTime?
+  saleUntil         DateTime?
+  saleCountries     String[] @default([])
   id                String        @id @default(cuid())
   name              String
   slug              String        @unique
@@ -545,6 +549,8 @@ model VariantAttribute {
 
 // 库存管理
 model Inventory {
+  stockCycle        Int       @default(0)
+  lowStockSince     DateTime?
   id                String   @id @default(cuid())
   productId         String?  @unique
   variantId         String?  @unique

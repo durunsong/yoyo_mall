@@ -1,3 +1,4 @@
+import { forSale } from '@/lib/server/product-operations';
 import { blockedInCart, cartPrices, cartSelection } from '@/lib/server/cart-pricing';
 import { localizeCatalog } from '@/lib/server/localize-catalog';
 import { storefrontFields } from '@/lib/server/storefront-fields';
@@ -129,7 +130,7 @@ export async function POST(request: NextRequest) {
       if (await blockedInCart(tx, request, userId, { productId, variantId, quantity }))
         return NextResponse.json({ error: 'NOT_FOR_SALE' }, { status: 400 });
       const product = await tx.product.findUnique({
-        where: { id: productId }, select: { status: true, trackInventory: true, allowOutOfStock: true, inventory: true, _count: { select: { variants: true } } },
+        where: { id: productId, ...forSale(cartSelection(request,userId).split('.')[0]) }, select: { status: true, trackInventory: true, allowOutOfStock: true, inventory: true, _count: { select: { variants: true } } },
       });
       if (!product) {
         return NextResponse.json({ success: false, error: 'PRODUCT_NOT_FOUND', message: '商品不存在' }, { status: 404 });

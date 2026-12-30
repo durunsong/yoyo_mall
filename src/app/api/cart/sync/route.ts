@@ -1,3 +1,4 @@
+import { forSale } from '@/lib/server/product-operations';
 import { cartPrices, cartSelection } from '@/lib/server/cart-pricing';
 import { preferenceKeys } from '@/lib/shopping-preferences';
 import { localizeCatalog, shoppingLanguage } from '@/lib/server/localize-catalog';
@@ -44,7 +45,7 @@ async function review(
   language?: Parameters<typeof localizeCatalog>[3],
 ) {
   const products = await db.product.findMany({
-    where: { id: { in: items.map(i => i.productId) }, status: 'PUBLISHED' },
+    where: { id: { in: items.map(i => i.productId) }, ...forSale(selection.split('.')[0]) },
     select: {
       id: true, name: true, currency: true, price: true, trackInventory: true, allowOutOfStock: true,
       images: { orderBy: { sortOrder: 'asc' } }, _count: { select: { variants: true } },

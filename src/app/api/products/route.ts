@@ -1,3 +1,4 @@
+import { operations, operationFailure, writeOptions } from '@/lib/server/product-operations';
 import { priceFields } from '@/lib/server/catalog-prices';
 import { queryPublishedProducts } from '@/lib/server/products';
 import type { Prisma } from '@prisma/client';
@@ -41,6 +42,7 @@ const productImageSchema = z.object({
 
 // 商品创建验证
 const createProductSchema = z.object({
+  operations: operations.optional(),
   name: z.string().min(1, '商品名称不能为空').max(255, '商品名称过长'),
   slug: z.string().optional(),
   description: z.string().optional(),
@@ -49,15 +51,15 @@ const createProductSchema = z.object({
   price: z.number().min(0, '价格不能为负数'),
   comparePrice: z.number().min(0, '对比价格不能为负数').optional().nullable(),
   currency: z.string().default('USD'),
-  weight: z.number().min(0, '重量不能为负数').optional(),
+  weight: z.number().min(0, '重量不能为负数').nullable().optional(),
   dimensions: z.string().optional(),
   categoryId: z.string().min(1, '分类ID不能为空'),
   status: z.enum(['DRAFT', 'PUBLISHED', 'ARCHIVED']).default('DRAFT'),
   isDigital: z.boolean().default(false),
   trackInventory: z.boolean().default(true),
   allowOutOfStock: z.boolean().default(false),
-  inventoryQuantity: z.number().int().min(0, '库存不能为负数').optional().default(0),
-  lowStockThreshold: z.number().int().min(0, '低库存阈值不能为负数').optional().default(10),
+  inventoryQuantity: z.number().int().min(0, '库存不能为负数').max(2147483647).optional().default(0),
+  lowStockThreshold: z.number().int().min(0, '低库存阈值不能为负数').max(2147483647).optional().default(10),
   metaTitle: z.string().optional(),
   metaDesc: z.string().optional(),
   tags: z.array(z.string()).default([]),
@@ -98,7 +100,7 @@ export async function GET(request: NextRequest) {
         ...(management ? {} : { take: 3 }),
       },
       inventory: {
-        select: { quantity: true, reservedQuantity: true },
+        select: { quantity: true, reservedQuantity: true, lowStockThreshold: true },
       },
       reviews: {
         where: published,
@@ -159,12 +161,22 @@ export async function GET(request: NextRequest) {
         ],
       };
 
-      const [products, total] = await Promise.all([
-        read({ where, orderBy: { [query.sortBy]: query.sortOrder },
-          skip: (query.page - 1) * query.limit, take: query.limit }),
-        prisma.product.count({ where }),
-      ]);
-      return { products, total };
+      return prisma.$transaction(async tx => {
+        const [products, total] = await Promise.all([
+          tx.product.findMany({ where, select, orderBy: { [query.sortBy]: query.sortOrder },
+            skip: (query.page - 1) * query.limit, take: query.limit }),
+          tx.product.count({ where }),
+        ]);
+        const details = await tx.product.findMany({
+          where: { id: { in: products.map(p => p.id) } },
+          select: {
+            id: true, brand: true, saleCountries: true, saleFrom: true, saleUntil: true,
+            variants: { include: { inventory: true, attributes: { select: { name: true, value: true } } }, orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }] },
+            reviews: { select: { id: true, title: true, content: true, rating: true, isPublished: true }, orderBy: { createdAt: 'desc' }, take: 10 },
+          },
+        });
+        return { products: products.map(product => ({ ...product, editor: details.find(d => d.id === product.id) })), total };
+      }, { isolationLevel: 'RepeatableRead' });
     };
     const { products, total } = management ? await adminList() : await queryPublishedProducts(
       { ...query, inStock: searchParams.get('inStock') === '1' }, read, searchParams,
@@ -235,6 +247,8 @@ export async function GET(request: NextRequest) {
 // 创建商品
 export async function POST(request: NextRequest) {
   try {
+    const user = (await auth())?.user;
+    if (!user?.id || !isAdmin(user.role)) return NextResponse.json({ error: 'FORBIDDEN' }, { status: user?.id ? 403 : 401 });
     const body = await request.json();
     const data = createProductSchema.parse(body);
 
@@ -264,6 +278,7 @@ export async function POST(request: NextRequest) {
 
     // 创建商品
     const {
+      operations: draft,
       images = [],
       comparePrice,
       inventoryQuantity = 0,
@@ -282,43 +297,51 @@ export async function POST(request: NextRequest) {
       slug = `${baseSlug}-${Date.now()}`;
     }
 
-    const product = await prisma.product.create({
-      data: {
-        ...productData,
-        comparePrice: normalizedComparePrice,
-        slug,
-        images: images.length
-          ? {
-              create: images.map((image, index) => ({
-                url: image.url,
-                alt: image.alt ?? `${productData.name} 图片 ${index + 1}`,
-                sortOrder: image.sortOrder ?? index,
-              })),
-            }
-          : undefined,
-      },
-      include: {
-        category: {
-          select: { id: true, name: true, slug: true },
-        },
-        images: {
-          select: { id: true, url: true, alt: true, sortOrder: true },
-          orderBy: { sortOrder: 'asc' },
-        },
-      },
-    });
-
-    // 如果启用库存跟踪，创建库存记录
-    if (productData.trackInventory) {
-      await prisma.inventory.create({
+    const { variants, ...publication } = draft ?? {};
+    const product = await prisma.$transaction(async tx => {
+      const product = await tx.product.create({
         data: {
-          productId: product.id,
-          quantity: inventoryQuantity,
-          reservedQuantity: 0,
-          lowStockThreshold,
+          ...productData,
+          ...publication,
+          comparePrice: normalizedComparePrice,
+          slug,
+          images: images.length
+            ? {
+                create: images.map((image, index) => ({
+                  url: image.url,
+                  alt: image.alt ?? `${productData.name} 图片 ${index + 1}`,
+                  sortOrder: image.sortOrder ?? index,
+                })),
+              }
+            : undefined,
+        },
+        include: {
+          category: {
+            select: { id: true, name: true, slug: true },
+          },
+          images: {
+            select: { id: true, url: true, alt: true, sortOrder: true },
+            orderBy: { sortOrder: 'asc' },
+          },
         },
       });
-    }
+
+      // 如果启用库存跟踪，创建库存记录
+      if (productData.trackInventory) {
+        await tx.inventory.create({
+          data: {
+            productId: product.id,
+            quantity: inventoryQuantity,
+            reservedQuantity: 0,
+            lowStockThreshold,
+          },
+        });
+      }
+
+      if (variants) await writeOptions(tx, product, variants);
+      else if (await tx.productVariant.findFirst({ where: { sku: product.sku } })) throw Error('SKU');
+      return product;
+    }, { isolationLevel: 'Serializable' });
 
     console.log('商品创建成功:', {
       productId: product.id,
@@ -337,7 +360,8 @@ export async function POST(request: NextRequest) {
       { status: 201 },
     );
   } catch (error) {
-    console.error('创建商品失败:', error);
+    const failure = operationFailure(error);
+    if (failure) return failure;
 
     if (error instanceof z.ZodError) {
       return NextResponse.json(

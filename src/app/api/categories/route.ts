@@ -1,3 +1,5 @@
+import { forSale } from '@/lib/server/product-operations';
+import { catalogScope } from '@/lib/server/catalog-prices';
 import { localizeCatalog } from '@/lib/server/localize-catalog';
 import { NextRequest, NextResponse } from 'next/server';
 import { requireAdmin } from '@/lib/authz';
@@ -52,6 +54,7 @@ export async function GET(request: NextRequest) {
     // 构建查询条件
     const management = searchParams.get('scope') === 'admin';
     if (management) await requireAdmin();
+    const publishedProducts = forSale((await catalogScope())?.market?.countryCode);
     const where: Prisma.CategoryWhereInput = management ? {} : { isActive: true };
     
     if (query.parentId !== undefined) {
@@ -73,7 +76,7 @@ export async function GET(request: NextRequest) {
         orderBy: { sortOrder: 'asc' },
       },
       _count: {
-        select: { products: management ? true : { where: { status: 'PUBLISHED' } } },
+        select: { products: management ? true : { where: publishedProducts } },
       },
     };
 
@@ -91,7 +94,7 @@ export async function GET(request: NextRequest) {
             orderBy: { sortOrder: 'asc' },
           },
         },
-        where: { status: 'PUBLISHED' },
+        where: publishedProducts,
         take: 10,
         orderBy: { createdAt: 'desc' },
       };
@@ -171,7 +174,7 @@ export async function GET(request: NextRequest) {
       where: { isActive: where.isActive },
       include: {
         _count: {
-          select: { products: management ? true : { where: { status: 'PUBLISHED' } } },
+          select: { products: management ? true : { where: publishedProducts } },
         },
       },
     });

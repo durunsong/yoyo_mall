@@ -501,3 +501,101 @@ suite('catalog filters on disposable PostgreSQL', () => {
     expect((await getProductDetail(a.id))?.price).toBe(10);
   });
 });
+
+suite('managed SKU operations', () => {
+  beforeAll(() => {
+    const db = new URL(process.env.DATABASE_URL!);
+    if (db.hostname !== '127.0.0.1' || db.pathname !== '/yoyo_catalog_test')
+      throw Error('Test DB only');
+  });
+  afterAll(() => prisma.$disconnect());
+  it('honors scheduled visibility and an immutable held quantity, rearms alerts only after recovery', async () => {
+    const slug = randomUUID();
+    const category = await prisma.category.create({
+      data: { slug, name: slug },
+    });
+    const old = await prisma.product.create({
+      data: {
+        name: slug,
+        slug,
+        sku: slug,
+        price: 11,
+        categoryId: category.id,
+        status: 'PUBLISHED',
+      },
+    });
+    mockCountry = '';
+    expect(await getProductDetail(old.id)).not.toBeNull();
+    await prisma.product.update({
+      where: { id: old.id },
+      data: { saleFrom: new Date(Date.now() + 60000) },
+    });
+    expect(await getProductDetail(old.id)).toBeNull();
+    const { writeOptions } = await import('./product-operations');
+    const option = {
+      sku: slug + '-A',
+      price: 12,
+      name: 'A',
+      quantity: 4,
+      lowStockThreshold: 2,
+      isActive: true,
+      image: null,
+      attributes: [{ name: 'Size', value: 'S' }],
+    };
+    const save = (variants: Parameters<typeof writeOptions>[2]) =>
+      prisma.$transaction(tx => writeOptions(tx, old, variants));
+    await save([option]);
+    const variant = await prisma.productVariant.findUniqueOrThrow({
+      where: { sku: option.sku },
+      include: { inventory: true },
+    });
+    const where = { variantId: variant.id };
+    const reserve = (n: number) =>
+      prisma.inventory.update({ where, data: { reservedQuantity: n } });
+    const first = await reserve(2);
+    expect(first.stockCycle).toBe(1);
+    expect((await reserve(3)).stockCycle).toBe(1);
+    await expect(
+      save([{ ...option, id: variant.id, previousQuantity: 4, quantity: 2 }]),
+    ).rejects.toThrow('HELD');
+    expect(await prisma.inventory.findUnique({ where })).toMatchObject({
+      quantity: 4,
+      reservedQuantity: 3,
+    });
+    await reserve(0);
+    expect((await reserve(2)).stockCycle).toBe(2);
+    const previousDraft = { ...option, id: variant.id, previousQuantity: 4 };
+    await prisma.inventory.update({
+      where,
+      data: { quantity: 3, reservedQuantity: 1 },
+    });
+    await expect(save([previousDraft])).rejects.toThrow('STALE');
+    expect(await prisma.inventory.findUnique({ where })).toMatchObject({
+      quantity: 3,
+      reservedQuantity: 1,
+    });
+    await reserve(2);
+    await save([
+      {
+        ...option,
+        quantity: 3,
+        previousQuantity: 3,
+        id: variant.id,
+        isActive: false,
+      },
+    ]);
+    expect(await prisma.inventory.findUnique({ where })).toMatchObject({
+      reservedQuantity: 2,
+    });
+    await prisma.product.update({
+      where: { id: old.id },
+      data: { saleFrom: null },
+    });
+    expect((await getProductDetail(old.id))?.variants).toEqual([]);
+    await prisma.product.update({
+      where: { id: old.id },
+      data: { saleUntil: new Date() },
+    });
+    expect(await getProductDetail(old.id)).toBeNull();
+  });
+});
