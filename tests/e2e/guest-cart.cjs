@@ -136,6 +136,47 @@ const base = 'http://localhost:35012';
     console.log(
       'price change re-reviewed; merge response lost → retry 1+2=3 once',
     );
+    const preference = async data =>
+      ctx.request.patch('/api/user/profile', { data });
+    assert.equal(
+      (await preference({ notificationLocale: 'xx' })).status(),
+      400,
+    );
+    assert.equal(
+      (
+        await preference({ notificationLocale: 'zh-CN', userId: 'other' })
+      ).status(),
+      400,
+    );
+    assert.equal(
+      (await preference({ notificationLocale: 'zh-CN' })).status(),
+      200,
+    );
+    const locale = async () =>
+      (await (await ctx.request.get('/api/user/profile')).json()).profile
+        .notificationLocale;
+    assert.equal(await locale(), 'zh-CN');
+    await prisma.wishlistItem.create({
+      data: { userId: first, productId: product.id },
+    });
+    await prisma.catalogTranslation.create({
+      data: {
+        resource: 'product:' + product.id,
+        field: 'name',
+        locale: 'zh-CN',
+        published: true,
+        sourceVersion: 'fixture',
+        text: '心愿单商品',
+      },
+    });
+    await go('/account/wishlist');
+    await main.getByText(name, { exact: true }).first().waitFor();
+    await button('Change language').first().press('Enter');
+    await page.getByRole('menuitem', { name: /中文/ }).press('Enter');
+    await main.getByText('心愿单商品', { exact: true }).first().waitFor();
+    await button('切换语言').first().press('Enter');
+    await page.getByRole('menuitem', { name: /English/ }).press('Enter');
+    await main.getByText(name, { exact: true }).first().waitFor();
     await page
       .getByRole('button', { name: /Guest First/ })
       .first()
@@ -148,6 +189,10 @@ const base = 'http://localhost:35012';
     await page.getByRole('menuitem', { name: 'Logout' }).click();
     assert.equal((await logout).ok(), true);
     await page.waitForURL(base + '/', { waitUntil: 'commit' });
+    assert.equal(
+      (await preference({ notificationLocale: null })).status(),
+      401,
+    );
     await button('Login').first().click();
     await login('Guest Second', false);
     await page
@@ -159,6 +204,11 @@ const base = 'http://localhost:35012';
       .getByText('Your cart is empty', { exact: true })
       .first()
       .waitFor();
+    assert.equal(await locale(), null);
+    assert.deepEqual(
+      (await (await ctx.request.get('/api/wishlist')).json()).data,
+      [],
+    );
     console.log(
       'sign out + second account → no previous guest or customer lines',
     );

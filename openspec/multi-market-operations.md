@@ -22,7 +22,7 @@
 | A4 | [#60 配置双语热搜与搜索提示](https://github.com/durunsong/yoyo_mall/issues/60) | configure-localized-search-prompts | A3 | 验收 · 规格 · 任务 | 待关联 |
 | A5 | [#61 翻译首页与商详运营配置](https://github.com/durunsong/yoyo_mall/issues/61) | localize-storefront-campaign-content | A1 | 验收 · 规格 · 任务 | 待关联 |
 | A6 | [#62 统一导航页脚与服务内容翻译](https://github.com/durunsong/yoyo_mall/issues/62) | localize-navigation-and-policies | A1 | 验收 · 规格 · 任务 | 待关联 |
-| A7 | [#63 贯通购物与订单消息语言](https://github.com/durunsong/yoyo_mall/issues/63) | localize-order-communications | A2 | 验收 · 规格 · 任务 | 待关联 |
+| A7 | [#63 贯通购物与订单消息语言](https://github.com/durunsong/yoyo_mall/issues/63) | [localize-order-communications](changes/localize-order-communications/proposal.md) | A2 | [验收](changes/localize-order-communications/design.md) · [规格](changes/localize-order-communications/specs/order-communication-language/spec.md) · [任务](changes/localize-order-communications/tasks.md) | 待关联 |
 
 ### 二期 · 多市场定价与交易
 

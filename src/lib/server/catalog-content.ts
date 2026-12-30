@@ -13,6 +13,7 @@ type Node = {
   products?: Node[];
   images?: Node[];
   variants?: Node[];
+  variant?: Node | null;
   attributes?: Node[];
 };
 const labels = {
@@ -62,6 +63,7 @@ export function collectFields(kind: Kind, nodes: Node[]) {
     node.children?.forEach(c => collect('category', c));
     node.products?.forEach(p => collect('product', p));
     node.images?.forEach((img, i) => collect('image', img, `图片 ${i + 1}`));
+    if (node.variant) collect('variant', node.variant);
     node.variants?.forEach(v =>
       collect('variant', v, String((v as Record<string, unknown>).sku)),
     );

@@ -106,9 +106,7 @@ export default function CartPage() {
       toast.success(t('couponApplied'));
     } catch (error) {
       console.error('验证优惠券失败:', error);
-      toast.error(
-        error instanceof Error ? error.message : t('couponError'),
-      );
+      if (owner === useCartStore.getState().owner) toast.error(t('couponError'));
     } finally {
       setApplyingCoupon(false);
     }

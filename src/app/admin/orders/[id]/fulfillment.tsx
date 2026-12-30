@@ -15,6 +15,7 @@ type Props = {
     id: string;
     status: string;
     shipments: ShipmentView[];
+    mail?: { id: string; message: string; emailState: string }[];
     payment?: { status: string } | null;
     actions: {
       id: string;
@@ -56,7 +57,7 @@ export function Fulfillment({ order, refresh }: Props) {
         return;
       }
       if (json.data.notification === 'FAILED')
-        toast.error('发货已登记，通知未送达');
+        toast.error('订单状态已保留，通知未送达');
       else toast.success('操作已记录');
       await refresh();
     } catch {
@@ -99,6 +100,32 @@ export function Fulfillment({ order, refresh }: Props) {
               onClick={() => send({ action: 'NOTIFY', shipmentId: row.id })}
             >
               重试发货通知
+            </Button>
+          )}
+        </div>
+      ))}
+      {order.mail?.map(row => (
+        <div key={row.id} className="flex flex-wrap items-center gap-2">
+          <span>
+            {row.message} ·{' '}
+            {
+              (
+                {
+                  PENDING: '待发送',
+                  FAILED: '发送失败',
+                  SENDING: '待核对',
+                  SENT: '已发送',
+                } as Record<string, string>
+              )[row.emailState]
+            }
+          </span>
+          {['PENDING', 'FAILED'].includes(row.emailState) && (
+            <Button
+              disabled={busy}
+              variant="outline"
+              onClick={() => send({ action: 'RETRY_MAIL', messageId: row.id })}
+            >
+              重试邮件
             </Button>
           )}
         </div>
