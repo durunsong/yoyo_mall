@@ -32,7 +32,7 @@ interface HomePageClientProps {
   categories: CategorySummary[];
   categoryOptions?: CategoryOptions;
   autoplaySeconds?: number;
-  heroes?: { title?: string; image: string; href?: string }[];
+  heroes?: { title?: string; image: string; href?: string; buttonText?: string }[];
   failed?: boolean;
 }
 
@@ -193,7 +193,7 @@ export function HomePageClient({
             href="/products"
             className="group flex shrink-0 items-center gap-2 py-2 text-sm font-medium text-emerald-800 hover:underline dark:text-emerald-300"
           >
-            {tHome('viewAll')}
+            {options?.buttonText || tHome('viewAll')}
             <ArrowRight
               aria-hidden
               className="size-4 transition-transform group-hover:translate-x-1"
@@ -273,9 +273,7 @@ export function HomePageClient({
           {sections.map(section =>
             shelf(
               section.products,
-              section.type === 'featured' && section.title === '精选商品'
-                ? tHome('curated')
-                : section.title || tHome('curated'),
+              section.title || tHome('curated'),
               section,
             ),
           )}

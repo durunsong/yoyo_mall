@@ -74,6 +74,7 @@ const ShareButtonIcon = ({ className }: { className?: string }) => (
 interface ProductDetailClientProps {
   product: ProductDetailData;
   relatedProducts: HomepageProduct[];
+  campaign?: import('@/lib/i18n/campaign').Copy;
   settings: SystemSettings;
   translations: {
     product: TranslationDictionary;
@@ -89,6 +90,7 @@ export function ProductDetailClient({
   settings,
   translations,
   shareUrl,
+  campaign,
   sessionUser,
 }: ProductDetailClientProps) {
   const { t: fallback, locale } = useStaticTranslations('common');
@@ -304,7 +306,8 @@ export function ProductDetailClient({
 
   const recommendationLimit = settings.productDetailConfig.recommendations.limit;
   const recommendationsEnabled = settings.productDetailConfig.recommendations.enabled;
-  const shareConfig = settings.productDetailConfig.share;
+  const share = settings.productDetailConfig.share;
+  const shareConfig = { ...share, title: campaign?.shareTitle || share.title, subtitle: campaign?.shareSubtitle || share.subtitle };
   const reviewTab = useSearchParams()?.get('tab') === 'reviews';
   const reviewsConfig = settings.productDetailConfig.reviews;
   const fallbackAvailableQuantity = product.availableQuantity ?? product.inventory?.quantity ?? 0;
@@ -1017,7 +1020,7 @@ export function ProductDetailClient({
                   </TabsTrigger>
                   {reviewsConfig.enabled && (
                     <TabsTrigger value="reviews">
-                      {tProduct('reviews') || 'Reviews'}（{product.reviewCount}）
+                      {campaign?.reviewsTitle || tProduct('reviews') || 'Reviews'}（{product.reviewCount}）
                     </TabsTrigger>
                   )}
                 </TabsList>
@@ -1054,6 +1057,7 @@ export function ProductDetailClient({
                 {reviewsConfig.enabled && (
                   <TabsContent value="reviews" className="mt-6">
                     <div id="reviews" className="scroll-mt-24">
+                      {campaign?.reviewsSubtitle && <p className="mb-3 text-muted-foreground">{campaign.reviewsSubtitle}</p>}
                       <ProductReviews productId={product.id} />
                     </div>
                   </TabsContent>
@@ -1067,10 +1071,10 @@ export function ProductDetailClient({
           <div className="mt-16">
             <div className="mb-6">
               <h2 className="text-2xl font-bold text-gray-900">
-                {(recommendationsConfig.title !== defaultProductDetailConfig.recommendations.title && recommendationsConfig.title) || tProduct('relatedProducts') || 'Related Products'}
+                {campaign?.recommendationsTitle || (recommendationsConfig.title !== defaultProductDetailConfig.recommendations.title && recommendationsConfig.title) || tProduct('relatedProducts') || 'Related Products'}
               </h2>
               <p className="text-gray-600">
-                {(recommendationsConfig.subtitle !== defaultProductDetailConfig.recommendations.subtitle && recommendationsConfig.subtitle) ||
+                {campaign?.recommendationsSubtitle || (recommendationsConfig.subtitle !== defaultProductDetailConfig.recommendations.subtitle && recommendationsConfig.subtitle) ||
                   tProduct('relatedProductsDesc') ||
                   'You may also like these products'}
               </p>

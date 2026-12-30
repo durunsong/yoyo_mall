@@ -62,7 +62,10 @@ export async function proxy(request: NextRequest) {
     return response;
   }
   const isAdminPage = pathname.startsWith('/admin');
-  const isAdminApi = pathname.startsWith('/api/admin');
+  const privateAnnouncement = pathname.startsWith('/api/announcements') &&
+    (request.method !== 'GET' || request.nextUrl.searchParams.has('manage') ||
+      !['/api/announcements', '/api/announcements/config'].includes(pathname));
+  const isAdminApi = pathname.startsWith('/api/admin') || privateAnnouncement;
 
   if (process.env.NODE_ENV === 'development' && pathname === '/api/admin/create-admin') {
     return NextResponse.next();
@@ -97,5 +100,5 @@ export async function proxy(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ['/products/:id', '/en-US', '/zh-CN', '/admin/:path*', '/api/admin/:path*'],
+  matcher: ['/products/:id', '/en-US', '/zh-CN', '/admin/:path*', '/api/admin/:path*', '/api/announcements/:path*'],
 };

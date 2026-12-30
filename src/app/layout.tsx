@@ -1,3 +1,4 @@
+import { campaignCopies } from '@/lib/server/campaign';
 import { siteOrigin } from '@/lib/site-url';
 // React 19 兼容性已通过shadcn/ui处理
 
@@ -68,7 +69,7 @@ export default async function RootLayout({
   children: React.ReactNode;
 }>) {
   const locale = await storefrontLocale();
-  const dictionaries = await getDictionaries(locale, namespaces);
+  const [dictionaries, copy] = await Promise.all([getDictionaries(locale, namespaces), campaignCopies(['brand'], locale)]);
   const authEnabled = Boolean(
     process.env.AUTH_SECRET || process.env.NEXTAUTH_SECRET,
   );
@@ -82,7 +83,7 @@ export default async function RootLayout({
           available={(await storefrontSettings()).availableLanguages}
           dictionaries={dictionaries}
         >
-          <ConditionalLayout>{children}</ConditionalLayout>
+          <ConditionalLayout introduction={copy.get('brand')?.description}>{children}</ConditionalLayout>
         </RootProviders>
       </body>
     </html>

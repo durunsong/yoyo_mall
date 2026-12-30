@@ -1,3 +1,4 @@
+import { safeHomeUrl } from '@/lib/i18n/campaign';
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { prisma } from '@/lib/prisma';
@@ -80,6 +81,9 @@ export async function PATCH(
   try {
     const { id } = paramsSchema.parse(await params);
     const body = await request.json();
+    if ((body.imageUrl && !safeHomeUrl(body.imageUrl)) || (body.linkUrl && !safeHomeUrl(body.linkUrl))) {
+      return NextResponse.json({ success: false, message: '图片或跳转地址无效' }, { status: 400 });
+    }
     const payload = updateSchema.parse(body);
 
     const existing = await prisma.announcement.findUnique({ where: { id } });

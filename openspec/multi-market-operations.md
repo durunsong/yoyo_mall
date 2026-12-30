@@ -20,7 +20,7 @@
 | A2 | [#58 翻译商品分类与规格](https://github.com/durunsong/yoyo_mall/issues/58) | localize-catalog-content | A1 | 验收 · 规格 · 任务 | 待关联 |
 | A3 | [#59 让中英文搜索命中同一商品](https://github.com/durunsong/yoyo_mall/issues/59) | unify-bilingual-product-search | A2 | 验收 · 规格 · 任务 | 待关联 |
 | A4 | [#60 配置双语热搜与搜索提示](https://github.com/durunsong/yoyo_mall/issues/60) | configure-localized-search-prompts | A3 | 验收 · 规格 · 任务 | 待关联 |
-| A5 | [#61 翻译首页与商详运营配置](https://github.com/durunsong/yoyo_mall/issues/61) | localize-storefront-campaign-content | A1 | 验收 · 规格 · 任务 | 待关联 |
+| A5 | [#61 翻译首页与商详运营配置](https://github.com/durunsong/yoyo_mall/issues/61) | [localize-storefront-campaign-content](changes/localize-storefront-campaign-content/proposal.md) | A1 | [验收](changes/localize-storefront-campaign-content/design.md) · [规格](changes/localize-storefront-campaign-content/specs/merchandising-translations/spec.md) · [任务](changes/localize-storefront-campaign-content/tasks.md) | 待关联 |
 | A6 | [#62 统一导航页脚与服务内容翻译](https://github.com/durunsong/yoyo_mall/issues/62) | localize-navigation-and-policies | A1 | 验收 · 规格 · 任务 | 待关联 |
 | A7 | [#63 贯通购物与订单消息语言](https://github.com/durunsong/yoyo_mall/issues/63) | localize-order-communications | A2 | 验收 · 规格 · 任务 | 待关联 |
 

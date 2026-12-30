@@ -937,6 +937,15 @@ model LoginRecord {
   @@map("login_records")
 }
 
+// 文案与原始图片、运营开关分开保存，旧客户端写入不会清除翻译。
+model CampaignCopy {
+  resource     String @id
+  revision     Int    @default(1)
+  translations Json
+
+  @@map("campaign_copy")
+}
+
 // 首页配置模型
 model HomeConfig {
   id        String   @id @default(cuid())

@@ -37,7 +37,7 @@ export function AnnouncementBar() {
   const router = useRouter();
   const { openModal } = useAuthModal();
   const { data: session } = useSession();
-  const { t } = useStaticTranslations('layout');
+  const { t, locale } = useStaticTranslations('layout');
   const [announcements, setAnnouncements] = useState<AnnouncementItem[]>([]);
   const [rotationInterval, setRotationInterval] = useState(DEFAULT_ROTATION_INTERVAL);
   const [currentIndex, setCurrentIndex] = useState(0);
@@ -48,7 +48,7 @@ export function AnnouncementBar() {
 
     const loadAnnouncements = async () => {
       try {
-        const response = await fetch('/api/announcements?active=true&includeConfig=true', {
+        const response = await fetch(`/api/announcements?active=true&includeConfig=true&locale=${locale}`, {
           cache: 'no-store',
           signal: controller.signal,
         });
@@ -59,6 +59,7 @@ export function AnnouncementBar() {
         }
 
         if (Array.isArray(data.data)) {
+          setCurrentIndex(0);
           setAnnouncements(data.data.sort((a, b) => a.sortOrder - b.sortOrder));
         }
 
@@ -74,7 +75,7 @@ export function AnnouncementBar() {
     loadAnnouncements();
 
     return () => controller.abort();
-  }, [t]);
+  }, [t, locale]);
 
   // 轮播定时器 - 添加平滑过渡效果
   useEffect(() => {

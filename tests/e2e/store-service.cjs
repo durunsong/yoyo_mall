@@ -80,7 +80,16 @@ async function login(page, context) {
     await a.goto('/admin/footer-config');
     const checklist = a.getByRole('region', { name: '服务资料发布核对' });
     await checklist.getByText(/发布验收阻断/).waitFor();
-    assert.equal(await checklist.locator('li').count(), 9);
+    // Both locales already ship with four reviewed policies each.
+    assert.deepEqual(await checklist.locator('li').allTextContents(), [
+      '缺少已核验且启用的邮箱或电话',
+    ]);
+    const initial = await (await ctx.request.get('/api/footer-config')).json();
+    for (const locale of Object.keys(policies))
+      assert.deepEqual(
+        Object.keys(initial.policies[locale]).sort(),
+        Object.keys(policies[locale]).sort(),
+      );
     await a.getByRole('tab', { name: '联系信息' }).click();
     await a.getByRole('button', { name: '添加联系方式' }).click();
     await a.locator('#contact-label').fill('Test service');

@@ -41,7 +41,7 @@ function observePreference(notify: () => void) {
   return () => window.removeEventListener('shopping-consent', notify);
 }
 
-export function Footer() {
+export function Footer({ introduction }: { introduction?: string }) {
   const { t, locale } = useStaticTranslations('layout');
   const tracking = useSyncExternalStore(observePreference, () => {
     try { return shoppingAllowed() || sessionStorage.getItem('shopping-opt-in') === 'revoking'; }
@@ -188,7 +188,7 @@ export function Footer() {
               </Link>
             </div>
             <p className="mb-4 text-sm text-gray-300">
-              {t('footer.companyDescription')}
+              {introduction || t('footer.companyDescription')}
             </p>
 
             {/* Contact Info - 从数据库加载 */}
