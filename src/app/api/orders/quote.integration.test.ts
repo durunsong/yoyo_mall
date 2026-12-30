@@ -94,6 +94,36 @@ integration('order review with disposable PostgreSQL', () => {
     };
     return { key, body, send, untouched, line, product };
   }
+  it('keeps the approved pre-discount basis and version around the inclusive threshold', async () => {
+    const { key, send, untouched } = await fixture();
+    const where = { countryCode: key };
+    await prisma.coupon.create({
+      data: { name: key, code: key, type: 'FIXED_AMOUNT', value: 7 },
+    });
+    for (const [dutyThreshold, duty] of [
+      [101, 0],
+      [100, 0],
+      [99, 5],
+    ]) {
+      await prisma.marketConfig.update({ where, data: { dutyThreshold } });
+      const { quote } = await send({ couponCode: key });
+      expect(quote).toMatchObject({
+        tax: 8,
+        insurance: 1,
+        discount: 7,
+        duty,
+        total: 102 + duty,
+        policy: {
+          basis: 'SUBTOTAL',
+          revision: 0,
+          currency: 'USD',
+          precision: 2,
+          threshold: String(dutyThreshold),
+        },
+      });
+    }
+    await untouched();
+  });
   it('checks the selected lane before confirmation and preserves the paid components after changes', async () => {
     const { key, body, send, product, untouched } = await fixture();
     const zone = await prisma.shippingZone.update({

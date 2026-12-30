@@ -53,6 +53,7 @@ const resources = [
   'settings',
   'exchange-rates',
   'market-prices',
+  'landed-cost',
   'shipping-lanes',
   'sales-markets',
   'home-config',

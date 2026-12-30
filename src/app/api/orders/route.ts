@@ -372,6 +372,7 @@ export async function POST(request: NextRequest) {
             marketId: market.id,
             shippingZoneId: basket.zone.id,
             laneSnapshot:basket.totals.lane,
+            policySnapshot: basket.totals.policy,
           },
         });
 

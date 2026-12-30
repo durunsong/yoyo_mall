@@ -292,6 +292,10 @@ model MarketChange {
 }
 
 model MarketConfig {
+  policyDraft Json?
+  policyEdit Int @default(0)
+  policyRevision Int @default(0)
+  policyApproval String?
   // currency denominates legacy freight and thresholds, never relabel those amounts.
   salesEnabled         Boolean           @default(true)
   tradeCurrency        String?
@@ -614,6 +618,7 @@ model Inventory {
 
 // 订单模型
 model Order {
+  policySnapshot Json?
   laneSnapshot      Json?
   transactionLocale String?
   actions OrderAction[]

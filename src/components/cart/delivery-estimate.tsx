@@ -7,6 +7,16 @@ import type { Destination } from '@/lib/shipping-address';
 import type { calculateCheckoutTotals } from '@/lib/pricing';
 
 export type Totals = ReturnType<typeof calculateCheckoutTotals> & {
+  policy?: {
+    country: string;
+    currency: string;
+    revision: number;
+    taxRate: string;
+    dutyRate: string;
+    insuranceRate: string;
+    threshold: string | null;
+    thresholdCurrency: string;
+  };
   lane?: Lane;
   delivery: string;
   currency: string;
@@ -187,6 +197,7 @@ export function QuoteBreakdown({ totals }: { totals: Totals }) {
   return (
     <>
       <LaneDetails lane={totals.lane} />
+      <PolicyDetails policy={totals.policy} />
       {rows.map(([label, amount]) => (
         <div
           key={label}
@@ -244,5 +255,21 @@ export function LaneDetails({ lane }: { lane?: Lane | null }) {
         {lane.waived && t('lane.waived')}
       </p>
     </div>
+  );
+}
+
+export function PolicyDetails({
+  policy: p,
+}: {
+  policy?: Totals['policy'] | null;
+}) {
+  const { t } = useStaticTranslations('checkout');
+  if (!p?.revision) return null;
+  return (
+    <p data-testid="cost-policy" className="text-muted-foreground text-sm">
+      {t('basis')} · {p.country} {p.currency} v{p.revision} · {t('summary.tax')}{' '}
+      {p.taxRate} · {t('summary.duty')} {p.dutyRate} (&gt; {p.threshold}{' '}
+      {p.thresholdCurrency}) · {t('summary.insurance')} {p.insuranceRate}
+    </p>
   );
 }

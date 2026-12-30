@@ -3,7 +3,11 @@ const assert = require('node:assert/strict');
 
 // Isolated Node fixture only. The Next server never gets Stripe configuration.
 module.exports = function offlineRefund(orderId, userId, currency = 'usd') {
-  assert.equal(process.env.YOYO_VARIANT_TEST, '1');
+  if (process.env.YOYO_LANDED_TEST === '1') {
+    const uri = new URL(process.env.DATABASE_URL);
+    assert.equal(uri.hostname, '127.0.0.1');
+    assert.equal(uri.pathname, '/yoyo_landed_test');
+  } else assert.equal(process.env.YOYO_VARIANT_TEST, '1');
   assert(!process.env.STRIPE_SECRET_KEY);
   process.env.STRIPE_SECRET_KEY = 'offline-fixture';
   const { stripe } = require('../../src/lib/stripe');

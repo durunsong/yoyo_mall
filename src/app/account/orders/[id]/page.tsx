@@ -1,5 +1,5 @@
 'use client';
-import { LaneDetails, type Totals } from '@/components/cart/delivery-estimate';
+import { LaneDetails, PolicyDetails, type Totals } from '@/components/cart/delivery-estimate';
 
 import { LoadingRegion, Skeleton } from '@/components/ui/skeleton';
 
@@ -27,6 +27,7 @@ type OrderDetail = {
   createdAt: string;
   subtotal: number | string;
   taxAmount: number | string;
+  policySnapshot?: Totals['policy'] | null;
   laneSnapshot?:Totals['lane']|null;
   shippingAmount: number | string;
   discountAmount: number | string;
@@ -236,6 +237,7 @@ export default function OrderDetailPage() {
           <CardContent className="space-y-3 text-sm">
             <div className="flex justify-between"><span className="text-muted-foreground">{t('summary.subtotal')}</span><span>{money(order.subtotal)}</span></div>
             <LaneDetails lane={order.laneSnapshot}/>
+            <PolicyDetails policy={order.policySnapshot}/>
             <div className="flex justify-between"><span className="text-muted-foreground">{t('summary.shipping')}</span><span>{money(order.shippingAmount)}</span></div>
             <div className="flex justify-between"><span className="text-muted-foreground">{t('summary.tax')}</span><span>{money(order.taxAmount)}</span></div>
             {normalizeMoney(order.dutyAmount) > 0 && <div className="flex justify-between"><span className="text-muted-foreground">{t('summary.duty')}</span><span>{money(order.dutyAmount)}</span></div>}

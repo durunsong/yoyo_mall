@@ -4,6 +4,7 @@
  */
 
 'use client';
+import { LandedCost } from './landed-cost';
 import { ShippingLanes } from './shipping-lanes';
 
 import { ExchangeRates } from './exchange-rates';
@@ -936,6 +937,7 @@ export default function SettingsPage() {
                 </div>
                 <SalesMarkets />
                 <ShippingLanes />
+                <LandedCost />
                 <ExchangeRates />
               </CardContent>
             </Card>

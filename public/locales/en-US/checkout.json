@@ -1,4 +1,5 @@
 {
+  "basis": "Rates on the subtotal before discounts",
   "lane": {
     "base": "Base",
     "weight": "Weight fee",

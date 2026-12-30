@@ -22,6 +22,7 @@ export function pricePolicy(market: MarketConfig) {
   const { taxRate, dutyRate, dutyThreshold, insuranceRate, quoteTtlSeconds } =
     market;
   if (
+    (market.policyRevision > 0 && !market.policyApproval?.trim()) ||
     !taxRate ||
     !dutyRate ||
     !insuranceRate ||

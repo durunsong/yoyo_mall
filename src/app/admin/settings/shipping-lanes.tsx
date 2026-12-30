@@ -78,6 +78,7 @@ export function ShippingLanes() {
           country: market.country,
           currency,
           postalCode: field('postalCode'),
+          couponCode: field('couponCode') || undefined,
           items: [
             { productId, variantId, quantity: Number(field('quantity')) },
           ],
@@ -252,6 +253,10 @@ export function ShippingLanes() {
           <label>
             邮编
             <Input name="postalCode" />
+          </label>
+          <label>
+            试算优惠码
+            <Input name="couponCode" />
           </label>
           <Button id="simulate-lane" variant="outline" type="submit">
             试算已发布运费

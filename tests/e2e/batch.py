@@ -20,6 +20,7 @@ CASES = {
     'history': (35019, 'history'), 'refund': (35021, 'refund'),
     'recovery': (35022, 'recovery'), 'cancellation': (35023, 'cancellation'),
     'fulfillment': (35024, 'fulfillment'), 'analytics': (35025, 'analytics'),
+    'landed': (35030, 'landed-cost'),
     'lanes': (35029, 'shipping-lanes'),
     'mail': (35028, 'campaign-mail'),
     'audiences': (35027, 'audiences'),

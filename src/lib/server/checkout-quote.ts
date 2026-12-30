@@ -8,7 +8,7 @@ import { deliverable } from '@/lib/shipping-address';
 import { z } from 'zod';
 import { validateCouponAndCalculateDiscount } from '@/lib/coupon';
 import { requiresHold, StockUnavailable } from '@/lib/payments/reservations';
-import { isCheckoutAmount } from '@/lib/payments/stripe-transition';
+import { isCheckoutAmount, paymentPrecision } from '@/lib/payments/stripe-transition';
 import { calculateCheckoutTotals } from '@/lib/pricing';
 import {
   InvalidShipping,
@@ -204,7 +204,13 @@ export async function priceBasket(
     waived:!!zone.freeShippingThreshold?.gt(0) && value.gte(zone.freeShippingThreshold),
     weight:missingWeight?null:weight.toFixed(),perKg:zone.perKgFee?.toFixed()??null,threshold:zone.freeShippingThreshold?.toFixed()??null,
     deliveryMinDays:zone.deliveryMinDays,deliveryMaxDays:zone.deliveryMaxDays,carrierCodes:zone.carrierCodes };
-  const reviewed = { ...totals, currency, delivery: zone.name,lane };
+  const reviewed = { ...totals, currency, delivery: zone.name, lane, policy: {
+    country: market.countryCode, currency, precision: paymentPrecision(currency),
+    rounding: currency === 'JPY' ? 'EXACT' : 'HALF_UP', basis: 'SUBTOTAL',
+    revision: market.policyRevision, source: market.policyApproval ?? 'LEGACY_MARKET',
+    taxRate: taxRate.toFixed(), dutyRate: dutyRate.toFixed(), insuranceRate: insuranceRate.toFixed(),
+    threshold: dutyThreshold?.toFixed() ?? null, thresholdCurrency: market.currency, quoteTtlSeconds,
+  } };
   return {
     lines: lines.map(line => ({
       ...line,
