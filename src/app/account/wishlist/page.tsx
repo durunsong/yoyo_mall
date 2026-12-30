@@ -56,6 +56,12 @@ interface WishlistItem {
 }
 
 export default function WishlistPage() {
+  const { status, data } = useSession();
+  const { locale } = useStaticTranslations('account');
+  return <WishlistContent key={`${data?.user?.id ?? status}:${locale}`} />;
+}
+
+function WishlistContent() {
   const router = useRouter();
   const { status } = useSession();
   const { openCart } = useCartStore();

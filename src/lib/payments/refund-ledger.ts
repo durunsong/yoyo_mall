@@ -1,10 +1,11 @@
+import { recordMessage, deliverMessage } from '@/lib/server/order-messages';
 import { scheduleShopping, settlement } from '@/lib/server/funnel';
 import type { Payment, Prisma, RefundOperation } from '@prisma/client';
 import type Stripe from 'stripe';
 import { prisma } from '@/lib/prisma';
 import { stripe, createRefund } from '@/lib/stripe';
 import { getRefundMinorUnits } from './refund';
-import { toStripeMinorUnits } from './stripe-transition';
+import { fromStripeMinorUnits, toStripeMinorUnits } from './stripe-transition';
 import { recordPaymentReview } from './apply-stripe-transition';
 
 export class RefundConflict extends Error {}
@@ -148,7 +149,7 @@ export async function reconcileRefund(
   try {
     const { orderId, operationId } = refund.metadata ?? {};
     if (!orderId || !operationId || !refund.id) throw new RefundConflict();
-    await prisma.$transaction(async tx => {
+    const messageId = await prisma.$transaction(async tx => {
       const payment = await locked(tx, orderId);
       const operation = payment.refunds.find(item => item.id === operationId);
       if (
@@ -200,7 +201,12 @@ export async function reconcileRefund(
           data: { status: 'REFUNDED' },
         });
       }
+      if (state === 'SUCCEEDED') return recordMessage(tx,orderId,{
+        kind:'refund',id:operation.id,currency:operation.currency,
+        amount:fromStripeMinorUnits(Number(operation.amountMinor),operation.currency),
+      });
     });
+    if (messageId) await deliverMessage(orderId, messageId).catch(() => undefined);
     if (refund.status === 'succeeded') scheduleShopping(() => settlement(orderId));
   } catch (error) {
     if (error instanceof RefundConflict)

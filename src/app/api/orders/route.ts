@@ -1,3 +1,4 @@
+import { localizeCatalog, shoppingLanguage } from '@/lib/server/localize-catalog';
 import { checkoutPaused, missingCheckoutSchema } from '@/lib/server/checkout-availability';
 import { deadline } from '@/lib/payments/cancellation';
 import { historicalItem } from '@/lib/server/order-item';
@@ -321,6 +322,7 @@ export async function POST(request: NextRequest) {
     if (process.env.PAUSE_CHECKOUT_ATTEMPTS === '1') {
       return checkoutPaused();
     }
+    const language = await shoppingLanguage(request.cookies?.get('locale')?.value);
     const result = await prisma.$transaction(
       async tx => {
         if (checkoutAttemptId) {
@@ -335,12 +337,15 @@ export async function POST(request: NextRequest) {
         const basket = await priceBasket(tx, market, data.items, data.couponCode, data.currency);
         const quote = await reviewQuote(tx, userId, data, market, basket);
         if (quote) return { quote };
+        // Pricing, restrictions and quote identity must depend on facts, not translations.
+        await localizeCatalog('product', basket.lines.map(line => line.productSnapshot), tx, language);
         const confirmed = await confirmShipping(tx, userId, data);
         const { currency, subtotal, tax: taxAmount, shipping: shippingAmount, discount: discountAmount,
           total: totalAmount, duty: dutyAmount, insurance: insuranceAmount } = basket.totals;
         // 创建订单
         const newOrder = await tx.order.create({
           data: {
+            transactionLocale: language.target,
             cancelAfter: deadline(),
             checkoutAttemptId, checkoutDigest: digest,
             orderNumber: generateOrderNumber(),

@@ -1,3 +1,4 @@
+import { localizeCatalog } from '@/lib/server/localize-catalog';
 /**
  * 心愿单API
  * 获取用户心愿单列表和添加商品到心愿单
@@ -54,6 +55,7 @@ export async function GET(request: NextRequest) {
             inventory: true,
             category: {
               select: {
+                id: true,
                 name: true,
               },
             },
@@ -65,6 +67,7 @@ export async function GET(request: NextRequest) {
       },
     });
 
+    await localizeCatalog('product', wishlistItems.map(item => item.product));
     return NextResponse.json({
       success: true,
       data: wishlistItems,

@@ -2,6 +2,11 @@
 import { randomUUID } from 'node:crypto';
 import { NextRequest } from 'next/server';
 import { prisma } from '@/lib/prisma';
+import { sendEmail } from '@/lib/resend';
+import { deliverMessage } from '@/lib/server/order-messages';
+jest.mock('@/lib/resend', () => ({
+  sendEmail: jest.fn().mockResolvedValue({ success: true }),
+}));
 import { auth } from '@/lib/auth';
 import { confirmPayment, verifyWebhookSignature } from '@/lib/stripe';
 import { applyStripePaymentTransition } from '@/lib/payments/apply-stripe-transition';
@@ -141,6 +146,9 @@ suite('payment transaction and entry points', () => {
   }
   it('retains both holds across decline and processing, commits once and returns stored status after a late failure', async () => {
     const { notify, read, check, apply } = await fixture();
+    const mail = (sendEmail as jest.Mock)
+      .mockClear()
+      .mockRejectedValueOnce(new Error('offline'));
     expect(
       (
         await notify('payment_failed', {
@@ -166,6 +174,36 @@ suite('payment transaction and entry points', () => {
       orderStatus: 'CONFIRMED',
       firstApplied: false,
     });
+    const { order } = await read();
+    const messages = await prisma.userNotification.findMany({
+      where: { userId: order.userId },
+    });
+    expect(messages).toHaveLength(1);
+    expect(messages[0]).toMatchObject({
+      category: 'PAYMENT_SUCCESS',
+      title: 'Payment received',
+      message: expect.stringContaining(order.orderNumber),
+    });
+    const [row] = messages;
+    expect(row.emailState).toBe('FAILED');
+    expect(mail).toHaveBeenCalledTimes(1);
+    expect(mail.mock.calls[0][0]).toMatchObject({
+      subject: row.title,
+      text: row.message,
+      idempotencyKey: row.id,
+    });
+    expect(row.message).toMatch(/USD\s*9\.00/);
+    expect(await deliverMessage('other', row.id, true)).toBeNull();
+    await prisma.userProfile.create({
+      data: { userId: order.userId, notificationLocale: 'zh-CN' },
+    });
+    const retries = await Promise.all([
+      deliverMessage(order.id, row.id, true),
+      deliverMessage(order.id, row.id, true),
+    ]);
+    expect(retries.sort()).toEqual(['SENT', null]);
+    expect(mail).toHaveBeenCalledTimes(2);
+    expect(mail.mock.calls[1][0]).toEqual(mail.mock.calls[0][0]);
     expect(Number((await read()).receivedMinor)).toBe(900);
     expect(await read()).toMatchObject({
       paidAt: new Date(1700000000000),

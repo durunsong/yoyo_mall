@@ -8,18 +8,13 @@
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useSession } from 'next-auth/react';
-import {
-  Bell,
-  Package,
-  Gift,
-  Heart,
-  Trash2,
-} from 'lucide-react';
+import { Bell, Package, Gift, Heart, Trash2 } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { NotificationsPageSkeleton } from '@/components/ui/skeleton';
 import { toast } from 'sonner';
+import { useStaticTranslations } from '@/hooks/use-i18n';
 import { cn } from '@/lib/utils';
 
 // 通知类型
@@ -37,7 +32,7 @@ interface Notification {
 }
 
 // 通知图标映射
-const notificationIcons: Record<NotificationType, any> = {
+const notificationIcons: Record<NotificationType, typeof Bell> = {
   order: Package,
   system: Bell,
   promotion: Gift,
@@ -55,65 +50,61 @@ const notificationColors: Record<NotificationType, string> = {
 export default function NotificationsPage() {
   const router = useRouter();
   const { data: session, status } = useSession();
+  useEffect(() => {
+    if (status === 'unauthenticated') router.push('/');
+  }, [status, router]);
+  if (status !== 'authenticated' || !session?.user?.id)
+    return <NotificationsPageSkeleton items={5} />;
+  return <Inbox key={session.user.id} />;
+}
+
+function Inbox() {
+  const router = useRouter();
+  const { t, locale } = useStaticTranslations('account');
   const [notifications, setNotifications] = useState<Notification[]>([]);
   const [loading, setLoading] = useState(true);
   const [filter, setFilter] = useState<'all' | 'unread'>('all');
   const [unreadCount, setUnreadCount] = useState(0);
 
-  // 加载通知数据
   useEffect(() => {
-    if (status === 'loading') return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    async function loadNotifications() {
+      try {
+        setLoading(true);
+        const filterParam = filter === 'unread' ? '?filter=unread' : '';
+        const response = await fetch(`/api/user/notifications${filterParam}`, {
+          signal,
+          cache: 'no-store',
+        });
+        const data = await response.json();
 
-    if (status === 'unauthenticated') {
-      router.push('/');
-      return;
-    }
-
-    loadNotifications();
-  }, [status, router, filter]);
-
-  // 加载通知列表
-  const loadNotifications = async () => {
-    try {
-      setLoading(true);
-      const filterParam = filter === 'unread' ? '?filter=unread' : '';
-      const response = await fetch(`/api/user/notifications${filterParam}`);
-      const data = await response.json();
-
-      if (data.success) {
-        // 将API返回的数据转换为Notification格式，确保createdAt是Date对象
-        const formattedNotifications: Notification[] = (data.data || []).map(
-          (n: any) => ({
-            ...n,
-            createdAt: new Date(n.createdAt),
-          }),
-        );
-        setNotifications(formattedNotifications);
-        setUnreadCount(data.unreadCount || 0);
-      } else {
-        toast.error(data.error || '加载通知失败');
+        if (signal.aborted) return;
+        if (data.success) {
+          // 将API返回的数据转换为Notification格式，确保createdAt是Date对象
+          const formattedNotifications: Notification[] = (data.data || []).map(
+            (n: Omit<Notification, 'createdAt'> & { createdAt: string }) => ({
+              ...n,
+              createdAt: new Date(n.createdAt),
+            }),
+          );
+          setNotifications(formattedNotifications);
+          setUnreadCount(data.unreadCount || 0);
+        } else {
+          toast.error(t('inbox.loadFailed'));
+        }
+      } catch {
+        if (!signal.aborted) toast.error(t('inbox.loadFailed'));
+      } finally {
+        if (!signal.aborted) setLoading(false);
       }
-    } catch (error) {
-      console.error('加载通知失败:', error);
-      toast.error('加载通知失败');
-    } finally {
-      setLoading(false);
     }
-  };
+    void loadNotifications();
+    return () => controller.abort();
+  }, [filter, t]);
 
-  // 格式化时间
-  const formatTime = (date: Date) => {
-    const now = new Date();
-    const diff = now.getTime() - date.getTime();
-    const minutes = Math.floor(diff / 60000);
-    const hours = Math.floor(diff / 3600000);
-    const days = Math.floor(diff / 86400000);
-
-    if (minutes < 60) return `${minutes}分钟前`;
-    if (hours < 24) return `${hours}小时前`;
-    if (days < 7) return `${days}天前`;
-    return date.toLocaleDateString();
-  };
+  const formatTime = (date: Date) =>
+    date.toLocaleString(locale, { dateStyle: 'medium', timeStyle: 'short' });
 
   // 标记为已读
   const markAsRead = async (id: string) => {
@@ -129,11 +120,11 @@ export default function NotificationsPage() {
         );
         setUnreadCount(prev => Math.max(0, prev - 1));
       } else {
-        toast.error(data.error || '操作失败');
+        toast.error(t('inbox.failed'));
       }
     } catch (error) {
       console.error('标记已读失败:', error);
-      toast.error('操作失败');
+      toast.error(t('inbox.failed'));
     }
   };
 
@@ -148,17 +139,17 @@ export default function NotificationsPage() {
       if (data.success) {
         setNotifications(prev => prev.map(n => ({ ...n, read: true })));
         setUnreadCount(0);
-        toast.success('已标记所有通知为已读');
+        toast.success(t('inbox.readAll'));
       } else {
-        toast.error(data.error || '操作失败');
+        toast.error(t('inbox.failed'));
       }
     } catch (error) {
       console.error('标记已读失败:', error);
-      toast.error('操作失败');
+      toast.error(t('inbox.failed'));
     }
   };
 
-  // 删除通知
+  // {t('inbox.remove')}
   const deleteNotification = async (id: string) => {
     try {
       const response = await fetch(`/api/user/notifications/${id}`, {
@@ -173,13 +164,13 @@ export default function NotificationsPage() {
         if (deletedNotification && !deletedNotification.read) {
           setUnreadCount(prev => Math.max(0, prev - 1));
         }
-        toast.success('通知已删除');
+        toast.success(t('inbox.deleted'));
       } else {
-        toast.error(data.error || '操作失败');
+        toast.error(t('inbox.failed'));
       }
     } catch (error) {
       console.error('删除通知失败:', error);
-      toast.error('操作失败');
+      toast.error(t('inbox.failed'));
     }
   };
 
@@ -195,22 +186,25 @@ export default function NotificationsPage() {
   };
 
   // 过滤通知（API已经根据filter返回了过滤后的数据）
-  const filteredNotifications = notifications;
+  const filteredNotifications =
+    filter === 'unread' ? notifications.filter(n => !n.read) : notifications;
 
   if (loading) {
     return <NotificationsPageSkeleton items={5} />;
   }
 
   return (
-    <div className="container mx-auto px-4 py-8 max-w-4xl">
+    <div className="container mx-auto max-w-4xl px-4 py-8">
       <Card>
         <CardHeader>
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-3">
               <Bell className="h-6 w-6 text-blue-600" />
-              <CardTitle>通知中心</CardTitle>
+              <CardTitle>{t('inbox.title')}</CardTitle>
               {unreadCount > 0 && (
-                <Badge variant="destructive">{unreadCount} 条未读</Badge>
+                <Badge variant="destructive">
+                  {unreadCount} {t('inbox.unread')}
+                </Badge>
               )}
             </div>
             <div className="flex flex-wrap gap-2">
@@ -220,7 +214,7 @@ export default function NotificationsPage() {
                 onClick={() => setFilter('all')}
                 className="cursor-pointer"
               >
-                全部
+                {t('inbox.all')}
               </Button>
               <Button
                 variant={filter === 'unread' ? 'default' : 'outline'}
@@ -228,7 +222,7 @@ export default function NotificationsPage() {
                 onClick={() => setFilter('unread')}
                 className="cursor-pointer"
               >
-                未读
+                {t('inbox.unread')}
               </Button>
               {unreadCount > 0 && (
                 <Button
@@ -237,7 +231,7 @@ export default function NotificationsPage() {
                   onClick={markAllAsRead}
                   className="cursor-pointer"
                 >
-                  全部已读
+                  {t('inbox.markAll')}
                 </Button>
               )}
             </div>
@@ -247,9 +241,9 @@ export default function NotificationsPage() {
         <CardContent className="p-0">
           {filteredNotifications.length === 0 ? (
             <div className="py-12 text-center">
-              <Bell className="h-12 w-12 text-gray-300 mx-auto mb-3" />
+              <Bell className="mx-auto mb-3 h-12 w-12 text-gray-300" />
               <p className="text-gray-500">
-                {filter === 'unread' ? '没有未读通知' : '暂无通知'}
+                {filter === 'unread' ? t('inbox.caughtUp') : t('inbox.empty')}
               </p>
             </div>
           ) : (
@@ -263,23 +257,22 @@ export default function NotificationsPage() {
                   <div
                     key={notification.id}
                     className={cn(
-                      'p-4 transition-colors cursor-pointer hover:bg-gray-50 relative group',
+                      'group relative p-4 transition-colors hover:bg-gray-50',
                       !notification.read && 'bg-blue-50/50',
                       // 添加阴影，最后一个不要
-                      !isLast && 'shadow-sm mb-2',
+                      !isLast && 'mb-2 shadow-sm',
                     )}
-                    onClick={() => handleNotificationClick(notification)}
                   >
                     {/* 未读标记 */}
                     {!notification.read && (
-                      <div className="absolute left-2 top-1/2 -translate-y-1/2 w-2 h-2 rounded-full bg-blue-600" />
+                      <div className="absolute top-1/2 left-2 h-2 w-2 -translate-y-1/2 rounded-full bg-blue-600" />
                     )}
 
                     <div className="flex items-start gap-4 pl-4">
                       {/* 图标 */}
                       <div
                         className={cn(
-                          'flex-shrink-0 p-2 rounded-full',
+                          'flex-shrink-0 rounded-full p-2',
                           colorClass,
                         )}
                       >
@@ -287,23 +280,31 @@ export default function NotificationsPage() {
                       </div>
 
                       {/* 内容 */}
-                      <div className="flex-1 min-w-0">
+                      <div className="min-w-0 flex-1">
                         <div className="flex items-start justify-between gap-2">
                           <div className="flex-1">
                             <h3
                               className={cn(
-                                'text-sm font-medium mb-1',
+                                'mb-1 text-sm font-medium',
                                 !notification.read
                                   ? 'text-gray-900'
                                   : 'text-gray-600',
                               )}
                             >
-                              {notification.title}
+                              <button
+                                type="button"
+                                className="cursor-pointer text-start after:absolute after:inset-0"
+                                onClick={() =>
+                                  handleNotificationClick(notification)
+                                }
+                              >
+                                {notification.title}
+                              </button>
                             </h3>
-                            <p className="text-sm text-gray-500 line-clamp-2">
+                            <p className="line-clamp-2 text-sm text-gray-500">
                               {notification.message}
                             </p>
-                            <p className="text-xs text-gray-400 mt-2">
+                            <p className="mt-2 text-xs text-gray-400">
                               {formatTime(notification.createdAt)}
                             </p>
                           </div>
@@ -312,7 +313,8 @@ export default function NotificationsPage() {
                           <Button
                             variant="ghost"
                             size="icon"
-                            className="opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer"
+                            aria-label={t('inbox.remove')}
+                            className="relative cursor-pointer"
                             onClick={e => {
                               e.stopPropagation();
                               deleteNotification(notification.id);
@@ -333,4 +335,3 @@ export default function NotificationsPage() {
     </div>
   );
 }
-

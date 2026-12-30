@@ -1,3 +1,4 @@
+import { localizeCatalog } from '@/lib/server/localize-catalog';
 import { storefrontFields } from '@/lib/server/storefront-fields';
 import { optionImage } from '@/lib/server/variants';
 import { NextRequest, NextResponse } from 'next/server';
@@ -54,6 +55,9 @@ export async function GET(request: NextRequest) {
       orderBy: { createdAt: 'desc' },
     });
 
+    await localizeCatalog('product', cartItems.map(({ product, variant }) =>
+      Object.assign(product, { variant }),
+    ));
     // 计算购物车统计信息
     let totalItems = 0;
     let subtotal = 0;

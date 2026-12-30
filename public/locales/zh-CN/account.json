@@ -1,4 +1,17 @@
 {
+  "inbox": {
+    "loadFailed": "加载通知失败",
+    "failed": "操作失败",
+    "readAll": "已标记所有通知为已读",
+    "deleted": "通知已删除",
+    "title": "通知中心",
+    "unread": "未读",
+    "all": "全部",
+    "markAll": "全部已读",
+    "empty": "暂无通知",
+    "caughtUp": "没有未读通知",
+    "remove": "删除通知"
+  },
   "pageTitle": "个人中心",
   "tabs": {
     "profile": "个人信息",
@@ -227,13 +240,14 @@
     "preferences": {
       "title": "其他设置",
       "description": "自定义您的体验",
-      "language": "语言",
-      "languageDesc": "选择界面显示语言",
+      "language": "订单消息语言",
+      "languageDesc": "仅用于新的支付、发货和退款消息。",
       "currency": "货币",
       "currencyDesc": "选择价格显示货币",
       "theme": "主题",
       "themeDesc": "选择界面主题",
-      "languageValue": "中文",
+      "languageUnavailable": "已停用",
+      "languageValue": "跟随下单语言",
       "currencyValue": "CNY ¥",
       "themeValue": "浅色"
     },

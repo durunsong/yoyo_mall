@@ -1,3 +1,4 @@
+import { recordMessage, deliverMessage } from '@/lib/server/order-messages';
 import { scheduleShopping, settlement } from '@/lib/server/funnel';
 import { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
@@ -57,6 +58,9 @@ export async function reconcileStripePayment(input: Observation) {
         { isolationLevel: 'Serializable' },
       );
       if (result.paymentStatus === 'COMPLETED') scheduleShopping(() => settlement(result.orderId));
+      if (result.firstApplied && result.paymentStatus === 'COMPLETED') {
+        await deliverMessage(result.orderId, `paid:${result.paymentId}`).catch(() => undefined);
+      }
       return result;
     } catch (error) {
       if (
@@ -207,5 +211,8 @@ export async function applyStripePaymentTransition(
     }
     await settleCoupon(tx, order.id, paid ? 'REDEEMED' : 'RELEASED');
   }
+  if (paid) await recordMessage(tx,order.id,{
+    kind:'paid',id:payment.id,currency:payment.currency,amount:payment.amount.toNumber(),
+  });
   return { ...result, ...transition, firstApplied: true };
 }
