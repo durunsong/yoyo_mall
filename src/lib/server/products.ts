@@ -1,5 +1,7 @@
 import { localizeCatalog } from '@/lib/server/localize-catalog';
 import 'server-only';
+import { matchingAlias } from '@/lib/products/prompts';
+import { storefrontPrompts } from './search-prompts';
 import { published, reviewStats } from './reviews';
 
 import { optionQuery, productOptions } from './variants';
@@ -341,6 +343,17 @@ async function translatedIds(contains: string) {
   return rows.map(row => row.resource.slice(prefix.length));
 }
 
+async function textMatches(term: string): Promise<Prisma.ProductWhereInput[]> {
+  // Prisma contains uses LIKE: keep user-supplied wildcards literal.
+  const contains = term.replace(/[\\%_]/g, '\\$&');
+  const match = { contains, mode: 'insensitive' as const };
+  return [
+    { name: match }, { shortDesc: match }, { description: match }, { tags: { has: term } },
+    { sku: match }, { variants: { some: { isActive: true, sku: match } } },
+    { id: { in: await translatedIds(contains) } },
+  ];
+}
+
 export async function queryPublishedProducts<T>(
   query: ProductListQuery & { status?: string },
   read: (args: Pick<Prisma.ProductFindManyArgs, 'where' | 'orderBy' | 'skip' | 'take'>) => Promise<T[]>,
@@ -369,14 +382,13 @@ export async function queryPublishedProducts<T>(
     { variants: { some: { isActive: true, sku: { equals: term, mode: 'insensitive' } } } },
   ] };
   if (term) {
-    // Prisma contains uses LIKE: keep user-supplied wildcards literal.
-    const contains = term.replace(/[\\%_]/g, '\\$&');
-    const match = { contains, mode: 'insensitive' as const };
-    filters.push({ OR: [
-      { name: match }, { shortDesc: match }, { description: match }, { tags: { has: term } },
-      { sku: match }, { variants: { some: { isActive: true, sku: match } } },
-      { id: { in: await translatedIds(contains) } },
-    ] });
+    const alias = matchingAlias(await storefrontPrompts(), term);
+    const conditions = await textMatches(term);
+    // One explicit expansion only; a keyword is never interpreted as another alias.
+    if (alias?.kind === 'product') conditions.push({ id: alias.target });
+    if (alias?.kind === 'category') conditions.push({ categoryId: { in: await resolveCategoryIds(alias.target) } });
+    if (alias?.kind === 'keyword') conditions.push(...await textMatches(alias.target));
+    filters.push({ OR: conditions });
   }
   const where = { AND: filters };
   // Rank exact matches before slicing. Exclude them on every subsequent page.

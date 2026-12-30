@@ -5,6 +5,7 @@
 
 'use client';
 
+import { SearchPrompts } from './search-prompts';
 import { Languages } from './languages';
 import { directory } from '@/lib/i18n/publication';
 import { useEffect, useMemo, useState } from 'react';
@@ -906,6 +907,7 @@ export default function SettingsPage() {
                 </div>
               </CardContent>
             </Card>
+            <SearchPrompts />
           </TabsContent>
 
           {/* 支付设置 */}

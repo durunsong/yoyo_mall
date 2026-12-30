@@ -1071,3 +1071,11 @@ model CatalogTranslation {
   @@id([resource, field, locale])
   @@map("catalog_translations")
 }
+
+model SearchPromptConfig {
+  id       String @id
+  revision Int
+  config   Json
+
+  @@map("search_prompt_configs")
+}

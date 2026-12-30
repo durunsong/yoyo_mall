@@ -1,3 +1,6 @@
+import { PromptProvider } from '@/components/products/search-prompts';
+import { storefrontPrompts } from '@/lib/server/search-prompts';
+import { emptyPrompts, presentPrompts } from '@/lib/products/prompts';
 import { siteOrigin } from '@/lib/site-url';
 // React 19 兼容性已通过shadcn/ui处理
 
@@ -68,7 +71,10 @@ export default async function RootLayout({
   children: React.ReactNode;
 }>) {
   const locale = await storefrontLocale();
-  const dictionaries = await getDictionaries(locale, namespaces);
+  const [dictionaries, prompts] = await Promise.all([
+    getDictionaries(locale, namespaces),
+    storefrontPrompts().catch(() => emptyPrompts),
+  ]);
   const authEnabled = Boolean(
     process.env.AUTH_SECRET || process.env.NEXTAUTH_SECRET,
   );
@@ -82,7 +88,9 @@ export default async function RootLayout({
           available={(await storefrontSettings()).availableLanguages}
           dictionaries={dictionaries}
         >
-          <ConditionalLayout>{children}</ConditionalLayout>
+          <PromptProvider value={presentPrompts(prompts, locale)}>
+            <ConditionalLayout>{children}</ConditionalLayout>
+          </PromptProvider>
         </RootProviders>
       </body>
     </html>

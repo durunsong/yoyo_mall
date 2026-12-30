@@ -1,5 +1,7 @@
 'use client';
 
+import { useSearchPrompts } from './search-prompts';
+
 import { ProductGridSkeleton } from '@/components/ui/skeleton';
 
 import { useEffect, useMemo, useState, useTransition } from 'react';
@@ -55,6 +57,7 @@ export function ProductsPageClient({
   const { openCart } = useCartStore();
 
   const [keyword, setKeyword] = useState(initialQuery.search ?? '');
+  const prompts = useSearchPrompts(keyword, t('searchPlaceholder') || 'Search products...');
   const [activeCategory, setActiveCategory] = useState(initialQuery.category ?? 'all');
   const [sort, setSort] = useState(
     initialQuery.sortBy && initialQuery.sortOrder
@@ -93,7 +96,7 @@ export function ProductsPageClient({
     setCurrentPage(1);
     const fields = new FormData(event.currentTarget);
     const price = (key: string) => fields.get(key) === '' ? null : Number(fields.get(key));
-    navigateWithQuery({ search: keyword.trim(), minPrice: price('minPrice'), maxPrice: price('maxPrice'), inStock: fields.has('inStock'), page: 1 });
+    navigateWithQuery({ search: String(fields.get('search') ?? '').trim(), minPrice: price('minPrice'), maxPrice: price('maxPrice'), inStock: fields.has('inStock'), page: 1 });
   };
 
   const handleCategoryChange = (category: string) => {
@@ -223,6 +226,7 @@ export function ProductsPageClient({
               <div className="relative">
                 <Search className="pointer-events-none absolute left-3 top-1/2 z-10 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
                 <Input
+                  name="search"
                   aria-label={t('searchPlaceholder')}
                   clearLabel={t('clearInput')}
                   clearable
@@ -232,9 +236,10 @@ export function ProductsPageClient({
                     setKeyword('');
                     navigateWithQuery({ search: '', page: 1 });
                   }}
-                  placeholder={t('searchPlaceholder') || 'Search products...'}
+                  {...prompts.input}
                   className="pl-9 pr-10"
                 />
+                {prompts.list}
               </div>
             </div>
 

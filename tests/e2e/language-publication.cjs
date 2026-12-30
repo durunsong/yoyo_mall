@@ -3,6 +3,9 @@ const adminSession = require('./admin-session.cjs');
 
 module.exports = async (prisma, base, member) => {
   const endpoint = '/api/admin/settings';
+  const prompts = '/api/admin/search-prompts';
+  assert.equal((await member.request.get(prompts)).status(), 403);
+  assert.equal((await member.request.put(prompts, { data: {} })).status(), 403);
   assert.equal(
     (
       await member.request.put(endpoint, {

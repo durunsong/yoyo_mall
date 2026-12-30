@@ -25,6 +25,7 @@ async function run() {
     name: 'Not published', sku: 'draft', slug: 'draft', price: 5, categoryId: product.categoryId,
   } });
   await db.systemSettings.create({ data: { id: 'global', defaultLanguage: 'zh' } });
+  await db.$executeRaw`ALTER TABLE search_prompt_configs RENAME TO hidden_prompts`;
   await db.$executeRaw`ALTER TABLE catalog_translations RENAME TO hidden_translations`;
   await db.$executeRaw`ALTER TABLE system_settings RENAME COLUMN "languageDirectory" TO hidden_languages`;
   await db.$executeRaw`ALTER TABLE system_settings RENAME COLUMN "defaultCountry" TO hidden_country`;
