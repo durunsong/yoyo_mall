@@ -1,5 +1,6 @@
 'use client';
 
+import { ReleasePanel } from './release-panel';
 import { featureConfig, featureType } from '@/lib/home-feature';
 import { HomePageClient, type HomePageClientProps } from '@/components/home/home-page-client';
 import { CampaignFields } from '@/components/admin/campaign-editor';
@@ -505,6 +506,7 @@ export default function HomeConfigPage() {
   const [configId, setConfigId] = useState<string>('');
   const [editingModule, setEditingModule] = useState<HomePageModule | null>(null);
 
+  const [scheduled, setScheduled] = useState(false);
   const [preview, setPreview] = useState<HomePageClientProps>();
   const [previewing, setPreviewing] = useState(false);
   const showPreview = async () => {
@@ -714,7 +716,7 @@ export default function HomeConfigPage() {
               <Eye className="mr-2 h-4 w-4" />
               预览首页
             </Button>
-            <Button onClick={saveConfig} disabled={saving}>
+            <Button onClick={saveConfig} disabled={saving || scheduled}>
               {saving ? (
                 <>
                   <Loader2 className="mr-2 h-4 w-4 animate-spin" />
@@ -730,6 +732,7 @@ export default function HomeConfigPage() {
           </div>
         </div>
 
+        <ReleasePanel modules={modules} load={setModules} scheduled={scheduled} start={() => setScheduled(true)} />
         {/* 提示信息 */}
         {modules.length === 0 && (
           <div className="rounded-lg border border-blue-200 bg-blue-50 p-6 text-center">
@@ -889,7 +892,7 @@ export default function HomeConfigPage() {
           <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-[90vw]">
             <DialogHeader>
               <DialogTitle>首页预览</DialogTitle>
-              <DialogDescription>当前语言与市场的只读预览。保存配置后才对访客生效。</DialogDescription>
+              <DialogDescription>当前语言与市场的只读预览。定时版本请在投放面板查看快照。</DialogDescription>
             </DialogHeader>
             <div inert><HomePageClient {...preview} /></div>
           </DialogContent>

@@ -355,7 +355,7 @@ export default function HomeBannersPage() {
           </Button>
           <div>
             <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">轮播图管理</h1>
-            <p className="mt-1 text-gray-500">管理首页轮播图，拖拽调整顺序</p>
+            <p className="mt-1 text-gray-500">调整通用首页轮播图。定时版本保留保存草稿时的图片和翻译，修改后需要重新保存草稿。</p>
           </div>
         </div>
         <div className="flex gap-2">

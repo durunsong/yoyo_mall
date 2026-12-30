@@ -1,4 +1,4 @@
-import { catalogScope, project, projectRows, rankedRows, type Projected, type Scope } from './catalog-prices';
+import { catalogScope, project, projectRows, rankedRows, type CatalogView, type Projected, type Scope } from './catalog-prices';
 import { localizeCatalog } from '@/lib/server/localize-catalog';
 import 'server-only';
 import { matchingAlias } from '@/lib/products/prompts';
@@ -100,8 +100,8 @@ export interface ProductListResult {
   };
 }
 
-async function mapCards(products: RawHomepageProduct[]) {
-  await localizeCatalog('product', products);
+async function mapCards(products: RawHomepageProduct[], view?: CatalogView) {
+  await localizeCatalog('product', products, prisma, view?.language);
   const stats = await reviewStats(products.map(product => product.id));
   return products.map(product => mapHomepageProduct(product, stats.get(product.id)!));
 }
@@ -158,6 +158,7 @@ async function marketCards(
   limit: number,
   filter: Prisma.ProductWhereInput,
   deals = false,
+  view?: CatalogView,
 ) {
   const rows = await rankedRows(
     scope,
@@ -180,13 +181,13 @@ async function marketCards(
       if (!product) return [];
       const projected = project(product, scope, row.marketPrices);
       return projected.marketStock ? [projected] : [];
-    }),
+    }), view,
   );
 }
 
-export async function getHomepageProducts(limit = 10, ids?: string[]): Promise<HomepageProduct[]> {
-  const scope = await catalogScope();
-  if (scope) return marketCards(scope, limit, ids ? { id: { in: ids } } : {});
+export async function getHomepageProducts(limit = 10, ids?: string[], view?: CatalogView): Promise<HomepageProduct[]> {
+  const scope = view ? view.scope : await catalogScope();
+  if (scope) return marketCards(scope, limit, ids ? { id: { in: ids } } : {}, false, view);
   const products = await prisma.product.findMany({
     where: {
       status: 'PUBLISHED', category: { isActive: true },
@@ -197,7 +198,7 @@ export async function getHomepageProducts(limit = 10, ids?: string[]): Promise<H
     orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
     take: limit,
   });
-  return await mapCards(products);
+  return await mapCards(products, view);
 }
 
 export async function getDiscountedProducts(limit = 20): Promise<HomepageProduct[]> {

@@ -1,15 +1,51 @@
 import 'server-only';
+import type { HomeRelease } from '@prisma/client';
+import type { Locale } from '@/lib/i18n/locale';
+import { frozenBanners, liveRelease } from './home-release-store';
+import { catalogScope, type CatalogView } from './catalog-prices';
+import { eligibleCurrency } from './sales-market';
+
 import { destination } from '@/lib/home-feature';
 import { campaignLanguages } from './campaign';
 import { getHomepageProducts } from './products';
 import { getTopCategories, getActiveCategories } from './categories';
-import { activeHomeBanners, homePlan, shelves } from './storefront-home';
+import {
+  activeHomeConfig,
+  activeHomeBanners,
+  homePlan,
+  shelves,
+} from './storefront-home';
+
+export async function publishedHome() {
+  const scope = await catalogScope();
+  const country =
+    scope?.market && eligibleCurrency(scope.market, scope.currency)
+      ? scope.market.countryCode
+      : 'store';
+  const release = await liveRelease(country);
+  return { config: release ?? (await activeHomeConfig()), release, scope };
+}
 
 // Apply the same market and stock checks to links as to manually curated shelves.
-export async function homeContent(raw: unknown) {
-  const { locale, fallback } = await campaignLanguages();
+export async function homeContent(
+  raw: unknown,
+  options?: {
+    scope: CatalogView['scope'];
+    release?: HomeRelease;
+    locale?: Locale;
+  },
+) {
+  const { locale, fallback } = await campaignLanguages(options?.locale);
+  const view = options && {
+    scope: options.scope,
+    language: { target: locale, fallback },
+  };
   const plan = homePlan(raw, locale, fallback);
-  const banners = plan.banner ? await activeHomeBanners() : [];
+  const banners = !plan.banner
+    ? []
+    : options?.release
+      ? frozenBanners(options.release, locale, fallback)
+      : await activeHomeBanners(locale);
   const targets = [
     ...banners.map(b => b.linkUrl),
     ...plan.blocks.map(b => ('linkUrl' in b.config ? b.config.linkUrl : null)),
@@ -21,10 +57,10 @@ export async function homeContent(raw: unknown) {
     ]),
   ];
   const [top, linked, selected, available] = await Promise.all([
-    plan.categories ? getTopCategories(plan.categoryOptions.limit) : [],
-    targets.some(t => t.kind === 'category') ? getActiveCategories() : [],
-    ids.length ? getHomepageProducts(ids.length, ids) : [],
-    getHomepageProducts(10),
+    plan.categories ? getTopCategories(plan.categoryOptions.limit, view) : [],
+    targets.some(t => t.kind === 'category') ? getActiveCategories(view) : [],
+    ids.length ? getHomepageProducts(ids.length, ids, view) : [],
+    getHomepageProducts(10, undefined, view),
   ]);
   const products = new Set(selected.map(p => p.id));
   const categories = top.filter(c => c.productCount > 0);

@@ -410,6 +410,7 @@ async function checkHeader(admin) {
     );
     await require('./campaign-copy.cjs')(prisma, a, page, ids);
     await require('./home-features.cjs')(prisma, a, page, ids);
+    await require('./home-releases.cjs')(prisma, a, page, ids);
   } finally {
     await browser.close();
     await prisma.$disconnect();

@@ -1,6 +1,5 @@
 import { NextResponse } from 'next/server';
-import { homeContent } from '@/lib/server/home-content';
-import { activeHomeConfig } from '@/lib/server/storefront-home';
+import { homeContent, publishedHome } from '@/lib/server/home-content';
 
 /**
  * GET /api/home-config
@@ -9,7 +8,8 @@ import { activeHomeConfig } from '@/lib/server/storefront-home';
 export async function GET() {
   try {
     // 获取当前激活的配置
-    const activeConfig = await activeHomeConfig();
+    const home = await publishedHome();
+    const activeConfig = home.config;
 
     // 如果没有配置，返回空的默认结构
     if (!activeConfig) {
@@ -21,13 +21,16 @@ export async function GET() {
       });
     }
 
-    const { blocks } = await homeContent(activeConfig.modules);
-    return NextResponse.json({
-      success: true,
-      data: {
-        modules: blocks.filter(block => !block.implicit),
+    const { blocks } = await homeContent(activeConfig.modules, home);
+    return NextResponse.json(
+      {
+        success: true,
+        data: {
+          modules: blocks.filter(block => !block.implicit),
+        },
       },
-    });
+      { headers: { 'Cache-Control': 'private, no-store' } },
+    );
   } catch (error) {
     console.error('获取首页配置失败:', error);
     return NextResponse.json(

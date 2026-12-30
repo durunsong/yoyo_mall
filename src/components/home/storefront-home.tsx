@@ -1,10 +1,10 @@
 import { HomePageClient } from './home-page-client';
-import { activeHomeConfig } from '@/lib/server/storefront-home';
-import { homeContent } from '@/lib/server/home-content';
+import { homeContent, publishedHome } from '@/lib/server/home-content';
 
 async function loadHome() {
   try {
-    return await homeContent((await activeHomeConfig())?.modules);
+    const home = await publishedHome();
+    return await homeContent(home.config?.modules, home);
   } catch {
     return {
       failed: true,

@@ -1151,3 +1151,26 @@ model SearchPromptConfig {
 
   @@map("search_prompt_configs")
 }
+
+// Scheduled overrides. The live HomeConfig remains the permanent store baseline.
+model HomeRelease {
+  id          String    @id @default(cuid())
+  scope       String
+  timezone    String    @default("UTC")
+  startsAt    DateTime
+  endsAt      DateTime
+  modules     Json
+  banners     Json
+  revision    Int       @default(1)
+  restoredFrom String?
+  editedBy    String
+  publishedBy String?
+  publishedAt DateTime?
+  withdrawnBy String?
+  withdrawnAt DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@index([scope, startsAt, endsAt])
+  @@map("home_releases")
+}

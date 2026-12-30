@@ -204,7 +204,7 @@ export function activeHomeConfig() {
     orderBy: { updatedAt: 'desc' },
   });
 }
-export async function activeHomeBanners() {
+export async function activeHomeBanners(locale?: Locale) {
   const banners = await prisma.homeBanner.findMany({
     where: { isActive: true },
     orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }],
@@ -216,7 +216,7 @@ export async function activeHomeBanners() {
       sortOrder: true,
     },
   });
-  const copies = await campaignCopies(banners.map(b => 'banner:' + b.id));
+  const copies = await campaignCopies(banners.map(b => 'banner:' + b.id), locale);
   return banners.flatMap(b => {
     const copy = copies.get('banner:' + b.id);
     const imageUrl = copy?.imageUrl || safeHomeUrl(b.imageUrl);
