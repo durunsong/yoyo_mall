@@ -7,7 +7,10 @@ import {
   type ReactNode,
 } from 'react';
 import type { Locale } from '@/lib/i18n/locale';
-import type { StoreInfoSlug } from '@/lib/navigation/support';
+import {
+  serviceNavigation,
+  type StoreInfoSlug,
+} from '@/lib/navigation/support';
 // Footer配置类型
 interface FooterLink {
   id: string;
@@ -58,9 +61,24 @@ const FooterContext = createContext<{
   retry: () => void;
 } | null>(null);
 
-export function FooterConfigProvider({ children }: { children: ReactNode }) {
-  const [footerConfig, setFooterConfig] = useState<FooterConfig | null>(null);
-  const [failed, setFailed] = useState(false);
+export function FooterConfigProvider({
+  children,
+  path = '',
+}: {
+  children: ReactNode;
+  path?: string;
+}) {
+  // A persistent layout must not reuse yesterday's approval on a new service visit.
+  const key =
+    /^\/(support|help|shipping|returns|privacy|terms|contact|faq|account\/orders)(\/|$)/.test(
+      path,
+    )
+      ? path
+      : '';
+  const [snapshot, setSnapshot] = useState<{
+    key: string;
+    data: FooterConfig | null;
+  }>();
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     const controller = new AbortController();
@@ -75,10 +93,10 @@ export function FooterConfigProvider({ children }: { children: ReactNode }) {
         return response.json();
       })
       .then(data => {
-        if (current) setFooterConfig(data);
+        if (current) setSnapshot({ key, data });
       })
       .catch(() => {
-        if (current) setFailed(true);
+        if (current) setSnapshot({ key, data: null });
       })
       .finally(() => clearTimeout(timeout));
     return () => {
@@ -86,14 +104,17 @@ export function FooterConfigProvider({ children }: { children: ReactNode }) {
       clearTimeout(timeout);
       controller.abort();
     };
-  }, [attempt]);
+  }, [attempt, key]);
 
   function retry() {
-    setFailed(false);
+    setSnapshot(undefined);
     setAttempt(n => n + 1);
   }
+  const current = snapshot?.key === key ? snapshot.data : undefined;
   return (
-    <FooterContext.Provider value={{ data: footerConfig, failed, retry }}>
+    <FooterContext.Provider
+      value={{ data: current ?? null, failed: current === null, retry }}
+    >
       {children}
     </FooterContext.Provider>
   );
@@ -102,4 +123,8 @@ export function useFooterConfig() {
   const config = useContext(FooterContext);
   if (!config) throw new Error('FooterConfigProvider is required');
   return config;
+}
+
+export function useServiceNavigation(locale: Locale) {
+  return serviceNavigation(locale, useContext(FooterContext)?.data);
 }

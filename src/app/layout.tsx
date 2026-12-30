@@ -13,9 +13,9 @@ import { ConditionalLayout } from '@/components/layout/conditional-layout';
 
 export async function generateMetadata(): Promise<Metadata> {
   const locale = await storefrontLocale();
-  const title =
-    locale === 'zh-CN' ? 'Yobuy - 跨境电商购物平台' : 'Yobuy - Online Store';
-  const { descriptions } = await storefrontSettings();
+  const { descriptions, names, siteName } = await storefrontSettings();
+  const brand = names?.[locale] || siteName;
+  const title = `${brand} - ${locale === 'zh-CN' ? '跨境电商购物平台' : 'Online Store'}`;
   const description = descriptions
     ? descriptions[locale]
     : locale === 'zh-CN'
@@ -24,7 +24,7 @@ export async function generateMetadata(): Promise<Metadata> {
   return {
     title: {
       default: title,
-      template: '%s | Yobuy',
+      template: `%s | ${brand}`,
     },
     description,
     authors: [{ name: 'Yobuy Team' }],
@@ -36,7 +36,7 @@ export async function generateMetadata(): Promise<Metadata> {
       url: './',
       title,
       description,
-      siteName: 'Yobuy',
+      siteName: brand,
     },
     twitter: {
       card: 'summary_large_image',
@@ -68,6 +68,7 @@ export default async function RootLayout({
   children: React.ReactNode;
 }>) {
   const locale = await storefrontLocale();
+  const settings = await storefrontSettings();
   const dictionaries = await getDictionaries(locale, namespaces);
   const authEnabled = Boolean(
     process.env.AUTH_SECRET || process.env.NEXTAUTH_SECRET,
@@ -82,7 +83,7 @@ export default async function RootLayout({
           available={(await storefrontSettings()).availableLanguages}
           dictionaries={dictionaries}
         >
-          <ConditionalLayout>{children}</ConditionalLayout>
+          <ConditionalLayout brand={settings.names?.[locale] || settings.siteName}>{children}</ConditionalLayout>
         </RootProviders>
       </body>
     </html>

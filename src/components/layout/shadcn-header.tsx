@@ -51,6 +51,7 @@ import { useWishlistStore } from '@/store/wishlist-store';
 import { toast } from 'sonner';
 import { TawkToAPI } from '@/components/chat/tawk-to-widget';
 import { MessageCircle } from 'lucide-react';
+import { useServiceNavigation } from '@/hooks/use-footer-config';
 import { SUPPORT_HREF } from '@/lib/navigation/support';
 
 // 导航菜单配置（去掉 Home，Logo 已可回到首页）
@@ -62,7 +63,7 @@ const getNavItems = (tNav: (key: string) => string) => [
   { key: '/admin', label: tNav('admin'), href: '/admin' },
 ];
 
-export function ShadcnHeader() {
+export function ShadcnHeader({ brand = 'Yobuy' }: { brand?: string }) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [mobileSearchOpen, setMobileSearchOpen] = useState(false); // 移动端搜索状态
   const pathname = usePathname();
@@ -70,7 +71,8 @@ export function ShadcnHeader() {
   const { isOpen, defaultTab, openModal, closeModal } = useAuthModal();
   const { data: session } = useSession();
   // 使用 navigation 命名空间渲染导航文案，使用 common 渲染通用文案
-  const { t: tNav } = useStaticTranslations('navigation');
+  const { t: tNav, locale } = useStaticTranslations('navigation');
+  const navigation = useServiceNavigation(locale);
   const { t: tCommon } = useStaticTranslations('common');
 
   // 获取购物车和心愿单数据
@@ -82,7 +84,7 @@ export function ShadcnHeader() {
   const wishlistCount = wishlistItems.length;
 
   // 获取翻译后的导航项
-  const navItems = getNavItems(tNav);
+  const navItems = getNavItems(tNav).map(item => item.href === '/admin' ? item : { ...item, label: navigation.label(item.href, item.label) });
 
   // 处理心愿单点击
   const handleWishlistClick = () => {
@@ -116,13 +118,13 @@ export function ShadcnHeader() {
               <Link href="/" className="flex items-center">
                 <Image
                   src="/icons/web-logo.svg"
-                  alt="Yobuy"
+                  alt={brand}
                   width={160}
                   height={50}
                   priority
                   className="h-auto w-[86px] sm:w-[108px]"
                 />
-                <span className="sr-only">Yobuy</span>
+                <span className="sr-only">{brand}</span>
               </Link>
             </div>
 
@@ -358,7 +360,7 @@ export function ShadcnHeader() {
                       >
                         <Link href={SUPPORT_HREF} onClick={() => setMobileMenuOpen(false)}>
                           <LifeBuoy className="mr-2 h-4 w-4 text-blue-600" />
-                          {tNav('support')}
+                          {navigation.title('support')}
                         </Link>
                       </Button>
 

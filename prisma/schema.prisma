@@ -1056,3 +1056,17 @@ model ShoppingEvent {
   @@index([at])
   @@map("shopping_events")
 }
+
+model ServiceRelease {
+  scope            String
+  locale           String
+  slug             String
+  revision         Int      @default(1)
+  draft            String[] @default([])
+  approved         String[] @default([])
+  source           String   @default("")
+  publishedVersion Int?
+
+  @@id([scope, locale, slug])
+  @@map("service_releases")
+}

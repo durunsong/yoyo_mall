@@ -6,6 +6,7 @@ export const languageEntries = z
     z
       .object({
         code: z.string().regex(/^[a-z]{2,3}(?:-[A-Z]{2})?$/),
+        siteName: z.string().trim().max(100).optional(),
         description: z.string().max(500).optional(),
         state: z.enum(['published', 'draft', 'disabled']),
       })
@@ -121,17 +122,18 @@ export function translationReport(inputs: FieldInput[]) {
 export function describeStore(
   catalog: ReturnType<typeof directory>,
   original?: string | null,
+  key: 'description' | 'siteName' = 'description',
 ) {
   const translations = Object.fromEntries(
     catalog.entries.map(e => [
       e.code,
-      { text: e.description ?? '', published: e.state === 'published' },
+      { text: e[key] ?? '', published: e.state === 'published' },
     ]),
   );
   return translationReport(
     catalog.available.map(target => ({
       resource: 'settings:global',
-      field: 'siteDescription',
+      field: key === 'description' ? 'siteDescription' : 'siteName',
       target,
       fallback: catalog.defaultLanguage,
       version: original ?? '',

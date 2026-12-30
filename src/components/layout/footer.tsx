@@ -20,7 +20,7 @@ import {
   Youtube,
 } from 'lucide-react';
 import { useStaticTranslations } from '@/hooks/use-i18n';
-import { serviceLinks, serviceTitle, SUPPORT_HREF } from '@/lib/navigation/support';
+import { serviceNavigation, footerName } from '@/lib/navigation/support';
 import { filterUsableSocialLinks } from '@/lib/footer/social';
 
 import { useFooterConfig } from '@/hooks/use-footer-config';
@@ -41,7 +41,7 @@ function observePreference(notify: () => void) {
   return () => window.removeEventListener('shopping-consent', notify);
 }
 
-export function Footer() {
+export function Footer({ brand = 'Yobuy' }: { brand?: string }) {
   const { t, locale } = useStaticTranslations('layout');
   const tracking = useSyncExternalStore(observePreference, () => {
     try { return shoppingAllowed() || sessionStorage.getItem('shopping-opt-in') === 'revoking'; }
@@ -65,12 +65,12 @@ export function Footer() {
       window.dispatchEvent(new Event('shopping-consent'));
     } catch { setFailed(true); } finally { setSaving(false); }
   }
-  const services = [{ href: SUPPORT_HREF, name: serviceTitle('support', locale) }, ...serviceLinks(locale)];
   const { data: footerConfig, failed, retry } = useFooterConfig();
+  const { items: services, title } = serviceNavigation(locale, footerConfig);
   const sections = footerConfig?.sections.map(section => ({
     ...section,
     title: (locale === 'en-US' ? section.titleEn : section.titleZh) || section.title,
-    links: section.links.filter(link => !services.some(service => service.href === link.href)),
+    links: section.links.filter(link => link.href !== '/faq' && !services.some(service => service.href === link.href)),
   })).filter(section => section.links.length) ?? [];
 
   // Newsletter 订阅状态
@@ -179,12 +179,12 @@ export function Footer() {
               <Link href="/" className="flex items-center">
                 <Image
                   src="/icons/web-logo.svg"
-                  alt="Yobuy"
+                  alt={brand}
                   width={160}
                   height={50}
                   className="h-8 w-auto"
                 />
-                <span className="sr-only">Yobuy</span>
+                <span className="sr-only">{brand}</span>
               </Link>
             </div>
             <p className="mb-4 text-sm text-gray-300">
@@ -207,7 +207,7 @@ export function Footer() {
                 })}
             </div>
           </div>
-          <nav aria-label={serviceTitle('support', locale)}>
+          <nav aria-label={title('support')}>
             <ul className="space-y-2">
               {services.map(link => <li key={link.href}><Link className="text-sm text-gray-300 hover:underline" href={link.href}>{link.name}</Link></li>)}
             </ul>
@@ -224,7 +224,7 @@ export function Footer() {
                         rel={link.openInNew ? 'noopener noreferrer' : undefined}
                         className="text-sm text-gray-300 transition-colors hover:text-white"
                       >
-                        {(locale === 'en-US' ? link.nameEn : link.nameZh) || link.name}
+                        {footerName(link, locale)}
                       </Link>
                     </li>
                   ))}
@@ -239,7 +239,7 @@ export function Footer() {
         <div className="container mx-auto px-4 py-6">
           <div className="flex flex-col items-center justify-between md:flex-row">
             <div className="mb-4 text-sm text-gray-300 md:mb-0">
-              © {new Date().getUTCFullYear()} Yobuy. {t('footer.allRightsReserved')}
+              © {new Date().getUTCFullYear()} {brand}. {t('footer.allRightsReserved')}
             </div>
 
             {/* Social Links */}
