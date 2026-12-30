@@ -5,6 +5,7 @@
 
 'use client';
 
+import { SalesMarkets } from './sales-markets';
 import { Languages } from './languages';
 import { directory } from '@/lib/i18n/publication';
 import { useEffect, useMemo, useState } from 'react';
@@ -889,10 +890,12 @@ export default function SettingsPage() {
                           setSiteSettings({ ...siteSettings, defaultCurrency: value })
                         }
                       >
-                        <SelectTrigger>
+                        <SelectTrigger id="defaultCurrency">
                           <SelectValue />
                         </SelectTrigger>
                         <SelectContent>
+                          <SelectItem value="JPY">日元 (JPY)</SelectItem>
+                          <SelectItem value="GBP">英镑 (£)</SelectItem>
                           <SelectItem value="CNY">人民币 (¥)</SelectItem>
                           <SelectItem value="USD">美元 ($)</SelectItem>
                           <SelectItem value="EUR">欧元 (€)</SelectItem>
@@ -925,6 +928,7 @@ export default function SettingsPage() {
                     )}
                   </Button>
                 </div>
+                <SalesMarkets />
               </CardContent>
             </Card>
           </TabsContent>

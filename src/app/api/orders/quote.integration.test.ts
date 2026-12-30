@@ -94,6 +94,15 @@ integration('order review with disposable PostgreSQL', () => {
     };
     return { key, body, send, untouched, line, product };
   }
+  it('rejects a different requested currency before quoting a legacy single-currency market', async () => {
+    const { send, untouched } = await fixture();
+    expect(await send({ currency: 'EUR' })).toMatchObject({
+      status: 400,
+      error: 'INVALID_CURRENCY',
+    });
+    await untouched();
+    expect((await send({ currency: 'USD' })).quote.currency).toBe('USD');
+  });
   it('requires an explicit option and snapshots both chosen SKUs and their prices', async () => {
     const { product, send, line, untouched } = await fixture();
     const variants = await Promise.all([40, 60].map(price => prisma.productVariant.create({ data: {
@@ -351,5 +360,35 @@ integration('order review with disposable PostgreSQL', () => {
     });
     await change({ couponCode: key });
     expect(quote.discount).toBe(8);
+  });
+  it('rechecks market, product and zone eligibility after quoting and before a hold', async () => {
+    const { send, key, product, untouched } = await fixture();
+    const { quote } = await send();
+    for (const data of [
+      { salesEnabled: false },
+      { salesEnabled: true, restrictedProducts: [product.id] },
+      { restrictedProducts: [], restrictedCategories: [product.categoryId] },
+    ]) {
+      await prisma.marketConfig.update({ where: { countryCode: key }, data });
+      expect((await send({ quoteId: quote.id })).status).toBe(400);
+      await untouched();
+    }
+    await prisma.marketConfig.update({
+      where: { countryCode: key },
+      data: { restrictedCategories: [], allowedCurrencies: ['USD', 'EUR'] },
+    });
+    expect((await send({ currency: 'EUR' })).status).toBe(400);
+    await prisma.shippingZone.update({
+      where: { code: key },
+      data: { enabled: false },
+    });
+    expect((await send({ quoteId: quote.id })).status).toBe(400);
+    await untouched();
+    await prisma.shippingZone.update({
+      where: { code: key },
+      data: { enabled: true },
+    });
+    const renewed = (await send({ quoteId: quote.id })).quote;
+    expect((await send({ quoteId: renewed.id })).status).toBe(201);
   });
 });
