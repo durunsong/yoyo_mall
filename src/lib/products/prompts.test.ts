@@ -59,3 +59,23 @@ test('missing labels, disabled terms and ambiguous or empty targets cannot send 
     ).items[0].href,
   ).toBe('/products?search=a+%26+b');
 });
+test('market terms and zero result picks are scoped, not added to normal hot searches', () => {
+  const us = { ...item, country: 'US' };
+  const gb = { ...item, country: 'GB', target: 'gb' };
+  const pick = {
+    ...item,
+    country: 'GB',
+    recommend: true,
+    zhAliases: '',
+    enAliases: '',
+    target: 'pick',
+  };
+  const data = { ...config, suggestions: true, items: [us, gb, pick] };
+  expect(configSchema.safeParse(data).success).toBe(true);
+  expect(presentPrompts(data, 'en-US', 'GB').items.map(t => t.href)).toEqual([
+    '/products?category=gb',
+  ]);
+  expect(presentPrompts(data, 'en-US').items).toEqual([]);
+  expect(matchingAlias(data, 'wireless', 'US')?.target).toBe('cat');
+  expect(matchingAlias(data, 'wireless', 'GB')?.target).toBe('gb');
+});

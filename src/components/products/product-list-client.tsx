@@ -1,6 +1,6 @@
 'use client';
 
-import { useSearchPrompts } from './search-prompts';
+import { EmptyPicks, useSearchPrompts } from './search-prompts';
 
 import { ProductGridSkeleton } from '@/components/ui/skeleton';
 
@@ -255,6 +255,8 @@ export function ProductsPageClient({
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
+                  <SelectItem value="sales-desc">{t('salesSort')}</SelectItem>
+                  <SelectItem value="relevance-desc">{t('relevanceSort')}</SelectItem>
                   <SelectItem value="default">{t('defaultSort') || 'Default'}</SelectItem>
                   <SelectItem value="price-asc">{t('priceLowToHigh') || 'Price: Low to High'}</SelectItem>
                   <SelectItem value="price-desc">{t('priceHighToLow') || 'Price: High to Low'}</SelectItem>
@@ -356,6 +358,7 @@ export function ProductsPageClient({
             {t('noProducts') || fallback('emptyResults')}
           </h3>
           <p className="text-gray-600">{t('tryDifferentFilters')}</p>
+          {initialQuery.search && initialPagination.total === 0 && <EmptyPicks title={t('recommendedInstead')} />}
         </div>
       )}
     </div>

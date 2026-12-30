@@ -1,3 +1,4 @@
+import { searchScores } from './search-ranking';
 import { forSale } from '@/lib/server/product-operations';
 import { catalogScope, project, projectRows, rankedRows, type CatalogView, type Projected, type Scope } from './catalog-prices';
 import { localizeCatalog } from '@/lib/server/localize-catalog';
@@ -76,7 +77,7 @@ export interface ProductListQuery {
   limit?: number;
   search?: string;
   category?: string;
-  sortBy?: 'name' | 'price' | 'createdAt';
+  sortBy?: 'name' | 'price' | 'createdAt' | 'sales' | 'relevance';
   sortOrder?: 'asc' | 'desc';
 }
 
@@ -140,7 +141,7 @@ function mapHomepageProduct(product: RawHomepageProduct, stats: {averageRating: 
   };
 }
 
-function availableProducts(): Prisma.ProductWhereInput {
+export function availableProducts(): Prisma.ProductWhereInput {
   return {
       OR: [
         { variants: { none: {} }, OR: [
@@ -348,7 +349,7 @@ export async function getRelatedProducts(options: {
   }
 }
 
-async function resolveCategoryIds(categoryIdentifier: string) {
+export async function resolveCategoryIds(categoryIdentifier: string) {
   const category = await prisma.category.findFirst({
     where: {
       isActive: true, OR: [{ id: categoryIdentifier }, { slug: categoryIdentifier }],
@@ -427,8 +428,9 @@ export async function queryPublishedProducts<T extends Parameters<typeof project
     filters.push({ price: { gte: query.minPrice ?? undefined, lte: query.maxPrice ?? undefined } });
   }
   const sortBy = query.sortBy ?? 'createdAt';
-  const sortOrder = query.sortOrder ?? (sortBy === 'createdAt' ? 'desc' : 'asc');
-  const orderBy: Prisma.ProductOrderByWithRelationInput[] = [{ [sortBy]: sortOrder }, { id: 'asc' }];
+  const computed = sortBy === 'sales' || sortBy === 'relevance';
+  const sortOrder = query.sortOrder ?? (sortBy === 'createdAt' || computed ? 'desc' : 'asc');
+  const orderBy: Prisma.ProductOrderByWithRelationInput[] = computed ? [{ id: 'asc' }] : [{ [sortBy]: sortOrder }, { id: 'asc' }];
   if (query.status && query.status !== 'PUBLISHED') filters.push({ id: { in: [] } });
   const term = query.search?.trim();
   const exact: Prisma.ProductWhereInput = { OR: [
@@ -436,7 +438,7 @@ export async function queryPublishedProducts<T extends Parameters<typeof project
     { variants: { some: { isActive: true, sku: { equals: term, mode: 'insensitive' } } } },
   ] };
   if (term) {
-    const alias = matchingAlias(await storefrontPrompts(), term);
+    const alias = matchingAlias(await storefrontPrompts(), term, scope?.market?.countryCode);
     const conditions = await textMatches(term);
     // One explicit expansion only; a keyword is never interpreted as another alias.
     if (alias?.kind === 'product') conditions.push({ id: alias.target });
@@ -447,6 +449,17 @@ export async function queryPublishedProducts<T extends Parameters<typeof project
   const where = { AND: filters };
   // Rank exact matches before slicing. Exclude them on every subsequent page.
   const ids = term ? (await prisma.product.findMany({ where: { AND: [where, exact] }, select: { id: true }, orderBy })).map(p => p.id) : [];
+  if (computed && !scope) {
+    const rows = await prisma.product.findMany({ where, select: { id: true }, orderBy });
+    const scores = await searchScores(rows.map(r => r.id), sortBy, term ?? '');
+    const exactIds = new Set(ids);
+    rows.sort((a, b) => Number(exactIds.has(b.id)) - Number(exactIds.has(a.id)) ||
+      ((scores.get(b.id) ?? 0) - (scores.get(a.id) ?? 0)) * (sortOrder === 'desc' ? 1 : -1));
+    const pageIds = rows.slice(skip, skip + limit).map(r => r.id);
+    const selected = await read({ where: { ...where, id: { in: pageIds } } });
+    selected.sort((a,b) => pageIds.indexOf(a.id) - pageIds.indexOf(b.id));
+    return { products: selected, total: rows.length, invalid, sortBy, sortOrder };
+  }
   if (scope) {
     const candidates = await rankedRows(
       scope,
@@ -460,9 +473,11 @@ export async function queryPublishedProducts<T extends Parameters<typeof project
         (query.minPrice == null || row.price.gte(query.minPrice)) &&
         (query.maxPrice == null || row.price.lte(query.maxPrice)),
     );
+    const scores = await searchScores(ranked.map(r => r.id), sortBy, term ?? '', scope.market?.id);
     ranked.sort(
       (a, b) =>
         Number(exactIds.has(b.id)) - Number(exactIds.has(a.id)) ||
+        ((scores.get(b.id) ?? 0) - (scores.get(a.id) ?? 0)) * (sortOrder === 'desc' ? 1 : -1) ||
         (sortBy === 'price'
           ? a.price.cmp(b.price) * (sortOrder === 'asc' ? 1 : -1)
           : 0),

@@ -1,5 +1,5 @@
 import { prisma } from '@/lib/prisma';
-import { isPaymentIntentAmountMatching } from '@/lib/payments/stripe-transition';
+import { verifiedPayment } from './verified-payment';
 
 type Entry = {
   id: string;
@@ -107,19 +107,7 @@ export async function commerceReport(
     const p = order.payments[0];
     const currency = order.currency.toUpperCase();
     const amount = Number(p.receivedMinor);
-    if (
-      order.payments.length !== 1 ||
-      ['PENDING', 'CANCELLED'].includes(order.status) ||
-      !p.paidAt ||
-      !p.amount.equals(order.totalAmount) ||
-      !p.receivedMinor ||
-      !isPaymentIntentAmountMatching({
-        stripeAmountInMinorUnits: amount,
-        storedAmount: Number(p.amount),
-        stripeCurrency: p.currency,
-        storedCurrency: currency,
-      })
-    ) {
+    if (!p.paidAt || !verifiedPayment(order)) {
       report.exceptions.push({ orderId: order.id, orderNumber: order.orderNumber, kind: 'payment' });
       continue;
     }

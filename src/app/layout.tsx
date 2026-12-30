@@ -94,7 +94,7 @@ export default async function RootLayout({
           available={settings.availableLanguages}
           dictionaries={dictionaries}
         >
-          <PromptProvider value={presentPrompts(prompts, locale)}>
+          <PromptProvider value={presentPrompts(prompts, locale, preferences?.confirmed ? preferences.country : undefined)}>
             <ConditionalLayout brand={settings.names?.[locale] || settings.siteName} introduction={copy.get('brand')?.description}>{children}</ConditionalLayout>
           </PromptProvider>
         </RootProviders>

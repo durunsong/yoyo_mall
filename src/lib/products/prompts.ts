@@ -10,6 +10,11 @@ const itemSchema = z
       .uuid()
       .or(z.string().regex(/^[a-f0-9]{64}$/))
       .optional(),
+    country: z
+      .string()
+      .regex(/^[A-Z]{2}$/)
+      .optional(),
+    recommend: z.boolean().optional(),
     kind: z.enum(['product', 'category', 'keyword']),
     target: z.string().trim().min(1).max(128),
     enabled: z.boolean(),
@@ -23,6 +28,7 @@ const itemSchema = z
   .refine(
     i =>
       (i.en || i.zh) &&
+      (!i.recommend || i.kind !== 'keyword') &&
       (i.kind === 'keyword' ||
         (i.target !== 'all' && /^[a-zA-Z0-9_-]+$/.test(i.target))),
   );
@@ -34,29 +40,68 @@ function aliases(i: PromptItem) {
     .filter(Boolean);
 }
 export const configSchema = z
-  .object({ zh: label, en: label, items: z.array(itemSchema).max(30) })
+  .object({
+    suggestions: z.boolean().optional(),
+    zh: label,
+    en: label,
+    items: z.array(itemSchema).max(30),
+  })
   .strict()
   .refine(config => {
     const ids = config.items.flatMap(i => (i.id ? [i.id] : []));
     if (new Set(ids).size !== ids.length) return false;
-    const terms = config.items
-      .filter(i => i.enabled)
-      .flatMap(i => [...new Set(aliases(i))]);
-    return new Set(terms).size === terms.length;
+    const active = config.items.filter(i => i.enabled && !i.recommend);
+    return active.every((i, index) =>
+      active
+        .slice(index + 1)
+        .every(
+          j =>
+            (i.country && j.country && i.country !== j.country) ||
+            !aliases(i).some(t => aliases(j).includes(t)),
+        ),
+    );
   });
 export type PromptConfig = z.infer<typeof configSchema>;
 export const emptyPrompts: PromptConfig = { zh: '', en: '', items: [] };
-export function matchingAlias(config: PromptConfig, term: string) {
+export function matchingAlias(
+  config: PromptConfig,
+  term: string,
+  country?: string,
+) {
   return config.items.find(
-    i => i.enabled && aliases(i).includes(term.trim().toLowerCase()),
+    i =>
+      i.enabled &&
+      !i.recommend &&
+      (!i.country || i.country === country) &&
+      aliases(i).includes(term.trim().toLowerCase()),
   );
 }
-export function presentPrompts(config: PromptConfig, locale: Locale) {
+export function presentPrompts(
+  config: PromptConfig,
+  locale: Locale,
+  country?: string,
+  mode: 'hot' | 'recommend' | 'prefix' = 'hot',
+  term = '',
+) {
   const lang = locale === 'zh-CN' ? 'zh' : 'en';
   return {
+    ...(config.suggestions ? { suggestions: true } : {}),
     placeholder: config[lang],
     items: config.items
-      .filter(i => i.enabled && i[lang])
+      .filter(
+        i =>
+          i.enabled &&
+          i[lang] &&
+          (!i.country || i.country === country) &&
+          !!i.recommend === (mode === 'recommend'),
+      )
+      .filter(
+        i =>
+          mode !== 'prefix' ||
+          [i[lang], ...aliases(i)].some(t =>
+            t.toLowerCase().startsWith(term.toLowerCase()),
+          ),
+      )
       .sort((a, b) => a.order - b.order)
       .map(i => ({
         label: i[lang],

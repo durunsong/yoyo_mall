@@ -39,7 +39,7 @@ function parseQuery(searchParams?: ProductsSearchParams): ProductListQuery {
     search: getParam('search')?.trim() || undefined,
     category: getParam('category') || undefined,
     minPrice: price('minPrice'), maxPrice: price('maxPrice'), inStock: getParam('inStock') === '1',
-    sortBy: sort === 'price' || sort === 'name' || sort === 'createdAt' ? sort : undefined,
+    sortBy: sort === 'sales' || sort === 'relevance' || sort === 'price' || sort === 'name' || sort === 'createdAt' ? sort : undefined,
     sortOrder: direction === 'asc' || direction === 'desc' ? direction : undefined,
   };
 }

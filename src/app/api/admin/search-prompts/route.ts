@@ -4,11 +4,7 @@ import { z } from 'zod';
 import { requireAdmin } from '@/lib/authz';
 import { prisma } from '@/lib/prisma';
 import { configSchema } from '@/lib/products/prompts';
-import {
-  readPrompts,
-  targets,
-  visiblePrompts,
-} from '@/lib/server/search-prompts';
+import { readPrompts, targets } from '@/lib/server/search-prompts';
 import { storefrontFields } from '@/lib/server/storefront-fields';
 
 const payload = z
@@ -27,7 +23,17 @@ async function handle(request: Request) {
     if (!(await storefrontFields()).searchPrompts)
       return reply({ error: '请先升级搜索配置表。' }, 503);
     if (request.method === 'GET')
-      return reply({ ...(await readPrompts()), targets: await targets() });
+      return reply({
+        ...(await readPrompts()),
+        targets: await targets(),
+        countries: (
+          await prisma.marketConfig.findMany({
+            where: { salesEnabled: true },
+            select: { countryCode: true },
+            orderBy: { countryCode: 'asc' },
+          })
+        ).map(m => m.countryCode),
+      });
     const parsed = payload.safeParse(await request.json());
     if (!parsed.success)
       return reply(
@@ -36,8 +42,20 @@ async function handle(request: Request) {
       );
     const { config, revision } = parsed.data;
     for (const item of config.items) item.id ??= crypto.randomUUID();
-    const visible = await visiblePrompts(config);
-    if (config.items.some(i => i.enabled && !visible.items.includes(i)))
+    const available = await targets();
+    const markets = await prisma.marketConfig.findMany({
+      where: { salesEnabled: true },
+      select: { countryCode: true },
+    });
+    if (
+      config.items.some(
+        i =>
+          i.enabled &&
+          ((i.country && !markets.some(m => m.countryCode === i.country)) ||
+            (i.kind !== 'keyword' &&
+              !available[i.kind].some(r => r.id === i.target))),
+      )
+    )
       return reply({ error: '目标已下架或不存在，请更换或停用该项。' }, 400);
     return await prisma.$transaction(async db => {
       if (revision === 0)

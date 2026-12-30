@@ -61,7 +61,7 @@
 
 | 编号 | 子 Issue | Change ID | 直接前置 | 接续 | PR |
 | --- | --- | --- | --- | --- | --- |
-| E1 | [#82 按市场提供搜索联想和零结果推荐](https://github.com/durunsong/yoyo_mall/issues/82) | extend-market-search-discovery | A4、B5、C1 | 验收 · 规格 · 任务 | 待关联 |
+| E1 | [#82 按市场提供搜索联想和零结果推荐](https://github.com/durunsong/yoyo_mall/issues/82) | [extend-market-search-discovery](changes/extend-market-search-discovery/proposal.md) | A4、B5、C1 | [验收](changes/extend-market-search-discovery/design.md) · [规格](changes/extend-market-search-discovery/specs/market-search-suggestions/spec.md) · [任务](changes/extend-market-search-discovery/tasks.md) | 待关联 |
 | E2 | [#83 统计热词与无结果搜索](https://github.com/durunsong/yoyo_mall/issues/83) | measure-search-outcomes | E1 | 验收 · 规格 · 任务 | 待关联 |
 | E3 | [#84 让语言化商品与分类链接可分享](https://github.com/durunsong/yoyo_mall/issues/84) | enable-localized-catalog-links | A2、B4、C4 | 验收 · 规格 · 任务 | 待关联 |
 | E4 | [#85 统一多语言索引与商品分享卡](https://github.com/durunsong/yoyo_mall/issues/85) | publish-localized-search-metadata | E3、B5、D3 | 验收 · 规格 · 任务 | 待关联 |

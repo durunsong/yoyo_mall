@@ -27,7 +27,7 @@ const productQuerySchema = z.object({
   limit: z.coerce.number().int().min(1).max(100).default(20),
   search: z.string().optional(),
   category: z.string().optional(),
-  sortBy: z.enum(['name', 'price', 'createdAt']).optional().default('createdAt'),
+  sortBy: z.enum(['name', 'price', 'createdAt', 'sales', 'relevance']).optional().default('createdAt'),
   sortOrder: z.enum(['asc', 'desc']).optional().default('desc'),
   status: z.enum(['DRAFT', 'PUBLISHED', 'ARCHIVED']).optional(),
   minPrice: z.coerce.number().min(0).optional(),
@@ -78,6 +78,7 @@ export async function GET(request: NextRequest) {
         (management || !['name', 'price'].includes(searchParams.get('sortBy') ?? '') ? 'desc' : 'asc'),
     });
     if (management) {
+      if (query.sortBy === 'sales' || query.sortBy === 'relevance') return NextResponse.json({ success: false }, { status: 400 });
       const session = await auth();
       if (!session?.user?.id) {
         return NextResponse.json({ success: false, error: 'UNAUTHORIZED' }, { status: 401 });

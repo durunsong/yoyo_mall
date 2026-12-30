@@ -12,6 +12,7 @@ import {
 
 type Target = { id: string; name: string; sku?: string; slug?: string };
 type Editor = {
+  countries: string[];
   revision: number;
   config: PromptConfig;
   targets: Record<'category' | 'product', Target[]>;
@@ -62,11 +63,11 @@ export function SearchPrompts() {
     ) : (
       <p>正在加载搜索配置…</p>
     );
-  const { config, revision, targets } = data;
+  const { config, revision, targets, countries = [] } = data;
   function patch(change: Partial<PromptConfig>) {
     setMessage('');
     setError('');
-    setData({ revision, targets, config: { ...config, ...change } });
+    setData({ revision, targets, countries, config: { ...config, ...change } });
   }
   function edit(index: number, change: Partial<PromptItem>) {
     patch({
@@ -108,7 +109,7 @@ export function SearchPrompts() {
       });
       const result = await res.json();
       if (!res.ok) return setError(result.error);
-      setData({ ...result, targets });
+      setData({ ...result, targets, countries });
       setMessage('搜索配置已保存');
     } catch {
       setError('保存失败，请检查网络后重试。');
@@ -123,6 +124,14 @@ export function SearchPrompts() {
         顶栏和商品列表共用。提示留空时使用默认文案，缺少名称的语言不显示该项。
       </p>
       <fieldset disabled={saving} className="min-w-0 space-y-5 text-sm">
+        <label className="flex items-center gap-2">
+          <input
+            type="checkbox"
+            checked={!!config.suggestions}
+            onChange={e => patch({ suggestions: e.target.checked })}
+          />
+          启用搜索联想
+        </label>
         <div className="grid gap-4 md:grid-cols-2">
           {languages.map(([key, label]) => (
             <label key={key}>
@@ -144,6 +153,38 @@ export function SearchPrompts() {
           return (
             <fieldset key={i} className="min-w-0 space-y-3 border-t pt-3">
               <legend className="pr-3 font-medium">热搜项 {i + 1}</legend>
+              <div className="flex flex-wrap items-center gap-4">
+                <label>
+                  投放市场
+                  <select
+                    className={selectClass}
+                    value={item.country ?? ''}
+                    onChange={e =>
+                      edit(i, { country: e.target.value || undefined })
+                    }
+                  >
+                    <option value="">全部市场</option>
+                    {countries.map(code => (
+                      <option key={code}>{code}</option>
+                    ))}
+                    {item.country && !countries.includes(item.country) && (
+                      <option value={item.country}>
+                        {item.country}（不可用）
+                      </option>
+                    )}
+                  </select>
+                </label>
+                {item.kind !== 'keyword' && (
+                  <label>
+                    <input
+                      type="checkbox"
+                      checked={!!item.recommend}
+                      onChange={e => edit(i, { recommend: e.target.checked })}
+                    />{' '}
+                    仅在零结果时推荐
+                  </label>
+                )}
+              </div>
               <div className="grid gap-3 sm:grid-cols-[8rem_minmax(0,1fr)_6rem_auto_auto] sm:items-end">
                 <label>
                   目标类型
@@ -153,6 +194,7 @@ export function SearchPrompts() {
                     onChange={e =>
                       edit(i, {
                         kind: e.target.value as PromptItem['kind'],
+                        recommend: false,
                         target: '',
                       })
                     }
