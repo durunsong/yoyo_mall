@@ -263,6 +263,7 @@ const base = 'http://127.0.0.1:35004';
     });
     await verify(pick);
     console.log('admin login and picking detail OK');
+    await require('./sales-markets.cjs')(prisma, pick, a, orderId, id);
   } finally {
     await b.close();
   }

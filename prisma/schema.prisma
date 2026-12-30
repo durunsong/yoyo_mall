@@ -273,7 +273,26 @@ model CheckoutQuote {
   @@map("checkout_quotes")
 }
 
+model MarketChange {
+  id        String   @id @default(cuid())
+  marketId  String?
+  operator  String
+  action    String
+  details   Json
+  createdAt DateTime @default(now())
+
+  @@index([marketId, createdAt])
+  @@map("market_changes")
+}
+
 model MarketConfig {
+  // currency denominates legacy freight and thresholds, never relabel those amounts.
+  salesEnabled         Boolean           @default(true)
+  tradeCurrency        String?
+  allowedCurrencies    String[]          @default([])
+  restrictedProducts   String[]          @default([])
+  salesRevision        Int               @default(0)
+  salesDraft           Json?
   id                   String            @id @default(cuid())
   countryCode          String            @unique
   countryName          String

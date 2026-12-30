@@ -5,6 +5,8 @@
  */
 
 import { NextRequest, NextResponse } from 'next/server';
+import type { Prisma } from '@prisma/client';
+import { SUPPORTED_CURRENCIES } from '@/lib/payments/stripe-transition';
 import { prisma } from '@/lib/prisma';
 import { storefrontFields } from '@/lib/server/storefront-fields';
 import { directory, hasFieldValue, validDirectory } from '@/lib/i18n/publication';
@@ -101,7 +103,7 @@ export async function GET(request: NextRequest) {
 export async function PUT(request: NextRequest) {
   try {
     // 验证管理员权限
-    await requireAdmin();
+    const session = await requireAdmin();
 
     const body = await request.json();
 
@@ -157,7 +159,12 @@ export async function PUT(request: NextRequest) {
       }
       updateData.defaultLanguage = body.defaultLanguage;
     }
-    if (body.defaultCurrency !== undefined) updateData.defaultCurrency = body.defaultCurrency;
+    if (body.defaultCurrency !== undefined) {
+      if (typeof body.defaultCurrency !== 'string' || !Object.hasOwn(SUPPORTED_CURRENCIES, body.defaultCurrency)) {
+        return NextResponse.json({ success: false, error: '不支持该币种' }, { status: 400 });
+      }
+      updateData.defaultCurrency = body.defaultCurrency;
+    }
     
     // 支付设置
     if (body.stripeEnabled !== undefined) updateData.stripeEnabled = body.stripeEnabled;
@@ -194,7 +201,7 @@ export async function PUT(request: NextRequest) {
     }
 
     // 更新或创建系统设置
-    const settings = await prisma.systemSettings.upsert({
+    const save = (db: Prisma.TransactionClient) => db.systemSettings.upsert({
       where,
       update: updateData,
       create: {
@@ -213,6 +220,21 @@ export async function PUT(request: NextRequest) {
       },
     });
 
+    const settings = body.defaultCurrency === undefined ? await save(prisma) :
+      await prisma.$transaction(async db => {
+        const previous = await db.systemSettings.findUnique({
+          where: { id: 'global' }, select: { defaultCurrency: true },
+        });
+        const updated = await save(db);
+        if (previous?.defaultCurrency !== updated.defaultCurrency) {
+          await db.marketChange.create({ data: {
+            action: 'baseCurrency', operator: session.user.id,
+            details: { from: previous?.defaultCurrency ?? null, to: updated.defaultCurrency },
+          } });
+        }
+        return updated;
+      }, { isolationLevel: 'Serializable' });
+
     return NextResponse.json({
       success: true,
       data: {
@@ -224,7 +246,7 @@ export async function PUT(request: NextRequest) {
       message: '系统设置已保存',
     });
   } catch (error: any) {
-    if (error.code === 'P2002' || error.code === 'P2025') {
+    if (error.code === 'P2002' || error.code === 'P2025' || error.code === 'P2034') {
       return NextResponse.json({ success: false, error: '设置已变化，请刷新后重试' }, { status: 409 });
     }
     console.error('保存系统设置失败:', error);

@@ -43,6 +43,7 @@ const orderQuerySchema = z.object({
 // 创建订单验证
 const createOrderSchema = z.object({
   items: quoteLines,
+  currency: z.string().trim().toUpperCase().regex(/^[A-Z]{3}$/).optional(),
   quoteId: z.string().uuid().optional(),
   shippingAddressId: z.string().min(1).optional(),
   shippingAddress: shippingSchema,
@@ -331,7 +332,7 @@ export async function POST(request: NextRequest) {
           throw new PricingError('BILLING_ADDRESS_NOT_FOUND');
         }
         const sourceCart = await checkCart(tx, userId, data.items);
-        const basket = await priceBasket(tx, market, data.items, data.couponCode);
+        const basket = await priceBasket(tx, market, data.items, data.couponCode, data.currency);
         const quote = await reviewQuote(tx, userId, data, market, basket);
         if (quote) return { quote };
         const confirmed = await confirmShipping(tx, userId, data);

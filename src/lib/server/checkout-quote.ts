@@ -1,11 +1,12 @@
 import { optionImage } from './variants';
 import { createHash, randomUUID } from 'node:crypto';
-import { Prisma, type MarketConfig, type ShippingZone } from '@prisma/client';
+import { marketOptions, pricePolicy, pricedZone, eligibleCurrency, eligibleZone } from './sales-market';
+import { Prisma } from '@prisma/client';
 import { deliverable } from '@/lib/shipping-address';
 import { z } from 'zod';
 import { validateCouponAndCalculateDiscount } from '@/lib/coupon';
 import { requiresHold, StockUnavailable } from '@/lib/payments/reservations';
-import { isCheckoutAmount, SUPPORTED_CURRENCIES } from '@/lib/payments/stripe-transition';
+import { isCheckoutAmount } from '@/lib/payments/stripe-transition';
 import { calculateCheckoutTotals } from '@/lib/pricing';
 import {
   InvalidShipping,
@@ -45,39 +46,6 @@ export async function checkCart(db: Client, userId: string, lines: Lines) {
   return cart;
 }
 
-function pricePolicy(market: MarketConfig) {
-  const { taxRate, dutyRate, dutyThreshold, insuranceRate, quoteTtlSeconds } =
-    market;
-  if (
-    !taxRate ||
-    !dutyRate ||
-    !insuranceRate ||
-    !quoteTtlSeconds ||
-    quoteTtlSeconds < 1 ||
-    (dutyRate.gt(0) && !dutyThreshold) ||
-    [
-      taxRate,
-      dutyRate,
-      dutyThreshold,
-      insuranceRate,
-      market.minOrderAmount,
-    ].some(n => n?.lt(0))
-  ) {
-    return null;
-  }
-  return { taxRate, dutyRate, dutyThreshold, insuranceRate, quoteTtlSeconds };
-}
-
-function pricedZone(zone: ShippingZone): zone is ShippingZone & { baseFee: Prisma.Decimal } {
-  return !!zone.baseFee && ![
-    zone.baseFee,
-    zone.perKgFee,
-    zone.fuelSurcharge,
-    zone.freeShippingThreshold,
-    zone.maxWeight,
-  ].some(n => n?.lt(0));
-}
-
 // Filter before advertising a destination. The basket must still check currency,
 // category, weight and the actual selected zone again inside the order transaction.
 export async function checkoutDestinations(db: Client) {
@@ -87,8 +55,7 @@ export async function checkoutDestinations(db: Client) {
     orderBy: { countryName: 'asc' },
   });
   return markets.filter(market =>
-    Object.hasOwn(SUPPORTED_CURRENCIES, market.currency.toUpperCase()) &&
-    pricePolicy(market) && market.shippingZones.some(pricedZone),
+    eligibleCurrency(market, marketOptions(market).preferred),
   ).map(({ countryCode, countryName, requiresPostalCode }) => ({
     countryCode, countryName, requiresPostalCode,
   }));
@@ -99,8 +66,12 @@ export async function priceBasket(
   market: Awaited<ReturnType<typeof resolveMarket>>,
   items: Lines,
   code?: string,
+  requested?: string,
 ) {
-  const currency = market.currency.toUpperCase();
+  const currency = requested ?? marketOptions(market).preferred;
+  if (!eligibleCurrency(market, currency)) throw new PricingError('INVALID_CURRENCY');
+  // No implicit exchange rate or reinterpretation of a legacy coupon.
+  if (code && currency !== market.currency.toUpperCase()) throw new PricingError('INVALID_CURRENCY');
   const policy = pricePolicy(market);
   if (!policy) throw new InvalidShipping('country');
   const { taxRate, dutyRate, dutyThreshold, insuranceRate, quoteTtlSeconds } = policy;
@@ -124,6 +95,7 @@ export async function priceBasket(
     const product = products.find(p => p.id === item.productId);
     if (!product) throw new StockUnavailable('PRODUCT_NOT_AVAILABLE');
     if (
+      market.restrictedProducts.includes(product.id) ||
       [product.categoryId, product.category.slug, product.category.name].some(
         v => market.restrictedCategories.includes(v),
       )
@@ -177,7 +149,9 @@ export async function priceBasket(
   });
   if (market.minOrderAmount && value.lt(market.minOrderAmount))
     throw new PricingError('ORDER_BELOW_MINIMUM');
-  const zone = selectShippingZone(market, weight.toNumber());
+  const zone = selectShippingZone({
+    shippingZones: market.shippingZones.filter(zone => eligibleZone(market, zone, currency)),
+  }, weight.toNumber());
   if (
     !pricedZone(zone) ||
     (missingWeight && (zone.maxWeight || zone.perKgFee?.gt(0)))
