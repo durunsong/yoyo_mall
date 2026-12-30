@@ -3,6 +3,10 @@ import { randomUUID } from 'node:crypto';
 import { prisma } from '@/lib/prisma';
 import { getProductList } from './products';
 import { getActiveCategories } from './categories';
+jest.mock('./storefront-locale', () => ({
+  storefrontLocale: async () => 'en-US',
+  storefrontSettings: async () => ({ defaultLanguage: 'en-US' }),
+}));
 const suite = process.env.YOYO_CATALOG_TEST === '1' ? describe : describe.skip;
 suite('catalog filters on disposable PostgreSQL', () => {
   beforeAll(() => {
@@ -80,5 +84,57 @@ suite('catalog filters on disposable PostgreSQL', () => {
         status: 'invalid-category',
         products: [],
       });
+  });
+
+  it('uses the same product, category and variant with translated fields only', async () => {
+    const slug = randomUUID();
+    const book = await prisma.product.create({
+      data: {
+        name: 'IKEA BILLY 书架',
+        sku: slug,
+        slug,
+        price: 49,
+        status: 'PUBLISHED',
+        category: { create: { name: '家具', slug } },
+        variants: {
+          create: {
+            name: '白色',
+            price: 52,
+            sku: `${slug}-W`,
+            inventory: { create: { quantity: 7 } },
+          },
+        },
+      },
+      include: { variants: true },
+    });
+    await prisma.catalogTranslation.createMany({
+      data: [
+        [`product:${book.id}`, 'IKEA BILLY Bookcase'],
+        [`category:${book.categoryId}`, 'Furniture'],
+        [`variant:${book.variants[0].id}`, 'White'],
+      ].map(([resource, text]) => ({
+        resource,
+        field: 'name',
+        locale: 'en-US',
+        published: true,
+        sourceVersion: '1',
+        text,
+      })),
+    });
+    const detail = await (await import('./products')).getProductDetail(book.id);
+    expect(detail).toMatchObject({
+      id: book.id,
+      name: 'IKEA BILLY Bookcase',
+      sku: slug,
+      category: { id: book.categoryId, name: 'Furniture' },
+      variants: [
+        {
+          id: book.variants[0].id,
+          name: 'White',
+          price: 52,
+          availableQuantity: 7,
+        },
+      ],
+    });
   });
 });

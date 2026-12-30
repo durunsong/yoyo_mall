@@ -1099,3 +1099,18 @@ model RateVersion {
   @@unique([pair, revision])
   @@map("rate_versions")
 }
+
+// Namespaced immutable IDs (product:<id>, category:<id>, variant:<id>, attribute:<id>, image:<id>).
+model CatalogTranslation {
+  resource      String
+  field         String
+  locale        String
+  text          String
+  sourceVersion String
+  published     Boolean  @default(false)
+  source        Boolean  @default(false)
+  updatedAt     DateTime @updatedAt
+
+  @@id([resource, field, locale])
+  @@map("catalog_translations")
+}

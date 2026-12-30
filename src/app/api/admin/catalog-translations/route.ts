@@ -1,0 +1,161 @@
+import { NextResponse } from 'next/server';
+import { z } from 'zod';
+import { requireAdmin } from '@/lib/authz';
+import { prisma } from '@/lib/prisma';
+import { storefrontFields } from '@/lib/server/storefront-fields';
+import { getSystemSettings } from '@/lib/server/system-settings';
+import {
+  editableFields,
+  indexTranslations,
+  version,
+} from '@/lib/server/catalog-content';
+import { isLocale } from '@/lib/i18n/locale';
+import { resolveField } from '@/lib/i18n/publication';
+
+const target = z
+  .object({
+    kind: z.enum(['product', 'category']),
+    id: z.string().min(1).max(128),
+    locale: z.enum(['zh-CN', 'en-US']),
+  })
+  .strict();
+const patch = z
+  .object({
+    revision: z.string().length(64),
+    published: z.boolean(),
+    changes: z
+      .array(
+        z
+          .object({
+            resource: z.string(),
+            field: z.string(),
+            text: z.string().trim().max(50000),
+          })
+          .strict(),
+      )
+      .min(1)
+      .max(500),
+  })
+  .strict();
+function fail(status: number, message: string): never {
+  throw Object.assign(new Error(message), { status });
+}
+async function handle(request: Request, write: boolean) {
+  try {
+    await requireAdmin();
+    if (!(await storefrontFields()).catalogTranslations)
+      fail(503, '请先完成商品译文表升级');
+    const { kind, id, locale } = target.parse(
+      Object.fromEntries(new URL(request.url).searchParams),
+    );
+    const payload = write ? patch.parse(await request.json()) : null;
+    const settings = await getSystemSettings({ requireDirectory: true });
+    const fallback = isLocale(settings.defaultLanguage)
+      ? settings.defaultLanguage
+      : 'en-US';
+    const data = await prisma.$transaction(
+      async tx => {
+        const fields = await editableFields(tx, kind, id);
+        const resources = [...new Set(fields.map(f => f.resource))];
+        const rows = await tx.catalogTranslation.findMany({
+          where: { resource: { in: resources } },
+          orderBy: [{ resource: 'asc' }, { field: 'asc' }, { locale: 'asc' }],
+        });
+        const revision = version([fields, rows]);
+        if (payload) {
+          if (payload.revision !== revision)
+            fail(409, '内容已变化，请重新打开译文');
+          const allowed = new Map(
+            fields.map(f => [JSON.stringify([f.resource, f.field]), f]),
+          );
+          for (const { resource, field, text } of payload.changes) {
+            const key = JSON.stringify([resource, field]);
+            const current = allowed.get(key);
+            if (!current || (field !== 'description' && text.length > 500))
+              fail(400, '无效字段、资源或长度');
+            allowed.delete(key);
+            const identity = { resource, field, locale };
+            if (!text) {
+              await tx.catalogTranslation.deleteMany({ where: identity });
+            } else {
+              const values = {
+                text,
+                source: false,
+                published: payload.published,
+                sourceVersion: version(current.original),
+              };
+              await tx.catalogTranslation.upsert({
+                where: { resource_field_locale: identity },
+                create: { ...identity, ...values },
+                update: values,
+              });
+            }
+          }
+          return { saved: payload.changes.length };
+        }
+        const lookup = indexTranslations(rows);
+        return {
+          revision,
+          fields: fields.map(f => {
+            const translations = lookup(f);
+            const row = translations[locale];
+            const other = resolveField({
+              ...f,
+              translations: { ...translations, [locale]: undefined },
+              target: locale,
+              fallback,
+              version: version(f.original),
+            });
+            return {
+              resource: f.resource,
+              field: f.field,
+              label: f.label,
+              context: f.context,
+              original: f.original,
+              text: row?.text ?? '',
+              published: row?.published ?? false,
+              source: row?.source ?? false,
+              stale: !!row && row.sourceVersion !== version(f.original),
+              fallback: other.value,
+            };
+          }),
+        };
+      },
+      { isolationLevel: 'Serializable' },
+    );
+    return NextResponse.json(data, {
+      headers: { 'Cache-Control': 'private, no-store' },
+    });
+  } catch (error) {
+    if (error instanceof SyntaxError || error instanceof z.ZodError)
+      return NextResponse.json(
+        { error: '请检查语言和译文格式' },
+        { status: 400 },
+      );
+    if (
+      error instanceof Error &&
+      'status' in error &&
+      typeof error.status === 'number' &&
+      [400, 401, 403, 404, 409, 503].includes(error.status)
+    )
+      return NextResponse.json(
+        { error: error.message },
+        { status: error.status },
+      );
+    if (
+      error instanceof Error &&
+      'code' in error &&
+      (error.code === 'P2034' || error.code === 'P2002')
+    )
+      return NextResponse.json(
+        { error: '内容已变化，请重新打开译文' },
+        { status: 409 },
+      );
+    return NextResponse.json(
+      { error: '译文服务暂不可用，请重试' },
+      { status: 503 },
+    );
+  }
+}
+export const GET = (request: Request) => handle(request, false);
+export const PUT = (request: Request) => handle(request, true);

@@ -17,7 +17,7 @@
 | 编号 | 子 Issue | Change ID | 直接前置 | 接续 | PR |
 | --- | --- | --- | --- | --- | --- |
 | A1 | [#57 管理可发布语言与缺译回退](https://github.com/durunsong/yoyo_mall/issues/57) | [publish-storefront-languages](changes/publish-storefront-languages/proposal.md) | 无 | [验收](changes/publish-storefront-languages/design.md) · [规格](changes/publish-storefront-languages/specs/language-publication/spec.md) · [任务](changes/publish-storefront-languages/tasks.md) | 待关联 |
-| A2 | [#58 翻译商品分类与规格](https://github.com/durunsong/yoyo_mall/issues/58) | localize-catalog-content | A1 | 验收 · 规格 · 任务 | 待关联 |
+| A2 | [#58 翻译商品分类与规格](https://github.com/durunsong/yoyo_mall/issues/58) | [localize-catalog-content](changes/localize-catalog-content/proposal.md) | A1 | [验收](changes/localize-catalog-content/design.md) · [规格](changes/localize-catalog-content/specs/catalog-translations/spec.md) · [任务](changes/localize-catalog-content/tasks.md) | 待关联 |
 | A3 | [#59 让中英文搜索命中同一商品](https://github.com/durunsong/yoyo_mall/issues/59) | unify-bilingual-product-search | A2 | 验收 · 规格 · 任务 | 待关联 |
 | A4 | [#60 配置双语热搜与搜索提示](https://github.com/durunsong/yoyo_mall/issues/60) | configure-localized-search-prompts | A3 | 验收 · 规格 · 任务 | 待关联 |
 | A5 | [#61 翻译首页与商详运营配置](https://github.com/durunsong/yoyo_mall/issues/61) | localize-storefront-campaign-content | A1 | 验收 · 规格 · 任务 | 待关联 |

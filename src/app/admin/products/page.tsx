@@ -59,6 +59,7 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import Image from 'next/image';
+import { CatalogEditor } from './catalog-editor';
 import { ImageUpload } from '@/components/admin/image-upload';
 import { BulkActions } from '@/components/admin/bulk-actions';
 import { PaginationControls } from '@/components/ui/pagination-controls';
@@ -280,7 +281,7 @@ export default function ProductsPage() {
   const fetchCategories = async () => {
     try {
       const payload = await requestJson<ApiResponse<Category[]>>(
-        '/api/categories',
+        '/api/categories?scope=admin',
         { cache: 'no-store' },
         '加载分类失败',
       );
@@ -393,13 +394,14 @@ export default function ProductsPage() {
     return Number.isFinite(parsed) && parsed >= 0 ? parsed : fallback;
   };
 
-  const buildImagePayload = (name: string) =>
-    imageUrls
-      .map((url, index) => ({
-        url,
-        alt: `${name} 图片 ${index + 1}`,
-        sortOrder: index,
-      }));
+  const buildImagePayload = (name: string, existing: Product['images'] = []) => {
+    const remaining = [...existing];
+    return imageUrls.map((url, sortOrder) => {
+      const index = remaining.findIndex(image => image.url === url);
+      const image = index < 0 ? undefined : remaining.splice(index, 1)[0];
+      return { id: image?.id, url, alt: image ? image.alt : `${name} 图片 ${sortOrder + 1}`, sortOrder };
+    });
+  };
 
   const slugify = (value: string) =>
     value
@@ -925,7 +927,7 @@ export default function ProductsPage() {
               </div>
             </div>
           </div>
-          <div className="flex shrink-0 items-center gap-1 opacity-0 transition-opacity group-hover:opacity-100">
+          <div className="flex shrink-0 items-center gap-1 md:opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
             <Button
               variant="ghost"
               size="icon"
@@ -1053,7 +1055,7 @@ export default function ProductsPage() {
       const normalizedComparePrice = parsePositiveNumber(formData.comparePrice);
       const inventoryQuantityValue = parseNonNegativeInt(formData.inventoryQuantity, 0);
       const lowStockThresholdValue = parseNonNegativeInt(formData.lowStockThreshold, 10);
-      const imagesPayload = buildImagePayload(formData.name || selectedProduct.name);
+      const imagesPayload = buildImagePayload(formData.name || selectedProduct.name, selectedProduct.images);
 
       await requestJson<ApiResponse<Product>>(
         `/api/products/${selectedProduct.id}`,
@@ -1611,6 +1613,7 @@ export default function ProductsPage() {
                             <Button
                               variant="ghost"
                               size="icon"
+                              aria-label={`编辑商品 ${product.name}`}
                               onClick={() => handleOpenEditDialog(product)}
                             >
                               <Edit className="h-4 w-4" />
@@ -1671,6 +1674,7 @@ export default function ProductsPage() {
           </DialogHeader>
           <div className="space-y-4 py-2">
             <div className="grid gap-2">
+              {editingCategory && <CatalogEditor key={editingCategory.id} kind="category" id={editingCategory.id} />}
               <Label htmlFor="category-name">分类名称 *</Label>
               <Input
                 id="category-name"
@@ -1875,6 +1879,7 @@ export default function ProductsPage() {
             <DialogDescription>修改商品信息</DialogDescription>
           </DialogHeader>
           <div className="py-2">
+            {selectedProduct && <CatalogEditor key={selectedProduct.id} kind="product" id={selectedProduct.id} />}
             {renderProductForm('edit')}
           </div>
           <DialogFooter>

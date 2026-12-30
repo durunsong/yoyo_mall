@@ -15,6 +15,7 @@ const png = Buffer.from(
 (async () => {
   const browser = await chromium.launch({ channel: 'chrome' });
   try {
+    await require('./catalog-language.cjs')(prisma, base, browser);
     const key = randomUUID();
     const name = 'Options' + key.slice(0, 8);
     const product = await prisma.product.create({

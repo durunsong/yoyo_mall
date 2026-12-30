@@ -1,3 +1,4 @@
+import { localizeCatalog } from '@/lib/server/localize-catalog';
 import 'server-only';
 import { published, reviewStats } from './reviews';
 
@@ -96,6 +97,7 @@ export interface ProductListResult {
 }
 
 async function mapCards(products: RawHomepageProduct[]) {
+  await localizeCatalog('product', products);
   const stats = await reviewStats(products.map(product => product.id));
   return products.map(product => mapHomepageProduct(product, stats.get(product.id)!));
 }
@@ -208,6 +210,8 @@ async function mapProductDetail(product: RawProductDetail): Promise<ProductDetai
     id: product.id,
     name: product.name,
     slug: product.slug,
+    metaTitle: product.metaTitle,
+    metaDesc: product.metaDesc,
     description: product.description ?? null,
     shortDesc: product.shortDesc ?? null,
     ...options, trackInventory: product.trackInventory,
@@ -261,7 +265,9 @@ export async function getProductDetail(productId: string): Promise<ProductDetail
     where: { id: productId, status: 'PUBLISHED' },
     select: await detailSelect(),
   });
-  return product ? mapProductDetail(product) : null;
+  if (!product) return null;
+  await localizeCatalog('product', [product]);
+  return mapProductDetail(product);
 }
 
 export async function getRelatedProducts(options: {

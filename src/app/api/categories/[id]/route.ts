@@ -1,3 +1,4 @@
+import { localizeCatalog } from '@/lib/server/localize-catalog';
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 
@@ -21,17 +22,18 @@ export async function GET(
     const { id } = await params;
 
     const category = await prisma.category.findUnique({
-      where: { id },
+      where: { id, isActive: true },
       include: {
         parent: {
           select: { id: true, name: true, slug: true },
         },
         children: {
+          where: { isActive: true },
           select: { id: true, name: true, slug: true, isActive: true },
           orderBy: { sortOrder: 'asc' },
         },
         _count: {
-          select: { products: true },
+          select: { products: { where: { status: 'PUBLISHED' } } },
         },
       },
     });
@@ -43,6 +45,7 @@ export async function GET(
       );
     }
 
+    await localizeCatalog('category', [category]);
     return NextResponse.json({
       success: true,
       data: category,
