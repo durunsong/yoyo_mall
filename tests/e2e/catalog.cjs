@@ -12,6 +12,7 @@ const base = 'http://127.0.0.1:35014';
 (async () => {
   const browser = await chromium.launch({ channel: 'chrome' });
   try {
+    await require('./market-catalog.cjs')(prisma,base);
     await require('./search-prompts.cjs')(prisma, base, browser);
     await require('./bilingual-search.cjs')(prisma, base, browser);
     const code = 'SKU' + randomUUID().slice(0, 8);

@@ -12,7 +12,7 @@ import {
   Play,
 } from 'lucide-react';
 import { useStaticTranslations } from '@/hooks/use-i18n';
-import { formatCurrency } from '@/lib/currency';
+import { formatCatalogPrice } from '@/lib/currency';
 import type { HomepageProduct } from '@/types/product';
 
 interface SpotlightProps {
@@ -26,7 +26,7 @@ export function StorefrontSpotlight({
   heroes,
   autoplaySeconds = 0,
 }: SpotlightProps) {
-  const { t } = useStaticTranslations('home');
+  const { t, locale } = useStaticTranslations('home');
   const [selected, setSelected] = useState(0);
   const [broken, setBroken] = useState<string>();
   const slideCount = heroes?.length || products.length;
@@ -130,7 +130,7 @@ export function StorefrontSpotlight({
             </Link>
             {!hero && product && (
               <strong className="text-xl font-medium [overflow-wrap:anywhere] tabular-nums">
-                {formatCurrency(product.price, product.currency)}
+                {formatCatalogPrice(product.price, product.currency, locale)}
               </strong>
             )}
           </div>

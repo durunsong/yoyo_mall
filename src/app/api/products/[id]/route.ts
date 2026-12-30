@@ -1,4 +1,4 @@
-import { requestPrices } from '@/lib/server/market-prices';
+import { catalogScope, projectRows } from '@/lib/server/catalog-prices';
 import { localizeCatalog } from '@/lib/server/localize-catalog';
 import { storefrontFields } from '@/lib/server/storefront-fields';
 import { published, reviewStats } from '@/lib/server/reviews';
@@ -48,7 +48,7 @@ export async function GET(
     const { id } = await params;
 
     const fields = await storefrontFields();
-    const product = await prisma.product.findUnique({
+    const raw = await prisma.product.findUnique({
       where: { id, status: 'PUBLISHED' },
       select: {
         ...fields.product,
@@ -84,12 +84,12 @@ export async function GET(
           take: 10,
         },
         _count: {
-          select: { reviews: { where: published } },
+          select: { variants: true, reviews: { where: published } },
         },
       },
     });
 
-    if (!product) {
+    if (!raw) {
       return NextResponse.json(
         { success: false, error: 'PRODUCT_NOT_FOUND', message: '商品不存在' },
         { status: 404 },
@@ -99,7 +99,7 @@ export async function GET(
     // 计算平均评分
     const { averageRating } = (await reviewStats([id])).get(id)!;
 
-    const prices = await requestPrices(prisma, new URL(request.url).searchParams, [product]);
+    const [product] = await projectRows([raw], await catalogScope(new URL(request.url).searchParams));
     await localizeCatalog('product', [product]);
     // 计算库存信息
     const availableQuantity = product.inventory
@@ -108,11 +108,11 @@ export async function GET(
 
     const formattedProduct = {
       ...product,
-      marketPrices: prices?.get(id),
+      price: product.priceUnavailable ? null : product.price,
       averageRating,
       reviewCount: product._count.reviews,
       availableQuantity,
-      inStock: availableQuantity > 0 || product.allowOutOfStock,
+      inStock: product.marketStock ?? (availableQuantity > 0 || product.allowOutOfStock),
       isLowStock: product.inventory
         ? availableQuantity <= (product.inventory.lowStockThreshold || 10)
         : false,
@@ -121,7 +121,7 @@ export async function GET(
     return NextResponse.json({
       success: true,
       data: formattedProduct,
-    });
+    }, { headers: { 'Cache-Control': 'private, no-store' } });
   } catch (error) {
     console.error('获取商品详情失败:', error);
     return NextResponse.json(

@@ -1,5 +1,6 @@
 'use client';
 
+import { formatCatalogPrice } from '@/lib/currency';
 import { useMemo, useState } from 'react';
 import { useSession } from 'next-auth/react';
 import { Gift, TrendingDown, Percent, Sparkles, Star } from 'lucide-react';
@@ -22,13 +23,13 @@ interface DealsPageClientProps {
     common: TranslationDictionary;
     product: TranslationDictionary;
   };
-  currencySymbol: string;
+  locale: string;
 }
 
 export function DealsPageClient({
   initialProducts,
   translations,
-  currencySymbol,
+  locale,
 }: DealsPageClientProps) {
   const tCommon = useMemo(() => createTranslator(translations.common), [translations.common]);
   const tProduct = useMemo(() => createTranslator(translations.product), [translations.product]);
@@ -55,11 +56,18 @@ export function DealsPageClient({
     }, 0);
   }, [discountedProducts]);
   const totalSavings = useMemo(() => {
-    return discountedProducts.reduce((sum, product) => {
-      if (!product.originalPrice) return sum;
-      return sum + (product.originalPrice - product.price);
-    }, 0);
-  }, [discountedProducts]);
+    const totals = new Map<string, number>();
+    for (const { currency, originalPrice, price } of discountedProducts) {
+      if (originalPrice)
+        totals.set(
+          currency,
+          (totals.get(currency) ?? 0) + originalPrice - price,
+        );
+    }
+    return Array.from(totals, ([currency, amount]) =>
+      formatCatalogPrice(amount, currency, locale),
+    ).join(' · ');
+  }, [discountedProducts, locale]);
 
   const { openCart } = useCartStore();
   const { data: session } = useSession();
@@ -223,8 +231,7 @@ export function DealsPageClient({
             </CardHeader>
             <CardContent>
               <div className="text-2xl font-bold text-green-600">
-                {currencySymbol}
-                {totalSavings.toFixed(0)}
+                {totalSavings}
               </div>
               <p className="text-xs text-gray-600">{tCommon('dealsStats.savingsDesc')}</p>
             </CardContent>

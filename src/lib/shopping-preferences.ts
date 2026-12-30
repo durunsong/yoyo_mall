@@ -61,3 +61,17 @@ export type ShoppingPreferences = ReturnType<typeof chooseMarket> & {
   markets: MarketOption[];
   previous: string;
 };
+
+export function resetPriceFilters(
+  { pathname, search }: Pick<Location, 'pathname' | 'search'>,
+  previous: string,
+  currency?: string,
+) {
+  if (!currency || pathname !== '/products' || previous.split('.')[1] === currency)
+    return search;
+  const params = new URLSearchParams(search);
+  if (!params.has('minPrice') && !params.has('maxPrice')) return search;
+  for (const key of ['minPrice', 'maxPrice', 'page']) params.delete(key);
+  const remaining = params.toString();
+  return remaining ? `?${remaining}` : '';
+}

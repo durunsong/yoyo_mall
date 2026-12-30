@@ -56,7 +56,7 @@ export function useI18n() {
 }
 
 export function useTranslations(namespace = 'common') {
-  const { locale, dictionaries } = useContext(StorefrontContext);
+  const { locale, dictionaries, preferences } = useContext(StorefrontContext);
   const dictionary = dictionaries[namespace];
   const t = useCallback(
     (key: string, params?: Record<string, string | number>) =>
@@ -64,6 +64,6 @@ export function useTranslations(namespace = 'common') {
       (locale === 'zh-CN' ? '暂无内容' : 'Unavailable'),
     [dictionary, locale],
   );
-  return { t, loading: false, locale };
+  return { t, loading: false, locale, preferences };
 }
 export const useStaticTranslations = useTranslations;

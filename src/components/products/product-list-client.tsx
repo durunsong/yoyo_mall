@@ -45,7 +45,8 @@ export function ProductsPageClient({
   initialQuery,
   translations,
 }: ProductsPageClientProps) {
-  const { t: fallback } = useStaticTranslations('common');
+  const { t: fallback, preferences } = useStaticTranslations('common');
+  const unit = preferences?.confirmed ? ` (${preferences.currency})` : '';
   const t = useMemo(() => createTranslator(translations), [translations]);
   const router = useRouter();
   const pathname = usePathname() ?? '/products';
@@ -243,8 +244,8 @@ export function ProductsPageClient({
               </div>
             </div>
 
-            <label className="text-sm">{t('minPrice')}<Input name="minPrice" className="w-28" type="number" min="0" max="99999999.99" step="0.01" defaultValue={initialQuery.minPrice ?? ''} /></label>
-            <label className="text-sm">{t('maxPrice')}<Input name="maxPrice" className="w-28" type="number" min="0" max="99999999.99" step="0.01" defaultValue={initialQuery.maxPrice ?? ''} /></label>
+            <label className="text-sm">{t('minPrice')}{unit}<Input name="minPrice" className="w-28" type="number" min="0" max="99999999.99" step="0.01" defaultValue={initialQuery.minPrice ?? ''} /></label>
+            <label className="text-sm">{t('maxPrice')}{unit}<Input name="maxPrice" className="w-28" type="number" min="0" max="99999999.99" step="0.01" defaultValue={initialQuery.maxPrice ?? ''} /></label>
             <label className="flex min-h-10 items-center gap-2 text-sm"><input name="inStock" type="checkbox" defaultChecked={initialQuery.inStock} />{t('inStockOnly')}</label>
             <Button type="submit" disabled={isPending}>{t('applyFilters')}</Button>
             <div className="flex items-center gap-2">

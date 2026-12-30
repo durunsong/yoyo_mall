@@ -10,12 +10,17 @@ import {
 import { eligibleCurrency, marketOptions } from './sales-market';
 import { storefrontOwner, storefrontSettings } from './storefront-locale';
 
+export const storedMarket = cache(async () => {
+  const [owner, jar] = await Promise.all([storefrontOwner(), cookies()]);
+  return jar.get(preferenceKeys(owner).market)?.value ?? '';
+});
+
 export const shoppingPreferences = cache(
   async (): Promise<ShoppingPreferences> => {
-    const [owner, settings, jar, rows] = await Promise.all([
+    const [owner, settings, previous, rows] = await Promise.all([
       storefrontOwner(),
       storefrontSettings(),
-      cookies(),
+      storedMarket(),
       prisma.marketConfig.findMany({
         where: deliverable,
         include: { shippingZones: { where: { enabled: true } } },
@@ -34,7 +39,6 @@ export const shoppingPreferences = cache(
         };
       })
       .filter(m => m.currencies.includes(m.preferred));
-    const previous = jar.get(preferenceKeys(owner).market)?.value ?? '';
     return {
       owner,
       markets,

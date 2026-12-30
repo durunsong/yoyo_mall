@@ -1,4 +1,4 @@
-import { requestPrices } from '@/lib/server/market-prices';
+import { priceFields } from '@/lib/server/catalog-prices';
 import { queryPublishedProducts } from '@/lib/server/products';
 import type { Prisma } from '@prisma/client';
 import { localizeCatalog } from '@/lib/server/localize-catalog';
@@ -86,14 +86,9 @@ export async function GET(request: NextRequest) {
     }
 
     const { product } = await storefrontFields();
-    const priced = !management && (searchParams.has('marketId') || searchParams.has('currency'));
     const select = {
       ...product,
-          ...(priced && { variants: {
-            where: { isActive: true },
-            select: { id: true, sku: true, price: true, comparePrice: true },
-          } }),
-
+      variants: priceFields.variants,
       category: {
         select: { id: true, name: true, slug: true },
       },
@@ -110,7 +105,7 @@ export async function GET(request: NextRequest) {
         select: { rating: true },
       },
       _count: {
-        select: { reviews: { where: published } },
+        select: { variants:true, reviews: { where: published } },
       },
     } satisfies Prisma.ProductSelect;
     const read = (args: Pick<Prisma.ProductFindManyArgs, 'where' | 'orderBy' | 'skip' | 'take'>) =>
@@ -171,22 +166,21 @@ export async function GET(request: NextRequest) {
       return { products, total };
     };
     const { products, total } = management ? await adminList() : await queryPublishedProducts(
-      { ...query, inStock: searchParams.get('inStock') === '1' }, read,
+      { ...query, inStock: searchParams.get('inStock') === '1' }, read, searchParams,
     );
 
-    const prices = priced ? await requestPrices(prisma, searchParams, products) : undefined;
     if (!management) await localizeCatalog('product', products);
     // 处理商品数据
     const stats = await reviewStats(products.map(p => p.id));
     const formattedProducts = products.map(product => ({
       ...product,
-      marketPrices: prices?.get(product.id),
+      variants: undefined,
       averageRating: stats.get(product.id)!.averageRating,
       reviewCount: product._count.reviews,
       availableQuantity: product.inventory
         ? product.inventory.quantity - product.inventory.reservedQuantity
         : 0,
-      inStock: product.inventory
+      inStock: 'marketStock' in product ? product.marketStock : product.inventory
         ? (product.inventory.quantity - product.inventory.reservedQuantity) > 0
         : false,
     }));
@@ -214,7 +208,7 @@ export async function GET(request: NextRequest) {
           max: query.maxPrice,
         },
       },
-    }, management ? { headers: { 'Cache-Control': 'private, no-store' } } : undefined);
+    }, { headers: { 'Cache-Control': 'private, no-store' } });
   } catch (error) {
     console.error('获取商品列表失败:', error instanceof Error ? error.name : 'Unknown');
 

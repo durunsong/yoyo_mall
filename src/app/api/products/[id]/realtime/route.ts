@@ -1,3 +1,4 @@
+import { catalogScope, priceFields, projectRows } from '@/lib/server/catalog-prices';
 import { localizeCatalog } from '@/lib/server/localize-catalog';
 import { storefrontFields } from '@/lib/server/storefront-fields';
 import { optionQuery, productOptions } from '@/lib/server/variants';
@@ -13,10 +14,10 @@ export async function GET(
 ) {
   try {
     const { id } = await params;
-    const product = await prisma.product.findUnique({
+    const raw = await prisma.product.findUnique({
       where: { id, status: 'PUBLISHED' },
       select: {
-        id: true, trackInventory: true, variants: optionQuery((await storefrontFields()).variant.imageId), _count: { select: { variants: true } },
+        ...priceFields, variants: optionQuery((await storefrontFields()).variant.imageId), _count: { select: { variants: true } },
         price: true,
         comparePrice: true,
         updatedAt: true,
@@ -31,13 +32,14 @@ export async function GET(
       },
     });
 
-    if (!product) {
+    if (!raw) {
       return NextResponse.json(
         { success: false, error: 'PRODUCT_NOT_FOUND', message: '商品不存在' },
         { status: 404 },
       );
     }
 
+    const [product] = await projectRows([raw], await catalogScope());
     await localizeCatalog('product', [product]);
     const availableQuantity = product.inventory
       ? Math.max(0, product.inventory.quantity - product.inventory.reservedQuantity)
@@ -51,10 +53,11 @@ export async function GET(
         success: true,
         data: {
           ...productOptions(product),
-          price: Number(product.price),
+          currency: product.currency, marketKey: product.marketKey, priceUnavailable: product.priceUnavailable,
+          price: product.priceUnavailable ? null : Number(product.price),
           comparePrice: product.comparePrice ? Number(product.comparePrice) : null,
           availableQuantity,
-          inStock,
+          inStock: product.marketStock ?? inStock,
           isLowStock,
           updatedAt: product.updatedAt.toISOString(),
         },

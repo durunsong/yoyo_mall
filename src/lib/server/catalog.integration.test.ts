@@ -3,8 +3,17 @@ import { priceBooks } from './market-prices';
 import { priceBasket } from './checkout-quote';
 import { randomUUID } from 'node:crypto';
 import { prisma } from '@/lib/prisma';
-import { getProductList } from './products';
+import {
+  getProductDetail,
+  getHomepageProducts,
+  getDiscountedProducts,
+  getProductList,
+} from './products';
 import { getActiveCategories } from './categories';
+let mockCountry = '';
+jest.mock('./shopping-preferences', () => ({
+  storedMarket: async () => (mockCountry ? `${mockCountry}.EUR` : ''),
+}));
 jest.mock('./storefront-locale', () => ({
   storefrontLocale: async () => 'en-US',
   storefrontSettings: async () => ({ defaultLanguage: 'en-US' }),
@@ -354,5 +363,129 @@ suite('catalog filters on disposable PostgreSQL', () => {
         pagination: { total: 2 },
       });
     }
+  });
+  it('filters, sorts, counts and pages the same available prices as detail, deals and recommendations', async () => {
+    const key = randomUUID();
+    const market = await prisma.marketConfig.create({
+      data: {
+        countryCode: 'DE',
+        countryName: 'Germany',
+        currency: 'EUR',
+        taxRate: 0,
+        dutyRate: 0,
+        insuranceRate: 0,
+        quoteTtlSeconds: 60,
+        shippingZones: { create: { code: key, name: key, baseFee: 0 } },
+      },
+    });
+    const category = await prisma.category.create({
+      data: { name: key, slug: key },
+    });
+    const make = (price: number) =>
+      prisma.product.create({
+        data: {
+          name: key + price,
+          sku: key + price,
+          slug: key + price,
+          price,
+          currency: 'GBP',
+          categoryId: category.id,
+          status: 'PUBLISHED',
+          inventory: { create: { quantity: 3 } },
+        },
+      });
+    const [a, b, c, d] = await Promise.all([10, 20, 30, 40].map(make));
+    const v = await prisma.productVariant.create({
+      data: {
+        productId: b.id,
+        sku: key + 'sku',
+        name: 'Blue',
+        price: 25,
+        inventory: { create: { quantity: 1 } },
+      },
+    });
+    for (const [unit, price] of [
+      [`product:${a.id}`, 80],
+      [`product:${b.id}`, 75],
+      [`variant:${v.id}`, 45],
+      [`product:${d.id}`, 20],
+    ] as const)
+      await prisma.marketPrice.create({
+        data: {
+          unit,
+          marketId: market.id,
+          currency: 'EUR',
+          price,
+          comparePrice: 90,
+          revision: 1,
+          operator: 'test',
+          enabled: price !== 20,
+        },
+      });
+    mockCountry = 'DE';
+    try {
+      const query = {
+        category: key,
+        sortBy: 'price' as const,
+        limit: 1,
+        minPrice: 45,
+        maxPrice: 80,
+      };
+      expect(await getProductList(query)).toMatchObject({
+        status: 'ready',
+        pagination: { total: 2, totalPages: 2 },
+        products: [{ id: b.id, price: 45, originalPrice: 90, currency: 'EUR' }],
+      });
+      expect(
+        (await getProductList({ ...query, page: 2 })).products.map(p => p.id),
+      ).toEqual([a.id]);
+      expect(
+        (await getProductList({ ...query, minPrice: 46 })).pagination.total,
+      ).toBe(1);
+      expect(await getProductDetail(b.id)).toMatchObject({
+        currency: 'EUR',
+        price: 45,
+        variants: [{ id: v.id, price: 45, comparePrice: 90 }],
+      });
+      for (const list of [
+        await getHomepageProducts(4, [a.id, b.id, c.id, d.id]),
+        await getDiscountedProducts(20),
+      ]) {
+        expect(list.map(p => p.id).sort()).toEqual([a.id, b.id].sort());
+      }
+      expect(
+        (await getActiveCategories()).find(cat => cat.id === category.id)
+          ?.productCount,
+      ).toBe(2);
+      // A cheaper item beyond the first pricing batch must still win page one.
+      const group = randomUUID();
+      await prisma.product.createMany({
+        data: Array.from({ length: 501 }, (_, i) => ({
+          id: `${group}-${1000 + i}`,
+          name: group,
+          sku: `${group}-${i}`,
+          slug: `${group}-${i}`,
+          currency: 'EUR',
+          price: i === 500 ? 1 : 9,
+          categoryId: category.id,
+          status: 'PUBLISHED' as const,
+        })),
+      });
+      expect(
+        await getProductList({ search: group, sortBy: 'price', limit: 1 }),
+      ).toMatchObject({
+        pagination: { total: 501 },
+        products: [{ id: `${group}-1500`, price: 1 }],
+      });
+      for (const id of [c.id, d.id])
+        expect(await getProductDetail(id)).toMatchObject({
+          inStock: false,
+          priceUnavailable: true,
+          price: null,
+        });
+    } finally {
+      mockCountry = '';
+    }
+    expect((await getProductDetail(a.id))?.price).toBe(10);
   });
 });

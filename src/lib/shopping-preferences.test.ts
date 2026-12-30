@@ -2,6 +2,7 @@ import {
   browserLanguage,
   chooseMarket,
   preferenceKeys,
+  resetPriceFilters,
 } from './shopping-preferences';
 const markets = [
   {
@@ -54,4 +55,13 @@ test('language recommendations respect q weights, publication and explicit exclu
   expect(browserLanguage('en-US;q=0.1,zh;q=0.8', ['en-US'])).toBe('en-US');
   expect(preferenceKeys('a').market).not.toBe(preferenceKeys('b').market);
   expect(preferenceKeys('a').locale).not.toBe(preferenceKeys(null).locale);
+});
+
+test('a language-only storage event never clears monetary filters', () => {
+  const search = '?minPrice=5&maxPrice=25&q=Quartz&page=2';
+  const list = { pathname: '/products', search };
+  expect(resetPriceFilters(list, 'US.USD', undefined)).toBe(search);
+  expect(resetPriceFilters(list, 'US.USD', 'USD')).toBe(search);
+  expect(resetPriceFilters(list, 'US.USD', 'EUR')).toBe('?q=Quartz');
+  expect(resetPriceFilters({ pathname: '/orders', search }, 'US.USD', 'EUR')).toBe(search);
 });

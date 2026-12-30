@@ -12,14 +12,14 @@ type Row = {
     id: string;
     name: string;
     price: number;
-    images: { url: string }[];
+    images?: { url: string }[];
   };
 };
 
 export function WishlistSync() {
   const { data, status } = useSession();
   const owner = status === 'authenticated' && data?.user?.id;
-  const { locale } = useStaticTranslations('account');
+  const { locale, preferences } = useStaticTranslations('account');
   useEffect(() => {
     useWishlistStore.getState().clearWishlist();
     if (!owner) return;
@@ -39,7 +39,7 @@ export function WishlistSync() {
           productId: product.id,
           name: product.name,
           price: Number(product.price),
-          image: product.images[0]?.url || '',
+          image: product.images?.[0]?.url || '',
           addedAt: new Date(createdAt),
         })),
       });
@@ -48,6 +48,6 @@ export function WishlistSync() {
       /* Never restore another account's cache on failure. */
     });
     return () => controller.abort();
-  }, [owner, locale]);
+  }, [owner, locale, preferences?.previous]);
   return null;
 }

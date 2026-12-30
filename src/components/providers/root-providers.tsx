@@ -5,7 +5,7 @@
 
 'use client';
 
-import type { ShoppingPreferences } from '@/lib/shopping-preferences';
+import { resetPriceFilters, type ShoppingPreferences } from '@/lib/shopping-preferences';
 import { useSession } from 'next-auth/react';
 import React from 'react';
 import { StorefrontContext, type Locale } from '@/hooks/use-i18n';
@@ -27,7 +27,7 @@ interface RootProvidersProps {
   dictionaries: Record<string, TranslationDictionary>;
 }
 
-function PreferenceSync({ owner }: { owner: string | null }) {
+function PreferenceSync({ owner, previous }: Pick<ShoppingPreferences, 'owner' | 'previous'>) {
   const { data, status } = useSession();
   const sessionOwner = data?.user?.id ?? null;
   const router = useRouter();
@@ -36,11 +36,17 @@ function PreferenceSync({ owner }: { owner: string | null }) {
   }, [status, sessionOwner, owner, router]);
   React.useEffect(() => {
     const refresh = (event: StorageEvent) => {
-      if (event.key === 'shopping:changed') router.refresh();
+      if (event.key !== 'shopping:changed') return;
+      const { pathname, search, hash } = window.location;
+      let currency;
+      try { currency = JSON.parse(event.newValue ?? 'null')?.currency; } catch { /* Older tabs broadcast only a timestamp. */ }
+      const next = resetPriceFilters(window.location, previous, currency);
+      if (search !== next) window.location.replace(pathname + next + hash);
+      else router.refresh();
     };
     window.addEventListener('storage', refresh);
     return () => window.removeEventListener('storage', refresh);
-  }, [router]);
+  }, [router, previous]);
   return null;
 }
 
@@ -79,7 +85,7 @@ export function RootProviders({
   return (
     <StorefrontContext.Provider value={{ locale, dictionaries, available, preferences }}>
       <AuthProvider authEnabled={authEnabled}>
-        {preferences && <PreferenceSync owner={preferences.owner} />}
+        {preferences && <PreferenceSync owner={preferences.owner} previous={preferences.previous} />}
         {children}
         <Toaster position="top-right" offset={56} gap={8} visibleToasts={4} richColors closeButton />
         {/* 购物车数据同步 */}

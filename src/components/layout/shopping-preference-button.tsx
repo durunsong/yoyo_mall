@@ -5,7 +5,10 @@ import { useSession } from 'next-auth/react';
 import { useRouter } from 'next/navigation';
 import { useI18n } from '@/hooks/use-i18n';
 import { switchTarget, type Locale } from '@/lib/i18n/locale';
-import type { ShoppingPreferences } from '@/lib/shopping-preferences';
+import {
+  resetPriceFilters,
+  type ShoppingPreferences,
+} from '@/lib/shopping-preferences';
 import { useCartStore } from '@/store/cart-store';
 import { Button } from '@/components/ui/button';
 import {
@@ -56,6 +59,7 @@ function PreferenceDialog({
     : 'Review your cart before changing prices.';
   const router = useRouter();
   const [open, setOpen] = useState(false);
+  const [filters, setFilters] = useState(false);
   const [country, setCountry] = useState(current.country);
   const [currency, setCurrency] = useState(current.currency);
   const [language, setLanguage] = useState(locale);
@@ -67,6 +71,10 @@ function PreferenceDialog({
   function toggle(next: boolean) {
     if (request.current) return;
     if (next) {
+      setFilters(
+        resetPriceFilters(window.location, '', current.currency) !==
+          window.location.search,
+      );
       setCountry(current.country);
       setCurrency(current.currency);
       setLanguage(locale);
@@ -116,13 +124,20 @@ function PreferenceDialog({
       }
       setOpen(false);
       try {
-        localStorage.setItem('shopping:changed', String(Date.now()));
+        localStorage.setItem(
+          'shopping:changed',
+          JSON.stringify({ currency, at: Date.now() }),
+        );
         if (!current.owner) localStorage.setItem('locale', language);
       } catch {
         /* Cookies remain authoritative. */
       }
       const { pathname, search, hash } = window.location;
-      const target = switchTarget(pathname, search, language);
+      const target = switchTarget(
+        pathname,
+        resetPriceFilters(window.location, current.previous, currency),
+        language,
+      );
       if (target !== pathname + search) window.location.assign(target + hash);
       else router.refresh();
     } catch {
@@ -240,6 +255,13 @@ function PreferenceDialog({
         {error && (
           <p role="alert" className="text-destructive">
             {error}
+          </p>
+        )}
+        {filters && current.previous.split('.')[1] !== currency && (
+          <p role="status" className="text-sm">
+            {zh
+              ? '切换币种将清除价格区间，其他筛选条件将保留。'
+              : 'Price filters will be cleared when changing currency. Other filters will be kept.'}
           </p>
         )}
         <DialogFooter>

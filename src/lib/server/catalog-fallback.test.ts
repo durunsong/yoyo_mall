@@ -1,3 +1,4 @@
+jest.mock('./shopping-preferences', () => ({ storedMarket: async () => '' }));
 jest.mock('@/lib/prisma', () => ({
   prisma: {
     $queryRaw: jest.fn().mockResolvedValue([]),

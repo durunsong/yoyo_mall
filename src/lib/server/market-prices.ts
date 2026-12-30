@@ -125,6 +125,7 @@ export async function priceBooks(
   market: Market | null,
   currency: string,
   products: Item[],
+  convert = createConverter(db),
 ) {
   const active = market && eligibleCurrency(market, currency);
   const rules = active
@@ -137,7 +138,6 @@ export async function priceBooks(
       })
     : [];
   const byUnit = new Map(rules.map(row => [row.unit, row]));
-  const convert = createConverter(db);
   const books = new Map<string, Record<string, UnitQuote>>();
   for (const product of products) {
     const reason = !active
@@ -159,18 +159,4 @@ export async function priceBooks(
     books.set(product.id, book);
   }
   return { books, byUnit };
-}
-
-export async function requestPrices(
-  db: Prisma.TransactionClient,
-  params: URLSearchParams,
-  products: Item[],
-) {
-  if (!params.has('marketId') && !params.has('currency')) return;
-  const market = await db.marketConfig.findUnique({
-    where: { id: params.get('marketId') ?? '' },
-    include: { shippingZones: true },
-  });
-  return (await priceBooks(db, market, params.get('currency') ?? '', products))
-    .books;
 }

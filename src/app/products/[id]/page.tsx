@@ -70,9 +70,9 @@ export default async function ProductDetailPage({
     sku: product.sku,
     description: product.shortDesc || product.description || undefined,
     image: product.images.map(image => new URL(image.url, siteOrigin()).href),
-    offers: product.requiresVariant
+    offers: product.price === null ? undefined : product.requiresVariant
       ? product.variants.map(offer)
-      : offer(product),
+      : offer({ sku: product.sku, price: product.price, inStock: product.inStock }),
   };
   return (
     <>
@@ -83,6 +83,7 @@ export default async function ProductDetailPage({
         }}
       />
       <ProductDetailClient
+        key={`${id}:${product.marketKey}:${product.priceVersion}`}
         product={product}
         relatedProducts={relatedProducts}
         settings={settings}
