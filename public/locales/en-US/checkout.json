@@ -1,4 +1,16 @@
 {
+  "lane": {
+    "base": "Base",
+    "weight": "Weight fee",
+    "fuel": "Fuel",
+    "waived": "Shipping waived",
+    "days": "days",
+    "postal": "Enter the postal code.",
+    "missing": "Item weight is missing.",
+    "restricted": "Restricted category for this destination.",
+    "heavy": "Shipment exceeds the weight limit.",
+    "none": "No eligible service in this currency."
+  },
   "result": {
     "processing": "Checking payment status",
     "missing": "Order unavailable",

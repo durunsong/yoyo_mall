@@ -1,4 +1,16 @@
 {
+  "lane": {
+    "base": "基础费",
+    "weight": "重量费",
+    "fuel": "燃油费",
+    "waived": "已免运费",
+    "days": "天",
+    "postal": "请填写邮编。",
+    "missing": "商品缺少必要重量。",
+    "restricted": "该目的地限制此品类。",
+    "heavy": "已超过线路限重。",
+    "none": "当前币种无可用线路。"
+  },
   "result": {
     "processing": "正在查询付款状态",
     "missing": "无法查看该订单",

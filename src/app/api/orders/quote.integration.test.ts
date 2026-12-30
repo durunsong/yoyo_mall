@@ -94,6 +94,77 @@ integration('order review with disposable PostgreSQL', () => {
     };
     return { key, body, send, untouched, line, product };
   }
+  it('checks the selected lane before confirmation and preserves the paid components after changes', async () => {
+    const { key, body, send, product, untouched } = await fixture();
+    const zone = await prisma.shippingZone.update({
+      where: { code: key },
+      data: {
+        feeCurrency: 'USD',
+        laneRevision: 1,
+        perKgFee: 5,
+        fuelSurcharge: 2,
+        postalRequired: true,
+        freeShippingThreshold: 101,
+      },
+    });
+    await prisma.marketConfig.update({
+      where: { id: zone.marketId! },
+      data: { requiresPostalCode: false },
+    });
+    expect(
+      await send({
+        shippingAddress: { ...body.shippingAddress, postalCode: '' },
+      }),
+    ).toMatchObject({ error: 'INVALID_SHIPPING', field: 'postalCode' });
+    const first = (await send()).quote;
+    expect(first).toMatchObject({
+      shipping: 7,
+      lane: { base: 4, byWeight: 1, fuel: 2, waived: false, revision: 1 },
+    });
+    await prisma.shippingZone.update({
+      where: { code: key },
+      data: { restrictedCategories: [product.categoryId] },
+    });
+    expect(await send({ quoteId: first.id })).toMatchObject({
+      error: 'INVALID_SHIPPING',
+      reason: 'RESTRICTED',
+    });
+    await prisma.shippingZone.update({
+      where: { code: key },
+      data: {
+        restrictedCategories: [],
+        laneRevision: 2,
+        freeShippingThreshold: 100,
+      },
+    });
+    await prisma.product.update({
+      where: { id: product.id },
+      data: { weight: null },
+    });
+    expect(await send()).toMatchObject({
+      error: 'INVALID_SHIPPING',
+      reason: 'WEIGHT_REQUIRED',
+    });
+    await untouched();
+    await prisma.product.update({
+      where: { id: product.id },
+      data: { weight: 0.1 },
+    });
+    const changed = await send({ quoteId: first.id });
+    expect(changed).toMatchObject({
+      error: 'QUOTE_CHANGED',
+      quote: { shipping: 0, lane: { waived: true, revision: 2 } },
+    });
+    const order = await send({ quoteId: changed.quote.id });
+    await prisma.shippingZone.update({
+      where: { code: key },
+      data: { enabled: false, baseFee: 88 },
+    });
+    expect(
+      (await prisma.order.findUniqueOrThrow({ where: { id: order.data.id } }))
+        .laneSnapshot,
+    ).toMatchObject({ code: key, base: 4, waived: true, revision: 2 });
+  });
   it('reconfirms equal amounts after a currency or rate revision and freezes one reviewed purchase', async () => {
     const { key, product, send, untouched, line } = await fixture();
     const market = await prisma.marketConfig.update({

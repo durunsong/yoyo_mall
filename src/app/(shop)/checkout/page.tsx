@@ -32,7 +32,7 @@ import { Separator } from '@/components/ui/separator';
 import { useI18n, useStaticTranslations } from '@/hooks/use-i18n';
 import type { CartItem } from '@/types';
 
-import { QuoteBreakdown } from '@/components/cart/delivery-estimate';
+import { QuoteBreakdown,laneMessage,type Totals } from '@/components/cart/delivery-estimate';
 import { CartStatus } from '@/components/cart/cart-sync';
 import { verifyCheckoutCart, withCartLock } from '@/lib/cart/sync';
 import { useCartStore } from '@/store/cart-store';
@@ -51,7 +51,7 @@ type PendingOrderItem = Pick<CartItem, 'id' | 'productId' | 'quantity'> & {
   variant?: { attributes?: CartItem['attributes'] } | null;
 };
 
-type Quote = ReturnType<typeof calculateCheckoutTotals> & {
+type Quote = Totals & {
   currency: string; delivery: string; id: string; expiresAt: string;
   prices: { unitPrice: number }[];
 };
@@ -313,7 +313,7 @@ function Checkout({ resumeOrderId }: { resumeOrderId: string | null }) {
           if (orderData.error?.includes('COUPON')) return toast.error(t('quote.invalid'));
           if (orderData.error === 'CART_CHANGED') return toast.error(t('toast.cartChanged'));
           if (orderData.error === 'INVALID_CURRENCY') return toast.error(t('currencyMismatch'));
-          if (orderData.error === 'INVALID_SHIPPING') return reportInvalid(orderData.field || 'country');
+          if (orderData.error === 'INVALID_SHIPPING') {if(orderData.reason)toast.error(laneMessage(orderData.reason,t));return reportInvalid(orderData.field || 'country');}
           throw new Error(t('toast.orderFailed'));
         }
 

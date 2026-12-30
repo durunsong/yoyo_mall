@@ -69,6 +69,7 @@ export async function priceBasket(
   items: Lines,
   code?: string,
   requested?: string,
+  postalCode?: string,
 ) {
   const currency = requested ?? marketOptions(market).preferred;
   if (!eligibleCurrency(market, currency)) throw new PricingError('INVALID_CURRENCY');
@@ -92,11 +93,12 @@ export async function priceBasket(
   let value = new Prisma.Decimal(0);
   let weight = new Prisma.Decimal(0);
   let missingWeight = false;
+  let zeroWeight=false;
   const lines = items.map(item => {
     const product = products.find(p => p.id === item.productId);
     if (!product) throw new StockUnavailable('PRODUCT_NOT_AVAILABLE');
     if (restricted(market, product))
-      throw new InvalidShipping('country');
+      throw new InvalidShipping('country','RESTRICTED');
     if (!item.variantId && product._count.variants) throw new PricingError('VARIANT_REQUIRED');
     const variant = product.variants.find(v => v.id === item.variantId);
     if (item.variantId && !variant) throw new PricingError('VARIANT_NOT_FOUND');
@@ -114,6 +116,7 @@ export async function priceBasket(
     const totalPrice = price.mul(item.quantity);
     value = value.add(totalPrice);
     const unitWeight = variant?.weight ?? product.weight;
+    if(unitWeight?.isZero()) zeroWeight=true;
     if (!unitWeight || unitWeight.lt(0)) missingWeight = true;
     else weight = weight.add(unitWeight.mul(item.quantity));
     return {
@@ -156,12 +159,9 @@ export async function priceBasket(
     throw new PricingError('ORDER_BELOW_MINIMUM');
   const zone = selectShippingZone({
     shippingZones: market.shippingZones.filter(zone => eligibleZone(market, zone, currency)),
-  }, weight.toNumber());
-  if (
-    !pricedZone(zone) ||
-    (missingWeight && (zone.maxWeight || zone.perKgFee?.gt(0)))
-  )
-    throw new InvalidShipping('country');
+  }, weight, missingWeight,zeroWeight,new Set(products.map(p=>p.categoryId)),postalCode);
+  if (!pricedZone(zone)) throw new InvalidShipping('country','NO_LANE');
+  if(zone.feeCurrency && market.requiresPostalCode && !postalCode?.trim()) throw new InvalidShipping('postalCode','POSTAL_REQUIRED');
   const component = (amount: Prisma.Decimal) =>
     currency === 'JPY'
       ? amount.toNumber()
@@ -199,7 +199,12 @@ export async function priceBasket(
   const totals = calculateCheckoutTotals(amounts);
   if (!isCheckoutAmount(totals.total, currency))
     throw new PricingError('INVALID_AMOUNT');
-  const reviewed = { ...totals, currency, delivery: zone.name };
+  const lane = { id:zone.id,code:zone.code,name:zone.name,revision:zone.laneRevision,currency,
+    base:zone.baseFee.toNumber(),byWeight:component(weight.mul(zone.perKgFee??0)),fuel:zone.fuelSurcharge?.toNumber()??0,
+    waived:!!zone.freeShippingThreshold?.gt(0) && value.gte(zone.freeShippingThreshold),
+    weight:missingWeight?null:weight.toFixed(),perKg:zone.perKgFee?.toFixed()??null,threshold:zone.freeShippingThreshold?.toFixed()??null,
+    deliveryMinDays:zone.deliveryMinDays,deliveryMaxDays:zone.deliveryMaxDays,carrierCodes:zone.carrierCodes };
+  const reviewed = { ...totals, currency, delivery: zone.name,lane };
   return {
     lines: lines.map(line => ({
       ...line,

@@ -4,6 +4,7 @@
  */
 
 'use client';
+import { ShippingLanes } from './shipping-lanes';
 
 import { ExchangeRates } from './exchange-rates';
 import { SearchPrompts } from './search-prompts';
@@ -934,6 +935,7 @@ export default function SettingsPage() {
                   </Button>
                 </div>
                 <SalesMarkets />
+                <ShippingLanes />
                 <ExchangeRates />
               </CardContent>
             </Card>

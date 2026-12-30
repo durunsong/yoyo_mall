@@ -338,7 +338,7 @@ export async function POST(request: NextRequest) {
           throw new PricingError('BILLING_ADDRESS_NOT_FOUND');
         }
         const sourceCart = await checkCart(tx, userId, data.items);
-        const basket = await priceBasket(tx, market, data.items, data.couponCode, data.currency);
+        const basket = await priceBasket(tx, market, data.items, data.couponCode, data.currency,data.shippingAddress.postalCode);
         const quote = await reviewQuote(tx, userId, data, market, basket);
         if (quote) return { quote };
         // Pricing, restrictions and quote identity must depend on facts, not translations.
@@ -371,6 +371,7 @@ export async function POST(request: NextRequest) {
             notes: data.notes,
             marketId: market.id,
             shippingZoneId: basket.zone.id,
+            laneSnapshot:basket.totals.lane,
           },
         });
 
@@ -416,7 +417,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ success: false, error: code }, { status: ['CART_CHANGED', 'COUPON_PAUSED', 'COUPON_LIMIT_REACHED'].includes(code) ? 409 : 400 });
     }
     if (error instanceof InvalidShipping) {
-      return NextResponse.json({ success: false, error: error.message, field: error.field }, { status: 400 });
+      return NextResponse.json({ success: false, error: error.message, field: error.field,reason:error.reason }, { status: 400 });
     }
     if (error instanceof z.ZodError && error.issues[0]?.path[0] === 'shippingAddress') {
       return NextResponse.json({ success: false, error: 'INVALID_SHIPPING', field: error.issues[0].path[1] }, { status: 400 });

@@ -326,6 +326,10 @@ model MarketConfig {
 }
 
 model ShippingZone {
+  feeCurrency           String?
+  postalRequired        Boolean  @default(false)
+  restrictedCategories  String[] @default([])
+  laneRevision          Int      @default(0)
   id                    String   @id @default(cuid())
   code                  String   @unique
   name                  String
@@ -610,6 +614,7 @@ model Inventory {
 
 // 订单模型
 model Order {
+  laneSnapshot      Json?
   transactionLocale String?
   actions OrderAction[]
   cancelAfter DateTime?

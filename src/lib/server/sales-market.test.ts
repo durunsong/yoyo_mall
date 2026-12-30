@@ -56,3 +56,19 @@ test('zero fees can be shared; unsupported precision and nonzero foreign fees ca
     false,
   );
 });
+
+test('a lane explicitly priced in EUR supports EUR without relabelling it to USD', () => {
+  const eu = {
+    ...market,
+    allowedCurrencies: ['USD', 'EUR'],
+    shippingZones: [
+      {
+        ...market.shippingZones[0],
+        feeCurrency: 'EUR',
+        baseFee: new Prisma.Decimal('3.25'),
+      },
+    ],
+  };
+  expect(eligibleCurrency(eu, 'EUR')).toBe(true);
+  expect(eligibleCurrency(eu, 'USD')).toBe(false);
+});

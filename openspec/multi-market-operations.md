@@ -73,7 +73,7 @@
 
 | 编号 | 子 Issue | Change ID | 直接前置 | 接续 | PR |
 | --- | --- | --- | --- | --- | --- |
-| F1 | [#89 配置国际配送区域与运费试算](https://github.com/durunsong/yoyo_mall/issues/89) | configure-shipping-lanes | B7、C1、A6 | 验收 · 规格 · 任务 | 待关联 |
+| F1 | [#89 配置国际配送区域与运费试算](https://github.com/durunsong/yoyo_mall/issues/89) | [configure-shipping-lanes](changes/configure-shipping-lanes/proposal.md) | B7、C1、A6 | [验收](changes/configure-shipping-lanes/design.md) · [规格](changes/configure-shipping-lanes/specs/market-shipping-rates/spec.md) · [任务](changes/configure-shipping-lanes/tasks.md) | 待关联 |
 | F2 | [#90 核验税费关税保险与到手价](https://github.com/durunsong/yoyo_mall/issues/90) | validate-landed-cost-policies | F1 | 验收 · 规格 · 任务 | 待关联 |
 | F3 | [#91 让跨境包裹进度可追踪](https://github.com/durunsong/yoyo_mall/issues/91) | track-cross-border-shipments | F1、A7 | 验收 · 规格 · 任务 | 待关联 |
 | F4 | [#92 跟踪退换申请与原币退款](https://github.com/durunsong/yoyo_mall/issues/92) | manage-cross-border-returns | F3、F2、C7 | 验收 · 规格 · 任务 | 待关联 |

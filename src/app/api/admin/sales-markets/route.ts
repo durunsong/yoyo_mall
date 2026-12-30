@@ -1,3 +1,4 @@
+import { invalidateShipping } from '@/lib/server/store-service';
 import { tracked } from '@/lib/server/audit-route';
 import { audit } from '@/lib/server/admin-audit';
 import { Prisma } from '@prisma/client';
@@ -195,8 +196,9 @@ async function handlePUT(request: Request) {
             fail('INVALID_ZONE');
           await db.shippingZone.update({
             where: { id: input.zoneId, marketId: market.id },
-            data: { enabled: input.enabled },
+            data: { enabled: input.enabled, laneRevision: { increment: 1 } },
           });
+          await invalidateShipping(db);
         } else {
           const saved = options.safeParse(market.salesDraft);
           if (!saved.success || !ready(market, saved.data, await languages(db)))

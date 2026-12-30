@@ -80,12 +80,19 @@ export function eligibleZone(
   return (
     zone.enabled &&
     pricedZone(zone) &&
-    usable(market, currency, [
-      zone.baseFee,
-      zone.fuelSurcharge,
-      zone.freeShippingThreshold,
-    ]) &&
-    (currency === market.currency.toUpperCase() || !zone.perKgFee?.gt(0))
+    (zone.feeCurrency
+      ? zone.feeCurrency === currency
+      : currency === market.currency.toUpperCase() || !zone.perKgFee?.gt(0)) &&
+    usable(
+      zone.feeCurrency ? { ...market, currency: zone.feeCurrency } : market,
+      currency,
+      [
+        zone.baseFee,
+        zone.feeCurrency ? zone.perKgFee : null,
+        zone.fuelSurcharge,
+        zone.freeShippingThreshold,
+      ],
+    )
   );
 }
 

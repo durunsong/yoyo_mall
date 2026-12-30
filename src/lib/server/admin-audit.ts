@@ -53,6 +53,7 @@ const resources = [
   'settings',
   'exchange-rates',
   'market-prices',
+  'shipping-lanes',
   'sales-markets',
   'home-config',
   'store-pages',
@@ -119,6 +120,7 @@ export async function rejected(
         'home-release',
         'export',
         'market-prices',
+        'shipping-lanes',
         'sales-markets',
         'store-pages',
       ].includes(action) &&
