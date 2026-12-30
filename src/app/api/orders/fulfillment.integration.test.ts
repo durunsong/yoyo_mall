@@ -139,6 +139,67 @@ suite('fulfillment actions', () => {
     });
     expect((await cancelled.send(cancelled.ship)).status).toBe(409);
   });
+  it('shows the owner a two-unit line, accepts one claim once and prevents other buyers or excess quantities', async () => {
+    const { order, params } = await seed();
+    await prisma.order.update({
+      where: { id: order.id },
+      data: { status: 'DELIVERED' },
+    });
+    const item = await prisma.orderItem.create({
+      data: {
+        orderId: order.id,
+        quantity: 2,
+        unitPrice: 5,
+        totalPrice: 10,
+        productSnapshot: { name: 'A' },
+      },
+    });
+    (auth as jest.Mock).mockResolvedValue({ user: { id: order.userId } });
+    const read = async () =>
+      (
+        await (
+          await detail(new NextRequest('http://localhost/api'), { params })
+        ).json()
+      ).data;
+    expect(await read()).toMatchObject({ returns: [] });
+    const { POST } = await import('./[id]/returns/route');
+    const data = {
+      id: randomUUID(),
+      itemId: item.id,
+      quantity: 1,
+      kind: 'RETURN',
+      reason: 'damaged',
+      locale: 'en-US',
+      revision: 2,
+    };
+    const submit = (extra = {}) =>
+      POST(
+        new NextRequest('http://localhost/api', {
+          method: 'POST',
+          body: JSON.stringify({ ...data, ...extra }),
+        }),
+        { params },
+      );
+    expect((await submit()).status).toBe(409);
+    await prisma.serviceRelease.create({
+      data: {
+        locale: 'en-US',
+        slug: 'returns',
+        scope: 'store',
+        revision: 3,
+        approved: ['approved conditions', 'approved steps'],
+        publishedVersion: 2,
+        source: 'review',
+      },
+    });
+    expect((await Promise.all([submit(), submit()])).every(r => r.ok)).toBe(
+      true,
+    );
+    expect((await submit({ id: randomUUID(), quantity: 2 })).status).toBe(409);
+    expect((await read()).returns).toHaveLength(1);
+    (auth as jest.Mock).mockResolvedValue({ user: { id: 'another' } });
+    expect((await submit()).status).toBe(404);
+  });
   it('rejects direct status changes on both paths and accepts note-only writes', async () => {
     const a = await seed();
     for (const h of [admin, general]) {

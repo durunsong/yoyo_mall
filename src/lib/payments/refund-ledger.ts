@@ -12,6 +12,7 @@ import { recordPaymentReview } from './apply-stripe-transition';
 export class RefundConflict extends Error {}
 type Input = {
   operationId: string;
+  returnId?: string;
   amount?: number;
   reason: 'duplicate' | 'fraudulent' | 'requested_by_customer';
 };
@@ -35,6 +36,7 @@ export function refundSummary(payment: Ledger) {
     if (row.state === 'PENDING') inFlight += amount;
     return {
       id: row.id,
+      returnId: row.returnId ?? undefined,
       state: row.state,
       amount,
       fullBalance: row.fullBalance,
@@ -94,6 +96,7 @@ async function reserve(orderId: string, userId: string, input: Input) {
     if (existing) {
       if (
         existing.paymentId !== payment.id ||
+        existing.returnId !== (input.returnId ?? null) ||
         existing.reason !== input.reason ||
         existing.fullBalance !== (input.amount === undefined) ||
         (input.amount !== undefined &&
@@ -117,6 +120,13 @@ async function reserve(orderId: string, userId: string, input: Input) {
     )
       throw new RefundConflict();
     const { refundedAmount, inFlight } = refundSummary(payment);
+    if (payment.refunds.some(r => r.returnId && r.state === 'PENDING')) throw new RefundConflict();
+    if (input.returnId) {
+      const claim = await tx.orderReturn.findFirst({
+        where: { id: input.returnId, item: { orderId }, kind: 'RETURN', stage: { in: ['RECEIVED', 'DISPOSED'] } },
+      });
+      if (!claim || inFlight || input.reason !== 'requested_by_customer') throw new RefundConflict();
+    }
     const amountMinor = getRefundMinorUnits(
       input.amount,
       Number(payment.receivedMinor),
@@ -127,6 +137,7 @@ async function reserve(orderId: string, userId: string, input: Input) {
     const operation = await tx.refundOperation.create({
       data: {
         id: input.operationId,
+        returnId: input.returnId,
         paymentId: payment.id,
         currency,
         reason: input.reason,

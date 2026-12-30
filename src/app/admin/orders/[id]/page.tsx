@@ -4,6 +4,7 @@
  */
 
 'use client';
+import { OrderReturns, type ReturnView } from '@/components/order-returns';
 
 import { Fulfillment, type ShipmentView } from './fulfillment';
 import { RefundForm } from './refund-form';
@@ -56,6 +57,7 @@ type OrderStatus =
 
 // 订单接口
 interface Order {
+  returns?: ReturnView[];
   shipments: ShipmentView[];
   actions: { id:string; operator:string; result:string; reason:string; createdAt:string }[];
   currency: string;
@@ -287,6 +289,7 @@ export default function OrderDetailPage({
           </div>
         </div>
 
+        <OrderReturns admin order={order} refresh={fetchOrderDetail}/>
         <Fulfillment order={order} refresh={fetchOrderDetail} />
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
           {/* 左侧主要内容 */}
@@ -502,7 +505,7 @@ export default function OrderDetailPage({
                     </div>
                   )}
                   {['COMPLETED','REFUNDED'].includes(order.payment.status) && order.payment.refund && (
-                    <RefundForm key={order.id} orderId={order.id} summary={order.payment.refund} refresh={fetchOrderDetail} />
+                    <RefundForm claims={order.returns} key={order.id} orderId={order.id} summary={order.payment.refund} refresh={fetchOrderDetail} />
                   )}
                   <div>
                     <div className="text-sm text-gray-600">支付时间</div>

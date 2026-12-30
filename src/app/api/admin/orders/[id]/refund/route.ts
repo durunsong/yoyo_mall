@@ -7,6 +7,7 @@ import { InvalidPaymentAmount } from '@/lib/payments/stripe-transition';
 const schema = z
   .object({
     operationId: z.string().uuid(),
+    returnId: z.string().uuid().optional(),
     amount: z.number().positive().optional(),
     reason: z
       .enum(['duplicate', 'fraudulent', 'requested_by_customer'])

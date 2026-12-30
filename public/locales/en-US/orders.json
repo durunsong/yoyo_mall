@@ -46,6 +46,28 @@
     "reviewProduct": "Review Product",
     "cancelOrder": "Cancel Order"
   },
+  "returns": {
+    "title": "Returns and exchanges",
+    "policy": "Reviewed policy",
+    "manual": "Contact support to check eligibility",
+    "kind": "Request type",
+    "RETURN": "Return",
+    "EXCHANGE": "Exchange",
+    "quantity": "Quantity",
+    "reason": "Reason",
+    "apply": "Submit request",
+    "conflict": "Check the policy and remaining quantity. Refresh before retrying.",
+    "unknown": "Result unknown. Check the original request.",
+    "retry": "Retry same request",
+    "REQUESTED": "Under review",
+    "APPROVED": "Approved",
+    "REJECTED": "Declined",
+    "RECEIVED": "Return received",
+    "DISPOSED": "Disposition recorded",
+    "PENDING": "Refund pending",
+    "FAILED": "Refund failed",
+    "SUCCEEDED": "Refunded"
+  },
   "detail": {
     "noTracking": "Tracking number unavailable",
     "contactOrder": "Contact support about order",

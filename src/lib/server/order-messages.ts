@@ -41,6 +41,7 @@ export async function recordMessage(
     paid: 'PAYMENT_SUCCESS',
     shipped: 'ORDER_SHIPPED',
     progress: 'ORDER_SHIPPED',
+    aftercare: 'CUSTOM_MESSAGE',
     refund: 'ORDER_REFUNDED',
   } as const;
   const id = `${event.kind}:${event.id}`;

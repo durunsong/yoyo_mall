@@ -1,3 +1,4 @@
+import { orderReturns, returnPolicies } from '@/lib/server/order-returns';
 import { tracked } from '@/lib/server/audit-route';
 import { updateOrder } from '@/lib/server/fulfillment';
 import { historicalItem } from '@/lib/server/order-item';
@@ -95,6 +96,8 @@ export async function GET(
     // 格式化订单数据
     const formattedOrder = {
       ...orderShipping(order),
+      returns: await orderReturns(id),
+      returnPolicies: order.status === 'DELIVERED' ? await returnPolicies(prisma) : [],
       items: order.items.map(historicalItem),
     };
 

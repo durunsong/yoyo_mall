@@ -1,4 +1,5 @@
 'use client';
+import type { ReturnView } from '@/components/order-returns';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { formatCurrency } from '@/lib/currency';
@@ -10,13 +11,20 @@ import {
 } from '@/lib/payments/stripe-transition';
 import { toast } from 'sonner';
 type Summary = ReturnType<typeof refundSummary>;
-type Request = { operationId: string; amount?: number; reason?: string };
+type Request = {
+  returnId?: string;
+  operationId: string;
+  amount?: number;
+  reason?: string;
+};
 export function RefundForm({
   orderId,
+  claims = [],
   summary,
   refresh,
 }: {
   orderId: string;
+  claims?: ReturnView[];
   summary: Summary;
   refresh: () => Promise<void>;
 }) {
@@ -85,6 +93,7 @@ export function RefundForm({
               onClick={() =>
                 submit({
                   operationId: row.id,
+                  returnId: row.returnId,
                   amount: row.fullBalance
                     ? undefined
                     : fromStripeMinorUnits(row.amount, currency),
@@ -100,7 +109,10 @@ export function RefundForm({
       {available > 0 &&
         (request ? (
           <div className="space-y-2 break-all">
-            <p>操作编号 {request.operationId}</p>
+            <p>
+              操作编号 {request.operationId} ·{' '}
+              {request.returnId ?? '独立订单退款'}
+            </p>
             <Button disabled={busy} onClick={() => submit(request)}>
               {uncertain
                 ? '同号重试'
@@ -133,9 +145,37 @@ export function RefundForm({
                 return;
               }
               setError('');
-              setRequest({ amount, operationId: crypto.randomUUID() });
+              setRequest({
+                amount,
+                operationId: crypto.randomUUID(),
+                returnId:
+                  String(new FormData(e.currentTarget).get('returnId') ?? '') ||
+                  undefined,
+              });
             }}
           >
+            {claims.length > 0 && (
+              <label>
+                关联退货（仅已收退件）
+                <select
+                  name="returnId"
+                  className="block w-full rounded border p-2"
+                >
+                  <option value="">独立订单退款</option>
+                  {claims
+                    .filter(
+                      c =>
+                        c.kind === 'RETURN' &&
+                        ['RECEIVED', 'DISPOSED'].includes(c.stage),
+                    )
+                    .map(c => (
+                      <option key={c.id} value={c.id}>
+                        {c.id} × {c.quantity}
+                      </option>
+                    ))}
+                </select>
+              </label>
+            )}
             <label>
               退款金额 {currency}
               <input

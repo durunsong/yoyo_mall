@@ -1,4 +1,5 @@
 'use client';
+import { OrderReturns, type ReturnView, type Policy } from '@/components/order-returns';
 import { ShipmentProgress } from '@/components/shipment-progress';
 import type { ProgressEvent } from '@/lib/shipment-tracking';
 import { LaneDetails, PolicyDetails, type Totals } from '@/components/cart/delivery-estimate';
@@ -22,6 +23,8 @@ import { useStaticTranslations } from '@/hooks/use-i18n';
 import { normalizeMoney } from '@/lib/money';
 
 type OrderDetail = {
+  returns?: ReturnView[];
+  returnPolicies?: Policy[];
   id: string;
   orderNumber: string;
   status: string;
@@ -206,6 +209,7 @@ export default function OrderDetailPage() {
             </CardContent>
           </Card>
 
+          <OrderReturns order={order} refresh={loadOrder}/>
           {order.shippingAddressSource === 'missing' && <p>{t('detail.missing')}</p>}
           {address && (
             <Card>

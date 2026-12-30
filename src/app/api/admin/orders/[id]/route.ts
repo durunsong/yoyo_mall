@@ -1,3 +1,4 @@
+import { orderReturns } from '@/lib/server/order-returns';
 import { tracked } from '@/lib/server/audit-route';
 import { historicalItem } from '@/lib/server/order-item';
 import { updateOrder } from '@/lib/server/fulfillment';
@@ -113,6 +114,7 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
 
     const formattedOrder = {
       ...orderShipping(order),
+      returns: await orderReturns(id,true),
       mail: await prisma.userNotification.findMany({
         where: {
           userId: order.userId,

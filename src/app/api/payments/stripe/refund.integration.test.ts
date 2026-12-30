@@ -94,6 +94,71 @@ suite('refund ledger via admin and webhook', () => {
       });
     return { pi, id, send, notify, read };
   }
+  it('ties each approved return refund to the original payment and resolves the first attempt before any balance', async () => {
+    const { read, pi, notify } = await seed();
+    const { order } = await read();
+    await prisma.order.update({
+      where: { id: order.id },
+      data: { status: 'DELIVERED' },
+    });
+    const item = await prisma.orderItem.create({
+      data: {
+        orderId: order.id,
+        quantity: 2,
+        unitPrice: 50,
+        totalPrice: 100,
+        productSnapshot: { name: 'A' },
+      },
+    });
+    const claim = await prisma.orderReturn.create({
+      data: {
+        id: randomUUID(),
+        itemId: item.id,
+        quantity: 1,
+        kind: 'EXCHANGE',
+        stage: 'RECEIVED',
+        reason: 'damage',
+        locale: 'en-US',
+        revision: 2,
+        policy: ['ok', 'review'],
+      },
+    });
+    const op = randomUUID();
+    const sendCase = (
+      amount?: number,
+      operationId = randomUUID(),
+      returnId = claim.id,
+    ) =>
+      refund(post({ amount, operationId, returnId }), {
+        params: Promise.resolve({ id: order.id }),
+      });
+    expect((await sendCase(20)).status).toBe(409);
+    await prisma.orderReturn.update({
+      where: { id: claim.id },
+      data: { kind: 'RETURN', stage: 'REJECTED' },
+    });
+    expect((await sendCase(20)).status).toBe(409);
+    await prisma.orderReturn.update({
+      where: { id: claim.id },
+      data: { stage: 'RECEIVED' },
+    });
+    create.mockRejectedValueOnce(new Error('timeout'));
+    expect((await sendCase(20, op)).status).toBe(202);
+    expect((await sendCase()).status).toBe(409);
+    expect((await sendCase(20, op)).status).toBe(202);
+    expect(create).toHaveBeenCalledTimes(1);
+    const receipt = result({ ...create.mock.calls[0][0], payment_intent: pi });
+    await notify(receipt);
+    await notify(receipt);
+    expect((await sendCase(20, op, randomUUID())).status).toBe(409);
+    expect((await sendCase()).status).toBe(200);
+    const paid = await read();
+    expect(paid.status).toBe('REFUNDED');
+    expect(paid.refunds.map(r => Number(r.amountMinor)).sort()).toEqual([
+      2000, 8000,
+    ]);
+    expect(paid.refunds.every(r => r.returnId === claim.id)).toBe(true);
+  });
   it('requires durable audit before contacting the provider, then reconciles once after a timeout', async () => {
     const { send, read, notify } = await seed();
     const orderId = (await read()).order.id;

@@ -678,7 +678,29 @@ enum ReservationStatus {
 }
 
 // 订单项
+model OrderReturn {
+  id String @id
+  itemId String
+  item OrderItem @relation(fields:[itemId],references:[id],onDelete:Restrict)
+  quantity Int
+  kind String
+  reason String
+  locale String
+  revision Int
+  policy String[]
+  stage String @default("REQUESTED")
+  review String?
+  tracking String?
+  disposition String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  refunds RefundOperation[]
+  @@index([itemId])
+  @@map("order_returns")
+}
+
 model OrderItem {
+  returns OrderReturn[]
   sourceCartItemId String?
   id              String   @id @default(cuid())
   orderId         String
@@ -736,6 +758,9 @@ enum RefundState {
 }
 
 model RefundOperation {
+  returnId String?
+  orderReturn OrderReturn? @relation(fields:[returnId],references:[id],onDelete:Restrict)
+  @@index([returnId])
   id               String      @id
   paymentId        String
   payment          Payment     @relation(fields: [paymentId], references: [id], onDelete: Restrict)
