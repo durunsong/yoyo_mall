@@ -1,5 +1,6 @@
 'use client';
 
+import { useI18n } from '@/hooks/use-i18n';
 import { useState, useEffect, useRef } from 'react';
 import {
   Search,
@@ -45,6 +46,9 @@ interface SearchResult {
  * - 点击外部关闭
  */
 export function AdminSearch() {
+  const { locale } = useI18n();
+  const zh = locale === 'zh-CN';
+  const [failed, setFailed] = useState(false);
   const router = useRouter();
   const [query, setQuery] = useState('');
   const [debouncedQuery] = useDebounce(query, 300);
@@ -71,41 +75,44 @@ export function AdminSearch() {
 
   // 执行搜索
   useEffect(() => {
+    if (!query.trim() || query !== debouncedQuery) return;
+    const controller = new AbortController();
     async function performSearch() {
-      if (!debouncedQuery.trim()) {
-        setResults([]);
-        setShowResults(false);
-        return;
-      }
-
-      setLoading(true);
       try {
         const response = await fetch(
-          `/api/admin/search?q=${encodeURIComponent(debouncedQuery)}`,
+          `/api/admin/search?q=${encodeURIComponent(debouncedQuery)}&locale=${locale}`,
+          { signal: controller.signal },
         );
         const data = await response.json();
 
+        if (controller.signal.aborted) return;
         if (data.success) {
+          setFailed(false);
           setResults(data.results || []);
           setShowResults(true);
           setSelectedIndex(-1);
         } else {
+          setFailed(true);
+          setShowResults(true);
           setResults([]);
         }
-      } catch (error) {
-        console.error('搜索失败:', error);
+      } catch {
+        if (controller.signal.aborted) return;
+        setFailed(true);
+        setShowResults(true);
         setResults([]);
       } finally {
-        setLoading(false);
+        if (!controller.signal.aborted) setLoading(false);
       }
     }
 
     performSearch();
-  }, [debouncedQuery]);
+    return () => controller.abort();
+  }, [query, debouncedQuery, locale]);
 
   // 键盘导航
   const handleKeyDown = (e: React.KeyboardEvent) => {
-    if (!showResults || results.length === 0) return;
+    if (!showResults || query !== debouncedQuery) return;
 
     switch (e.key) {
       case 'ArrowDown':
@@ -131,7 +138,9 @@ export function AdminSearch() {
 
   // 点击搜索结果
   const handleResultClick = (result: SearchResult) => {
-    router.push(result.url);
+    if (result.url.startsWith(window.location.pathname + '#'))
+      window.location.hash = result.url.split('#')[1];
+    else router.push(result.url);
     setShowResults(false);
     setQuery('');
   };
@@ -197,6 +206,7 @@ export function AdminSearch() {
 
   // 获取类型标签
   const getTypeLabel = (type: string) => {
+    if (!zh) return type;
     switch (type) {
       case 'product':
         return '商品';
@@ -232,16 +242,24 @@ export function AdminSearch() {
   };
 
   return (
-    <div ref={searchRef} className="w-full max-w-md">
+    <div ref={searchRef} className="relative w-full max-w-md">
       {/* 搜索输入框 */}
       <div className="relative">
         <Search className="absolute top-1/2 left-3 z-10 h-4 w-4 -translate-y-1/2 transform text-gray-400" />
         <Input
           clearable
           type="text"
-          placeholder="搜索商品、订单、用户..."
+          aria-label={zh ? '后台搜索' : 'Admin search'}
+          placeholder={zh ? '搜索商品、订单、用户...' : 'Search admin…'}
           value={query}
-          onChange={e => setQuery(e.target.value)}
+          onChange={e => {
+            setQuery(e.target.value);
+            setFailed(false);
+            setLoading(Boolean(e.target.value.trim()));
+            setResults([]);
+            setSelectedIndex(-1);
+            setShowResults(false);
+          }}
           onKeyDown={handleKeyDown}
           onFocus={() => query && setShowResults(true)}
           onClear={() => {
@@ -254,9 +272,13 @@ export function AdminSearch() {
       </div>
 
       {/* 搜索结果下拉框 */}
-      {showResults && (
+      {showResults && query === debouncedQuery && (
         <div className="absolute z-50 mt-2 max-h-[32rem] w-full overflow-y-auto rounded-lg border border-gray-200 bg-white shadow-xl">
-          {results.length > 0 ? (
+          {failed ? (
+            <p role="alert" className="p-4">
+              {zh ? '搜索不可用，请重新输入' : 'Unavailable. Search again.'}
+            </p>
+          ) : results.length > 0 ? (
             <div className="py-1">
               {results.map((result, index) => (
                 <button
@@ -303,9 +325,13 @@ export function AdminSearch() {
                 <QuerySkeleton className="px-0 py-3" />
               ) : (
                 <div>
-                  <p className="mb-1 text-gray-400">未找到相关结果</p>
+                  <p className="mb-1 text-gray-400">
+                    {zh ? '未找到相关结果' : 'No matches'}
+                  </p>
                   <p className="text-xs text-gray-400">
-                    试试搜索"商品"、"订单"或"系统设置"
+                    {zh
+                      ? '试试搜索商品、订单或系统设置'
+                      : 'Try products, orders or settings'}
                   </p>
                 </div>
               )}
@@ -315,9 +341,15 @@ export function AdminSearch() {
           {/* 搜索提示 */}
           {!loading && results.length > 0 && (
             <div className="flex items-center justify-between border-t border-gray-100 bg-gray-50 px-4 py-2 text-xs text-gray-400">
-              <span>找到 {results.length} 个结果</span>
+              <span>
+                {zh
+                  ? `找到 ${results.length} 个结果`
+                  : `${results.length} results`}
+              </span>
               <span className="hidden md:inline">
-                使用 ↑↓ 导航 · Enter 选择 · ESC 关闭
+                {zh
+                  ? '使用 ↑↓ 导航 · Enter 选择 · ESC 关闭'
+                  : '↑↓ Navigate · Enter Select · Esc Close'}
               </span>
             </div>
           )}

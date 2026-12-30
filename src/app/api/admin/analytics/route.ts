@@ -4,6 +4,8 @@
  */
 
 import { NextRequest, NextResponse } from 'next/server';
+import { queueWhere } from '@/lib/admin-navigation';
+import { isAdmin } from '@/lib/admin-access';
 import { commerceReport } from '@/lib/server/commerce-report';
 import { auth } from '@/lib/auth';
 import { prisma } from '@/lib/prisma';
@@ -28,7 +30,7 @@ export async function GET(request: NextRequest) {
     });
 
     // 检查是否有管理员权限（ADMIN 或 SUPER_ADMIN）
-    if (user?.role !== 'ADMIN' && user?.role !== 'SUPER_ADMIN') {
+    if (!isAdmin(user?.role)) {
       return NextResponse.json(
         { success: false, error: '需要管理员权限' },
         { status: 403 },
@@ -121,29 +123,10 @@ export async function GET(request: NextRequest) {
       // 总商品数
       prisma.product.count(),
       
-      // 待处理订单
-      prisma.order.count({
-        where: {
-          status: 'PENDING',
-        },
-      }),
-      
-      // 处理中订单
-      prisma.order.count({
-        where: {
-          status: {
-            in: ['CONFIRMED', 'PROCESSING', 'SHIPPED'],
-          },
-        },
-      }),
-      
-      // 已完成订单
-      prisma.order.count({
-        where: {
-          status: 'DELIVERED',
-        },
-      }),
-      
+      prisma.order.count({ where: queueWhere('PENDING') }),
+      prisma.order.count({ where: queueWhere('ACTIVE') }),
+      prisma.order.count({ where: queueWhere('DELIVERED') }),
+
       // 最近N天的订单（按天分组）
       prisma.order.findMany({
         where: {

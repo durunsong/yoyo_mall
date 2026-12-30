@@ -58,7 +58,8 @@ import { formatDate } from '@/lib/utils';
 import { Checkbox } from '@/components/ui/checkbox';
 import { BulkActions } from '@/components/admin/bulk-actions';
 import { ExportButton } from '@/components/admin/export-button';
-import { useRouter } from 'next/navigation';
+import { orderFilters } from '@/lib/admin-navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { OrdersPageSkeleton } from '@/components/admin/admin-skeleton';
 
 // 订单接口定义
@@ -104,7 +105,23 @@ export default function OrdersPage() {
   const [orders, setOrders] = useState<Order[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
-  const [statusFilter, setStatusFilter] = useState('all');
+  const params = useSearchParams();
+  const statusFilter = orderFilters.find(s => s === params?.get('status')) ?? 'all';
+  const [failed, setFailed] = useState(false);
+  const [pages, setPages] = useState(1);
+  const requestedPage = Number(params?.get('page'));
+  // Keep the pagination offset within a signed 32-bit integer.
+  const pageSize = 100;
+  const page = Number.isInteger(requestedPage) && requestedPage > 0 &&
+    requestedPage <= Math.floor(0x7fffffff / pageSize) ? requestedPage : 1;
+  function navigate(status: string, next = 1) {
+    const query = new URLSearchParams(params?.toString());
+    if (status === 'all') query.delete('status');
+    else query.set('status', status);
+    if (next === 1) query.delete('page');
+    else query.set('page', String(next));
+    router.push(`/admin/orders?${query}`);
+  }
   const [selectedOrder, setSelectedOrder] = useState<Order | null>(null);
   const [selectedOrders, setSelectedOrders] = useState<string[]>([]);
   const [isDetailDialogOpen, setIsDetailDialogOpen] = useState(false);
@@ -117,23 +134,21 @@ export default function OrdersPage() {
     DELIVERED: 0,
   });
 
-  // 加载订单列表
-useEffect(() => {
-  fetchOrders();
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-}, [statusFilter]);
-
   // 获取订单列表
-  const fetchOrders = async () => {
+  const fetchOrders = async (signal?: AbortSignal) => {
     try {
       setLoading(true);
-      const params = new URLSearchParams({ limit: '100' });
+      setFailed(false);
+      const params = new URLSearchParams({ limit: String(pageSize), page: String(page) });
       if (statusFilter !== 'all') {
         params.set('status', statusFilter);
       }
-      const response = await fetch(`/api/admin/orders?${params.toString()}`);
+      const response = await fetch(`/api/admin/orders?${params.toString()}`, { signal });
       const data = await response.json();
+      if (signal?.aborted) return;
       if (data.success) {
+        setSelectedOrders([]);
+        setPages(data.pagination.totalPages);
         setOrders(data.data);
         setStatusCounts({
           all: data.counts?.total ?? data.data.length,
@@ -144,15 +159,24 @@ useEffect(() => {
           DELIVERED: data.counts?.DELIVERED ?? 0,
         });
       } else {
-        toast.error(data.error || '加载订单列表失败');
+        setFailed(true);
       }
     } catch (error) {
+      if (signal?.aborted) return;
+      setFailed(true);
       console.error('Failed to fetch orders:', error);
       toast.error('加载订单列表失败');
     } finally {
-      setLoading(false);
+      if (!signal?.aborted) setLoading(false);
     }
   };
+
+  useEffect(() => {
+    const request = new AbortController();
+    fetchOrders(request.signal);
+    return () => request.abort();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [statusFilter, page]);
 
   // 筛选订单
   const filteredOrders = orders.filter((order) => {
@@ -160,8 +184,7 @@ useEffect(() => {
       order.orderNumber.toLowerCase().includes(searchTerm.toLowerCase()) ||
       order.user?.email?.toLowerCase().includes(searchTerm.toLowerCase()) ||
       order.user?.name?.toLowerCase().includes(searchTerm.toLowerCase());
-    const matchesStatus = statusFilter === 'all' || order.status === statusFilter;
-    return matchesSearch && matchesStatus;
+    return matchesSearch;
   });
 
   // 查看订单详情
@@ -245,6 +268,7 @@ useEffect(() => {
     completed: statusCounts.DELIVERED,
   };
 
+  if (failed) return <p role="alert">加载订单列表失败，<button className="underline" onClick={() => fetchOrders()}>重试</button></p>;
   if (loading) {
     return (
       <>
@@ -333,12 +357,13 @@ useEffect(() => {
               </div>
 
               {/* 状态筛选 */}
-              <Select value={statusFilter} onValueChange={setStatusFilter}>
+              <Select value={statusFilter} onValueChange={navigate}>
                 <SelectTrigger className="w-full md:w-[180px]">
                   <SelectValue placeholder="选择状态" />
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="all">所有状态</SelectItem>
+                  <SelectItem value="ACTIVE">已确认至已发货</SelectItem>
                   <SelectItem value="PENDING">待处理</SelectItem>
                   <SelectItem value="CONFIRMED">已确认</SelectItem>
                   <SelectItem value="PROCESSING">处理中</SelectItem>
@@ -472,6 +497,11 @@ useEffect(() => {
                 </Table>
               </div>
             )}
+            {(pages > 1 || page > 1) && <div className="flex items-center justify-end gap-3 pt-3">
+              <Button disabled={page <= 1} onClick={() => navigate(statusFilter,page-1)}>上一页</Button>
+              {page} / {pages}
+              <Button disabled={page >= pages} onClick={() => navigate(statusFilter,page+1)}>下一页</Button>
+            </div>}
           </CardContent>
         </Card>
       </div>

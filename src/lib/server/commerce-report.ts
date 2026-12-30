@@ -27,6 +27,7 @@ export type CommerceReport = {
   to: string;
   groups: Group[];
   unverified: number;
+  exceptions: { orderId: string; orderNumber: string; kind: 'payment' | 'refund' }[];
   disabled: boolean;
 };
 export async function commerceReport(
@@ -38,6 +39,7 @@ export async function commerceReport(
     to: to.toISOString(),
     groups: [],
     unverified: 0,
+    exceptions: [],
     disabled: process.env.PAUSE_COMMERCE_REPORT === '1',
   };
   if (report.disabled) return report;
@@ -118,7 +120,7 @@ export async function commerceReport(
         storedCurrency: currency,
       })
     ) {
-      report.unverified++;
+      report.exceptions.push({ orderId: order.id, orderNumber: order.orderNumber, kind: 'payment' });
       continue;
     }
     const g: Group = groups.get(currency) ?? {
@@ -176,7 +178,7 @@ export async function commerceReport(
     }
     for (const refund of p.refunds) {
       if (!refund.succeededAt || refund.currency.toUpperCase() !== currency) {
-        report.unverified++;
+        report.exceptions.push({ ...ref, kind: 'refund' });
         continue;
       }
       if (refund.succeededAt < from || refund.succeededAt >= to) continue;
@@ -195,6 +197,7 @@ export async function commerceReport(
     g.net = g.received - g.refunded;
     if (g.entries.length) groups.set(currency, g);
   }
+  report.unverified = report.exceptions.length;
   report.groups = [...groups.values()].sort((a, b) =>
     a.currency.localeCompare(b.currency),
   );

@@ -1,5 +1,16 @@
 import { AdminLayout } from '@/components/admin/admin-layout';
 
-export default function Layout({ children }: { children: React.ReactNode }) {
-  return <AdminLayout>{children}</AdminLayout>;
+import { auth } from '@/lib/auth';
+import { isAdmin } from '@/lib/admin-access';
+import { notFound } from 'next/navigation';
+
+export default async function Layout({
+  children,
+}: {
+  children: React.ReactNode;
+}) {
+  const session = await auth();
+  const role = session?.user?.role;
+  if (!role || !isAdmin(role)) notFound();
+  return <AdminLayout role={role}>{children}</AdminLayout>;
 }

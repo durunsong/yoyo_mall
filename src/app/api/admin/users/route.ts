@@ -65,6 +65,7 @@ export async function GET(request: NextRequest) {
 
     // 构建筛选条件
     const where: any = {};
+    if (searchParams.get('id')) where.id = searchParams.get('id');
 
     // 搜索条件（邮箱、姓名）
     if (query.search) {

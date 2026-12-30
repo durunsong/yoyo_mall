@@ -221,7 +221,7 @@ async function checkHeader(admin) {
       assert.equal(
         await a
           .locator(
-            'nav [aria-current="page"][href="/admin/home-config"]:visible',
+            'nav [aria-current="page"][href="/admin/home-config/banners"]:visible',
           )
           .count(),
         1,

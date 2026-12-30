@@ -5,6 +5,8 @@
 
 'use client';
 
+import { isAdmin } from '@/lib/admin-access';
+
 import { useState } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
@@ -132,7 +134,7 @@ export function ShadcnHeader() {
                     {navItems
                       .filter((item) => {
                         const role = session?.user?.role;
-                        return item.href !== '/admin' ? true : role === 'ADMIN' || role === 'SUPER_ADMIN';
+                        return item.href !== '/admin' ? true : isAdmin(role);
                       })
                       .map((item) => (
                       <NavigationMenuItem key={item.key}>
@@ -302,7 +304,7 @@ export function ShadcnHeader() {
                       {navItems
                         .filter((item) => {
                           const role = session?.user?.role;
-                          return item.href !== '/admin' ? true : role === 'ADMIN' || role === 'SUPER_ADMIN';
+                          return item.href !== '/admin' ? true : isAdmin(role);
                         })
                         .map((item) => 
                             item.href === '/admin' ? (

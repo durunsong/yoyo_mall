@@ -118,6 +118,20 @@ const SHARE_TYPE_OPTIONS: { label: string; value: ShareChannelType }[] = [
 ];
 
 export default function SettingsPage() {
+  const [tab, setTab] = useState('site');
+  useEffect(() => {
+    function followBookmark() {
+      const key = window.location.hash.slice(1);
+      setTab(['payment','email','notifications','product-detail','announcements'].includes(key) ? key : 'site');
+    }
+    followBookmark();
+    window.addEventListener('hashchange', followBookmark);
+    window.addEventListener('popstate', followBookmark);
+    return () => {
+      window.removeEventListener('hashchange', followBookmark);
+      window.removeEventListener('popstate', followBookmark);
+    };
+  }, []);
   const [saving, setSaving] = useState(false);
 
   // 网站基本设置
@@ -753,7 +767,14 @@ export default function SettingsPage() {
         </div>
 
         {/* 设置标签页 */}
-        <Tabs defaultValue="site" className="space-y-6">
+        <Tabs
+          value={tab}
+          onValueChange={value => {
+            setTab(value);
+            window.history.replaceState(null, '', `#${value}`);
+          }}
+          className="space-y-6"
+        >
           <TabsList className="grid w-full grid-cols-2 sm:grid-cols-3 xl:grid-cols-6">
             <TabsTrigger value="site">
               <Globe className="mr-2 h-4 w-4" />

@@ -63,7 +63,7 @@ module.exports = async function adminSession(prisma, base, run) {
       return email;
     }
     const email = await login(a, ctx, true);
-    await run({ email, a, id, ctx });
+    await run({ email, a, id, ctx, login, localOnly });
   } finally {
     await b.close();
   }
