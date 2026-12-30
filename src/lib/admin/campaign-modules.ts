@@ -1,3 +1,4 @@
+import { featureConfig, featureType } from '@/lib/home-feature';
 import { safeHomeUrl, translationsSchema } from '@/lib/i18n/campaign';
 import type { HomePageModule } from '@/types/home-config';
 
@@ -11,6 +12,12 @@ export function prepareModules(raw: unknown, previous: HomePageModule[] = []) {
       !item ||
       typeof item.type !== 'string' ||
       typeof item.enabled !== 'boolean'
+    )
+      return null;
+    if (
+      featureType.safeParse(item.type).success &&
+      item.config?.confirmed === true &&
+      !featureConfig.safeParse(item.config).success
     )
       return null;
     const id =

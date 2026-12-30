@@ -5,6 +5,8 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useStaticTranslations } from '@/hooks/use-i18n';
 import { ArrowRight, LayoutGrid } from 'lucide-react';
+import type { homeContent } from '@/lib/server/home-content';
+import { HomeFeature } from './home-feature';
 import { StorefrontSpotlight } from './storefront-spotlight';
 import { useSession } from 'next-auth/react';
 import { toast } from 'sonner';
@@ -26,17 +28,24 @@ const gridColumns: Record<number, string> = {
   6: 'md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6',
 };
 
-interface HomePageClientProps {
+export interface HomePageClientProps {
+  blocks: Awaited<ReturnType<typeof homeContent>>['blocks'];
   sections: HomeShelf[];
   catalog: HomepageProduct[];
   categories: CategorySummary[];
   categoryOptions?: CategoryOptions;
   autoplaySeconds?: number;
-  heroes?: { title?: string; image: string; href?: string; buttonText?: string }[];
+  heroes?: {
+    title?: string;
+    image: string;
+    href?: string;
+    buttonText?: string;
+  }[];
   failed?: boolean;
 }
 
 export function HomePageClient({
+  blocks,
   sections,
   catalog,
   categories,
@@ -234,49 +243,70 @@ export function HomePageClient({
         </section>
       ) : (
         <>
-          <StorefrontSpotlight
-            heroes={heroes}
-            autoplaySeconds={autoplaySeconds}
-            products={Array.from(combinedProductMap.values()).slice(0, 5)}
-          />
-          {categories.length > 0 && (
-            <nav
-              aria-label={categoryTitle}
-              className="flex flex-wrap items-center gap-3 border-b py-4 sm:gap-6 sm:py-5 lg:flex-nowrap"
-            >
-              <span
-                className={`max-w-full items-center gap-2 font-semibold [overflow-wrap:anywhere] lg:flex lg:max-w-56 lg:shrink-0 lg:border-r lg:pr-6 ${categoryOptions?.title ? 'flex' : 'hidden'}`}
-              >
-                {categoryOptions?.showIcon !== false && (
-                  <LayoutGrid
-                    aria-hidden
-                    className="size-4 shrink-0 text-emerald-700"
+          {blocks.map(block => {
+            const render = () => {
+              if (block.type === 'banner')
+                return (
+                  <StorefrontSpotlight
+                    heroes={heroes}
+                    autoplaySeconds={autoplaySeconds}
+                    products={Array.from(combinedProductMap.values()).slice(
+                      0,
+                      5,
+                    )}
                   />
-                )}
-                {categoryTitle}
-              </span>
-              <div
-                className={`flex w-full min-w-0 gap-2 py-1 ${categoryOptions?.displayType === 'carousel' ? 'overflow-x-auto [&>a]:shrink-0' : categoryOptions?.displayType === 'list' ? 'flex-col' : 'flex-wrap'}`}
-              >
-                {categories.map(category => (
-                  <Link
-                    key={category.id}
-                    href={`/products?category=${encodeURIComponent(category.id)}`}
-                    className="bg-muted/75 max-w-full min-w-[22%] flex-auto rounded-full px-1.5 py-2.5 text-center text-[13px] font-medium [overflow-wrap:anywhere] transition-colors hover:bg-emerald-900 hover:text-white sm:min-w-0 sm:flex-none sm:px-4 sm:text-sm"
+                );
+              if (block.type === 'category-nav')
+                return (
+                  <nav
+                    aria-label={categoryTitle}
+                    className="flex flex-wrap items-center gap-3 border-b py-4 sm:gap-6 sm:py-5 lg:flex-nowrap"
                   >
-                    {category.name}
-                  </Link>
-                ))}
+                    <span
+                      className={`max-w-full items-center gap-2 font-semibold [overflow-wrap:anywhere] lg:flex lg:max-w-56 lg:shrink-0 lg:border-r lg:pr-6 ${categoryOptions?.title ? 'flex' : 'hidden'}`}
+                    >
+                      {categoryOptions?.showIcon !== false && (
+                        <LayoutGrid
+                          aria-hidden
+                          className="size-4 shrink-0 text-emerald-700"
+                        />
+                      )}
+                      {categoryTitle}
+                    </span>
+                    <div
+                      className={`flex w-full min-w-0 gap-2 py-1 ${categoryOptions?.displayType === 'carousel' ? 'overflow-x-auto [&>a]:shrink-0' : categoryOptions?.displayType === 'list' ? 'flex-col' : 'flex-wrap'}`}
+                    >
+                      {categories.map(category => (
+                        <Link
+                          key={category.id}
+                          href={`/products?category=${encodeURIComponent(category.id)}`}
+                          className="bg-muted/75 max-w-full min-w-[22%] flex-auto rounded-full px-1.5 py-2.5 text-center text-[13px] font-medium [overflow-wrap:anywhere] transition-colors hover:bg-emerald-900 hover:text-white sm:min-w-0 sm:flex-none sm:px-4 sm:text-sm"
+                        >
+                          {category.name}
+                        </Link>
+                      ))}
+                    </div>
+                  </nav>
+                );
+              if (block.type === 'product-section') {
+                const section = sections.find(s => s.moduleId === block.id);
+                return (
+                  section &&
+                  shelf(
+                    section.products,
+                    section.title || tHome('curated'),
+                    section,
+                  )
+                );
+              }
+              return <HomeFeature type={block.type} config={block.config} />;
+            };
+            return (
+              <div key={block.id} data-home-module={block.type}>
+                {render()}
               </div>
-            </nav>
-          )}
-          {sections.map(section =>
-            shelf(
-              section.products,
-              section.title || tHome('curated'),
-              section,
-            ),
-          )}
+            );
+          })}
           {shelf(catalog, tHome('browse'))}
         </>
       )}

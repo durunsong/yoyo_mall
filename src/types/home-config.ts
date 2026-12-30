@@ -119,7 +119,7 @@ export interface HomePageModule {
   type: 'banner' | 'category-nav' | 'product-section' | 'promo-banner' | 'brand-showcase' | 'content-cards';
   order: number;
   enabled: boolean;
-  config: BannerOptions | CategoryNavOptions | BannerConfig[] | CategoryNavConfig[] | ProductSectionConfig | PromoBannerConfig | BrandShowcaseConfig | ContentCardConfig[];
+  config: import('@/lib/home-feature').Feature | BannerOptions | CategoryNavOptions | BannerConfig[] | CategoryNavConfig[] | ProductSectionConfig | PromoBannerConfig | BrandShowcaseConfig | ContentCardConfig[];
 }
 
 // API响应类型

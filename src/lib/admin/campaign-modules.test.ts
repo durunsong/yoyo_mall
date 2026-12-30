@@ -50,3 +50,25 @@ test('reject duplicate keys and invalid links without changing the previous reco
     prepareModules([{ ...row, config: [{ image: '//bad.invalid' }] }]),
   ).toBeNull();
 });
+
+test('only explicitly confirmed merchandising with a real catalog destination can be published', () => {
+  const item = {
+    id: 'promo',
+    enabled: true,
+    type: 'promo-banner',
+    config: { title: 'Sale', confirmed: true, linkUrl: '/admin' },
+  };
+  expect(prepareModules([item])).toBeNull();
+  expect(
+    prepareModules([
+      {
+        ...item,
+        config: { ...item.config, linkUrl: '/products?category=summer' },
+      },
+    ]),
+  ).toHaveLength(1);
+  expect(
+    prepareModules([{ ...item, config: { title: 'legacy sample' } }])![0]
+      .config,
+  ).toEqual({ title: 'legacy sample' });
+});
