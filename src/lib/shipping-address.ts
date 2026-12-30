@@ -27,6 +27,7 @@ export type Destination = {
   requiresPostalCode: boolean;
 };
 export const deliverable = {
+  salesEnabled: true,
   requiresNationalId: false,
   shippingZones: { some: { enabled: true } },
 };

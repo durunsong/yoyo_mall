@@ -26,6 +26,7 @@ export async function GET() {
 const schema = z.object({
   country: z.string().trim().min(1).toUpperCase(),
   items: quoteLines,
+  currency: z.string().trim().toUpperCase().regex(/^[A-Z]{3}$/).optional(),
   couponCode: z.string().optional(),
 });
 export async function POST(request: Request) {
@@ -35,7 +36,7 @@ export async function POST(request: Request) {
   const { country, items, couponCode } = input.data;
   try {
     const market = await resolveMarket(prisma, country);
-    const { totals } = await priceBasket(prisma, market, items, couponCode);
+    const { totals } = await priceBasket(prisma, market, items, couponCode, input.data.currency);
     return NextResponse.json({ estimate: totals });
   } catch (error) {
     if (missingCheckoutSchema(error)) return checkoutPaused();

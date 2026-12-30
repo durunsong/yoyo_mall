@@ -28,7 +28,7 @@
 
 | 编号 | 子 Issue | Change ID | 直接前置 | 接续 | PR |
 | --- | --- | --- | --- | --- | --- |
-| B1 | [#64 管理销售市场和可用币种](https://github.com/durunsong/yoyo_mall/issues/64) | configure-sales-markets | A1 | 验收 · 规格 · 任务 | 待关联 |
+| B1 | [#64 管理销售市场和可用币种](https://github.com/durunsong/yoyo_mall/issues/64) | [configure-sales-markets](changes/configure-sales-markets/proposal.md) | A1 | [验收](changes/configure-sales-markets/design.md) · [规格](changes/configure-sales-markets/specs/sales-market-eligibility/spec.md) · [任务](changes/configure-sales-markets/tasks.md) | 待关联 |
 | B2 | [#65 维护可追溯的手动汇率与舍入](https://github.com/durunsong/yoyo_mall/issues/65) | version-manual-exchange-rates | B1 | 验收 · 规格 · 任务 | 待关联 |
 | B3 | [#66 按商品和规格制定市场售价](https://github.com/durunsong/yoyo_mall/issues/66) | price-market-sellable-units | B2、A2 | 验收 · 规格 · 任务 | 待关联 |
 | B4 | [#67 切换地区语言与交易币种](https://github.com/durunsong/yoyo_mall/issues/67) | select-shopping-preferences | B1、A4、A7 | 验收 · 规格 · 任务 | 待关联 |
