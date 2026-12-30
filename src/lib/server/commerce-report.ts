@@ -1,7 +1,9 @@
+import { projectCurrency } from './reporting-currency';
 import { prisma } from '@/lib/prisma';
 import { verifiedPayment } from './verified-payment';
 
 type Entry = {
+  market: string|null; country: string|null;
   id: string;
   orderId: string;
   orderNumber: string;
@@ -23,6 +25,7 @@ type Group = {
   entries: Entry[];
 };
 export type CommerceReport = {
+  reporting?: Awaited<ReturnType<typeof projectCurrency>>;
   from: string;
   to: string;
   groups: Group[];
@@ -33,6 +36,7 @@ export type CommerceReport = {
 export async function commerceReport(
   from: Date,
   to: Date,
+  options?: { target:string; timeZone:string },
 ): Promise<CommerceReport> {
   const report: CommerceReport = {
     from: from.toISOString(),
@@ -68,6 +72,7 @@ export async function commerceReport(
     select: {
       id: true,
       orderNumber: true,
+      marketId:true,market:{ select:{ countryCode:true } },
       status: true,
       currency: true,
       totalAmount: true,
@@ -123,7 +128,7 @@ export async function commerceReport(
       products: [],
       entries: [],
     };
-    const ref = { orderId: order.id, orderNumber: order.orderNumber };
+    const ref = { market:order.marketId,country:order.market?.countryCode??null,orderId: order.id, orderNumber: order.orderNumber };
     if (p.paidAt >= from && p.paidAt < to) {
       g.received += amount;
       g.orders++;
@@ -195,5 +200,6 @@ export async function commerceReport(
       (a, b) => a.time.localeCompare(b.time) || a.id.localeCompare(b.id),
     );
   }
+  if(options)report.reporting=await projectCurrency(report,options);
   return report;
 }

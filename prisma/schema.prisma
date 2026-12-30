@@ -1460,3 +1460,18 @@ model CatalogPath {
   @@id([kind, segment])
   @@map("catalog_paths")
 }
+
+// Append-only approved accounting inputs. Retail rates are not a fallback.
+model ReportingRate {
+  id String @id @default(cuid())
+  base String
+  target String
+  timeZone String
+  day String
+  rate Decimal @db.Decimal(24,12)
+  source String
+  operator String
+  createdAt DateTime @default(now())
+  @@unique([timeZone,target,day,base])
+  @@map("reporting_rates")
+}

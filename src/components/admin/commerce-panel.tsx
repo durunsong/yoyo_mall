@@ -1,3 +1,4 @@
+import { ReportingCurrency } from './reporting-currency';
 import Link from 'next/link';
 import { formatCurrency } from '@/lib/currency';
 import { fromStripeMinorUnits } from '@/lib/payments/stripe-transition';
@@ -83,6 +84,7 @@ export function CommercePanel({ report }: { report: CommerceReport }) {
           );
         })}
       </div>
+      <ReportingCurrency key={report.from+report.to} from={report.from} to={report.to}/>
     </section>
   );
 }

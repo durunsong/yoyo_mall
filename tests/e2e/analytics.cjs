@@ -64,7 +64,7 @@ require('./admin-session.cjs')(
     for (const page of ['dashboard', 'analytics']) {
       if (page === 'analytics') await go('/admin/analytics');
       const panel = a.getByRole('region', { name: '原币核对' });
-      await panel.getByText('USD', { exact: true }).waitFor();
+      await panel.getByRole('heading', { name: 'USD', exact: true }).waitFor();
       const data = await prisma.payment.findMany({
         where: {
           providerTransactionId: { not: null },

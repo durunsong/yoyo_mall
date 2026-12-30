@@ -1,0 +1,231 @@
+'use client';
+import { useState } from 'react';
+import Link from 'next/link';
+import type { CommerceReport } from '@/lib/server/commerce-report';
+import {
+  fromStripeMinorUnits,
+  SUPPORTED_CURRENCIES,
+} from '@/lib/payments/stripe-transition';
+import { formatCurrency } from '@/lib/currency';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+type Report = NonNullable<CommerceReport['reporting']>;
+const money = (n: number | null, c: string) =>
+  n === null
+    ? '未覆盖'
+    : `${c} ${n < 0 ? '-' : ''}${formatCurrency(fromStripeMinorUnits(Math.abs(n), c), c)}`;
+function download(r: Report) {
+  const a = document.createElement('a');
+  a.download = `ledger-${r.target}.json`;
+  a.href = URL.createObjectURL(
+    new Blob([JSON.stringify(r, null, 2)], { type: 'application/json' }),
+  );
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+export function ReportingCurrency({
+  from,
+  to,
+}: Pick<CommerceReport, 'from' | 'to'>) {
+  const [data, set] = useState<Report>();
+  const [busy, wait] = useState(false);
+  const [notice, say] = useState('');
+  const [target, currency] = useState('USD');
+  const [timeZone, zone] = useState('UTC');
+  const [day, filter] = useState('');
+  async function load(form?: FormData) {
+    if (busy) return;
+    wait(true);
+    say('');
+    set(undefined);
+    filter('');
+    try {
+      if (form) {
+        const r = await fetch('/api/admin/reporting-rates', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            ...Object.fromEntries(form),
+            target,
+            timeZone,
+            approved: form.has('approved'),
+          }),
+        });
+        const d = await r.json();
+        if (!r.ok) return say(d.error);
+        say('已冻结 ' + d.id);
+      }
+      const r = await fetch(
+        '/api/admin/analytics?' +
+          new URLSearchParams({ from, to, reportCurrency: target, timeZone }),
+      );
+      if (!r.ok) throw Error();
+      const result = await r.json();
+      if (!result.data?.commerce?.reporting) throw Error();
+      set(result.data.commerce.reporting);
+    } catch {
+      say('请刷新核对报表范围、时区和汇率记录');
+    } finally {
+      wait(false);
+    }
+  }
+  const groups = data?.groups.filter(g => !day || g.day === day) ?? [];
+  const rows = groups.flatMap(g => g.entries);
+  const covered = rows.filter(r => r.converted !== null);
+  const net = covered.length
+    ? covered.reduce(
+        (sum, r) => sum + (r.type === 'payment' ? 1 : -1) * r.converted!,
+        0,
+      )
+    : null;
+  const view = data && {
+    ...data,
+    groups,
+    day: day || null,
+    total: rows.length,
+    covered: covered.length,
+    net,
+  };
+  return (
+    <details className="rounded-xl border p-4 text-sm" data-testid="reporting">
+      <summary className="cursor-pointer font-semibold">
+        市场流水与报表币折算
+      </summary>
+      <p className="my-3">
+        沿用上方 UTC
+        区间，按所选时区的事件日分组。仅使用核准的直接历史率，每笔按目标币最小单位四舍五入。仅供经营分析，非结算或法定账。
+      </p>
+      <fieldset className="flex flex-wrap items-end gap-3" disabled={busy}>
+        <label>
+          报表币
+          <select
+            className="block rounded border p-2"
+            value={target}
+            onChange={e => {
+              currency(e.target.value);
+              set(undefined);
+              say('');
+            }}
+          >
+            {Object.keys(SUPPORTED_CURRENCIES).map(c => (
+              <option key={c}>{c}</option>
+            ))}
+          </select>
+        </label>
+        <label>
+          事件时区
+          <Input
+            list="ledger-zones"
+            value={timeZone}
+            onChange={e => {
+              zone(e.target.value);
+              set(undefined);
+              say('');
+            }}
+          />
+        </label>
+        <datalist id="ledger-zones">
+          {[
+            'UTC',
+            'Asia/Shanghai',
+            'America/New_York',
+            'America/Los_Angeles',
+            'Europe/Berlin',
+          ].map(z => (
+            <option key={z}>{z}</option>
+          ))}
+        </datalist>
+        <Button onClick={() => load()}>核对折算</Button>
+      </fieldset>
+      <details className="my-3">
+        <summary>登记已核准的历史汇率</summary>
+        <form
+          onSubmit={e => {
+            e.preventDefault();
+            void load(new FormData(e.currentTarget));
+          }}
+          key={target + timeZone}
+        >
+          <fieldset disabled={busy} className="grid gap-3 py-3 sm:grid-cols-2">
+            <label>
+              原币代码
+              <Input name="base" pattern="[A-Z]{3}" required />
+            </label>
+            <label>
+              当地生效日
+              <Input name="day" type="date" required />
+            </label>
+            <label>
+              每单位原币对应 {target}
+              <Input name="rate" required />
+            </label>
+            <label>
+              核准依据
+              <Input name="source" required />
+            </label>
+            <label>
+              <input type="checkbox" name="approved" required />{' '}
+              确认该时区与日期的直接率已批准，冻结后不可覆盖
+            </label>
+            <Button type="submit">冻结历史率</Button>
+          </fieldset>
+        </form>
+      </details>
+      <p role="status">{notice}</p>
+      {view && (
+        <div className="space-y-3">
+          <label>
+            查看事件日
+            <select
+              className="ml-2 rounded border p-2"
+              value={day}
+              onChange={e => filter(e.target.value)}
+            >
+              <option value="">全部</option>
+              {[...new Set(data.groups.map(g => g.day))].map(d => (
+                <option key={d}>{d}</option>
+              ))}
+            </select>
+          </label>
+          <p>
+            覆盖 {view.covered}/{view.total} · 已覆盖净收{' '}
+            {money(view.net, target)}
+          </p>
+          <Button variant="outline" onClick={() => download(view)}>
+            导出当前明细 JSON
+          </Button>
+          {groups.map(g => (
+            <details
+              key={JSON.stringify([g.day, g.market, g.currency])}
+              className="border-t pt-2"
+            >
+              <summary>
+                {g.day} · {g.country ?? g.market ?? '旧单无市场'} · 原币净收{' '}
+                {money(g.net, g.currency)} · 折算 {money(g.coveredNet, target)}
+              </summary>
+              <p>
+                收款 {money(g.received, g.currency)} / 退款{' '}
+                {money(g.refunded, g.currency)} · 未覆盖收款{' '}
+                {money(g.uncoveredReceived, g.currency)} / 未覆盖退款{' '}
+                {money(g.uncoveredRefunded, g.currency)}
+              </p>
+              {g.entries.map(e => (
+                <p key={e.type + e.id} className="break-all">
+                  <Link
+                    className="underline"
+                    href={`/admin/orders/${e.orderId}`}
+                  >
+                    {e.orderNumber}
+                  </Link>{' '}
+                  · {e.type === 'payment' ? '收款' : '退款'}{' '}
+                  {money(e.amount, g.currency)} → {money(e.converted, target)} ·{' '}
+                  {e.rate ?? '缺率'} {e.version} {e.source} · {e.time}
+                </p>
+              ))}
+            </details>
+          ))}{' '}
+        </div>
+      )}
+    </details>
+  );
+}

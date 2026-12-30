@@ -53,6 +53,7 @@ const resources = [
   'settings',
   'exchange-rates',
   'market-prices',
+  'reporting-rates',
   'landed-cost',
   'shipping-lanes',
   'sales-markets',
