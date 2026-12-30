@@ -64,3 +64,11 @@ describe('PATCH /api/admin/home-banners', () => {
     });
   });
 });
+
+it('does not publish a banner with an unsafe target', async () => {
+  const request = new Request('http://localhost/api/admin/home-banners?id=banner-1', {
+    method: 'PATCH',
+    body: JSON.stringify({ linkUrl: '//untrusted.invalid' }),
+  });
+  expect((await PATCH(request as NextRequest)).status).toBe(400);
+});

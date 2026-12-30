@@ -37,6 +37,7 @@ model User {
 
 // 用户档案
 model UserProfile {
+  notificationLocale String?
   id          String    @id @default(cuid())
   userId      String    @unique
   firstName   String?
@@ -273,7 +274,26 @@ model CheckoutQuote {
   @@map("checkout_quotes")
 }
 
+model MarketChange {
+  id        String   @id @default(cuid())
+  marketId  String?
+  operator  String
+  action    String
+  details   Json
+  createdAt DateTime @default(now())
+
+  @@index([marketId, createdAt])
+  @@map("market_changes")
+}
+
 model MarketConfig {
+  // currency denominates legacy freight and thresholds, never relabel those amounts.
+  salesEnabled         Boolean           @default(true)
+  tradeCurrency        String?
+  allowedCurrencies    String[]          @default([])
+  restrictedProducts   String[]          @default([])
+  salesRevision        Int               @default(0)
+  salesDraft           Json?
   id                   String            @id @default(cuid())
   countryCode          String            @unique
   countryName          String
@@ -445,6 +465,8 @@ enum NotificationCategory {
 }
 
 model UserNotification {
+  messageLocale String?
+  emailState    String?
   id          String               @id
   userId      String
   type        NotificationType
@@ -540,6 +562,7 @@ model Inventory {
 
 // 订单模型
 model Order {
+  transactionLocale String?
   actions OrderAction[]
   cancelAfter DateTime?
   cancellationStartedAt DateTime?
@@ -824,6 +847,8 @@ model CouponRedemption {
 }
 
 model Coupon {
+  marketId      String?
+  currency      String?
   redemptions CouponRedemption[]
   id            String     @id @default(cuid())
   code          String     @unique
@@ -935,6 +960,15 @@ model LoginRecord {
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@map("login_records")
+}
+
+// 文案与原始图片、运营开关分开保存，旧客户端写入不会清除翻译。
+model CampaignCopy {
+  resource     String @id
+  revision     Int    @default(1)
+  translations Json
+
+  @@map("campaign_copy")
 }
 
 // 首页配置模型
@@ -1057,6 +1091,30 @@ model ShoppingEvent {
   @@map("shopping_events")
 }
 
+// Append-only trading policies, independent of historical reporting rates.
+model RateVersion {
+  id         String   @id @default(cuid())
+  pair       String
+  revision   Int
+  base       String
+  target     String
+  rate       Decimal  @db.Decimal(24, 12)
+  source     String
+  startsAt   DateTime
+  endsAt     DateTime
+  adjustment Decimal  @db.Decimal(9, 4)
+  precision  Int
+  rounding   String
+  ending     String?
+  reversible Boolean
+  operator   String
+  restoredFrom String?
+  createdAt  DateTime @default(now())
+
+  @@unique([pair, revision])
+  @@map("rate_versions")
+}
+
 // Namespaced immutable IDs (product:<id>, category:<id>, variant:<id>, attribute:<id>, image:<id>).
 model CatalogTranslation {
   resource      String
@@ -1070,4 +1128,28 @@ model CatalogTranslation {
 
   @@id([resource, field, locale])
   @@map("catalog_translations")
+}
+
+// A cleared price retains its revision to reject stale edits.
+model MarketPrice {
+  marketId     String
+  currency     String
+  unit         String
+  price        Decimal? @db.Decimal(10, 2)
+  comparePrice Decimal? @db.Decimal(10, 2)
+  enabled      Boolean
+  revision     Int
+  operator     String
+  updatedAt    DateTime @updatedAt
+
+  @@id([marketId, currency, unit])
+  @@map("market_prices")
+}
+
+model SearchPromptConfig {
+  id       String @id
+  revision Int
+  config   Json
+
+  @@map("search_prompt_configs")
 }

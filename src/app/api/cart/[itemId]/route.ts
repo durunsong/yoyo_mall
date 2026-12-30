@@ -1,3 +1,4 @@
+import { blockedInCart } from '@/lib/server/cart-pricing';
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { auth } from '@/lib/auth';
@@ -67,6 +68,8 @@ export async function PUT(
       if (expected !== null && Number(expected) !== cartItem.quantity) return conflict();
 
       // 如果数量为0，删除项目
+      if (quantity > cartItem.quantity && await blockedInCart(tx, request, userId, cartItem))
+        return NextResponse.json({ error: 'NOT_FOR_SALE' }, { status: 400 });
       if (quantity === 0) {
         await tx.cartItem.delete({
           where: { id: itemId },

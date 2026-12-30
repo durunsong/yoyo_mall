@@ -2,7 +2,7 @@ const { randomUUID } = require('node:crypto');
 const assert = require('node:assert/strict');
 
 // Isolated Node fixture only. The Next server never gets Stripe configuration.
-module.exports = function offlineRefund(orderId, userId) {
+module.exports = function offlineRefund(orderId, userId, currency = 'usd') {
   assert.equal(process.env.YOYO_VARIANT_TEST, '1');
   assert(!process.env.STRIPE_SECRET_KEY);
   process.env.STRIPE_SECRET_KEY = 'offline-fixture';
@@ -15,7 +15,7 @@ module.exports = function offlineRefund(orderId, userId) {
     assert(!responses.has(operationId));
     const result = {
       ...input,
-      currency: 'usd',
+      currency,
       id: randomUUID(),
       status: 'succeeded',
       created: Math.floor(Date.now() / 1000),

@@ -5,6 +5,8 @@
 
 'use client';
 
+import { useSearchPrompts } from './search-prompts';
+
 import { useStaticTranslations } from '@/hooks/use-i18n';
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
@@ -28,27 +30,25 @@ export default function ProductSearch({
   const router = useRouter();
   const [searchValue, setSearchValue] = useState('');
 
-  const handleSearch = () => {
-    router.push(buildProductSearchHref(searchValue));
-
-    // 执行搜索后调用回调（用于关闭移动端搜索框等）
-    if (onSearch) {
-      onSearch(searchValue);
-    }
-  };
+  const prompts = useSearchPrompts(searchValue, placeholder ?? t('searchPlaceholder'), onSearch);
 
   return (
     <form
       className={`relative flex ${className}`}
       role="search"
+      action="/products"
+      method="get"
       onSubmit={(event) => {
         event.preventDefault();
-        handleSearch();
+        const term = String(new FormData(event.currentTarget).get('search') ?? '');
+        router.push(buildProductSearchHref(term));
+        onSearch?.(term);
       }}
     >
       <Input
         type="text"
-        placeholder={placeholder ?? t('searchPlaceholder')}
+        name="search"
+        {...prompts.input}
         aria-label={placeholder ?? t('searchPlaceholder')}
         autoComplete="off"
         value={searchValue}
@@ -56,6 +56,7 @@ export default function ProductSearch({
         className="rounded-full bg-muted/60 pr-20 pl-4"
       />
 
+      {prompts.list}
       {searchValue && (
         <button
           type="button"

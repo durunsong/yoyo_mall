@@ -61,3 +61,12 @@ export function cartCurrency(items: ReadonlyArray<{ currency?: string }>): strin
     ? currency
     : null;
 }
+
+export function formatCatalogPrice(value: number, currency: string, locale: string) {
+  const code = normalizeCurrency(currency);
+  if (!/^[A-Z]{3}$/.test(code)) return formatCurrency(value, code);
+  return new Intl.NumberFormat(locale, {
+    style: 'currency', currency: code, currencyDisplay: code === 'USD' ? 'narrowSymbol' : 'code',
+    ...(code === 'JPY' && !Number.isInteger(value) ? { maximumFractionDigits: 2 } : {}),
+  }).format(value);
+}

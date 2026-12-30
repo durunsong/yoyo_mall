@@ -124,6 +124,18 @@ suite('fulfillment actions', () => {
     const pair = await Promise.all([send(ship), send(ship)]);
     expect(pair.every(r => r.ok)).toBe(true);
     expect(notify).toHaveBeenCalledTimes(1);
+    expect(notify.mock.calls[0][0]).toMatchObject({
+      subject: 'Order shipped',
+      text: expect.stringContaining(ship.trackingNumber),
+    });
+    const messages = await prisma.userNotification.findMany({
+      where: { userId: order.userId },
+    });
+    expect(messages).toHaveLength(1);
+    expect(messages[0]).toMatchObject({
+      category: 'ORDER_SHIPPED',
+      title: 'Order shipped',
+    });
     const shipments = await prisma.shipment.findMany({
       where: { orderId: order.id },
     });
@@ -153,5 +165,52 @@ suite('fulfillment actions', () => {
       status: 'DELIVERED',
       shipments: [{ trackingNumber: ship.trackingNumber, status: 'DELIVERED' }],
     });
+  });
+  it('uses the buyer choice then the order language then a published fallback, never staff locale', async () => {
+    const mail = (sendEmail as jest.Mock)
+      .mockReset()
+      .mockResolvedValue({ success: true });
+    const buyer = await seed();
+    const transaction = await seed();
+    const disabled = await seed();
+    for (const [entry, preference, transactionLocale] of [
+      [buyer, 'zh-CN', 'en-US'],
+      [transaction, null, 'zh-CN'],
+      [disabled, 'zh-CN', 'zh-CN'],
+    ] as const) {
+      await prisma.userProfile.create({
+        data: { userId: entry.order.userId, notificationLocale: preference },
+      });
+      await prisma.order.update({
+        where: { id: entry.order.id },
+        data: { transactionLocale },
+      });
+      if (entry === disabled) {
+        const languageDirectory = [
+          { code: 'zh-CN', state: 'disabled' },
+          { code: 'en-US', state: 'published' },
+        ];
+        await prisma.systemSettings.upsert({
+          where: { id: 'global' },
+          create: { defaultLanguage: 'en-US', languageDirectory },
+          update: { defaultLanguage: 'en-US', languageDirectory },
+        });
+      }
+      expect((await entry.send(entry.ship)).ok).toBe(true);
+      const { email } = await prisma.user.findUniqueOrThrow({
+        where: { id: entry.order.userId },
+      });
+      const sent = mail.mock.calls.at(-1)![0];
+      expect(sent).toMatchObject({
+        to: email,
+        subject: entry === disabled ? 'Order shipped' : '订单已发货',
+      });
+      for (const field of [
+        entry.ship.carrier,
+        entry.ship.trackingNumber,
+        entry.order.orderNumber,
+      ])
+        expect(sent.text).toContain(field);
+    }
   });
 });

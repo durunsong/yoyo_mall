@@ -1,8 +1,19 @@
 /** @jest-environment node */
+import { priceBooks } from './market-prices';
+import { priceBasket } from './checkout-quote';
 import { randomUUID } from 'node:crypto';
 import { prisma } from '@/lib/prisma';
-import { getProductList } from './products';
+import {
+  getProductDetail,
+  getHomepageProducts,
+  getDiscountedProducts,
+  getProductList,
+} from './products';
 import { getActiveCategories } from './categories';
+let mockCountry = '';
+jest.mock('./shopping-preferences', () => ({
+  storedMarket: async () => (mockCountry ? `${mockCountry}.EUR` : ''),
+}));
 jest.mock('./storefront-locale', () => ({
   storefrontLocale: async () => 'en-US',
   storefrontSettings: async () => ({ defaultLanguage: 'en-US' }),
@@ -136,5 +147,357 @@ suite('catalog filters on disposable PostgreSQL', () => {
         },
       ],
     });
+  });
+  it('quotes the actual unit and blocks forbidden or expired prices in checkout', async () => {
+    const sku = randomUUID();
+    const p = await prisma.product.create({
+      data: {
+        name: sku,
+        sku,
+        slug: sku,
+        price: 100,
+        status: 'PUBLISHED',
+        category: { create: { name: sku, slug: sku } },
+        inventory: { create: { quantity: 3 } },
+      },
+    });
+    const market = await prisma.marketConfig.create({
+      data: {
+        countryCode: 'CN',
+        countryName: 'China',
+        currency: 'CNY',
+        allowedCurrencies: ['CNY', 'USD'],
+        taxRate: 0,
+        dutyRate: 0,
+        insuranceRate: 0,
+        quoteTtlSeconds: 60,
+        shippingZones: { create: { name: sku, code: sku, baseFee: 0 } },
+      },
+      include: { shippingZones: true },
+    });
+    const basket = (currency = 'CNY', variantId?: string) =>
+      priceBasket(
+        prisma,
+        market,
+        [{ productId: p.id, variantId, quantity: 1 }],
+        undefined,
+        currency,
+      );
+    const preview = async (unit = `product:${p.id}`) => {
+      const item = await prisma.product.findUniqueOrThrow({
+        where: { id: p.id },
+        include: { category: true, variants: true },
+      });
+      return (await priceBooks(prisma, market, 'CNY', [item])).books.get(
+        p.id,
+      )?.[unit];
+    };
+    expect((await basket('USD')).totals.subtotal).toBe(100);
+    await expect(basket()).rejects.toThrow('INVALID_CURRENCY');
+    const rate = await prisma.rateVersion.create({
+      data: {
+        base: 'USD',
+        target: 'CNY',
+        pair: 'CNY/USD',
+        revision: 1,
+        source: 'test',
+        rate: '7.20',
+        startsAt: new Date(0),
+        endsAt: new Date('2100-01-01'),
+        adjustment: 0,
+        precision: 2,
+        rounding: 'HALF_UP',
+        reversible: false,
+        operator: 'test',
+      },
+    });
+    expect(await preview()).toMatchObject({
+      amount: '720.00',
+      versionId: rate.id,
+    });
+    const key = {
+      marketId: market.id,
+      currency: 'CNY',
+      unit: `product:${p.id}`,
+    };
+    const data = {
+      ...key,
+      price: 699,
+      enabled: true,
+      operator: 'test',
+      revision: 1,
+    };
+    await prisma.marketPrice.create({ data });
+    await expect(prisma.marketPrice.create({ data })).rejects.toMatchObject({
+      code: 'P2002',
+    });
+    expect(await preview()).toMatchObject({
+      amount: '699.00',
+      source: 'override',
+    });
+    expect((await basket()).lines[0].productSnapshot).toMatchObject({
+      price: 699,
+      currency: 'CNY',
+      pricing: { source: 'override', revision: 1, versionId: null },
+    });
+    await prisma.marketPrice.create({
+      data: { ...data, currency: 'USD', price: 95 },
+    });
+    expect((await basket('USD')).totals.subtotal).toBe(95);
+    await prisma.marketPrice.updateMany({
+      where: key,
+      data: { enabled: false },
+    });
+    await expect(basket()).rejects.toThrow('NOT_FOR_SALE');
+    await prisma.marketPrice.updateMany({
+      where: key,
+      data: { enabled: true, price: null },
+    });
+    expect(await preview()).toMatchObject({
+      amount: '720.00',
+      versionId: rate.id,
+    });
+    await prisma.marketPrice.updateMany({ where: key, data: { price: 699 } });
+    const v = await prisma.productVariant.create({
+      data: {
+        productId: p.id,
+        name: 'oak',
+        price: 110,
+        sku: sku + '-v',
+        inventory: { create: { quantity: 2 } },
+      },
+    });
+    expect(await preview(`variant:${v.id}`)).toMatchObject({
+      amount: '792.00',
+    });
+    expect((await basket('USD', v.id)).totals.subtotal).toBe(110);
+    expect((await basket('CNY', v.id)).lines[0].productSnapshot).toMatchObject({
+      price: 792,
+      currency: 'CNY',
+      pricing: {
+        unit: `variant:${v.id}`,
+        source: 'exchange',
+        versionId: rate.id,
+      },
+    });
+    await prisma.rateVersion.update({
+      where: { id: rate.id },
+      data: { endsAt: new Date(1) },
+    });
+    expect(await preview(`variant:${v.id}`)).toMatchObject({
+      reason: 'EXPIRED',
+    });
+    await expect(basket('CNY', v.id)).rejects.toThrow('INVALID_CURRENCY');
+  });
+  it('counts each published bilingual item once and ranks live SKUs before partial matches', async () => {
+    const key = randomUUID();
+    const category = await prisma.category.create({
+      data: { name: key, slug: key },
+    });
+    const create = (name: string, sku: string, price: number, active = true) =>
+      prisma.product.create({
+        data: {
+          name,
+          sku,
+          price,
+          slug: randomUUID(),
+          categoryId: category.id,
+          status: active ? 'PUBLISHED' : 'ARCHIVED',
+        },
+      });
+    const book = await create('BILLY 书架', key, 50);
+    const similar = await create('BILLY small', `${key}-mini`, 10);
+    const hidden = await create('书架', randomUUID(), 20, false);
+    await prisma.productVariant.createMany({
+      data: [true, false].map(isActive => ({
+        name: 'White',
+        productId: book.id,
+        isActive,
+        price: 50,
+        sku: `${isActive ? 'WHITE' : 'OLD'}-${key}`,
+      })),
+    });
+    await prisma.catalogTranslation.createMany({
+      data: [
+        [book.id, 'name', 'BILLY Bookcase'],
+        [book.id, 'aliases', 'BILLY bookshelf'],
+        [book.id, 'description', 'Natural oak'],
+        [book.id, 'shortDesc', 'unreleased'],
+        [hidden.id, 'name', 'Bookcase'],
+        [hidden.id, 'aliases', 'bookshelf'],
+      ].map(([id, field, text]) => ({
+        resource: `product:${id}`,
+        field,
+        text,
+        locale: 'en-US',
+        sourceVersion: '1',
+        published: field !== 'shortDesc',
+      })),
+    });
+    const searchFor = (search: string, page = 1) =>
+      getProductList({
+        search,
+        category: key,
+        limit: 1,
+        page,
+        sortBy: 'price',
+      });
+    for (const term of [
+      '书架',
+      ' BOOKCASE ',
+      'bookshelf',
+      'natural oak',
+      `white-${key}`,
+    ]) {
+      expect(await searchFor(term)).toMatchObject({
+        status: 'ready',
+        products: [{ id: book.id }],
+        pagination: { total: 1 },
+      });
+    }
+    for (const term of ['unreleased', `OLD-${key}`, '%', '_']) {
+      expect(await searchFor(term)).toMatchObject({
+        status: 'ready',
+        products: [],
+        pagination: { total: 0 },
+      });
+    }
+    for (const [term, first, second] of [
+      ['BILLY', similar.id, book.id],
+      [key, book.id, similar.id],
+    ]) {
+      expect(await searchFor(term)).toMatchObject({
+        products: [{ id: first }],
+        pagination: { total: 2 },
+      });
+      expect(await searchFor(term, 2)).toMatchObject({
+        products: [{ id: second }],
+        pagination: { total: 2 },
+      });
+    }
+  });
+  it('filters, sorts, counts and pages the same available prices as detail, deals and recommendations', async () => {
+    const key = randomUUID();
+    const market = await prisma.marketConfig.create({
+      data: {
+        countryCode: 'DE',
+        countryName: 'Germany',
+        currency: 'EUR',
+        taxRate: 0,
+        dutyRate: 0,
+        insuranceRate: 0,
+        quoteTtlSeconds: 60,
+        shippingZones: { create: { code: key, name: key, baseFee: 0 } },
+      },
+    });
+    const category = await prisma.category.create({
+      data: { name: key, slug: key },
+    });
+    const make = (price: number) =>
+      prisma.product.create({
+        data: {
+          name: key + price,
+          sku: key + price,
+          slug: key + price,
+          price,
+          currency: 'GBP',
+          categoryId: category.id,
+          status: 'PUBLISHED',
+          inventory: { create: { quantity: 3 } },
+        },
+      });
+    const [a, b, c, d] = await Promise.all([10, 20, 30, 40].map(make));
+    const v = await prisma.productVariant.create({
+      data: {
+        productId: b.id,
+        sku: key + 'sku',
+        name: 'Blue',
+        price: 25,
+        inventory: { create: { quantity: 1 } },
+      },
+    });
+    for (const [unit, price] of [
+      [`product:${a.id}`, 80],
+      [`product:${b.id}`, 75],
+      [`variant:${v.id}`, 45],
+      [`product:${d.id}`, 20],
+    ] as const)
+      await prisma.marketPrice.create({
+        data: {
+          unit,
+          marketId: market.id,
+          currency: 'EUR',
+          price,
+          comparePrice: 90,
+          revision: 1,
+          operator: 'test',
+          enabled: price !== 20,
+        },
+      });
+    mockCountry = 'DE';
+    try {
+      const query = {
+        category: key,
+        sortBy: 'price' as const,
+        limit: 1,
+        minPrice: 45,
+        maxPrice: 80,
+      };
+      expect(await getProductList(query)).toMatchObject({
+        status: 'ready',
+        pagination: { total: 2, totalPages: 2 },
+        products: [{ id: b.id, price: 45, originalPrice: 90, currency: 'EUR' }],
+      });
+      expect(
+        (await getProductList({ ...query, page: 2 })).products.map(p => p.id),
+      ).toEqual([a.id]);
+      expect(
+        (await getProductList({ ...query, minPrice: 46 })).pagination.total,
+      ).toBe(1);
+      expect(await getProductDetail(b.id)).toMatchObject({
+        currency: 'EUR',
+        price: 45,
+        variants: [{ id: v.id, price: 45, comparePrice: 90 }],
+      });
+      for (const list of [
+        await getHomepageProducts(4, [a.id, b.id, c.id, d.id]),
+        await getDiscountedProducts(20),
+      ]) {
+        expect(list.map(p => p.id).sort()).toEqual([a.id, b.id].sort());
+      }
+      expect(
+        (await getActiveCategories()).find(cat => cat.id === category.id)
+          ?.productCount,
+      ).toBe(2);
+      // A cheaper item beyond the first pricing batch must still win page one.
+      const group = randomUUID();
+      await prisma.product.createMany({
+        data: Array.from({ length: 501 }, (_, i) => ({
+          id: `${group}-${1000 + i}`,
+          name: group,
+          sku: `${group}-${i}`,
+          slug: `${group}-${i}`,
+          currency: 'EUR',
+          price: i === 500 ? 1 : 9,
+          categoryId: category.id,
+          status: 'PUBLISHED' as const,
+        })),
+      });
+      expect(
+        await getProductList({ search: group, sortBy: 'price', limit: 1 }),
+      ).toMatchObject({
+        pagination: { total: 501 },
+        products: [{ id: `${group}-1500`, price: 1 }],
+      });
+      for (const id of [c.id, d.id])
+        expect(await getProductDetail(id)).toMatchObject({
+          inStock: false,
+          priceUnavailable: true,
+          price: null,
+        });
+    } finally {
+      mockCountry = '';
+    }
+    expect((await getProductDetail(a.id))?.price).toBe(10);
   });
 });

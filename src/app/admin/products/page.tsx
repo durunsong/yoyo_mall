@@ -61,6 +61,7 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import Image from 'next/image';
+import { MarketPriceEditor } from './market-price-editor';
 import { CatalogEditor } from './catalog-editor';
 import { ImageUpload } from '@/components/admin/image-upload';
 import { BulkActions } from '@/components/admin/bulk-actions';
@@ -1892,6 +1893,7 @@ function ProductList({ id }: { id: string }) {
           </DialogHeader>
           <div className="py-2">
             {selectedProduct && <CatalogEditor key={selectedProduct.id} kind="product" id={selectedProduct.id} />}
+            {selectedProduct && <MarketPriceEditor key={`price:${selectedProduct.id}`} productId={selectedProduct.id} />}
             {renderProductForm('edit')}
           </div>
           <DialogFooter>

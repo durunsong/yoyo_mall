@@ -18,23 +18,23 @@
 | --- | --- | --- | --- | --- | --- |
 | A1 | [#57 管理可发布语言与缺译回退](https://github.com/durunsong/yoyo_mall/issues/57) | [publish-storefront-languages](changes/publish-storefront-languages/proposal.md) | 无 | [验收](changes/publish-storefront-languages/design.md) · [规格](changes/publish-storefront-languages/specs/language-publication/spec.md) · [任务](changes/publish-storefront-languages/tasks.md) | 待关联 |
 | A2 | [#58 翻译商品分类与规格](https://github.com/durunsong/yoyo_mall/issues/58) | [localize-catalog-content](changes/localize-catalog-content/proposal.md) | A1 | [验收](changes/localize-catalog-content/design.md) · [规格](changes/localize-catalog-content/specs/catalog-translations/spec.md) · [任务](changes/localize-catalog-content/tasks.md) | 待关联 |
-| A3 | [#59 让中英文搜索命中同一商品](https://github.com/durunsong/yoyo_mall/issues/59) | unify-bilingual-product-search | A2 | 验收 · 规格 · 任务 | 待关联 |
-| A4 | [#60 配置双语热搜与搜索提示](https://github.com/durunsong/yoyo_mall/issues/60) | configure-localized-search-prompts | A3 | 验收 · 规格 · 任务 | 待关联 |
-| A5 | [#61 翻译首页与商详运营配置](https://github.com/durunsong/yoyo_mall/issues/61) | localize-storefront-campaign-content | A1 | 验收 · 规格 · 任务 | 待关联 |
+| A3 | [#59 让中英文搜索命中同一商品](https://github.com/durunsong/yoyo_mall/issues/59) | [unify-bilingual-product-search](changes/unify-bilingual-product-search/proposal.md) | A2 | [验收](changes/unify-bilingual-product-search/design.md) · [规格](changes/unify-bilingual-product-search/specs/multilingual-catalog-search/spec.md) · [任务](changes/unify-bilingual-product-search/tasks.md) | 待关联 |
+| A4 | [#60 配置双语热搜与搜索提示](https://github.com/durunsong/yoyo_mall/issues/60) | [configure-localized-search-prompts](changes/configure-localized-search-prompts/proposal.md) | A3 | [验收](changes/configure-localized-search-prompts/design.md) · [规格](changes/configure-localized-search-prompts/specs/localized-search-prompts/spec.md) · [任务](changes/configure-localized-search-prompts/tasks.md) | 待关联 |
+| A5 | [#61 翻译首页与商详运营配置](https://github.com/durunsong/yoyo_mall/issues/61) | [localize-storefront-campaign-content](changes/localize-storefront-campaign-content/proposal.md) | A1 | [验收](changes/localize-storefront-campaign-content/design.md) · [规格](changes/localize-storefront-campaign-content/specs/merchandising-translations/spec.md) · [任务](changes/localize-storefront-campaign-content/tasks.md) | 待关联 |
 | A6 | [#62 统一导航页脚与服务内容翻译](https://github.com/durunsong/yoyo_mall/issues/62) | localize-navigation-and-policies | A1 | 验收 · 规格 · 任务 | 待关联 |
-| A7 | [#63 贯通购物与订单消息语言](https://github.com/durunsong/yoyo_mall/issues/63) | localize-order-communications | A2 | 验收 · 规格 · 任务 | 待关联 |
+| A7 | [#63 贯通购物与订单消息语言](https://github.com/durunsong/yoyo_mall/issues/63) | [localize-order-communications](changes/localize-order-communications/proposal.md) | A2 | [验收](changes/localize-order-communications/design.md) · [规格](changes/localize-order-communications/specs/order-communication-language/spec.md) · [任务](changes/localize-order-communications/tasks.md) | 待关联 |
 
 ### 二期 · 多市场定价与交易
 
 | 编号 | 子 Issue | Change ID | 直接前置 | 接续 | PR |
 | --- | --- | --- | --- | --- | --- |
-| B1 | [#64 管理销售市场和可用币种](https://github.com/durunsong/yoyo_mall/issues/64) | configure-sales-markets | A1 | 验收 · 规格 · 任务 | 待关联 |
-| B2 | [#65 维护可追溯的手动汇率与舍入](https://github.com/durunsong/yoyo_mall/issues/65) | version-manual-exchange-rates | B1 | 验收 · 规格 · 任务 | 待关联 |
-| B3 | [#66 按商品和规格制定市场售价](https://github.com/durunsong/yoyo_mall/issues/66) | price-market-sellable-units | B2、A2 | 验收 · 规格 · 任务 | 待关联 |
-| B4 | [#67 切换地区语言与交易币种](https://github.com/durunsong/yoyo_mall/issues/67) | select-shopping-preferences | B1、A4、A7 | 验收 · 规格 · 任务 | 待关联 |
-| B5 | [#68 统一市场商品展示与价格筛选](https://github.com/durunsong/yoyo_mall/issues/68) | align-market-catalog-prices | B3、B4、A5 | 验收 · 规格 · 任务 | 待关联 |
-| B6 | [#69 切换市场时重算购物车与优惠](https://github.com/durunsong/yoyo_mall/issues/69) | reprice-cart-on-market-change | B5 | 验收 · 规格 · 任务 | 待关联 |
-| B7 | [#70 锁定市场报价并按原币收退](https://github.com/durunsong/yoyo_mall/issues/70) | freeze-market-checkout-prices | B6 | 验收 · 规格 · 任务 | 待关联 |
+| B1 | [#64 管理销售市场和可用币种](https://github.com/durunsong/yoyo_mall/issues/64) | [configure-sales-markets](changes/configure-sales-markets/proposal.md) | A1 | [验收](changes/configure-sales-markets/design.md) · [规格](changes/configure-sales-markets/specs/sales-market-eligibility/spec.md) · [任务](changes/configure-sales-markets/tasks.md) | 待关联 |
+| B2 | [#65 维护可追溯的手动汇率与舍入](https://github.com/durunsong/yoyo_mall/issues/65) | [version-manual-exchange-rates](changes/version-manual-exchange-rates/proposal.md) | B1 | [验收](changes/version-manual-exchange-rates/design.md) · [规格](changes/version-manual-exchange-rates/specs/exchange-rate-policy/spec.md) · [任务](changes/version-manual-exchange-rates/tasks.md) | 待关联 |
+| B3 | [#66 按商品和规格制定市场售价](https://github.com/durunsong/yoyo_mall/issues/66) | [price-market-sellable-units](changes/price-market-sellable-units/proposal.md) | B2、A2 | [验收](changes/price-market-sellable-units/design.md) · [规格](changes/price-market-sellable-units/specs/market-price-lists/spec.md) · [任务](changes/price-market-sellable-units/tasks.md) | 待关联 |
+| B4 | [#67 切换地区语言与交易币种](https://github.com/durunsong/yoyo_mall/issues/67) | [select-shopping-preferences](changes/select-shopping-preferences/proposal.md) | B1、A4、A7 | [验收](changes/select-shopping-preferences/design.md) · [规格](changes/select-shopping-preferences/specs/shopping-preferences/spec.md) · [任务](changes/select-shopping-preferences/tasks.md) | 待关联 |
+| B5 | [#68 统一市场商品展示与价格筛选](https://github.com/durunsong/yoyo_mall/issues/68) | [align-market-catalog-prices](changes/align-market-catalog-prices/proposal.md) | B3、B4、A5 | [验收](changes/align-market-catalog-prices/design.md) · [规格](changes/align-market-catalog-prices/specs/market-catalog-pricing/spec.md) · [任务](changes/align-market-catalog-prices/tasks.md) | 待关联 |
+| B6 | [#69 切换市场时重算购物车与优惠](https://github.com/durunsong/yoyo_mall/issues/69) | [reprice-cart-on-market-change](changes/reprice-cart-on-market-change/proposal.md) | B5 | [验收](changes/reprice-cart-on-market-change/design.md) · [规格](changes/reprice-cart-on-market-change/specs/cart-market-repricing/spec.md) · [任务](changes/reprice-cart-on-market-change/tasks.md) | 待关联 |
+| B7 | [#70 锁定市场报价并按原币收退](https://github.com/durunsong/yoyo_mall/issues/70) | [freeze-market-checkout-prices](changes/freeze-market-checkout-prices/proposal.md) | B6 | [验收](changes/freeze-market-checkout-prices/design.md) · [规格](changes/freeze-market-checkout-prices/specs/market-order-settlement/spec.md) · [任务](changes/freeze-market-checkout-prices/tasks.md) | 待关联 |
 | B8 | [#71 自动更新汇率并支持人工接管](https://github.com/durunsong/yoyo_mall/issues/71) | automate-exchange-rate-updates | B2 | 验收 · 规格 · 任务 | 待关联 |
 
 ### 三期 · 后台与店铺装修

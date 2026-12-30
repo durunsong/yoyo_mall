@@ -162,3 +162,15 @@ test('legacy admin settings are readable but not writable until migration', asyn
 test('invalid required site name is rejected instead of writing or crashing', async () => {
   expect((await edit({ ...published, siteName: null })).status).toBe(400);
 });
+
+test('rejects an unsupported base currency before writing settings', async () => {
+  jest.clearAllMocks();
+  const response = await PUT(
+    new Request('http://localhost/api/admin/settings', {
+      method: 'PUT',
+      body: JSON.stringify({ defaultCurrency: 'XYZ' }),
+    }) as NextRequest,
+  );
+  expect(response.status).toBe(400);
+  expect(prisma.systemSettings.upsert).not.toHaveBeenCalled();
+});

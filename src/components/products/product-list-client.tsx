@@ -1,5 +1,7 @@
 'use client';
 
+import { useSearchPrompts } from './search-prompts';
+
 import { ProductGridSkeleton } from '@/components/ui/skeleton';
 
 import { useEffect, useMemo, useState, useTransition } from 'react';
@@ -43,7 +45,8 @@ export function ProductsPageClient({
   initialQuery,
   translations,
 }: ProductsPageClientProps) {
-  const { t: fallback } = useStaticTranslations('common');
+  const { t: fallback, preferences } = useStaticTranslations('common');
+  const unit = preferences?.confirmed ? ` (${preferences.currency})` : '';
   const t = useMemo(() => createTranslator(translations), [translations]);
   const router = useRouter();
   const pathname = usePathname() ?? '/products';
@@ -55,6 +58,7 @@ export function ProductsPageClient({
   const { openCart } = useCartStore();
 
   const [keyword, setKeyword] = useState(initialQuery.search ?? '');
+  const prompts = useSearchPrompts(keyword, t('searchPlaceholder') || 'Search products...');
   const [activeCategory, setActiveCategory] = useState(initialQuery.category ?? 'all');
   const [sort, setSort] = useState(
     initialQuery.sortBy && initialQuery.sortOrder
@@ -93,7 +97,7 @@ export function ProductsPageClient({
     setCurrentPage(1);
     const fields = new FormData(event.currentTarget);
     const price = (key: string) => fields.get(key) === '' ? null : Number(fields.get(key));
-    navigateWithQuery({ search: keyword.trim(), minPrice: price('minPrice'), maxPrice: price('maxPrice'), inStock: fields.has('inStock'), page: 1 });
+    navigateWithQuery({ search: String(fields.get('search') ?? '').trim(), minPrice: price('minPrice'), maxPrice: price('maxPrice'), inStock: fields.has('inStock'), page: 1 });
   };
 
   const handleCategoryChange = (category: string) => {
@@ -223,6 +227,7 @@ export function ProductsPageClient({
               <div className="relative">
                 <Search className="pointer-events-none absolute left-3 top-1/2 z-10 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
                 <Input
+                  name="search"
                   aria-label={t('searchPlaceholder')}
                   clearLabel={t('clearInput')}
                   clearable
@@ -232,14 +237,15 @@ export function ProductsPageClient({
                     setKeyword('');
                     navigateWithQuery({ search: '', page: 1 });
                   }}
-                  placeholder={t('searchPlaceholder') || 'Search products...'}
+                  {...prompts.input}
                   className="pl-9 pr-10"
                 />
+                {prompts.list}
               </div>
             </div>
 
-            <label className="text-sm">{t('minPrice')}<Input name="minPrice" className="w-28" type="number" min="0" max="99999999.99" step="0.01" defaultValue={initialQuery.minPrice ?? ''} /></label>
-            <label className="text-sm">{t('maxPrice')}<Input name="maxPrice" className="w-28" type="number" min="0" max="99999999.99" step="0.01" defaultValue={initialQuery.maxPrice ?? ''} /></label>
+            <label className="text-sm">{t('minPrice')}{unit}<Input name="minPrice" className="w-28" type="number" min="0" max="99999999.99" step="0.01" defaultValue={initialQuery.minPrice ?? ''} /></label>
+            <label className="text-sm">{t('maxPrice')}{unit}<Input name="maxPrice" className="w-28" type="number" min="0" max="99999999.99" step="0.01" defaultValue={initialQuery.maxPrice ?? ''} /></label>
             <label className="flex min-h-10 items-center gap-2 text-sm"><input name="inStock" type="checkbox" defaultChecked={initialQuery.inStock} />{t('inStockOnly')}</label>
             <Button type="submit" disabled={isPending}>{t('applyFilters')}</Button>
             <div className="flex items-center gap-2">

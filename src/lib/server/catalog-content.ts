@@ -13,11 +13,13 @@ type Node = {
   products?: Node[];
   images?: Node[];
   variants?: Node[];
+  variant?: Node | null;
   attributes?: Node[];
 };
 const labels = {
   product: {
     name: '商品名称',
+    aliases: '搜索别名（仅用于检索）',
     shortDesc: '卖点',
     description: '商品描述',
     metaTitle: 'SEO 标题',
@@ -62,6 +64,7 @@ export function collectFields(kind: Kind, nodes: Node[]) {
     node.children?.forEach(c => collect('category', c));
     node.products?.forEach(p => collect('product', p));
     node.images?.forEach((img, i) => collect('image', img, `图片 ${i + 1}`));
+    if (node.variant) collect('variant', node.variant);
     node.variants?.forEach(v =>
       collect('variant', v, String((v as Record<string, unknown>).sku)),
     );
@@ -126,5 +129,7 @@ export async function editableFields(
         });
   if (!entity)
     throw Object.assign(new Error('找不到商品或分类'), { status: 404 });
+  // Search-only field: never attach aliases to public product records.
+  if (kind === 'product') Object.assign(entity, { aliases: '' });
   return collectFields(kind, [entity]);
 }

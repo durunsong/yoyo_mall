@@ -5,6 +5,7 @@
 
 'use client';
 
+import { ShoppingPreferenceButton } from '@/components/layout/shopping-preference-button';
 import { LoadingRegion, Skeleton } from '@/components/ui/skeleton';
 
 import { useState, useEffect } from 'react';
@@ -28,7 +29,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { toast } from 'sonner';
 import { Loader2, User, Lock, Bell, Globe, Camera } from 'lucide-react';
-import { useStaticTranslations } from '@/hooks/use-i18n';
+import { useI18n, useStaticTranslations } from '@/hooks/use-i18n';
 import { PASSWORD_CHANGE_ENDPOINT } from './constants';
 
 function ProfileSkeleton() {
@@ -131,6 +132,27 @@ function SettingsForm({ userId, role, updateSession }: {
     confirmPassword: '',
   });
 
+  const { languages } = useI18n();
+  const [notificationLocale, setNotificationLocale] = useState('');
+  const [savingLocale, setSavingLocale] = useState(false);
+  async function saveLocale(value: string) {
+    setSavingLocale(true);
+    try {
+      const response = await fetch('/api/user/profile', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ notificationLocale: value || null }),
+      });
+      if (!response.ok) throw new Error('Preference not saved');
+      setNotificationLocale(value);
+      toast.success(t('settings.toasts.notificationsUpdateSuccess'));
+    } catch {
+      toast.error(t('settings.toasts.notificationsUpdateFailed'));
+    } finally {
+      setSavingLocale(false);
+    }
+  }
+
   const [profileError, setProfileError] = useState(false);
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
@@ -145,6 +167,7 @@ function SettingsForm({ userId, role, updateSession }: {
           setProfileError(true);
           return;
         }
+        setNotificationLocale(data.profile?.notificationLocale ?? '');
         setProfileForm({
           name: data.name || '',
           email: data.email || '',
@@ -331,7 +354,7 @@ function SettingsForm({ userId, role, updateSession }: {
         {/* 设置选项卡 */}
         <Tabs defaultValue="profile" className="space-y-6">
           <TabsList className="grid w-full grid-cols-4">
-            <TabsTrigger value="profile" className="flex items-center gap-2">
+            <TabsTrigger value="profile" aria-label={t('settings.tabs.profile')} className="flex items-center gap-2">
               <User className="h-4 w-4" />
               <span className="hidden sm:inline">{t('settings.tabs.profile')}</span>
             </TabsTrigger>
@@ -339,11 +362,11 @@ function SettingsForm({ userId, role, updateSession }: {
               <Lock className="h-4 w-4" />
               <span className="hidden sm:inline">{t('settings.tabs.password')}</span>
             </TabsTrigger>
-            <TabsTrigger value="notifications" className="flex items-center gap-2">
+            <TabsTrigger value="notifications" aria-label={t('settings.tabs.notifications')} className="flex items-center gap-2">
               <Bell className="h-4 w-4" />
               <span className="hidden sm:inline">{t('settings.tabs.notifications')}</span>
             </TabsTrigger>
-            <TabsTrigger value="preferences" className="flex items-center gap-2">
+            <TabsTrigger value="preferences" aria-label={t('settings.tabs.preferences')} className="flex items-center gap-2">
               <Globe className="h-4 w-4" />
               <span className="hidden sm:inline">{t('settings.tabs.preferences')}</span>
             </TabsTrigger>
@@ -716,14 +739,24 @@ function SettingsForm({ userId, role, updateSession }: {
                   <PreferenceRowsSkeleton />
                 ) : (
                   <div className="space-y-4">
-                  <div className="flex items-center justify-between">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
                     <div>
-                        <p className="font-medium">{t('settings.preferences.language')}</p>
-                        <p className="text-sm text-gray-500">{t('settings.preferences.languageDesc')}</p>
+                      <Label htmlFor="message-language">{t('settings.preferences.language')}</Label>
+                      <p className="text-sm text-gray-500">{t('settings.preferences.languageDesc')}</p>
                     </div>
-                    <Button variant="outline" size="sm">
-                        {t('settings.preferences.languageValue')}
-                    </Button>
+                    <select
+                      id="message-language"
+                      className="rounded-md border bg-background p-2 text-sm"
+                      value={notificationLocale}
+                      disabled={savingLocale}
+                      onChange={e => void saveLocale(e.target.value)}
+                    >
+                      <option value="">{t('settings.preferences.languageValue')}</option>
+                      {notificationLocale && !languages.some(lang => lang.code === notificationLocale) && (
+                        <option disabled value={notificationLocale}>{notificationLocale} · {t('settings.preferences.languageUnavailable')}</option>
+                      )}
+                      {languages.map(lang => <option key={lang.code} value={lang.code}>{lang.name}</option>)}
+                    </select>
                   </div>
 
                   <Separator />
@@ -733,9 +766,7 @@ function SettingsForm({ userId, role, updateSession }: {
                         <p className="font-medium">{t('settings.preferences.currency')}</p>
                         <p className="text-sm text-gray-500">{t('settings.preferences.currencyDesc')}</p>
                     </div>
-                    <Button variant="outline" size="sm">
-                        {t('settings.preferences.currencyValue')}
-                    </Button>
+                    <ShoppingPreferenceButton />
                   </div>
 
                   <Separator />

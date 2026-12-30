@@ -22,6 +22,7 @@
     "exhausted": "All uses of this coupon are taken.",
     "expires": "Valid until {{time}}"
   },
+  "marketUnavailable": "Some items are unavailable in this market or currency. Remove them or change your shopping preferences before checkout.",
   "currencyMismatch": "Check item currencies and check out one currency at a time.",
   "pageTitle": "Checkout",
   "steps": {

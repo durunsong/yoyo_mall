@@ -1,4 +1,5 @@
 import { revalidateHome } from '@/lib/server/revalidate';
+import { safeHomeUrl } from '@/lib/i18n/campaign';
 import { NextRequest, NextResponse } from 'next/server';
 import { auth } from '@/lib/auth';
 import { isAdmin } from '@/lib/authz';
@@ -54,9 +55,9 @@ export async function POST(request: NextRequest) {
     const body = await request.json();
     const { imageUrl, linkUrl, altText, sortOrder, isActive } = body;
 
-    if (!imageUrl) {
+    if (!safeHomeUrl(imageUrl) || (linkUrl && !safeHomeUrl(linkUrl))) {
       return NextResponse.json(
-        { success: false, error: '图片URL不能为空' },
+        { success: false, error: '图片或跳转地址无效' },
         { status: 400 }
       );
     }
@@ -111,13 +112,16 @@ export async function PATCH(request: NextRequest) {
     const data: { imageUrl?: string; linkUrl?: string; altText?: string } = {};
 
     if (body.imageUrl !== undefined) {
-      if (typeof body.imageUrl !== 'string' || !body.imageUrl.trim()) {
+      if (!safeHomeUrl(body.imageUrl)) {
         return NextResponse.json(
-          { success: false, error: '图片URL不能为空' },
+          { success: false, error: '图片或跳转地址无效' },
           { status: 400 },
         );
       }
       data.imageUrl = body.imageUrl.trim();
+    }
+    if (body.linkUrl && !safeHomeUrl(body.linkUrl)) {
+      return NextResponse.json({ success: false, error: '无效跳转地址' }, { status: 400 });
     }
     if (body.linkUrl !== undefined) {
       data.linkUrl = typeof body.linkUrl === 'string' ? body.linkUrl.trim() : '';

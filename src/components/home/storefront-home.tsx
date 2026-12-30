@@ -1,3 +1,4 @@
+import { campaignLanguages } from '@/lib/server/campaign';
 import { HomePageClient } from './home-page-client';
 import { getHomepageProducts } from '@/lib/server/products';
 import { getTopCategories } from '@/lib/server/categories';
@@ -15,7 +16,8 @@ async function loadHome() {
       activeHomeConfig(),
       activeHomeBanners(),
     ]);
-    const plan = homePlan(config?.modules);
+    const { locale, fallback } = await campaignLanguages();
+    const plan = homePlan(config?.modules,locale,fallback);
     const ids = [
       ...new Set(plan.sections.flatMap(section => section.productIds)),
     ];
@@ -32,6 +34,7 @@ async function loadHome() {
                 {
                   image,
                   title: banner.altText?.trim(),
+                  buttonText: banner.buttonText,
                   href: safeHomeUrl(banner.linkUrl),
                 },
               ]

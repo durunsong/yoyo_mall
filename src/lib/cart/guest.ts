@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import type { CartItem } from '@/types';
 
-const draftSchema = z.object({
+export const draftSchema = z.object({
   batchId: z.string().uuid(),
   items: z.array(
     z.object({

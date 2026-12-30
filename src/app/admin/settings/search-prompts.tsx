@@ -1,0 +1,274 @@
+'use client';
+
+import { useEffect, useState } from 'react';
+import { Card } from '@/components/ui/card';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import {
+  configSchema,
+  type PromptConfig,
+  type PromptItem,
+} from '@/lib/products/prompts';
+
+type Target = { id: string; name: string; sku?: string; slug?: string };
+type Editor = {
+  revision: number;
+  config: PromptConfig;
+  targets: Record<'category' | 'product', Target[]>;
+};
+const endpoint = '/api/admin/search-prompts';
+const languages = [
+  ['zh', '中文', 'zhAliases'],
+  ['en', '英文', 'enAliases'],
+] as const;
+const selectClass =
+  'shop-field flex items-center justify-between h-10 w-full min-w-0 px-3';
+
+export function SearchPrompts() {
+  const [data, setData] = useState<Editor>();
+  const [saving, setSaving] = useState(false);
+  const [message, setMessage] = useState('');
+  const [error, setError] = useState('');
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    const controller = new AbortController();
+    const { signal } = controller;
+    fetch(endpoint, { cache: 'no-store', signal })
+      .then(async res => {
+        const result = await res.json();
+        if (signal.aborted) return;
+        if (res.ok) setData(result);
+        else setError(result.error);
+      })
+      .catch(() => {
+        if (!signal.aborted) setError('搜索配置加载失败。');
+      });
+    return () => controller.abort();
+  }, [attempt]);
+  if (!data)
+    return error ? (
+      <div role="alert">
+        {error}
+        <Button
+          variant="outline"
+          onClick={() => {
+            setError('');
+            setAttempt(n => n + 1);
+          }}
+        >
+          重试
+        </Button>
+      </div>
+    ) : (
+      <p>正在加载搜索配置…</p>
+    );
+  const { config, revision, targets } = data;
+  function patch(change: Partial<PromptConfig>) {
+    setMessage('');
+    setError('');
+    setData({ revision, targets, config: { ...config, ...change } });
+  }
+  function edit(index: number, change: Partial<PromptItem>) {
+    patch({
+      items: config.items.map((item, i) =>
+        index === i ? { ...item, ...change } : item,
+      ),
+    });
+  }
+  function add() {
+    patch({
+      items: [
+        ...config.items,
+        {
+          kind: 'keyword',
+          target: '',
+          order: config.items.length + 1,
+          enabled: true,
+          zh: '',
+          en: '',
+          zhAliases: '',
+          enAliases: '',
+        },
+      ],
+    });
+  }
+  async function save() {
+    setMessage('');
+    setError('');
+    if (!configSchema.safeParse(config).success)
+      return setError(
+        '每项需填写目标和至少一种名称。排序为 0 至 9999 的整数，启用项的别名不能重复。',
+      );
+    setSaving(true);
+    try {
+      const res = await fetch(endpoint, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ revision, config }),
+      });
+      const result = await res.json();
+      if (!res.ok) return setError(result.error);
+      setData({ ...result, targets });
+      setMessage('搜索配置已保存');
+    } catch {
+      setError('保存失败，请检查网络后重试。');
+    } finally {
+      setSaving(false);
+    }
+  }
+  return (
+    <Card className="mt-6 p-5">
+      <h2 className="text-lg font-semibold">搜索提示与热搜</h2>
+      <p className="text-muted-foreground mt-1 mb-4 text-sm">
+        顶栏和商品列表共用。提示留空时使用默认文案，缺少名称的语言不显示该项。
+      </p>
+      <fieldset disabled={saving} className="min-w-0 space-y-5 text-sm">
+        <div className="grid gap-4 md:grid-cols-2">
+          {languages.map(([key, label]) => (
+            <label key={key}>
+              {label}搜索提示
+              <Input
+                maxLength={80}
+                value={config[key]}
+                onChange={e => patch({ [key]: e.target.value })}
+              />
+            </label>
+          ))}
+        </div>
+        {config.items.map((item, i) => {
+          const options = item.kind === 'keyword' ? [] : targets[item.kind];
+          const invalid =
+            item.kind !== 'keyword' &&
+            item.target &&
+            !options.some(t => t.id === item.target);
+          return (
+            <fieldset key={i} className="min-w-0 space-y-3 border-t pt-3">
+              <legend className="pr-3 font-medium">热搜项 {i + 1}</legend>
+              <div className="grid gap-3 sm:grid-cols-[8rem_minmax(0,1fr)_6rem_auto_auto] sm:items-end">
+                <label>
+                  目标类型
+                  <select
+                    className={selectClass}
+                    value={item.kind}
+                    onChange={e =>
+                      edit(i, {
+                        kind: e.target.value as PromptItem['kind'],
+                        target: '',
+                      })
+                    }
+                  >
+                    <option value="keyword">关键词</option>
+                    <option value="category">分类</option>
+                    <option value="product">商品</option>
+                  </select>
+                </label>
+                {item.kind === 'keyword' ? (
+                  <label>
+                    查询词
+                    <Input
+                      maxLength={128}
+                      value={item.target}
+                      onChange={e => edit(i, { target: e.target.value })}
+                    />
+                  </label>
+                ) : (
+                  <label className="min-w-0">
+                    选择目标
+                    <select
+                      className={selectClass}
+                      value={item.target}
+                      onChange={e => edit(i, { target: e.target.value })}
+                    >
+                      <option value="">请选择</option>
+                      {invalid && (
+                        <option value={item.target}>目标已失效</option>
+                      )}
+                      {options.map(t => (
+                        <option key={t.id} value={t.id}>
+                          {t.name} · {t.sku || t.slug}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                )}
+                <label>
+                  排序
+                  <Input
+                    type="number"
+                    min={0}
+                    max={9999}
+                    value={item.order}
+                    onChange={e => edit(i, { order: Number(e.target.value) })}
+                  />
+                </label>
+                <label className="flex h-10 items-center gap-2">
+                  <input
+                    type="checkbox"
+                    checked={item.enabled}
+                    onChange={e => edit(i, { enabled: e.target.checked })}
+                  />
+                  启用
+                </label>
+                <Button
+                  variant="ghost"
+                  onClick={() =>
+                    patch({ items: config.items.filter((_, n) => i !== n) })
+                  }
+                >
+                  删除
+                </Button>
+              </div>
+              {languages.map(([key, label, alias]) => (
+                <div key={key} className="grid gap-3 sm:grid-cols-2">
+                  <label>
+                    {label}名称
+                    <Input
+                      maxLength={80}
+                      value={item[key]}
+                      onChange={e => edit(i, { [key]: e.target.value })}
+                    />
+                  </label>
+                  <label>
+                    {label}别名
+                    <Input
+                      maxLength={256}
+                      placeholder="多个别名用逗号分隔"
+                      value={item[alias]}
+                      onChange={e => edit(i, { [alias]: e.target.value })}
+                    />
+                  </label>
+                </div>
+              ))}
+              {invalid && (
+                <p className="text-destructive">目标已失效，请更换或停用。</p>
+              )}
+              {languages
+                .filter(([key]) => !item[key].trim())
+                .map(([key, label]) => (
+                  <p key={key}>缺少{label}名称</p>
+                ))}
+            </fieldset>
+          );
+        })}
+        <div className="flex flex-wrap items-center gap-3">
+          <Button
+            variant="outline"
+            disabled={config.items.length >= 30}
+            onClick={add}
+          >
+            添加热搜
+          </Button>
+          <Button onClick={save}>
+            {saving ? '正在保存…' : '保存搜索配置'}
+          </Button>
+          <span role="status">{message}</span>
+        </div>
+        {error && (
+          <p className="text-destructive" role="alert">
+            {error}
+          </p>
+        )}
+      </fieldset>
+    </Card>
+  );
+}

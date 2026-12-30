@@ -1,5 +1,7 @@
 'use client';
 
+import { CampaignEditor } from '@/components/admin/campaign-editor';
+
 import { BannersSkeleton } from '@/components/admin/admin-skeleton';
 
 import { useEffect, useState } from 'react';
@@ -102,6 +104,7 @@ function SortableBannerItem({
         )}
       </div>
 
+      <CampaignEditor resource={`banner:${banner.id}`} title="轮播图" original={banner} />
       <Button variant="outline" size="sm" onClick={onEdit}>编辑</Button>
       <Switch aria-label={`启用 ${banner.altText || '轮播图'}`} checked={banner.isActive} onCheckedChange={onToggle} />
 
