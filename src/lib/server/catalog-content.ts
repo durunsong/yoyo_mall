@@ -18,6 +18,7 @@ type Node = {
 const labels = {
   product: {
     name: '商品名称',
+    aliases: '搜索别名（仅用于检索）',
     shortDesc: '卖点',
     description: '商品描述',
     metaTitle: 'SEO 标题',
@@ -126,5 +127,7 @@ export async function editableFields(
         });
   if (!entity)
     throw Object.assign(new Error('找不到商品或分类'), { status: 404 });
+  // Search-only field: never attach aliases to public product records.
+  if (kind === 'product') Object.assign(entity, { aliases: '' });
   return collectFields(kind, [entity]);
 }

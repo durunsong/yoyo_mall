@@ -137,4 +137,91 @@ suite('catalog filters on disposable PostgreSQL', () => {
       ],
     });
   });
+  it('counts each published bilingual item once and ranks live SKUs before partial matches', async () => {
+    const key = randomUUID();
+    const category = await prisma.category.create({
+      data: { name: key, slug: key },
+    });
+    const create = (name: string, sku: string, price: number, active = true) =>
+      prisma.product.create({
+        data: {
+          name,
+          sku,
+          price,
+          slug: randomUUID(),
+          categoryId: category.id,
+          status: active ? 'PUBLISHED' : 'ARCHIVED',
+        },
+      });
+    const book = await create('BILLY 书架', key, 50);
+    const similar = await create('BILLY small', `${key}-mini`, 10);
+    const hidden = await create('书架', randomUUID(), 20, false);
+    await prisma.productVariant.createMany({
+      data: [true, false].map(isActive => ({
+        name: 'White',
+        productId: book.id,
+        isActive,
+        price: 50,
+        sku: `${isActive ? 'WHITE' : 'OLD'}-${key}`,
+      })),
+    });
+    await prisma.catalogTranslation.createMany({
+      data: [
+        [book.id, 'name', 'BILLY Bookcase'],
+        [book.id, 'aliases', 'BILLY bookshelf'],
+        [book.id, 'description', 'Natural oak'],
+        [book.id, 'shortDesc', 'unreleased'],
+        [hidden.id, 'name', 'Bookcase'],
+        [hidden.id, 'aliases', 'bookshelf'],
+      ].map(([id, field, text]) => ({
+        resource: `product:${id}`,
+        field,
+        text,
+        locale: 'en-US',
+        sourceVersion: '1',
+        published: field !== 'shortDesc',
+      })),
+    });
+    const searchFor = (search: string, page = 1) =>
+      getProductList({
+        search,
+        category: key,
+        limit: 1,
+        page,
+        sortBy: 'price',
+      });
+    for (const term of [
+      '书架',
+      ' BOOKCASE ',
+      'bookshelf',
+      'natural oak',
+      `white-${key}`,
+    ]) {
+      expect(await searchFor(term)).toMatchObject({
+        status: 'ready',
+        products: [{ id: book.id }],
+        pagination: { total: 1 },
+      });
+    }
+    for (const term of ['unreleased', `OLD-${key}`, '%', '_']) {
+      expect(await searchFor(term)).toMatchObject({
+        status: 'ready',
+        products: [],
+        pagination: { total: 0 },
+      });
+    }
+    for (const [term, first, second] of [
+      ['BILLY', similar.id, book.id],
+      [key, book.id, similar.id],
+    ]) {
+      expect(await searchFor(term)).toMatchObject({
+        products: [{ id: first }],
+        pagination: { total: 2 },
+      });
+      expect(await searchFor(term, 2)).toMatchObject({
+        products: [{ id: second }],
+        pagination: { total: 2 },
+      });
+    }
+  });
 });
