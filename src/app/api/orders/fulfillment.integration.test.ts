@@ -73,6 +73,72 @@ suite('fulfillment actions', () => {
     };
     return { order, params, send, ship };
   }
+  it('binds the carrier to the confirmed lane, records late manual events and notifies exactly once', async () => {
+    const { order, send, ship } = await seed();
+    await prisma.order.update({
+      where: { id: order.id },
+      data: { laneSnapshot: { code: 'A', carrierCodes: ['UPS'] } },
+    });
+    expect((await send(ship)).status).toBe(409);
+    const valid = { ...ship, carrier: 'UPS' };
+    expect((await send(valid)).ok).toBe(true);
+    const row = await prisma.shipment.findFirstOrThrow({
+      where: { orderId: order.id },
+    });
+    await prisma.shipment.update({
+      where: { id: row.id },
+      data: { shippedAt: new Date(Date.now() - 60000) },
+    });
+    const event = {
+      action: 'PROGRESS',
+      reason: 'warehouse scan',
+      operationId: randomUUID(),
+      stage: 'DELAYED',
+      occurredAt: new Date(Date.now() - 3000).toISOString(),
+      shipmentId: row.id,
+    };
+    expect(
+      (
+        await send({
+          ...event,
+          occurredAt: new Date(Date.now() + 60000).toISOString(),
+        })
+      ).status,
+    ).toBe(409);
+    expect(
+      (await Promise.all([send(event), send(event)])).every(r => r.ok),
+    ).toBe(true);
+    expect((await send({ ...event, stage: 'IN_TRANSIT' })).status).toBe(409);
+    expect(
+      (
+        await send({
+          ...event,
+          operationId: randomUUID(),
+          stage: 'DELIVERED',
+          occurredAt: new Date(Date.now() - 1000).toISOString(),
+        })
+      ).ok,
+    ).toBe(true);
+    expect(
+      (await send({ ...event, operationId: randomUUID(), stage: 'IN_TRANSIT' }))
+        .ok,
+    ).toBe(true);
+    expect(
+      (await prisma.shipment.findUniqueOrThrow({ where: { id: row.id } }))
+        .status,
+    ).toBe('DELIVERED');
+    expect(
+      await prisma.userNotification.count({
+        where: { link: '/account/orders/' + order.id },
+      }),
+    ).toBe(3);
+    const cancelled = await seed();
+    await prisma.order.update({
+      where: { id: cancelled.order.id },
+      data: { status: 'CANCELLED' },
+    });
+    expect((await cancelled.send(cancelled.ship)).status).toBe(409);
+  });
   it('rejects direct status changes on both paths and accepts note-only writes', async () => {
     const a = await seed();
     for (const h of [admin, general]) {

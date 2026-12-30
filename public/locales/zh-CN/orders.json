@@ -72,7 +72,11 @@
       "cancelled": "已取消",
       "refunded": "已退款"
     },
+    "track": "追踪包裹",
+    "manual": "人工更新",
+    "late": "迟到事件 · 未生效",
     "shipmentStatus": {
+      "delayed": "配送延误",
       "pending": "待处理",
       "processing": "处理中",
       "shipped": "已发货",

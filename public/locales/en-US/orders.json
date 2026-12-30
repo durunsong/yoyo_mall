@@ -72,7 +72,11 @@
       "cancelled": "Cancelled",
       "refunded": "Refunded"
     },
+    "track": "Track package",
+    "manual": "Manual update",
+    "late": "Late event · not applied",
     "shipmentStatus": {
+      "delayed": "Delivery delayed",
       "pending": "Pending",
       "processing": "Processing",
       "shipped": "Shipped",

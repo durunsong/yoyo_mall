@@ -71,6 +71,7 @@ export async function GET(
         shipments: {
           select: {
             id: true,
+            events: { where: { applied: true }, select: { stage: true, occurredAt: true, source: true, applied: true }, orderBy: { occurredAt: 'desc' } },
             trackingNumber: true,
             carrier: true,
             method: true,

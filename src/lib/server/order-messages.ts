@@ -40,6 +40,7 @@ export async function recordMessage(
   const category = {
     paid: 'PAYMENT_SUCCESS',
     shipped: 'ORDER_SHIPPED',
+    progress: 'ORDER_SHIPPED',
     refund: 'ORDER_REFUNDED',
   } as const;
   const id = `${event.kind}:${event.id}`;

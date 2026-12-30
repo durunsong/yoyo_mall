@@ -90,6 +90,7 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
           select: {
             id: true,
             notification: true,
+            events: { where: {}, select: { stage: true, occurredAt: true, source: true, applied: true }, orderBy: { occurredAt: 'desc' } },
             trackingNumber: true,
             carrier: true,
             method: true,

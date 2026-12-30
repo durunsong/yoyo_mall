@@ -297,10 +297,15 @@ export function orderMessageTemplate(
   locale: 'en-US' | 'zh-CN',
   orderNumber: string,
   event:
+    | { kind: 'progress'; stage:'IN_TRANSIT'|'DELAYED'|'DELIVERED'; tracking:string;time:string }
     | { kind: 'shipped'; carrier: string; tracking: string }
     | { kind: 'paid' | 'refund'; amount: number; currency: string },
 ) {
   const zh = locale === 'zh-CN';
+  if(event.kind==='progress'){
+    const title={ IN_TRANSIT:zh?'运输中':'In transit',DELAYED:zh?'配送延误':'Delivery delayed',DELIVERED:zh?'已送达':'Delivered' }[event.stage];
+    return { title,message:`${zh?'订单':'Order'} #${orderNumber} · ${title} · ${event.tracking} · ${zh?'人工更新':'Manual update'} ${event.time}` };
+  }
   const title = {
     paid: zh ? '支付成功' : 'Payment received',
     shipped: zh ? '订单已发货' : 'Order shipped',

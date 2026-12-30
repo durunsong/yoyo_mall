@@ -23,6 +23,15 @@ const actions = z.discriminatedUnion('action', [
       trackingNumber: value,
     })
     .strict(),
+  z
+    .object({
+      action: z.literal('PROGRESS'),
+      ...operation,
+      shipmentId: value,
+      stage: z.enum(['IN_TRANSIT', 'DELAYED', 'DELIVERED']),
+      occurredAt: z.string().datetime(),
+    })
+    .strict(),
   z.object({ action: z.literal('DELIVER'), ...operation }).strict(),
   z.object({ action: z.literal('RETRY_MAIL'), messageId: value }).strict(),
   z.object({ action: z.literal('NOTIFY'), shipmentId: value }).strict(),
@@ -88,10 +97,14 @@ async function perform(
     await tx.$queryRaw`SELECT id FROM orders WHERE id=${orderId} FOR UPDATE`;
     const order = await tx.order.findUniqueOrThrow({
       where: { id: orderId },
-      include: { payments: { include: { refunds: true } }, shipments: true },
+      include: {
+        payments: { include: { refunds: true } },
+        shipments: { include: { events: { orderBy: { occurredAt: 'desc' } } } },
+      },
     });
     const previous = await tx.orderAction.findUnique({
       where: { id: operationId },
+      include: { event: true },
     });
     const shipment = order.shipments[0];
     if (previous) {
@@ -100,6 +113,11 @@ async function perform(
         previous.action !== action ||
         previous.reason !== reason ||
         previous.operator !== operator ||
+        (input.action === 'PROGRESS' &&
+          (previous.event?.shipmentId !== input.shipmentId ||
+            previous.event.stage !== input.stage ||
+            previous.event.occurredAt.getTime() !==
+              Date.parse(input.occurredAt))) ||
         (input.action === 'SHIP' &&
           (shipment?.carrier !== input.carrier ||
             shipment.trackingNumber !== input.trackingNumber))
@@ -119,10 +137,86 @@ async function perform(
       !shippingSchema.safeParse(order.shippingAddressSnapshot).success
     )
       throw new Conflict();
+    const lane = z
+      .object({ carrierCodes: z.array(z.string()) })
+      .safeParse(order.laneSnapshot);
+    const allowed = lane.success ? lane.data.carrierCodes : [];
+    if (input.action === 'PROGRESS') {
+      if (
+        order.shipments.length !== 1 ||
+        !shipment?.shippedAt ||
+        !shipment.trackingNumber ||
+        shipment.id !== input.shipmentId ||
+        !['SHIPPED', 'DELIVERED'].includes(order.status) ||
+        !['SHIPPED', 'IN_TRANSIT', 'DELIVERED'].includes(shipment.status)
+      )
+        throw new Conflict();
+      const occurredAt = new Date(input.occurredAt);
+      if (occurredAt < shipment.shippedAt || occurredAt.getTime() > Date.now())
+        throw new Conflict();
+      if (
+        shipment.events.some(
+          e =>
+            e.stage === input.stage &&
+            e.occurredAt.getTime() === occurredAt.getTime(),
+        )
+      )
+        return { status: order.status, replay: true };
+      const latest = shipment.events.find(e => e.applied);
+      const delivered = input.stage === 'DELIVERED';
+      const applied =
+        order.status === 'SHIPPED' &&
+        shipment.status !== 'DELIVERED' &&
+        (!latest || occurredAt > latest.occurredAt);
+      const status = applied && delivered ? 'DELIVERED' : order.status;
+      await audit(tx, operator, 'shipment.progress', orderId, operationId);
+      await tx.orderAction.create({
+        data: {
+          id: operationId,
+          operator,
+          action,
+          orderId,
+          reason,
+          result: status,
+          event: {
+            create: {
+              shipmentId: shipment.id,
+              stage: input.stage,
+              source: 'MANUAL',
+              occurredAt,
+              applied,
+            },
+          },
+        },
+      });
+      if (!applied) return { status, replay: false, late: true };
+      await tx.shipment.update({
+        where: { id: shipment.id },
+        data: delivered
+          ? { status: 'DELIVERED', deliveredAt: occurredAt }
+          : { status: 'IN_TRANSIT' },
+      });
+      if (delivered)
+        await tx.order.update({ where: { id: orderId }, data: { status } });
+      const messageId = await recordMessage(tx, orderId, {
+        kind: 'progress',
+        id: operationId,
+        stage: input.stage,
+        tracking: shipment.trackingNumber,
+        time: occurredAt.toISOString(),
+      });
+      return { status, replay: false, messageId };
+    }
     let shipmentId: string | undefined;
     if (action === 'PREPARE') {
       if (order.status !== 'CONFIRMED' || shipment) throw new Conflict();
     } else if (input.action === 'SHIP') {
+      if (
+        allowed.length &&
+        (!allowed.includes(input.carrier) ||
+          !/^[A-Za-z0-9-]+$/.test(input.trackingNumber))
+      )
+        throw new Conflict();
       if (shipment || !['CONFIRMED', 'PROCESSING'].includes(order.status))
         throw new Conflict();
       shipmentId = (
@@ -140,6 +234,8 @@ async function perform(
       ).id;
     } else {
       if (
+        allowed.length ||
+        shipment?.events.length ||
         order.status !== 'SHIPPED' ||
         order.shipments.length !== 1 ||
         !shipment.trackingNumber ||
@@ -153,7 +249,7 @@ async function perform(
     }
     const status = (
       { PREPARE: 'PROCESSING', SHIP: 'SHIPPED', DELIVER: 'DELIVERED' } as const
-    )[action];
+    )[input.action];
     await audit(tx, operator, 'order', orderId, operationId);
     await tx.orderAction.create({
       data: {
@@ -176,6 +272,13 @@ async function perform(
     return { status, shipmentId, replay: false };
   });
   // A failed notification cannot undo the shipment. Only an explicit retry may resend.
+  if (data.messageId)
+    return {
+      ...data,
+      notification: await deliverMessage(orderId, data.messageId).catch(
+        () => 'CHECK',
+      ),
+    };
   if (data.shipmentId)
     return {
       ...data,

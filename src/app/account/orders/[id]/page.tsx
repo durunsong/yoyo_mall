@@ -1,4 +1,6 @@
 'use client';
+import { ShipmentProgress } from '@/components/shipment-progress';
+import type { ProgressEvent } from '@/lib/shipment-tracking';
 import { LaneDetails, PolicyDetails, type Totals } from '@/components/cart/delivery-estimate';
 
 import { LoadingRegion, Skeleton } from '@/components/ui/skeleton';
@@ -56,7 +58,7 @@ type OrderDetail = {
     phone?: string | null;
   } | null;
   payments?: Array<{ id: string; status: string; amount: number | string; currency: string; createdAt: string }>;
-  shipments?: Array<{ id: string; status: string; trackingNumber?: string | null; carrier?: string | null; deliveredAt?: string | null }>;
+  shipments?: Array<{ events?: ProgressEvent[]; id: string; status: string; trackingNumber?: string | null; carrier?: string | null; deliveredAt?: string | null }>;
 };
 
 function statusIcon(status: string) {
@@ -223,7 +225,7 @@ export default function OrderDetailPage() {
             <Card>
               <CardHeader><CardTitle className="flex items-center gap-2"><Truck className="h-5 w-5" />{t('detail.shipmentTitle')}</CardTitle></CardHeader>
               <CardContent className="space-y-3 text-sm">
-                {order.shipments.map((shipment) => <div key={shipment.id} className="flex flex-wrap justify-between gap-2"><span>{t(`detail.shipmentStatus.${shipment.status.toLowerCase()}`)}</span><span className="text-muted-foreground">{shipment.carrier || ''}{shipment.trackingNumber ? ` · ${shipment.trackingNumber}` : t('detail.noTracking')}</span></div>)}
+                {order.shipments.map((shipment) => <div key={shipment.id} className="flex flex-wrap justify-between gap-2"><span>{t(`detail.shipmentStatus.${(shipment.events?.[0]?.stage ?? shipment.status).toLowerCase()}`)}</span><span className="text-muted-foreground">{shipment.carrier || ''}{shipment.trackingNumber ? ` · ${shipment.trackingNumber}` : t('detail.noTracking')}</span><ShipmentProgress shipment={shipment}/></div>)}
               </CardContent>
             </Card>
           ) : ['SHIPPED','DELIVERED'].includes(order.status) ? <p>{t('detail.noTracking')}</p> : null}

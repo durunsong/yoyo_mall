@@ -777,6 +777,7 @@ model Payment {
 
 // 物流信息
 model OrderAction {
+  event ShipmentEvent?
   id String @id
   orderId String
   order Order @relation(fields: [orderId], references: [id])
@@ -796,7 +797,21 @@ enum ShipmentNotice {
   SENT
 }
 
+model ShipmentEvent {
+  id String @id
+  shipmentId String
+  stage String
+  source String
+  occurredAt DateTime
+  applied Boolean
+  shipment Shipment @relation(fields:[shipmentId], references:[id])
+  action OrderAction @relation(fields:[id],references:[id])
+  @@unique([shipmentId,occurredAt,stage])
+  @@map("shipment_events")
+}
+
 model Shipment {
+  events ShipmentEvent[]
   operationId      String?        @unique
   notification     ShipmentNotice?
   notifiedAt       DateTime?

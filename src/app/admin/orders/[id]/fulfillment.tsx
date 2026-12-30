@@ -1,9 +1,12 @@
 'use client';
+import { ShipmentProgress } from '@/components/shipment-progress';
+import type { ProgressEvent } from '@/lib/shipment-tracking';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { toast } from 'sonner';
 export type ShipmentView = {
+  events?: ProgressEvent[];
   id: string;
   carrier?: string;
   trackingNumber?: string;
@@ -14,6 +17,12 @@ type Props = {
   order: {
     id: string;
     status: string;
+    laneSnapshot?: {
+      name: string;
+      carrierCodes: string[];
+      deliveryMinDays: number | null;
+      deliveryMaxDays: number | null;
+    } | null;
     shipments: ShipmentView[];
     mail?: { id: string; message: string; emailState: string }[];
     payment?: { status: string } | null;
@@ -30,17 +39,27 @@ type Props = {
 export function Fulfillment({ order, refresh }: Props) {
   const [busy, setBusy] = useState(false);
   const [request, setRequest] = useState<Record<string, string>>();
-  const action = (
-    { CONFIRMED: 'PREPARE', PROCESSING: 'SHIP', SHIPPED: 'DELIVER' } as Record<
-      string,
-      string
-    >
-  )[order.status];
+  const lane = order.laneSnapshot;
+  const carriers = lane?.carrierCodes ?? [];
+  const useProgress =
+    order.status === 'SHIPPED' &&
+    (carriers.length > 0 || !!order.shipments[0]?.events?.length);
+  const action = useProgress
+    ? 'PROGRESS'
+    : (
+        {
+          CONFIRMED: 'PREPARE',
+          PROCESSING: 'SHIP',
+          SHIPPED: 'DELIVER',
+        } as Record<string, string>
+      )[order.status];
   const label = (
-    { PREPARE: '开始备货', SHIP: '登记发货', DELIVER: '确认送达' } as Record<
-      string,
-      string
-    >
+    {
+      PROGRESS: '登记进度',
+      PREPARE: '开始备货',
+      SHIP: '登记发货',
+      DELIVER: '确认送达',
+    } as Record<string, string>
   )[action];
   async function send(input: Record<string, string>) {
     if (busy) return;
@@ -59,6 +78,7 @@ export function Fulfillment({ order, refresh }: Props) {
       if (json.data.notification === 'FAILED')
         toast.error('订单状态已保留，通知未送达');
       else toast.success('操作已记录');
+      setRequest(undefined);
       await refresh();
     } catch {
       toast.error('结果待核对，重试将使用原编号');
@@ -72,12 +92,21 @@ export function Fulfillment({ order, refresh }: Props) {
       className="my-5 space-y-3 rounded-xl border p-5 text-sm"
     >
       <h2 className="text-lg font-semibold">履约记录</h2>
+      {lane && (
+        <p>
+          {lane.name} · {carriers.join(' / ')}{' '}
+          {lane.deliveryMinDays && lane.deliveryMaxDays
+            ? `${lane.deliveryMinDays}–${lane.deliveryMaxDays} 天`
+            : ''}
+        </p>
+      )}
       {order.shipments.map(row => (
         <div className="flex flex-wrap items-center gap-3" key={row.id}>
           <span>
             {row.carrier} · {row.trackingNumber || '暂无单号'}{' '}
             {row.shippedAt && new Date(row.shippedAt).toLocaleString()}
           </span>
+          <ShipmentProgress shipment={row} />
           {row.notification && (
             <span>
               通知：
@@ -142,7 +171,17 @@ export function Fulfillment({ order, refresh }: Props) {
           onSubmit={e => {
             e.preventDefault();
             const form = new FormData(e.currentTarget);
+            const at = String(form.get('occurredAt') || '');
             setRequest({
+              ...(action === 'PROGRESS'
+                ? {
+                    shipmentId: order.shipments[0].id,
+                    stage: String(form.get('stage')),
+                    occurredAt: at
+                      ? new Date(at).toISOString()
+                      : new Date().toISOString(),
+                  }
+                : {}),
               action,
               operationId: crypto.randomUUID(),
               reason: String(form.get('reason')),
@@ -155,16 +194,54 @@ export function Fulfillment({ order, refresh }: Props) {
             });
           }}
         >
+          {action === 'PROGRESS' && (
+            <>
+              <label>
+                人工物流进度
+                <select
+                  name="stage"
+                  disabled={!!request}
+                  className="block w-full rounded border p-2"
+                >
+                  <option value="IN_TRANSIT">运输中</option>
+                  <option value="DELAYED">配送延误</option>
+                  <option value="DELIVERED">已送达</option>
+                </select>
+              </label>
+              <label>
+                事件本地时间（留空取当前）
+                <Input
+                  type="datetime-local"
+                  step="1"
+                  name="occurredAt"
+                  disabled={!!request}
+                />
+              </label>
+            </>
+          )}
           {action === 'SHIP' && (
             <>
               <label>
                 承运商
-                <Input
-                  required
-                  name="carrier"
-                  maxLength={120}
-                  disabled={!!request}
-                />
+                {carriers.length ? (
+                  <select
+                    className="block w-full rounded border p-2"
+                    name="carrier"
+                    required
+                    disabled={!!request}
+                  >
+                    {carriers.map(c => (
+                      <option key={c}>{c}</option>
+                    ))}
+                  </select>
+                ) : (
+                  <Input
+                    required
+                    name="carrier"
+                    maxLength={120}
+                    disabled={!!request}
+                  />
+                )}
               </label>
               <label>
                 跟踪号
