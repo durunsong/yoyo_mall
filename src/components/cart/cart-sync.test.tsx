@@ -5,10 +5,11 @@ import { CartSync, CartStatus } from './cart-sync';
 import { changeCartLine, refreshCart, addToCart } from '@/lib/cart/sync';
 
 let mockUser = 'a';
+let mockPrevious = '';
 jest.mock('next-auth/react', () => ({
   useSession: () => ({ status: mockUser ? 'authenticated' : 'unauthenticated', data: mockUser ? { user: { id: mockUser } } : null }),
 }));
-jest.mock('@/hooks/use-i18n', () => ({ useStaticTranslations: () => ({ t: (key: string) => key }) }));
+jest.mock('@/hooks/use-i18n', () => ({ useI18n: () => ({ preferences: { previous: mockPrevious } }), useStaticTranslations: () => ({ t: (key: string) => key }) }));
 const originalFetch = global.fetch;
 const api = jest.fn();
 const state = useCartStore.getState;
@@ -16,7 +17,7 @@ const row = { id: 'line', productId: 'a', price: 12.99, currency: 'USD', product
 const response = (quantity: number) => ({ ok: true, json: async () => ({
   success: true, data: { items: quantity ? [{ ...row, quantity }] : [] },
 }) });
-beforeEach(() => { mockUser = 'a'; global.fetch = api.mockReset(); });
+beforeEach(() => { mockUser = 'a'; mockPrevious = ''; global.fetch = api.mockReset(); });
 afterEach(() => { global.fetch = originalFetch; });
 
 it('distinguishes a failed restore from an empty cart and retries', async () => {
@@ -40,6 +41,19 @@ it('discards a late response from the previous account', async () => {
   await waitFor(() => expect(state().syncStatus).toBe('ready'));
   await act(async () => release(response(9)));
   expect(state().items[0].quantity).toBe(1);
+});
+
+it('discards a late same-account snapshot after a market change', async () => {
+  let release!: (value: unknown) => void;
+  api.mockReturnValueOnce(new Promise(resolve => { release = resolve; })).mockResolvedValueOnce({
+    ok: true, json: async () => ({ success: true, data: { items: [{ ...row, quantity: 2, currency: 'EUR', price: 9 }] } }),
+  });
+  const view = render(<CartSync />);
+  mockPrevious = 'US.EUR';
+  view.rerender(<CartSync />);
+  await waitFor(() => expect(state().syncStatus).toBe('ready'));
+  await act(async () => release(response(7)));
+  expect(state().items[0]).toMatchObject({ quantity: 2, price: 9, currency: 'EUR' });
 });
 
 it('queues update then removal and uses the confirmed quantity for deletion', async () => {

@@ -24,7 +24,12 @@ async function run() {
   const draft = await db.product.create({ data: {
     name: 'Not published', sku: 'draft', slug: 'draft', price: 5, categoryId: product.categoryId,
   } });
-  await db.systemSettings.create({ data: { id: 'global', defaultLanguage: 'zh-CN' } });
+  await db.systemSettings.create({ data: { id: 'global', defaultLanguage: 'zh' } });
+  await db.$executeRaw`ALTER TABLE search_prompt_configs RENAME TO hidden_prompts`;
+  await db.$executeRaw`ALTER TABLE catalog_translations RENAME TO hidden_translations`;
+  await db.$executeRaw`ALTER TABLE service_releases RENAME TO hidden_service_releases`;
+  await db.$executeRaw`ALTER TABLE campaign_copy RENAME TO hidden_campaign_copy`;
+  await db.$executeRaw`ALTER TABLE system_settings RENAME COLUMN "languageDirectory" TO hidden_languages`;
   await db.$executeRaw`ALTER TABLE system_settings RENAME COLUMN "defaultCountry" TO hidden_country`;
   await db.$executeRaw`ALTER TABLE product_variants RENAME COLUMN "imageId" TO hidden_image`;
   for (const field of ['hsCode', 'originCountry', 'netWeight', 'volumetricWeight', 'packageDimensions', 'materials', 'compliance']) {
@@ -54,6 +59,9 @@ async function run() {
     assert.equal((await preview.json()).items[0].available, 3);
     const page = await ctx.newPage();
     ctx.setDefaultTimeout(10000);
+    const service = await ctx.request.get('/api/footer-config');
+    assert.equal(service.status(), 200);
+    assert.equal((await service.json()).policies['en-US'].returns.length, 2);
     await page.goto('/');
     await page.waitForURL('**/zh-CN');
     await page.getByText(product.name, { exact: true }).first().waitFor();
@@ -70,6 +78,7 @@ async function run() {
     await page.locator('#login-email').fill(email);
     await page.locator('#login-password').fill(password);
     await submitLogin(page, baseURL);
+    assert.equal((await ctx.request.put('/api/admin/catalog-translations', {data:{}})).status(),403);
     const add = await ctx.request.post('/api/cart', { data: {
       productId: product.id, variantId: option.id, quantity: 1,
     } });
@@ -141,6 +150,21 @@ async function run() {
     assert.equal(await page.locator('#country option[value="US"]').count(), 1);
     await db.product.updateMany({ where: { id: product.id }, data: { status: 'ARCHIVED' } });
     assert.deepEqual((await (await ctx.request.get('/api/wishlist')).json()).data, []);
+    await db.user.update({ where: { email }, data: { role: 'ADMIN' } });
+    const admin = await browser.newContext({ baseURL });
+    await admin.route('**/*', r => new URL(r.request().url()).origin === baseURL ? r.continue() : r.abort());
+    const editor = await admin.newPage();
+    await editor.goto('/zh-CN');
+    await editor.getByRole('button', { name: /^登录$/ }).first().click();
+    await editor.locator('#login-email').fill(email);
+    await editor.locator('#login-password').fill(password);
+    await submitLogin(editor, baseURL);
+    const settings = await admin.request.get('/api/admin/settings');
+    assert.equal(settings.status(), 200);
+    const snapshot = await settings.json();
+    assert.equal(snapshot.readOnly, true);
+    assert.equal(snapshot.data.defaultLanguage, 'zh');
+    assert.equal((await admin.request.put('/api/admin/settings', { data: { defaultLanguage: 'en-US' } })).status(), 503);
   } finally {
     await browser.close();
   }

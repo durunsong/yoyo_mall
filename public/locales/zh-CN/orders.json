@@ -46,6 +46,28 @@
     "reviewProduct": "评价商品",
     "cancelOrder": "取消订单"
   },
+  "returns": {
+    "title": "退换申请",
+    "policy": "已审核政策",
+    "manual": "联系人工客服核对适用条件",
+    "kind": "申请类型",
+    "RETURN": "退货",
+    "EXCHANGE": "换货",
+    "quantity": "数量",
+    "reason": "申请原因",
+    "apply": "提交申请",
+    "conflict": "请核对政策及剩余数量，刷新后重试。",
+    "unknown": "结果待核对，请查询原申请。",
+    "retry": "同号重试",
+    "REQUESTED": "审核中",
+    "APPROVED": "已通过",
+    "REJECTED": "已拒绝",
+    "RECEIVED": "已收退件",
+    "DISPOSED": "已记录处置",
+    "PENDING": "退款在途",
+    "FAILED": "退款失败",
+    "SUCCEEDED": "已退款"
+  },
   "detail": {
     "noTracking": "暂无可核实的物流单号",
     "contactOrder": "联系售后，订单号",
@@ -72,7 +94,11 @@
       "cancelled": "已取消",
       "refunded": "已退款"
     },
+    "track": "追踪包裹",
+    "manual": "人工更新",
+    "late": "迟到事件 · 未生效",
     "shipmentStatus": {
+      "delayed": "配送延误",
       "pending": "待处理",
       "processing": "处理中",
       "shipped": "已发货",

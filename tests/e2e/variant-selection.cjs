@@ -15,6 +15,8 @@ const png = Buffer.from(
 (async () => {
   const browser = await chromium.launch({ channel: 'chrome' });
   try {
+    await require('./market-prices.cjs')(prisma, base, browser);
+    await require('./catalog-language.cjs')(prisma, base, browser);
     const key = randomUUID();
     const name = 'Options' + key.slice(0, 8);
     const product = await prisma.product.create({
@@ -74,21 +76,23 @@ const png = Buffer.from(
           : { width: 1280, height: 900 },
       });
       ctx.setDefaultTimeout(9000);
-      await ctx.route('**/*', r => {
-        const url = new URL(r.request().url());
-        if (url.origin !== base) return r.abort();
-        if (
+      // Do not resolve every localhost request a second time during a login
+      // navigation. Intercept only external traffic and the image fixtures.
+      await ctx.route(
+        url =>
+          url.origin !== base ||
           url.pathname === '/_next/image' ||
-          url.pathname.startsWith('/test-')
-        )
-          return r.fulfill({ contentType: 'image/png', body: png });
-        return r.continue();
-      });
+          url.pathname.startsWith('/test-'),
+        route =>
+          new URL(route.request().url()).origin === base
+            ? route.fulfill({ contentType: 'image/png', body: png })
+            : route.abort(),
+      );
       return ctx;
     };
     const ctx = await context(false);
     const page = await ctx.newPage();
-    const detail = `/products/${product.id}`;
+    const detail = `/en-US/products/${product.slug}`;
     const btn = (p, name) => p.getByRole('button', { name }).first();
     const go = async (p, path) => {
       const ready = p.waitForResponse(r =>
@@ -147,6 +151,13 @@ const png = Buffer.from(
         .waitFor();
       await page.keyboard.press('Escape');
       await go(page, '/cart');
+      await require('./cart-language.cjs')(
+        prisma,
+        page,
+        product,
+        variants[0],
+        true,
+      );
       await btn(page, /Proceed to Checkout/).click();
     }
     const email = `${key}@example.invalid`,
@@ -233,6 +244,13 @@ const png = Buffer.from(
     for (const v of variants)
       await page.locator('main').getByText(new RegExp(v.sku)).waitFor();
     if (journey) {
+      await require('./cart-language.cjs')(
+        prisma,
+        page,
+        product,
+        variants[0],
+        false,
+      );
       // Two physical edits must return the same variant to the original count.
       for (const name of ['Increase quantity', 'Decrease quantity']) {
         const changed = page.waitForResponse(
@@ -330,6 +348,54 @@ const png = Buffer.from(
         journey && !i ? 2 : 1,
       ]),
     );
+    if (journey) {
+      assert.equal(lines[0].productSnapshot.name, 'Writing desk');
+      assert.equal(lines[0].productSnapshot.variant.name, 'Ocean blue');
+      assert.equal(
+        lines[0].productSnapshot.variant.attributes[0].value,
+        'Azure',
+      );
+      assert.equal(lines[1].productSnapshot.variant.name, 'Sand');
+      await prisma.catalogTranslation.updateMany({
+        where: { resource: 'product:' + product.id, locale: 'en-US' },
+        data: { text: 'Replacement name' },
+      });
+      const account = await ctx.newPage();
+      const choices = async () => (await ctx.cookies()).filter(c=>/^(locale|shopping)(-|$)/.test(c.name)).map(c=>[c.name,c.value]).sort();
+      const beforePrefetch = await choices();
+      for(const path of ['/zh-CN', '/zh-CN/products', '/zh-CN/products/'+product.id]) {
+        const prefetched = await ctx.request.get(path,{headers:{'next-router-prefetch':'1',purpose:'prefetch'}});
+        assert.equal(prefetched.status(),200);
+      }
+      assert.deepEqual(await choices(),beforePrefetch);
+      await go(account, '/account/settings');
+      await account.getByRole('tab', { name: 'Preferences' }).press('Enter');
+      const field = account.getByLabel('Order message language');
+      await field.waitFor();
+      assert.equal(await field.inputValue(), '');
+      const patch = account.waitForResponse(
+        r =>
+          r.url().endsWith('/api/user/profile') &&
+          r.request().method() === 'PATCH',
+      );
+      await field.selectOption('zh-CN');
+      assert.equal((await patch).status(), 200);
+      await go(account, '/account/orders/' + data.id);
+      await account
+        .locator('main')
+        .getByText('Writing desk', { exact: true })
+        .first()
+        .waitFor();
+      await account
+        .locator('main')
+        .getByText(/Ocean blue.*Azure/)
+        .waitFor();
+      assert.doesNotMatch(
+        await account.locator('main').innerText(),
+        /Replacement name/,
+      );
+      await account.close();
+    }
     const picking = await ctx.newPage();
     await go(picking, '/admin/orders/' + data.id);
     for (const v of variants)
@@ -503,6 +569,62 @@ const png = Buffer.from(
           [final.refundedAmount, final.available, final.fullyRefunded],
           [10000, 0, true],
         );
+        assert.equal(saved.transactionLocale, 'en-US');
+        const messages = await prisma.userNotification.findMany({
+          where: { userId: saved.userId, link: '/account/orders/' + orderId },
+        });
+        assert.deepEqual(
+          messages.map(m => m.title).sort(),
+          ['支付成功', '订单已发货', '退款成功', '退款成功', '退款成功'].sort(),
+        );
+        for (const m of messages) {
+          assert.equal(m.messageLocale, 'zh-CN');
+          assert(m.message.includes(saved.orderNumber));
+          if (m.category !== 'ORDER_SHIPPED')
+            assert.equal(m.emailState, 'FAILED');
+        }
+        const account = await ctx.newPage();
+        await account.setViewportSize({ width: 390, height: 844 });
+        await go(account, '/account/notifications');
+        const inbox = account.locator('main');
+        await inbox
+          .getByRole('button', { name: '支付成功', exact: true })
+          .waitFor();
+        assert.equal(
+          await inbox
+            .getByRole('button', { name: '退款成功', exact: true })
+            .count(),
+          3,
+        );
+        await inbox
+          .getByRole('button', { name: '订单已发货', exact: true })
+          .press('Enter');
+        await account.waitForURL('**/account/orders/' + orderId);
+        await inbox
+          .getByText('Writing desk', { exact: true })
+          .first()
+          .waitFor();
+        await go(account, '/admin/orders/' + orderId);
+        const retry = account.waitForResponse(
+          r =>
+            r.request().method() === 'PUT' &&
+            r.url().endsWith('/api/admin/orders/' + orderId),
+        );
+        await account
+          .getByRole('button', { name: '重试邮件' })
+          .first()
+          .press('Enter');
+        assert.equal((await (await retry).json()).data.notification, 'FAILED');
+        assert.equal(
+          await prisma.userNotification.count({
+            where: { userId: saved.userId, link: '/account/orders/' + orderId },
+          }),
+          5,
+        );
+        await account.close();
+        console.log(
+          'Receipt language separate from UI, five unique messages, frozen product and safe mail retry OK',
+        );
         const paid = await prisma.payment.findMany({
           where: { orderId },
           include: { refunds: true },
@@ -543,11 +665,12 @@ const png = Buffer.from(
       console.log(
         'consent → failed add excluded → 2 SKUs → quote → processing → paid/reload ×2 → refunds 2 × 20 → erased',
       );
+      if (journey) await require('./market-checkout.cjs')(prisma, base);
       await require('../../src/lib/prisma').prisma.$disconnect();
     }
     const mobile = await (await context(true)).newPage();
     await go(mobile, '/zh-CN');
-    await go(mobile, detail);
+    await go(mobile, `/zh-CN/products/${product.slug}`);
     await btn(mobile, /Sand/).tap();
     await mobile.getByText(new RegExp(variants[1].sku)).first().waitFor();
     await mobile.locator('footer').first().scrollIntoViewIfNeeded();

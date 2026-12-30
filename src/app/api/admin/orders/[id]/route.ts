@@ -1,3 +1,6 @@
+import { orderReturns } from '@/lib/server/order-returns';
+import { tracked } from '@/lib/server/audit-route';
+import { historicalItem } from '@/lib/server/order-item';
 import { updateOrder } from '@/lib/server/fulfillment';
 import { refundSummary } from '@/lib/payments/refund-ledger';
 import { orderShipping } from '@/lib/server/order-shipping';
@@ -88,6 +91,7 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
           select: {
             id: true,
             notification: true,
+            events: { where: {}, select: { stage: true, occurredAt: true, source: true, applied: true }, orderBy: { occurredAt: 'desc' } },
             trackingNumber: true,
             carrier: true,
             method: true,
@@ -110,22 +114,34 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
 
     const formattedOrder = {
       ...orderShipping(order),
+      returns: await orderReturns(id,true),
+      mail: await prisma.userNotification.findMany({
+        where: {
+          userId: order.userId,
+          link: `/account/orders/${id}`,
+          emailState: { not: null },
+        },
+        select: { id: true, title: true, message: true, emailState: true },
+        orderBy: { createdAt: 'asc' },
+      }),
       payments: order.payments.map(payment => {
         const { metadata, refunds, receivedMinor, ...publicFields } = payment;
-        return { ...publicFields, refund: refundSummary({ ...publicFields, metadata, refunds, receivedMinor }) };
+        return {
+          ...publicFields,
+          refund: refundSummary({
+            ...publicFields,
+            metadata,
+            refunds,
+            receivedMinor,
+          }),
+        };
       }),
       subtotal: Number(order.subtotal),
       taxAmount: Number(order.taxAmount),
       shippingAmount: Number(order.shippingAmount),
       discountAmount: Number(order.discountAmount),
       totalAmount: Number(order.totalAmount),
-      items: order.items.map(item => ({
-        ...item,
-        productSnapshot:
-          typeof item.productSnapshot === 'string'
-            ? JSON.parse(item.productSnapshot)
-            : item.productSnapshot,
-      })),
+      items: order.items.map(historicalItem),
     };
 
     return NextResponse.json({
@@ -141,7 +157,7 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
   }
 }
 
-export async function PUT(request: NextRequest, { params }: RouteParams) {
+async function handlePUT(request: NextRequest, { params }: RouteParams) {
   try {
     const { id } = await params;
     const session = await ensureAdmin();
@@ -151,7 +167,12 @@ export async function PUT(request: NextRequest, { params }: RouteParams) {
         { status: 403 },
       );
     }
-    return await updateOrder(id, session.user.id, await request.json().catch(() => null), true);
+    return await updateOrder(
+      id,
+      session.user.id,
+      await request.json().catch(() => null),
+      true,
+    );
   } catch (error) {
     if (error instanceof z.ZodError) {
       return NextResponse.json(
@@ -172,3 +193,4 @@ export async function PUT(request: NextRequest, { params }: RouteParams) {
     );
   }
 }
+export const PUT = tracked(handlePUT);

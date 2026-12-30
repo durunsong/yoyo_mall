@@ -273,6 +273,13 @@ export function shoppingAllowed() {
   } catch { return false; }
 }
 
+export function shoppingDimensions(){
+  try {
+    if(!shoppingAllowed())return {};
+    const offer=sessionStorage.getItem('shopping-offer')??'';
+    return { device:innerWidth<768?'mobile':'desktop', campaign:/^[A-Z0-9_-]{3,40}$/.test(offer)?offer:undefined };
+  } catch {return {};}
+}
 export function reportShopping(
   kind: 'exposure' | 'detail' | 'variant' | 'add' | 'checkout', currency: string,
   productId?: string, variantId?: string, attempt?: string,
@@ -287,7 +294,7 @@ export function reportShopping(
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ kind, currency, productId, variantId, attempt, source,
         action: kind === 'add' ? crypto.randomUUID() : undefined,
-        device: innerWidth < 768 ? 'mobile' : 'desktop', market: 'GLOBAL' }),
+        ...shoppingDimensions(), locale:document.documentElement.lang||undefined, market: 'GLOBAL' }),
     }).catch(() => undefined);
   } catch { /* Storage, browser APIs and the receiver are optional. */ }
 }

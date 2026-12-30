@@ -1,4 +1,9 @@
+import { catalogWriteError } from '@/lib/server/catalog-path';
+import { forSale } from '@/lib/server/product-operations';
+import { catalogScope } from '@/lib/server/catalog-prices';
+import { localizeCatalog } from '@/lib/server/localize-catalog';
 import { NextRequest, NextResponse } from 'next/server';
+import { requireAdmin } from '@/lib/authz';
 import { z } from 'zod';
 import type { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
@@ -48,13 +53,16 @@ export async function GET(request: NextRequest) {
     const query = categoryQuerySchema.parse(params);
 
     // 构建查询条件
-    const where: any = {};
+    const management = searchParams.get('scope') === 'admin';
+    if (management) await requireAdmin();
+    const publishedProducts = forSale((await catalogScope())?.market?.countryCode);
+    const where: Prisma.CategoryWhereInput = management ? {} : { isActive: true };
     
     if (query.parentId !== undefined) {
       where.parentId = query.parentId || null;
     }
     
-    if (query.isActive !== undefined) {
+    if (management && query.isActive !== undefined) {
       where.isActive = query.isActive;
     }
 
@@ -69,7 +77,7 @@ export async function GET(request: NextRequest) {
         orderBy: { sortOrder: 'asc' },
       },
       _count: {
-        select: { products: true },
+        select: { products: management ? true : { where: publishedProducts } },
       },
     };
 
@@ -82,12 +90,12 @@ export async function GET(request: NextRequest) {
           price: true,
           status: true,
           images: {
-            select: { url: true, alt: true },
+            select: { id: true, url: true, alt: true },
             take: 1,
             orderBy: { sortOrder: 'asc' },
           },
         },
-        where: { status: 'PUBLISHED' },
+        where: publishedProducts,
         take: 10,
         orderBy: { createdAt: 'desc' },
       };
@@ -105,6 +113,7 @@ export async function GET(request: NextRequest) {
       orderBy,
     });
 
+    if (!management && query.parentId !== '') await localizeCatalog('category', categories);
     // 递归计算分类及其所有子分类的商品总数
     const calculateTotalProducts = (categoryId: string, allCats: any[]): number => {
       const category = allCats.find(c => c.id === categoryId);
@@ -134,11 +143,12 @@ export async function GET(request: NextRequest) {
       };
 
       const allCategories = await prisma.category.findMany({
-        where: query.isActive !== undefined ? { isActive: query.isActive } : {},
+        where: { isActive: where.isActive },
         include,
         orderBy,
       });
 
+      if (!management) await localizeCatalog('category', allCategories);
       // 为每个分类计算包含子分类的商品总数
       const categoriesWithTotalCount = allCategories.map(cat => ({
         ...cat,
@@ -162,10 +172,10 @@ export async function GET(request: NextRequest) {
 
     // 为非树形结构查询也计算总商品数
     const allCategoriesForCount = await prisma.category.findMany({
-      where: query.isActive !== undefined ? { isActive: query.isActive } : {},
+      where: { isActive: where.isActive },
       include: {
         _count: {
-          select: { products: true },
+          select: { products: management ? true : { where: publishedProducts } },
         },
       },
     });
@@ -187,6 +197,9 @@ export async function GET(request: NextRequest) {
       },
     });
   } catch (error) {
+    if (error instanceof Error && 'status' in error && (error.status === 401 || error.status === 403)) {
+      return NextResponse.json({ success: false, error: error.message }, { status: error.status });
+    }
     console.error('获取分类列表失败:', error);
 
     if (error instanceof z.ZodError) {
@@ -211,12 +224,13 @@ export async function GET(request: NextRequest) {
 // 创建分类
 export async function POST(request: NextRequest) {
   try {
+    await requireAdmin();
     const body = await request.json();
     const data = createCategorySchema.parse(body);
 
     // 检查slug是否已存在
-    const existingCategory = await prisma.category.findUnique({
-      where: { slug: data.slug },
+    const existingCategory = await prisma.catalogPath.findUnique({
+      where: { kind_segment: { kind: 'categories', segment: data.slug } },
     });
 
     if (existingCategory) {
@@ -266,6 +280,8 @@ export async function POST(request: NextRequest) {
       data: category,
     }, { status: 201 });
   } catch (error) {
+    const denied = catalogWriteError(error);
+    if (denied) return denied;
     console.error('创建分类失败:', error);
 
     if (error instanceof z.ZodError) {

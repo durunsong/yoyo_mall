@@ -23,7 +23,7 @@ async function seed(name) {
   });
   return product.id;
 }
-const base = 'http://127.0.0.1:35006';
+const base = 'http://localhost:35006';
 (async () => {
   const b = await chromium.launch({ channel: 'chrome' });
   const ctx = await b.newContext({ baseURL: base, locale: 'zh-CN' });
@@ -46,8 +46,13 @@ const base = 'http://127.0.0.1:35006';
       countryCode: 'US',
       countryName: 'Test',
       currency: 'USD',
-      taxRate: 0, dutyRate: 0, insuranceRate: 0, quoteTtlSeconds: 300,
-      shippingZones: { create: { code: randomUUID(), name: 'Local test', baseFee: 0 } },
+      taxRate: 0,
+      dutyRate: 0,
+      insuranceRate: 0,
+      quoteTtlSeconds: 300,
+      shippingZones: {
+        create: { code: randomUUID(), name: 'Local test', baseFee: 0 },
+      },
     },
   });
   const product = '/products/' + id;
@@ -71,9 +76,17 @@ const base = 'http://127.0.0.1:35006';
     await a.locator(`html[lang="${locale}"]`).waitFor();
     await a.waitForFunction(
       title => document.title.includes(title),
-      new URL(a.url()).pathname.startsWith('/products/')
-        ? locale === 'en-US' ? 'Product details' : '商品详情'
-        : locale === 'en-US' ? 'Online Store' : '跨境电商',
+      new URL(a.url()).pathname.includes('/products/')
+        ? locale === 'en-US'
+          ? 'Product details'
+          : '商品详情'
+        : new URL(a.url()).pathname.endsWith('/products')
+          ? locale === 'en-US'
+            ? 'Product List'
+            : '商品列表'
+          : locale === 'en-US'
+            ? 'Online Store'
+            : '跨境电商',
     );
     assert.doesNotMatch(
       await a.locator('body').innerText(),
@@ -107,26 +120,31 @@ const base = 'http://127.0.0.1:35006';
     await login(a, ctx);
     await go('/products?search=' + keyword + '&page=2&limit=1');
     await lang('en-US');
-    const selected = a.locator('main a[href^="/products/"]').first();
+    const selected = a.locator('main a[href*="/products/"]').first();
     await selected.waitFor();
     const link = await selected.getAttribute('href');
     const url = a.url();
     await change('zh-CN');
     assert.equal(a.url(), url);
-    assert.equal(await selected.getAttribute('href'), link);
+    const translated = link.replace('/en-US/', '/zh-CN/');
+    assert.equal(await selected.getAttribute('href'), translated);
     await a.getByRole('button', { name: '重置筛选' }).waitFor();
     console.log(
       'explicit locale, unknown path, keyboard switch with filters/page/link preserved OK',
     );
     await selected.click();
-    await a.waitForURL(base + link);
+    await a.waitForURL(base + translated);
     await lang('zh-CN');
-    await a.getByText('请在结算时根据收货地址确认运费。').waitFor();
+    await a
+      .getByRole('main')
+      .getByText('请在结算时根据收货地址确认运费。')
+      .waitFor();
     await a.getByRole('tab', { name: /评价/ }).click();
     await a.getByText('该商品暂无评价', { exact: true }).waitFor();
     await change('en-US');
     await a.getByText('No reviews yet', { exact: true }).waitFor();
     await a
+      .getByRole('main')
       .getByText('Check shipping costs for your address at checkout.')
       .waitFor();
     const added = a.waitForResponse(
@@ -175,6 +193,8 @@ const base = 'http://127.0.0.1:35006';
     console.log(
       'mobile keyboard, named shopping controls and bilingual empty list OK',
     );
+    await require('./shopping-preferences.cjs')(prisma, base, b, login);
+    await require('./language-publication.cjs')(prisma, base, a);
   } finally {
     await b.close();
   }

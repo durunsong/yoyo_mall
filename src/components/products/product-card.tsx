@@ -1,4 +1,5 @@
 'use client';
+import { catalogPath } from '@/lib/i18n/locale';
 
 import { reportShopping } from '@/lib/performance';
 import { useEffect, useRef, useState } from 'react';
@@ -7,13 +8,14 @@ import { StorefrontImage } from '@/components/ui/storefront-image';
 import { Heart, Loader2, ShoppingCart, Star } from 'lucide-react';
 
 import { useStaticTranslations } from '@/hooks/use-i18n';
-import { formatCurrency } from '@/lib/currency';
+import { formatCatalogPrice } from '@/lib/currency';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 
 interface ProductCardProps {
   product: {
+    slug?: string;
     id: string;
     name: string;
     price: number;
@@ -34,6 +36,7 @@ interface ProductCardProps {
     currency: string;
     image?: string;
   }) => void | Promise<void>;
+  onResultClick?: () => void;
   onAddToWishlist?: (productId: string) => void;
   isWishlisted?: boolean;
   wishlistLoading?: boolean;
@@ -48,6 +51,7 @@ interface ProductCardProps {
 export default function ProductCard({
   product,
   onAddToCart,
+  onResultClick,
   onAddToWishlist,
   isWishlisted = false,
   wishlistLoading = false,
@@ -58,7 +62,8 @@ export default function ProductCard({
   showRating = true,
   className = '',
 }: ProductCardProps) {
-  const { t } = useStaticTranslations('common');
+  const { t, locale } = useStaticTranslations('common');
+  const href = catalogPath(locale, 'products', product);
   const [brokenImage, setBrokenImage] = useState<string>();
   const card = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -92,7 +97,8 @@ export default function ProductCard({
       >
         <div className={list ? 'relative w-2/5 max-w-52 shrink-0' : 'relative'}>
           <Link
-            href={`/products/${product.id}`}
+            onClick={onResultClick}
+            href={href}
             className="block"
             aria-label={product.name}
           >
@@ -164,7 +170,8 @@ export default function ProductCard({
 
         <div className="flex min-w-0 flex-1 flex-col gap-1.5 p-3 sm:p-4">
           <Link
-            href={`/products/${product.id}`}
+            onClick={onResultClick}
+            href={href}
             className="text-foreground line-clamp-2 text-sm font-medium [overflow-wrap:anywhere] hover:underline sm:text-base"
           >
             {product.name}
@@ -186,12 +193,12 @@ export default function ProductCard({
             {showPrice && (
               <div className="min-w-0 [overflow-wrap:anywhere]">
                 <span className="text-lg font-semibold tabular-nums sm:text-xl">
-                  {formatCurrency(product.price, product.currency)}
+                  {formatCatalogPrice(product.price, product.currency, locale)}
                 </span>
                 {onSale && product.originalPrice != null && (
                   <div className="flex flex-wrap gap-x-2 text-xs">
                     <span className="text-muted-foreground tabular-nums line-through">
-                      {formatCurrency(product.originalPrice, product.currency)}
+                      {formatCatalogPrice(product.originalPrice, product.currency, locale)}
                     </span>
                     <span className="font-medium text-rose-600">
                       -
@@ -209,7 +216,7 @@ export default function ProductCard({
                 asChild
                 className="bg-muted text-foreground hover:bg-muted/70 h-auto min-h-10 max-w-full rounded-full px-3 text-xs whitespace-normal"
               >
-                <Link href={`/products/${product.id}#options`}>
+                <Link onClick={onResultClick} href={`${href}#options`}>
                   {t('chooseVariant')}
                 </Link>
               </Button>

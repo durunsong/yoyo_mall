@@ -2,6 +2,11 @@
 import { randomUUID } from 'node:crypto';
 import { NextRequest } from 'next/server';
 import { prisma } from '@/lib/prisma';
+import { sendEmail } from '@/lib/resend';
+import { deliverMessage } from '@/lib/server/order-messages';
+jest.mock('@/lib/resend', () => ({
+  sendEmail: jest.fn().mockResolvedValue({ success: true }),
+}));
 import { auth } from '@/lib/auth';
 import { stripe } from '@/lib/stripe';
 import { POST as refund } from '@/app/api/admin/orders/[id]/refund/route';
@@ -34,10 +39,13 @@ suite('refund ledger via admin and webhook', () => {
     status: 'succeeded',
     created: 1700000000,
   });
-  beforeAll(() => {
+  beforeAll(async () => {
     const db = new URL(process.env.DATABASE_URL!);
     if (db.hostname !== '127.0.0.1' || db.pathname !== '/yoyo_refund_test')
       throw Error('local only');
+    await prisma.user.create({
+      data: { id: 'staff', email: 'staff@example.invalid', role: 'ADMIN' },
+    });
   });
   afterAll(() => prisma.$disconnect());
   async function seed() {
@@ -86,9 +94,111 @@ suite('refund ledger via admin and webhook', () => {
       });
     return { pi, id, send, notify, read };
   }
+  it('ties each approved return refund to the original payment and resolves the first attempt before any balance', async () => {
+    const { read, pi, notify } = await seed();
+    const { order } = await read();
+    await prisma.order.update({
+      where: { id: order.id },
+      data: { status: 'DELIVERED' },
+    });
+    const item = await prisma.orderItem.create({
+      data: {
+        orderId: order.id,
+        quantity: 2,
+        unitPrice: 50,
+        totalPrice: 100,
+        productSnapshot: { name: 'A' },
+      },
+    });
+    const claim = await prisma.orderReturn.create({
+      data: {
+        id: randomUUID(),
+        itemId: item.id,
+        quantity: 1,
+        kind: 'EXCHANGE',
+        stage: 'RECEIVED',
+        reason: 'damage',
+        locale: 'en-US',
+        revision: 2,
+        policy: ['ok', 'review'],
+      },
+    });
+    const op = randomUUID();
+    const sendCase = (
+      amount?: number,
+      operationId = randomUUID(),
+      returnId = claim.id,
+    ) =>
+      refund(post({ amount, operationId, returnId }), {
+        params: Promise.resolve({ id: order.id }),
+      });
+    expect((await sendCase(20)).status).toBe(409);
+    await prisma.orderReturn.update({
+      where: { id: claim.id },
+      data: { kind: 'RETURN', stage: 'REJECTED' },
+    });
+    expect((await sendCase(20)).status).toBe(409);
+    await prisma.orderReturn.update({
+      where: { id: claim.id },
+      data: { stage: 'RECEIVED' },
+    });
+    create.mockRejectedValueOnce(new Error('timeout'));
+    expect((await sendCase(20, op)).status).toBe(202);
+    expect((await sendCase()).status).toBe(409);
+    expect((await sendCase(20, op)).status).toBe(202);
+    expect(create).toHaveBeenCalledTimes(1);
+    const receipt = result({ ...create.mock.calls[0][0], payment_intent: pi });
+    await notify(receipt);
+    await notify(receipt);
+    expect((await sendCase(20, op, randomUUID())).status).toBe(409);
+    expect((await sendCase()).status).toBe(200);
+    const paid = await read();
+    expect(paid.status).toBe('REFUNDED');
+    expect(paid.refunds.map(r => Number(r.amountMinor)).sort()).toEqual([
+      2000, 8000,
+    ]);
+    expect(paid.refunds.every(r => r.returnId === claim.id)).toBe(true);
+  });
+  it('requires durable audit before contacting the provider, then reconciles once after a timeout', async () => {
+    const { send, read, notify } = await seed();
+    const orderId = (await read()).order.id;
+    const op = randomUUID();
+    await prisma.$executeRaw`ALTER TABLE admin_audit RENAME TO offline_audit`;
+    try {
+      expect((await send(10, op)).ok).toBe(false);
+      expect(create).not.toHaveBeenCalled();
+      expect((await read()).refunds).toHaveLength(0);
+    } finally {
+      await prisma.$executeRaw`ALTER TABLE offline_audit RENAME TO admin_audit`;
+    }
+    create.mockRejectedValueOnce(Error('timeout'));
+    expect((await send(10, op)).status).toBe(202);
+    const { history } = await import('@/lib/server/admin-audit');
+    const events = () => history(orderId, 'staff');
+    expect(await events()).toContainEqual(
+      expect.objectContaining({ version: op, result: 'PENDING' }),
+    );
+    await prisma.$executeRaw`ALTER TABLE admin_audit RENAME TO offline_audit`;
+    try {
+      expect((await notify(result(create.mock.calls[0][0]))).ok).toBe(true);
+    } finally {
+      await prisma.$executeRaw`ALTER TABLE offline_audit RENAME TO admin_audit`;
+    }
+    expect((await send(10, op)).ok).toBe(true);
+    expect(create).toHaveBeenCalledTimes(1);
+    expect((await events()).filter(event => event.version === op)).toEqual([
+      expect.objectContaining({ action: 'refund', result: 'SUCCEEDED' }),
+    ]);
+    expect(JSON.stringify(await events())).not.toMatch(
+      /amount|currency|payment|customer|provider|@/i,
+    );
+  });
   it('separates identical amounts, rejects changed replay, converges on early full refund and ignores older events', async () => {
     const { send, notify, read } = await seed();
     const op = randomUUID();
+    const mail = (sendEmail as jest.Mock)
+      .mockClear()
+      .mockResolvedValueOnce({ success: false });
     await send(20, op);
     await send(20);
     expect((await (await send(20, op)).json()).data).toMatchObject({
@@ -96,6 +206,22 @@ suite('refund ledger via admin and webhook', () => {
       available: 6000,
       inFlight: 0,
     });
+    const messages = await prisma.userNotification.findMany({
+      where: { userId: (await read()).order.userId },
+    });
+    expect(messages).toHaveLength(2);
+    for (const row of messages)
+      expect(row).toMatchObject({
+        category: 'ORDER_REFUNDED',
+        message: expect.stringMatching(/USD\s*20\.00/),
+      });
+    expect(mail).toHaveBeenCalledTimes(2);
+    const failed = messages.find(row => row.emailState === 'FAILED')!;
+    const orderId = (await read()).order.id;
+    expect(await deliverMessage(orderId, failed.id, true)).toBe('SENT');
+    expect(await deliverMessage(orderId, failed.id, true)).toBeNull();
+    expect(mail).toHaveBeenCalledTimes(3);
+    expect(mail.mock.calls[2][0]).toEqual(mail.mock.calls[0][0]);
     expect(create).toHaveBeenCalledTimes(2);
     expect((await send(21, op)).status).toBe(409);
     create.mockImplementationOnce(async input => {
@@ -160,7 +286,7 @@ suite('refund ledger via admin and webhook', () => {
     let data: object = {};
     create.mockImplementationOnce(async input => (data = result(input)));
     await prisma.$executeRawUnsafe(
-      'ALTER TABLE orders ADD CONSTRAINT fail_full CHECK (status::text != \'REFUNDED\') NOT VALID',
+      "ALTER TABLE orders ADD CONSTRAINT fail_full CHECK (status::text != 'REFUNDED') NOT VALID",
     );
     try {
       expect((await send(100)).ok).toBe(false);

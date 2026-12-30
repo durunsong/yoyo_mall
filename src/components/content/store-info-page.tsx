@@ -3,13 +3,9 @@
 import { LoadingRegion, Skeleton } from '@/components/ui/skeleton';
 
 import Link from 'next/link';
-import { useFooterConfig } from '@/hooks/use-footer-config';
+import { useFooterConfig, useServiceNavigation } from '@/hooks/use-footer-config';
 import { useStaticTranslations, type Locale } from '@/hooks/use-i18n';
-import {
-  serviceLinks,
-  serviceTitle,
-  type StoreInfoSlug,
-} from '@/lib/navigation/support';
+import type { StoreInfoSlug } from '@/lib/navigation/support';
 import { Button } from '@/components/ui/button';
 export type { StoreInfoSlug } from '@/lib/navigation/support';
 function ServiceDetails({
@@ -70,6 +66,7 @@ function ServiceDetails({
       </p>
     );
   const paragraphs = data.policies?.[locale]?.[slug];
+  if (slug === 'help' && !paragraphs?.length) return null;
   return paragraphs?.length ? (
     paragraphs.map((text, index) => (
       <p className="whitespace-pre-line" key={index}>
@@ -84,22 +81,23 @@ function ServiceDetails({
 }
 export function StoreInfoPage({ slug }: { slug: StoreInfoSlug }) {
   const { locale } = useStaticTranslations('layout');
+  const { title, items } = useServiceNavigation(locale);
   const zh = locale === 'zh-CN';
   return (
     <article className="mx-auto max-w-3xl px-5 py-12 [overflow-wrap:anywhere]">
       <h1 className="mb-6 text-3xl font-semibold tracking-tight">
-        {serviceTitle(slug, locale)}
+        {title(slug)}
       </h1>
-      {slug !== 'support' && slug !== 'help' && (
+      {slug !== 'support' && (
         <div className="space-y-4 leading-7">
           <ServiceDetails slug={slug} locale={locale} />
         </div>
       )}
       <nav
         className="mt-8 grid gap-2 border-t pt-5"
-        aria-label={serviceTitle('support', locale)}
+        aria-label={title('support')}
       >
-        {serviceLinks(locale)
+        {items
           .filter(link => link.href !== `/${slug}`)
           .map(link => (
             <Link

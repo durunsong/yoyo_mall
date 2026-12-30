@@ -3,7 +3,10 @@
  * 负责生成跨境电商所需的合规说明、退订提示等内容
  */
 
-import { SystemSettings, defaultSystemSettings } from '@/lib/settings/system-settings';
+import {
+  SystemSettings,
+  defaultSystemSettings,
+} from '@/lib/settings/system-settings';
 
 export interface EmailComplianceMeta extends Record<string, string | null> {
   siteName: string;
@@ -23,9 +26,7 @@ interface ComplianceFooterOptions {
 /**
  * 构建 HTML 与纯文本格式的合规尾注
  */
-export function buildComplianceFooter(
-  options: ComplianceFooterOptions = {},
-): {
+export function buildComplianceFooter(options: ComplianceFooterOptions = {}): {
   html: string;
   text: string;
   meta: EmailComplianceMeta;
@@ -98,5 +99,31 @@ export function buildComplianceFooter(
       unsubscribeUrl,
       generatedAt: new Date().toISOString(),
     },
+  };
+}
+
+export function escapeMail(text: string) {
+  return text
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;')
+    .replace(/'/g, '&#39;');
+}
+export function campaignFooter(
+  locale: 'en-US' | 'zh-CN',
+  site: string,
+  contact: string,
+  url: string,
+) {
+  const notice =
+    locale === 'zh-CN'
+      ? '您收到此营销邮件是因为已确认订阅。'
+      : 'You received this marketing email because you confirmed your subscription.';
+  const label = locale === 'zh-CN' ? '取消订阅' : 'Unsubscribe';
+  const sender = `${site} · ${contact}`;
+  return {
+    html: `<footer><p>${escapeMail(sender)}</p><p>${notice} <a href="${escapeMail(url)}">${label}</a></p></footer>`,
+    text: `${sender}\n${notice} ${label}: ${url}`,
   };
 }

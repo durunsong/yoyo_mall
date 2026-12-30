@@ -1,8 +1,17 @@
+import { headers } from 'next/headers';
+import { campaignCopies } from '@/lib/server/campaign';
+import { shoppingPreferences } from '@/lib/server/shopping-preferences';
+import { PromptProvider } from '@/components/products/search-prompts';
+import { storefrontPrompts } from '@/lib/server/search-prompts';
+import { emptyPrompts, presentPrompts } from '@/lib/products/prompts';
 import { siteOrigin } from '@/lib/site-url';
 // React 19 兼容性已通过shadcn/ui处理
 
-import { storefrontLocale } from '@/lib/server/storefront-locale';
-import { getDictionaries } from '@/lib/server/translations';
+import {
+  storefrontLocale,
+  storefrontSettings,
+} from '@/lib/server/storefront-locale';
+import { getDictionaries, namespaces } from '@/lib/server/translations';
 import type { Metadata } from 'next';
 import './globals.css';
 import { RootProviders } from '@/components/providers/root-providers';
@@ -10,16 +19,19 @@ import { ConditionalLayout } from '@/components/layout/conditional-layout';
 
 export async function generateMetadata(): Promise<Metadata> {
   const locale = await storefrontLocale();
-  const title =
-    locale === 'zh-CN' ? 'Yobuy - 跨境电商购物平台' : 'Yobuy - Online Store';
-  const description =
-    locale === 'zh-CN'
+  const { descriptions, names, siteName } = await storefrontSettings();
+  const privatePage = (await headers()).has('x-private-page');
+  const brand = names?.[locale] || siteName;
+  const title = `${brand} - ${locale === 'zh-CN' ? '跨境电商购物平台' : 'Online Store'}`;
+  const description = descriptions
+    ? descriptions[locale]
+    : locale === 'zh-CN'
       ? '浏览商品，查看购物车和订单。'
       : 'Browse products, review your cart and track orders.';
   return {
     title: {
       default: title,
-      template: '%s | Yobuy',
+      template: `%s | ${brand}`,
     },
     description,
     authors: [{ name: 'Yobuy Team' }],
@@ -31,7 +43,7 @@ export async function generateMetadata(): Promise<Metadata> {
       url: './',
       title,
       description,
-      siteName: 'Yobuy',
+      siteName: brand,
     },
     twitter: {
       card: 'summary_large_image',
@@ -43,7 +55,7 @@ export async function generateMetadata(): Promise<Metadata> {
       shortcut: '/icons/web-icon.svg',
       apple: '/icons/web-icon.svg',
     },
-    robots: {
+    robots: privatePage ? { index: false, follow: false } : {
       index: true,
       follow: true,
       googleBot: {
@@ -63,19 +75,12 @@ export default async function RootLayout({
   children: React.ReactNode;
 }>) {
   const locale = await storefrontLocale();
-  const dictionaries = await getDictionaries(locale, [
-    'account',
-    'admin',
-    'auth',
-    'cart',
-    'checkout',
-    'common',
-    'error',
-    'home',
-    'layout',
-    'navigation',
-    'orders',
-    'product',
+  const [settings, copy, dictionaries, prompts, preferences] = await Promise.all([
+    storefrontSettings(),
+    campaignCopies(['brand'], locale),
+    getDictionaries(locale, namespaces),
+    storefrontPrompts().catch(() => emptyPrompts),
+    shoppingPreferences().catch(() => undefined),
   ]);
   const authEnabled = Boolean(
     process.env.AUTH_SECRET || process.env.NEXTAUTH_SECRET,
@@ -85,11 +90,15 @@ export default async function RootLayout({
     <html lang={locale} suppressHydrationWarning>
       <body className="font-sans antialiased">
         <RootProviders
+          preferences={preferences}
           authEnabled={authEnabled}
           locale={locale}
+          available={settings.availableLanguages}
           dictionaries={dictionaries}
         >
-          <ConditionalLayout>{children}</ConditionalLayout>
+          <PromptProvider value={presentPrompts(prompts, locale, preferences?.confirmed ? preferences.country : undefined)}>
+            <ConditionalLayout brand={settings.names?.[locale] || settings.siteName} introduction={copy.get('brand')?.description}>{children}</ConditionalLayout>
+          </PromptProvider>
         </RootProviders>
       </body>
     </html>

@@ -1,9 +1,14 @@
+import { conversionReport } from '@/lib/server/market-conversion';
+import { reportingOptions } from '@/lib/server/reporting-currency';
 /**
  * 管理后台 - 数据分析API
  * 提供销售数据、用户统计、商品分析等
  */
 
 import { NextRequest, NextResponse } from 'next/server';
+import { queueWhere } from '@/lib/admin-navigation';
+import { isAdmin } from '@/lib/admin-access';
+import { searchReport } from '@/lib/server/search-outcomes';
 import { commerceReport } from '@/lib/server/commerce-report';
 import { auth } from '@/lib/auth';
 import { prisma } from '@/lib/prisma';
@@ -28,7 +33,7 @@ export async function GET(request: NextRequest) {
     });
 
     // 检查是否有管理员权限（ADMIN 或 SUPER_ADMIN）
-    if (user?.role !== 'ADMIN' && user?.role !== 'SUPER_ADMIN') {
+    if (!isAdmin(user?.role)) {
       return NextResponse.json(
         { success: false, error: '需要管理员权限' },
         { status: 403 },
@@ -61,7 +66,11 @@ export async function GET(request: NextRequest) {
         { status: 400 },
       );
     }
-    const commerce = await commerceReport(from, to);
+    const options = reportingOptions.safeParse({ timeZone:searchParams.get('timeZone')??'UTC',target:searchParams.get('reportCurrency')??'USD' });
+    if(!options.success)return NextResponse.json({ error:'INVALID_REPORT_OPTIONS' },{ status:400 });
+    const commerce = await commerceReport(from, to,searchParams.has('reportCurrency')?options.data:undefined);
+    if(searchParams.get('conversion')==='1')return NextResponse.json({ success:true,data:await conversionReport(commerce,searchParams) });
+    if(searchParams.has('reportCurrency'))return NextResponse.json({ success:true,data:{ commerce } });
     // Legacy revenue series has only one numeric slot. Never combine currencies in it.
     const currency =
       (
@@ -121,29 +130,10 @@ export async function GET(request: NextRequest) {
       // 总商品数
       prisma.product.count(),
       
-      // 待处理订单
-      prisma.order.count({
-        where: {
-          status: 'PENDING',
-        },
-      }),
-      
-      // 处理中订单
-      prisma.order.count({
-        where: {
-          status: {
-            in: ['CONFIRMED', 'PROCESSING', 'SHIPPED'],
-          },
-        },
-      }),
-      
-      // 已完成订单
-      prisma.order.count({
-        where: {
-          status: 'DELIVERED',
-        },
-      }),
-      
+      prisma.order.count({ where: queueWhere('PENDING') }),
+      prisma.order.count({ where: queueWhere('ACTIVE') }),
+      prisma.order.count({ where: queueWhere('DELIVERED') }),
+
       // 最近N天的订单（按天分组）
       prisma.order.findMany({
         where: {
@@ -334,6 +324,7 @@ export async function GET(request: NextRequest) {
       success: true,
       data: {
         commerce,
+        search: await searchReport(from, to).catch(() => null),
         overview: {
           currency,
           totalOrders,

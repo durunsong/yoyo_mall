@@ -2,8 +2,22 @@ const { randomUUID } = require('node:crypto');
 const assert = require('node:assert/strict');
 
 // Isolated Node fixture only. The Next server never gets Stripe configuration.
-module.exports = function offlineRefund(orderId, userId) {
-  assert.equal(process.env.YOYO_VARIANT_TEST, '1');
+module.exports = function offlineRefund(orderId, userId, currency = 'usd') {
+  const segment = new URL(process.env.DATABASE_URL).pathname.match(
+    /^\/yoyo_market_(journey|currency|fulfillment)_test$/,
+  )?.[1];
+  if (segment) {
+    assert.equal(new URL(process.env.DATABASE_URL).hostname, '127.0.0.1');
+    assert.equal(process.env[`YOYO_MARKET_${segment.toUpperCase()}_TEST`], '1');
+  } else if (process.env.YOYO_CONVERSION_TEST === '1') {
+    const uri = new URL(process.env.DATABASE_URL);
+    assert.equal(uri.hostname, '127.0.0.1');
+    assert.equal(uri.pathname, '/yoyo_conversion_test');
+  } else if (process.env.YOYO_LANDED_TEST === '1') {
+    const uri = new URL(process.env.DATABASE_URL);
+    assert.equal(uri.hostname, '127.0.0.1');
+    assert.equal(uri.pathname, '/yoyo_landed_test');
+  } else assert.equal(process.env.YOYO_VARIANT_TEST, '1');
   assert(!process.env.STRIPE_SECRET_KEY);
   process.env.STRIPE_SECRET_KEY = 'offline-fixture';
   const { stripe } = require('../../src/lib/stripe');
@@ -15,7 +29,7 @@ module.exports = function offlineRefund(orderId, userId) {
     assert(!responses.has(operationId));
     const result = {
       ...input,
-      currency: 'usd',
+      currency,
       id: randomUUID(),
       status: 'succeeded',
       created: Math.floor(Date.now() / 1000),
@@ -27,11 +41,12 @@ module.exports = function offlineRefund(orderId, userId) {
     requestRefund,
     reconcileRefund,
   } = require('../../src/lib/payments/refund-ledger');
-  return async amount => {
+  return async (amount, returnId) => {
     const operationId = randomUUID();
     const balance = await requestRefund(orderId, userId, {
       reason: 'requested_by_customer',
       amount,
+      ...(returnId ? { returnId } : {}),
       operationId,
     });
     assert.equal(balance.state, 'SUCCEEDED');

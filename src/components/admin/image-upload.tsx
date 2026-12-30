@@ -22,6 +22,7 @@ const resolveImageUrl = (src?: string | null) => {
     return PLACEHOLDER_IMAGE;
   }
 
+  if (src.startsWith('/') && !src.startsWith('//')) return src;
   try {
     const url = new URL(src);
     if (url.hostname.endsWith('aliyuncs.com')) {
@@ -170,9 +171,10 @@ export function ImageUpload({
               />
               <button
                 type="button"
+                aria-label={`移除图片 ${index + 1}`}
                 onClick={() => handleRemove(index)}
                 disabled={disabled || uploading}
-                className="absolute top-2 right-2 p-1 bg-red-500 text-white rounded-full opacity-0 group-hover:opacity-100 transition-opacity disabled:opacity-50 hover:bg-red-600 shadow-lg"
+                className="absolute top-2 right-2 p-1 bg-red-500 text-white rounded-full opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity disabled:opacity-50 hover:bg-red-600 shadow-lg"
               >
                 <X className="h-4 w-4" />
               </button>

@@ -1,9 +1,15 @@
 import 'server-only';
+import { featureConfig, featureType, type Feature } from '@/lib/home-feature';
+import { copyFor, translationsSchema, safeHomeUrl } from '@/lib/i18n/campaign';
+import type { Locale } from '@/lib/i18n/locale';
+import { campaignCopies } from './campaign';
 import { z } from 'zod';
 import type { HomepageProduct } from '@/types/product';
 import prisma from '@/lib/prisma';
 
 const moduleSchema = z.object({
+  id: z.string().optional(),
+  translations: z.unknown(),
   type: z.string(),
   enabled: z.boolean(),
   order: z.number().optional().default(0),
@@ -11,6 +17,7 @@ const moduleSchema = z.object({
 });
 const selection = z.object({
   title: z.string().trim().catch(''),
+  buttonText: z.string().trim().optional(),
   subtitle: z.string().trim().catch(''),
   layout: z.enum(['grid', 'carousel', 'slider', 'list']).catch('grid'),
   columns: z.number().int().min(2).max(6).catch(4),
@@ -34,35 +41,132 @@ const categoryOptions = z.object({
 });
 export type CategoryOptions = z.infer<typeof categoryOptions>;
 
-export function homePlan(raw: unknown) {
-  const modules = (Array.isArray(raw) ? raw : [])
-    .flatMap(item => {
-      const parsed = moduleSchema.safeParse(item);
-      return parsed.success ? [parsed.data] : [];
-    })
-    .sort((a, b) => a.order - b.order);
-  const enabled = (type: string) =>
-    !modules.some(m => m.type === type) ||
-    modules.some(m => m.type === type && m.enabled);
-  const settings = (type: string) => {
-    const config = modules.find(m => m.enabled && m.type === type)?.config;
-    // Older configurations contain arrays of sample entries, not display options.
-    return config && typeof config === 'object' && !Array.isArray(config)
-      ? config
-      : {};
-  };
-  const banner = bannerOptions.parse(settings('banner'));
-  const sections = modules.flatMap(m => {
-    if (!m.enabled || m.type !== 'product-section') return [];
-    const parsed = selection.safeParse(m.config);
-    return parsed.success && parsed.data.enabled !== false ? [parsed.data] : [];
+// Retain disabled modules while planning: absence means the legacy section is enabled.
+function localizedModules(raw: unknown, locale: Locale, fallback: Locale) {
+  return (Array.isArray(raw) ? raw : []).flatMap(item => {
+    const parsed = moduleSchema.safeParse(item);
+    if (!parsed.success) return [];
+    const { translations, ...module } = parsed.data;
+    const copy = translationsSchema.safeParse(translations);
+    if (
+      copy.success &&
+      module.config &&
+      !Array.isArray(module.config) &&
+      typeof module.config === 'object'
+    ) {
+      const { title, subtitle, buttonText, description, imageUrl } = copyFor(
+        copy.data,
+        locale,
+        fallback,
+      );
+      module.config = {
+        ...module.config,
+        ...(imageUrl && { imageUrl }),
+        ...(title && { title }),
+        ...(subtitle && { subtitle }),
+        ...(buttonText && { buttonText }),
+        ...(description && { description }),
+      };
+    }
+    return [module];
   });
+}
+
+type Selection = z.infer<typeof selection>;
+type Block = {
+  id: string;
+  order: number;
+  enabled: true;
+  implicit?: boolean;
+} & (
+  | { type: 'banner'; config: z.infer<typeof bannerOptions> }
+  | { type: 'category-nav'; config: CategoryOptions }
+  | { type: 'product-section'; config: Selection }
+  | { type: z.infer<typeof featureType>; config: Feature }
+);
+
+export function homePlan(
+  raw: unknown,
+  locale: Locale = 'en-US',
+  fallback: Locale = locale,
+) {
+  const modules = localizedModules(raw, locale, fallback).sort(
+    (a, b) => a.order - b.order,
+  );
+  const blocks: Block[] = [];
+  // Absent singleton modules retain the original homepage defaults. Disabled ones do not.
+  for (const type of ['banner', 'category-nav']) {
+    if (!modules.some(m => m.type === type)) {
+      const defaults = {
+        id: `default-${type}`,
+        implicit: true,
+        order: 0,
+        enabled: true,
+      } as const;
+      if (type === 'banner')
+        blocks.push({ ...defaults, type, config: bannerOptions.parse({}) });
+      else
+        blocks.push({
+          ...defaults,
+          type: 'category-nav',
+          config: categoryOptions.parse({}),
+        });
+    }
+  }
+  for (const [index, m] of modules.entries()) {
+    if (
+      !m.enabled ||
+      (m.config &&
+        typeof m.config === 'object' &&
+        'enabled' in m.config &&
+        m.config.enabled === false)
+    )
+      continue;
+    const meta = {
+      id: m.id || `legacy-${index}`,
+      order: m.order,
+      enabled: true,
+    } as const;
+    const config =
+      m.config && typeof m.config === 'object' && !Array.isArray(m.config)
+        ? m.config
+        : {};
+    if (m.type === 'banner' || m.type === 'category-nav') {
+      if (blocks.some(b => b.type === m.type)) continue;
+      if (m.type === 'banner')
+        blocks.push({
+          ...meta,
+          type: m.type,
+          config: bannerOptions.parse(config),
+        });
+      else
+        blocks.push({
+          ...meta,
+          type: m.type,
+          config: categoryOptions.parse(config),
+        });
+    } else if (m.type === 'product-section') {
+      const parsed = selection.safeParse(config);
+      if (parsed.success)
+        blocks.push({ ...meta, type: m.type, config: parsed.data });
+    } else {
+      const type = featureType.safeParse(m.type);
+      const parsed = featureConfig.safeParse(config);
+      if (type.success && parsed.success)
+        blocks.push({ ...meta, type: type.data, config: parsed.data });
+    }
+  }
+  const banner = blocks.find(b => b.type === 'banner')?.config;
+  const category = blocks.find(b => b.type === 'category-nav')?.config;
   return {
-    sections,
-    banner: enabled('banner'),
-    categories: enabled('category-nav'),
-    categoryOptions: categoryOptions.parse(settings('category-nav')),
-    autoplaySeconds: banner.autoplay ? banner.interval : 0,
+    blocks,
+    sections: blocks.flatMap(b =>
+      b.type === 'product-section' ? [{ ...b.config, moduleId: b.id }] : [],
+    ),
+    banner: !!banner,
+    categories: !!category,
+    categoryOptions: category ?? categoryOptions.parse({}),
+    autoplaySeconds: banner?.autoplay ? banner.interval : 0,
   };
 }
 
@@ -92,12 +196,7 @@ export function shelves(
 
 export type HomeShelf = ReturnType<typeof shelves>['sections'][number];
 
-export function safeHomeUrl(value?: string | null) {
-  const url = value?.trim();
-  if (!url || /[\\\u0000-\u001f]/.test(url)) return;
-  if (url.startsWith('/') && !url.startsWith('//')) return url;
-  if (url.startsWith('https://') && URL.canParse(url)) return url;
-}
+export { safeHomeUrl } from '@/lib/i18n/campaign';
 
 export function activeHomeConfig() {
   return prisma.homeConfig.findFirst({
@@ -105,8 +204,8 @@ export function activeHomeConfig() {
     orderBy: { updatedAt: 'desc' },
   });
 }
-export function activeHomeBanners() {
-  return prisma.homeBanner.findMany({
+export async function activeHomeBanners(locale?: Locale) {
+  const banners = await prisma.homeBanner.findMany({
     where: { isActive: true },
     orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }],
     select: {
@@ -116,5 +215,21 @@ export function activeHomeBanners() {
       altText: true,
       sortOrder: true,
     },
+  });
+  const copies = await campaignCopies(banners.map(b => 'banner:' + b.id), locale);
+  return banners.flatMap(b => {
+    const copy = copies.get('banner:' + b.id);
+    const imageUrl = copy?.imageUrl || safeHomeUrl(b.imageUrl);
+    return imageUrl
+      ? [
+          {
+            ...b,
+            imageUrl,
+            linkUrl: safeHomeUrl(b.linkUrl) ?? null,
+            altText: copy?.altText || b.altText,
+            buttonText: copy?.buttonText,
+          },
+        ]
+      : [];
   });
 }

@@ -70,6 +70,13 @@ async function checkBadge(page, id, count) {
   await badge.waitFor();
   assert.equal(await badge.getAttribute('aria-label'), String(count));
   assert.equal(await badge.innerText(), count > 99 ? '99+' : String(count));
+  // Wait for layout after the admin route's stylesheet and fonts have loaded.
+  await badge.evaluate(async () => {
+    await document.fonts.ready;
+    await new Promise(resolve =>
+      requestAnimationFrame(() => requestAnimationFrame(resolve)),
+    );
+  });
   const [right, bottom] = await badge.evaluate(node => {
     const icon = node.parentElement
       .querySelector('svg')
@@ -221,7 +228,7 @@ async function checkHeader(admin) {
       assert.equal(
         await a
           .locator(
-            'nav [aria-current="page"][href="/admin/home-config"]:visible',
+            'nav [aria-current="page"][href="/admin/home-config/banners"]:visible',
           )
           .count(),
         1,
@@ -283,7 +290,7 @@ async function checkHeader(admin) {
             1,
           );
           const cta = page.getByRole('link', { name: t.explore, exact: true });
-          assert.equal(await cta.getAttribute('href'), href);
+          assert.equal(await cta.getAttribute('href'), `/${locale}/products/home-test-${i}`);
           await cta.focus();
           await page.keyboard.press('Tab');
           await page.keyboard.press('Shift+Tab');
@@ -342,7 +349,7 @@ async function checkHeader(admin) {
           );
           if (width === 390) {
             await featured.getByText(labels[i], { exact: true }).click();
-            await page.waitForURL(base + href);
+            await page.waitForURL(base + `/${locale}/products/home-test-${i}`);
           }
         }
         console.log('published', i, locale, 'desktop + 320/390/430');
@@ -379,7 +386,7 @@ async function checkHeader(admin) {
       await page
         .getByRole('link', { name: '去看看', exact: true })
         .getAttribute('href'),
-      '/products',
+      '/zh-CN/products',
     );
     await seed();
     await prisma.$transaction(
@@ -401,6 +408,11 @@ async function checkHeader(admin) {
     console.log(
       'broken image, unpublished banner, empty catalog, read timeout, retry OK',
     );
+    await require('./campaign-copy.cjs')(prisma, a, page, ids);
+    await require('./home-features.cjs')(prisma, a, page, ids);
+    await require('./home-releases.cjs')(prisma, a, page, ids);
+    await require('./translation-coverage.cjs')(prisma, a, page);
+    await require('./translation-review.cjs')(prisma, a, page);
   } finally {
     await browser.close();
     await prisma.$disconnect();

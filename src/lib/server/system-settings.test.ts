@@ -13,9 +13,9 @@ import { getSystemSettings } from '@/lib/server/system-settings';
 
 describe('getSystemSettings', () => {
   it('returns defaults when the settings store is unavailable', async () => {
-    jest.mocked(prisma.systemSettings.findUnique).mockRejectedValueOnce(
-      new Error('DATABASE_URL is missing'),
-    );
+    jest
+      .mocked(prisma.systemSettings.findUnique)
+      .mockRejectedValueOnce(new Error('DATABASE_URL is missing'));
 
     await expect(getSystemSettings()).resolves.toEqual(defaultSystemSettings);
   });
@@ -33,4 +33,13 @@ describe('getSystemSettings', () => {
       wechatPayEnabled: false,
     });
   });
+});
+
+test('publication reads never re-enable disabled languages on outage', async () => {
+  jest
+    .mocked(prisma.systemSettings.findUnique)
+    .mockRejectedValueOnce(new Error('unavailable'));
+  await expect(getSystemSettings({ requireDirectory: true })).rejects.toThrow(
+    'unavailable',
+  );
 });

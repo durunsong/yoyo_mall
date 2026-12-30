@@ -1,11 +1,15 @@
 /** @jest-environment node */
 import { NextRequest } from 'next/server';
+import { mediaInUse } from '@/lib/server/store-pages';
 import { auth } from '@/lib/auth';
 import { deleteFile, deleteFiles, uploadFile } from '@/lib/oss';
 import { POST } from './route';
 import { POST as uploadImage } from './image/route';
 import { DELETE } from './delete/route';
 
+jest.mock('@/lib/server/store-pages', () => ({
+  mediaInUse: jest.fn().mockResolvedValue(false),
+}));
 jest.mock('@/lib/auth', () => ({ auth: jest.fn() }));
 jest.mock('@/lib/oss', () => ({
   OSS_FOLDERS: { AVATARS: 'avatars', PRODUCTS: 'products', BANNERS: 'banners' },
@@ -82,4 +86,36 @@ it('reports a storage failure separately from an invalid file', async () => {
     .mocked(uploadFile)
     .mockRejectedValueOnce(new Error('storage unavailable'));
   expect((await POST(request('banners'))).status).toBe(500);
+});
+
+it('keeps two uploads with the same original name on distinct object keys', async () => {
+  session.mockResolvedValue({ user: { id: 'admin', role: 'ADMIN' } });
+  await POST(request('products'));
+  await POST(request('products'));
+  const names = jest
+    .mocked(uploadFile)
+    .mock.calls.map(([options]) => options.filename);
+  expect(names[0]).toMatch(/^[a-f0-9-]+\.png$/);
+  expect(names[0]).not.toBe(names[1]);
+});
+it('rejects invalid keys or a single referenced object before removing any of a batch', async () => {
+  session.mockResolvedValue({ user: { id: 'admin', role: 'ADMIN' } });
+  const remove = (keys: string[]) =>
+    DELETE(
+      new NextRequest('http://localhost', {
+        method: 'DELETE',
+        body: JSON.stringify({ keys }),
+      }),
+    );
+  for (const key of [
+    'a/../file.png',
+    'a/%66ile.png',
+    '/a/file.png',
+    'a\\file.png',
+  ])
+    expect((await remove([key])).status).toBe(400);
+
+  jest.mocked(mediaInUse).mockResolvedValueOnce(true);
+  expect((await remove(['a/free.png', 'a/used.png'])).status).toBe(409);
+  expect(deleteFiles).not.toHaveBeenCalled();
 });

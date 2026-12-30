@@ -1,8 +1,7 @@
 import { auth } from '@/lib/auth';
 
-export function isAdmin(role?: string | null): boolean {
-  return role === 'ADMIN' || role === 'SUPER_ADMIN';
-}
+import { isAdmin } from './admin-access';
+export { isAdmin };
 
 export async function requireAdmin() {
   const session = await auth();

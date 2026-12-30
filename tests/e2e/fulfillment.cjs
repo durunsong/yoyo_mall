@@ -9,13 +9,25 @@ const prisma = new PrismaClient();
 require('./admin-session.cjs')(
   prisma,
   'http://127.0.0.1:35024',
-  async ({ email, a, id }) => {
+  async ({ email, a, id, ctx, login, localOnly }) => {
     const key = randomUUID();
     const order = await prisma.order.create({
       data: {
         orderNumber: key,
         user: { connect: { email } },
         status: 'CONFIRMED',
+        laneSnapshot: {
+          name: 'Priority',
+          code: 'P',
+          carrierCodes: ['UPS', 'USPS'],
+          deliveryMinDays: 2,
+          deliveryMaxDays: 3,
+          base: 0,
+          byWeight: 0,
+          fuel: 0,
+          currency: 'USD',
+        },
+        transactionLocale: 'en-US',
         shippingAddressSnapshot: {
           firstName: 'Test',
           lastName: 'Shop',
@@ -69,7 +81,7 @@ require('./admin-session.cjs')(
       assert.equal((await saved).status(), 200);
     }
     await execute('开始备货');
-    await a.getByLabel('承运商').fill('Fixture Carrier');
+    await a.getByLabel('承运商').selectOption('UPS');
     await a.getByLabel('跟踪号').fill('TRACK-' + key);
     await execute('登记发货');
     await a.getByText('通知：失败').waitFor();
@@ -81,10 +93,98 @@ require('./admin-session.cjs')(
       await prisma.shipment.count({ where: { orderId: order.id } }),
       1,
     );
+    const api = '/api/admin/orders/' + order.id;
+    const shipment = await prisma.shipment.findFirstOrThrow({
+      where: { orderId: order.id },
+    });
+    const progress = async stage => {
+      await a.getByLabel('人工物流进度').selectOption(stage);
+      const sent = a.waitForRequest(r => r.method() === 'PUT');
+      await execute('登记进度');
+      const input = (await sent).postDataJSON();
+      await a.locator('time[datetime="' + input.occurredAt + '"]').waitFor();
+      return input;
+    };
+    const transit = await progress('IN_TRANSIT');
+    const delayed = await progress('DELAYED');
+    const update = data => ctx.request.put(api, { data });
+    assert.equal((await update(delayed)).status(), 200);
+    await a.getByLabel('人工物流进度').selectOption('DELIVERED');
+    await a.getByLabel('操作依据').fill('received');
+    await act('登记进度');
+    await a.route('**' + api, r => r.abort(), { times: 1 });
+    await act('确认执行：登记进度');
+    await a.getByText(/结果待核对/).waitFor();
+    assert.equal(
+      (await prisma.order.findUniqueOrThrow({ where: { id: order.id } }))
+        .status,
+      'SHIPPED',
+    );
+    await act('确认执行：登记进度');
+    await a.getByTestId('shipment-events').locator('time').nth(2).waitFor();
+    const late = {
+      ...transit,
+      operationId: randomUUID(),
+      occurredAt: shipment.shippedAt.toISOString(),
+    };
+    assert.equal((await update(late)).status(), 200);
+    assert.equal(
+      await prisma.shipmentEvent.count({
+        where: { shipmentId: shipment.id, applied: false },
+      }),
+      1,
+    );
+    assert.equal(
+      await prisma.userNotification.count({
+        where: { link: '/account/orders/' + order.id },
+      }),
+      4,
+    );
+    const stranger = await ctx
+      .browser()
+      .newContext({ baseURL: 'http://127.0.0.1:35024' });
+    await stranger.route('**/*', localOnly);
+    await login(await stranger.newPage(), stranger);
+    assert.equal(
+      (await stranger.request.get('/api/orders/' + order.id)).status(),
+      404,
+    );
+    assert.equal(
+      (await stranger.request.put(api, { data: transit })).status(),
+      403,
+    );
+    await stranger.close();
+    await go('/account/notifications');
+    await a
+      .getByRole('button', { name: 'Delivery delayed', exact: true })
+      .press('Enter');
+    await a.waitForURL('**/account/orders/' + order.id);
     for (const locale of ['en-US', 'zh-CN']) {
+      await a.setViewportSize({
+        width: locale === 'en-US' ? 1280 : 390,
+        height: 844,
+      });
       await go('/' + locale);
       await go('/account/orders/' + order.id);
-      await a.getByText('Fixture Carrier · TRACK-' + key).waitFor();
+      await a.getByText('UPS · TRACK-' + key).waitFor();
+      const timeline = a.getByTestId('shipment-events');
+      assert.equal(await timeline.locator('time').count(), 3);
+      await timeline
+        .getByText(
+          locale === 'en-US'
+            ? /Delivery delayed · Manual update/
+            : /配送延误 · 人工更新/,
+        )
+        .waitFor();
+      assert.equal(
+        await timeline.locator('time').nth(1).getAttribute('datetime'),
+        delayed.occurredAt,
+      );
+      const target = 'https://www.ups.com/track?tracknum=TRACK-' + key;
+      assert.equal(await timeline.locator('a').getAttribute('href'), target);
+      const requested = ctx.waitForEvent('request', r => r.url() === target);
+      await timeline.locator('a').press('Enter');
+      await requested;
       await a
         .getByText(/暂.*售后联系方式|No verified support channel/)
         .waitFor();
@@ -114,6 +214,20 @@ require('./admin-session.cjs')(
     });
     await go('/account/orders/' + historical.id);
     await a.getByText('暂无可核实的物流单号').waitFor();
+    await prisma.shipment.create({
+      data: {
+        orderId: historical.id,
+        carrier: 'Legacy',
+        trackingNumber: 'OLD-9',
+        status: 'SHIPPED',
+      },
+    });
+    await a.reload();
+    await a.getByText('Legacy · OLD-9').waitFor();
+    assert.equal(await a.getByTestId('shipment-events').count(), 0);
+    console.log(
+      'UPS frozen route, transit, delay, blocked transport, retry, late event, four messages, other buyer denied, original manual shipment',
+    );
     console.log(
       'admin list → prepare → ship → notice failure + retry; one shipment, bilingual owner tracking and fixture contact',
     );

@@ -9,10 +9,15 @@ jest.mock('@/lib/auth', () => ({
 
 jest.mock('@/lib/prisma', () => ({
   __esModule: true,
+  prisma: { adminAudit: { create: jest.fn() } },
   default: {
+    $transaction: (fn: (tx: unknown) => unknown) => fn(prisma),
+    $queryRaw: async () => [{ role: 'ADMIN' }],
+    adminAudit: { create: jest.fn() },
     homeBanner: {
       update: jest.fn().mockResolvedValue({
         id: 'banner-1',
+        updatedAt: new Date(),
         imageUrl: '/banner.jpg',
         linkUrl: '/deals',
         altText: 'Updated banner',
@@ -29,25 +34,31 @@ import { PATCH } from '@/app/api/admin/home-banners/route';
 describe('PATCH /api/admin/home-banners', () => {
   it('rejects a role without a user id before writing', async () => {
     (auth as jest.Mock).mockResolvedValueOnce({ user: { role: 'ADMIN' } });
-    const request = new Request('http://localhost/api/admin/home-banners?id=banner-1', {
-      method: 'PATCH',
-      body: JSON.stringify({ imageUrl: '/banner.jpg' }),
-    });
+    const request = new Request(
+      'http://localhost/api/admin/home-banners?id=banner-1',
+      {
+        method: 'PATCH',
+        body: JSON.stringify({ imageUrl: '/banner.jpg' }),
+      },
+    );
 
     expect((await PATCH(request as NextRequest)).status).toBe(403);
     expect(prisma.homeBanner.update).not.toHaveBeenCalled();
   });
 
   it('updates one banner content record', async () => {
-    const request = new Request('http://localhost/api/admin/home-banners?id=banner-1', {
-      method: 'PATCH',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({
-        imageUrl: '/banner.jpg',
-        linkUrl: '/deals',
-        altText: 'Updated banner',
-      }),
-    });
+    const request = new Request(
+      'http://localhost/api/admin/home-banners?id=banner-1',
+      {
+        method: 'PATCH',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          imageUrl: '/banner.jpg',
+          linkUrl: '/deals',
+          altText: 'Updated banner',
+        }),
+      },
+    );
 
     const response = await PATCH(request as NextRequest);
 
@@ -63,4 +74,15 @@ describe('PATCH /api/admin/home-banners', () => {
       },
     });
   });
+});
+
+it('does not publish a banner with an unsafe target', async () => {
+  const request = new Request(
+    'http://localhost/api/admin/home-banners?id=banner-1',
+    {
+      method: 'PATCH',
+      body: JSON.stringify({ linkUrl: '//untrusted.invalid' }),
+    },
+  );
+  expect((await PATCH(request as NextRequest)).status).toBe(400);
 });

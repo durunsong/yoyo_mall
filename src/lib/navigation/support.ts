@@ -31,3 +31,80 @@ export function optionalInfo(href: string) {
     href,
   );
 }
+
+export const topics = {
+  shipping: ['配送范围', '费用', '时效'],
+  returns: ['退换条件', '退换步骤'],
+  privacy: ['隐私说明'],
+  terms: ['服务条款'],
+  help: ['帮助正文'],
+  faq: ['常见问题正文'],
+} as const;
+export const editableTopics = [...policySlugs, 'help', 'faq'] as const;
+export function footerDestination(value: unknown) {
+  if (typeof value !== 'string' || /[\s\\\u0000-\u001f]/.test(value))
+    return false;
+  if (/^https:\/\/[^/]/.test(value)) return URL.canParse(value);
+  if (!/^\/(?!\/)/.test(value)) return false;
+  const path = value.split(/[?#]/)[0].replace(/\/$/, '');
+  return [
+    '',
+    'products',
+    'categories',
+    'deals',
+    'cart',
+    'account/wishlist',
+    'account/addresses',
+    'account/profile',
+    'account/notifications',
+    'account',
+    'account/orders',
+    'account/settings',
+    'support',
+    'help',
+    'faq',
+    'contact',
+    ...policySlugs,
+  ].some(slug => path === (slug ? '/' + slug : ''));
+}
+type OldLink = {
+  href: string;
+  name: string;
+  nameEn?: string | null;
+  nameZh?: string | null;
+};
+export function footerName(link: OldLink, locale: Locale) {
+  return (locale === 'en-US' ? link.nameEn : link.nameZh)?.trim() || link.name;
+}
+export function serviceNavigation(
+  locale: Locale,
+  data?: {
+    sections?: { links: OldLink[] }[];
+    policies?: Partial<
+      Record<Locale, Partial<Record<StoreInfoSlug, string[]>>>
+    >;
+  } | null,
+) {
+  const links = data?.sections?.flatMap(section => section.links) ?? [];
+  function label(href: string, fallback: string) {
+    const match = links.find(link => link.href === href);
+    return match ? footerName(match, locale) : fallback;
+  }
+  const title = (slug: StoreInfoSlug) =>
+    label('/' + slug, serviceTitle(slug, locale));
+  const slugs: StoreInfoSlug[] = [
+    'support',
+    'help',
+    'shipping',
+    'returns',
+    'contact',
+    'privacy',
+    'terms',
+  ];
+  if (data?.policies?.[locale]?.faq?.length) slugs.push('faq');
+  return {
+    title,
+    label,
+    items: slugs.map(slug => ({ href: '/' + slug, name: title(slug) })),
+  };
+}

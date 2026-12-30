@@ -9,6 +9,7 @@ import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import { useRouter } from 'next/navigation';
+import { ShoppingPreferenceButton } from '@/components/layout/shopping-preference-button';
 import { useAuthModal } from '@/hooks/use-auth-modal';
 import { useSession } from 'next-auth/react';
 import {
@@ -26,7 +27,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Separator } from '@/components/ui/separator';
 import { Badge } from '@/components/ui/badge';
-import { useStaticTranslations } from '@/hooks/use-i18n';
+import { useI18n, useStaticTranslations } from '@/hooks/use-i18n';
 import { CartStatus, useCartLine, useCartStatus } from '@/components/cart/cart-sync';
 import { useCartStore } from '@/store/cart-store';
 import { toast } from 'sonner';
@@ -48,6 +49,7 @@ export default function CartPage() {
     applyCoupon,
     clearCoupon,
   } = useCartStore();
+  const { preferences } = useI18n();
   const [estimateCountry, setEstimateCountry] = useState('');
   const [couponInput, setCouponInput] = useState('');
   const [applyingCoupon, setApplyingCoupon] = useState(false);
@@ -81,6 +83,7 @@ export default function CartPage() {
     }
 
     const owner = useCartStore.getState().owner;
+    const initialItems = useCartStore.getState().items;
     setApplyingCoupon(true);
     try {
       const response = await fetch('/api/coupons/validate', {
@@ -91,7 +94,7 @@ export default function CartPage() {
 
       const data = await response.json();
 
-      if (owner !== useCartStore.getState().owner) return;
+      if (owner !== useCartStore.getState().owner || initialItems !== useCartStore.getState().items) return;
       if (!response.ok || !data.success) {
         if (data.error === 'CHECKOUT_PAUSED') return toast.error(tCheckout('shipping.paused'));
         if (data.error === 'COUPON_MIN_AMOUNT') return toast.error(tCheckout('quote.minimum'));
@@ -106,9 +109,7 @@ export default function CartPage() {
       toast.success(t('couponApplied'));
     } catch (error) {
       console.error('验证优惠券失败:', error);
-      toast.error(
-        error instanceof Error ? error.message : t('couponError'),
-      );
+      if (owner === useCartStore.getState().owner) toast.error(t('couponError'));
     } finally {
       setApplyingCoupon(false);
     }
@@ -135,7 +136,7 @@ export default function CartPage() {
     router.push('/checkout');
   };
 
-  if (syncStatus !== 'ready') return <CartStatus view="cart" />;
+  if (syncStatus !== 'ready' && !items.length) return <CartStatus view="cart" />;
 
   if (items.length === 0) {
     return (
@@ -173,11 +174,14 @@ export default function CartPage() {
           <h1 className="mb-2 text-3xl font-bold text-gray-900">
             {t('shoppingCart')}
           </h1>
+          <ShoppingPreferenceButton />
           <p className="text-gray-600">
             {t('itemsCount', { count: items.length })}
           </p>
         </div>
 
+        {/* Keep the review dialog mounted across peer edits; hide stale totals and checkout. */}
+        {syncStatus !== 'ready' ? <CartStatus view="cart" /> : (
         <div className="grid gap-8 lg:grid-cols-3">
           {/* 左侧：购物车商品列表 */}
           <div className="lg:col-span-2">
@@ -251,7 +255,7 @@ export default function CartPage() {
 
                               <div className="flex items-center gap-4">
                                 <span className="text-lg font-bold text-blue-600">
-                                  {item.currency ? formatCurrency(item.price * item.quantity, item.currency) : '—'}
+                                  {item.currency ? formatCurrency(item.price * item.quantity, item.currency) : t('guest.unavailable')}
                                 </span>
                                 <Button
                                   variant="ghost"
@@ -325,7 +329,7 @@ export default function CartPage() {
                       />
                       <Button
                         onClick={handleApplyCoupon}
-                        disabled={applyingCoupon || !couponInput.trim()}
+                        disabled={!currency || applyingCoupon || !couponInput.trim()}
                       >
                         {t('apply')}
                       </Button>
@@ -346,7 +350,9 @@ export default function CartPage() {
                     <span>{tCommon('subtotal')}</span>
                     <span>{money(subtotal)}</span>
                   </div>
-                  <DeliveryEstimate items={items} couponCode={coupon?.code} initialCountry={estimateCountry} onCountryChange={setEstimateCountry} />
+                  {currency && <DeliveryEstimate key={preferences?.previous} items={items} currency={currency}
+                    couponCode={coupon?.code} initialCountry={preferences?.confirmed ? preferences.country : estimateCountry}
+                    onCountryChange={setEstimateCountry} />}
                   <Button
                     className="w-full"
                     size="lg"
@@ -367,6 +373,7 @@ export default function CartPage() {
             </div>
           </div>
         </div>
+        )}
       </div>
     </div>
   );

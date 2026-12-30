@@ -1,15 +1,18 @@
+import { audit } from '@/lib/server/admin-audit';
+import { recordMessage, deliverMessage } from '@/lib/server/order-messages';
 import { scheduleShopping, settlement } from '@/lib/server/funnel';
 import type { Payment, Prisma, RefundOperation } from '@prisma/client';
 import type Stripe from 'stripe';
 import { prisma } from '@/lib/prisma';
 import { stripe, createRefund } from '@/lib/stripe';
 import { getRefundMinorUnits } from './refund';
-import { toStripeMinorUnits } from './stripe-transition';
+import { fromStripeMinorUnits, toStripeMinorUnits } from './stripe-transition';
 import { recordPaymentReview } from './apply-stripe-transition';
 
 export class RefundConflict extends Error {}
 type Input = {
   operationId: string;
+  returnId?: string;
   amount?: number;
   reason: 'duplicate' | 'fraudulent' | 'requested_by_customer';
 };
@@ -33,6 +36,7 @@ export function refundSummary(payment: Ledger) {
     if (row.state === 'PENDING') inFlight += amount;
     return {
       id: row.id,
+      returnId: row.returnId ?? undefined,
       state: row.state,
       amount,
       fullBalance: row.fullBalance,
@@ -92,6 +96,7 @@ async function reserve(orderId: string, userId: string, input: Input) {
     if (existing) {
       if (
         existing.paymentId !== payment.id ||
+        existing.returnId !== (input.returnId ?? null) ||
         existing.reason !== input.reason ||
         existing.fullBalance !== (input.amount === undefined) ||
         (input.amount !== undefined &&
@@ -115,6 +120,13 @@ async function reserve(orderId: string, userId: string, input: Input) {
     )
       throw new RefundConflict();
     const { refundedAmount, inFlight } = refundSummary(payment);
+    if (payment.refunds.some(r => r.returnId && r.state === 'PENDING')) throw new RefundConflict();
+    if (input.returnId) {
+      const claim = await tx.orderReturn.findFirst({
+        where: { id: input.returnId, item: { orderId }, kind: 'RETURN', stage: { in: ['RECEIVED', 'DISPOSED'] } },
+      });
+      if (!claim || inFlight || input.reason !== 'requested_by_customer') throw new RefundConflict();
+    }
     const amountMinor = getRefundMinorUnits(
       input.amount,
       Number(payment.receivedMinor),
@@ -125,6 +137,7 @@ async function reserve(orderId: string, userId: string, input: Input) {
     const operation = await tx.refundOperation.create({
       data: {
         id: input.operationId,
+        returnId: input.returnId,
         paymentId: payment.id,
         currency,
         reason: input.reason,
@@ -133,6 +146,7 @@ async function reserve(orderId: string, userId: string, input: Input) {
         requestedBy: userId,
       },
     });
+    await audit(tx,userId,'refund',orderId,operation.id,'PENDING');
     return { operation, pi, fresh: true };
   });
 }
@@ -148,7 +162,7 @@ export async function reconcileRefund(
   try {
     const { orderId, operationId } = refund.metadata ?? {};
     if (!orderId || !operationId || !refund.id) throw new RefundConflict();
-    await prisma.$transaction(async tx => {
+    const messageId = await prisma.$transaction(async tx => {
       const payment = await locked(tx, orderId);
       const operation = payment.refunds.find(item => item.id === operationId);
       if (
@@ -200,7 +214,12 @@ export async function reconcileRefund(
           data: { status: 'REFUNDED' },
         });
       }
+      if (state === 'SUCCEEDED') return recordMessage(tx,orderId,{
+        kind:'refund',id:operation.id,currency:operation.currency,
+        amount:fromStripeMinorUnits(Number(operation.amountMinor),operation.currency),
+      });
     });
+    if (messageId) await deliverMessage(orderId, messageId).catch(() => undefined);
     if (refund.status === 'succeeded') scheduleShopping(() => settlement(orderId));
   } catch (error) {
     if (error instanceof RefundConflict)

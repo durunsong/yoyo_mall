@@ -21,6 +21,15 @@ export async function GET() {
 
     // 获取所有订阅者
     const subscribers = await prisma.newsletterSubscriber.findMany({
+      select: {
+        id: true,
+        email: true,
+        status: true,
+        source: true,
+        subscribedAt: true,
+        confirmedAt: true,
+        unsubscribedAt: true,
+      },
       orderBy: {
         subscribedAt: 'desc',
       },
@@ -29,20 +38,24 @@ export async function GET() {
     // 统计信息
     const stats = {
       total: subscribers.length,
-      active: subscribers.filter(s => s.status === 'ACTIVE').length,
+      active: subscribers.filter(
+        s => s.status === 'ACTIVE' && s.confirmedAt && !s.unsubscribedAt,
+      ).length,
       pending: subscribers.filter(s => s.status === 'PENDING').length,
       unsubscribed: subscribers.filter(s => s.status === 'UNSUBSCRIBED').length,
     };
 
-    return NextResponse.json({
-      success: true,
-      data: {
-        subscribers,
-        stats,
+    return NextResponse.json(
+      {
+        success: true,
+        data: {
+          subscribers,
+          stats,
+        },
       },
-    });
-  } catch (error) {
-    console.error('获取订阅者列表失败:', error);
+      { headers: { 'Cache-Control': 'private, no-store' } },
+    );
+  } catch {
     return NextResponse.json(
       { success: false, error: 'INTERNAL_ERROR', message: '服务器内部错误' },
       { status: 500 },

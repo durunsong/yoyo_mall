@@ -29,10 +29,10 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Separator } from '@/components/ui/separator';
-import { useStaticTranslations } from '@/hooks/use-i18n';
+import { useI18n, useStaticTranslations } from '@/hooks/use-i18n';
 import type { CartItem } from '@/types';
 
-import { QuoteBreakdown } from '@/components/cart/delivery-estimate';
+import { QuoteBreakdown,laneMessage,type Totals } from '@/components/cart/delivery-estimate';
 import { CartStatus } from '@/components/cart/cart-sync';
 import { verifyCheckoutCart, withCartLock } from '@/lib/cart/sync';
 import { useCartStore } from '@/store/cart-store';
@@ -51,7 +51,7 @@ type PendingOrderItem = Pick<CartItem, 'id' | 'productId' | 'quantity'> & {
   variant?: { attributes?: CartItem['attributes'] } | null;
 };
 
-type Quote = ReturnType<typeof calculateCheckoutTotals> & {
+type Quote = Totals & {
   currency: string; delivery: string; id: string; expiresAt: string;
   prices: { unitPrice: number }[];
 };
@@ -93,6 +93,7 @@ export default function CheckoutPage() {
 
 function Checkout({ resumeOrderId }: { resumeOrderId: string | null }) {
   const router = useRouter();
+  const { preferences } = useI18n();
   const { openModal } = useAuthModal();
   const { t } = useStaticTranslations('checkout');
   const { data: session, status } = useSession();
@@ -247,6 +248,7 @@ function Checkout({ resumeOrderId }: { resumeOrderId: string | null }) {
   const [review, setReview] = useState<{ selection: string; quote: Quote; previous?: number }>();
   const selection = JSON.stringify({
     items: items.map(({ productId, variantId, quantity }) => ({ productId, variantId: variantId ?? undefined, quantity })),
+    currency: currency ?? undefined,
     shippingAddressId: shippingAddressId ?? undefined, shippingAddress, setDefault,
     paymentMethod: 'CREDIT_CARD', couponCode: couponCode.trim() || undefined,
   });
@@ -259,7 +261,7 @@ function Checkout({ resumeOrderId }: { resumeOrderId: string | null }) {
     if (creatingCheckout || (!pendingOrderId && !cartReady)) return;
     if (!currency) return toast.error(t('currencyMismatch'));
     if (!pendingOrderId) {
-      if (!destination) return reportInvalid('country');
+      if (!destination || (preferences?.confirmed && destination.countryCode !== preferences.country)) return reportInvalid('country');
       const parsed = shippingSchema.safeParse(shippingAddress);
       if (!parsed.success) return reportInvalid(String(parsed.error.issues[0].path[0]));
       if (destination.requiresPostalCode && !parsed.data.postalCode) return reportInvalid('postalCode');
@@ -311,7 +313,7 @@ function Checkout({ resumeOrderId }: { resumeOrderId: string | null }) {
           if (orderData.error?.includes('COUPON')) return toast.error(t('quote.invalid'));
           if (orderData.error === 'CART_CHANGED') return toast.error(t('toast.cartChanged'));
           if (orderData.error === 'INVALID_CURRENCY') return toast.error(t('currencyMismatch'));
-          if (orderData.error === 'INVALID_SHIPPING') return reportInvalid(orderData.field || 'country');
+          if (orderData.error === 'INVALID_SHIPPING') {if(orderData.reason)toast.error(laneMessage(orderData.reason,t));return reportInvalid(orderData.field || 'country');}
           throw new Error(t('toast.orderFailed'));
         }
 
@@ -370,6 +372,12 @@ function Checkout({ resumeOrderId }: { resumeOrderId: string | null }) {
   if (status === 'unauthenticated') return <Button onClick={() => openModal('login')}>{t('result.login')}</Button>;
   if (resumeOrderId && (resumeLoading || !pendingOrderId)) return <CartSkeleton checkout />;
   if (!resumeOrderId && !pendingOrderId && !cartReady) return <CartStatus view="checkout" />;
+  if (!pendingOrderId && items.length && !currency) return (
+    <div role="alert" className="mx-auto max-w-lg p-8">
+      <p>{items.some(item => !item.currency) ? t('marketUnavailable') : t('currencyMismatch')}</p>
+      <Button onClick={() => router.push('/cart')}>{t('shipping.reconfirm')}</Button>
+    </div>
+  );
 
   return (
     <div className="min-h-screen bg-gray-50">

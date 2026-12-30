@@ -1,3 +1,6 @@
+import { forSale } from '@/lib/server/product-operations';
+import { blockedInCart, cartPrices, cartSelection } from '@/lib/server/cart-pricing';
+import { localizeCatalog } from '@/lib/server/localize-catalog';
 import { storefrontFields } from '@/lib/server/storefront-fields';
 import { optionImage } from '@/lib/server/variants';
 import { NextRequest, NextResponse } from 'next/server';
@@ -31,7 +34,7 @@ export async function GET(request: NextRequest) {
       include: {
         product: {
           select: {
-            id: true, name: true, slug: true, price: true, currency: true, status: true, allowOutOfStock: true,
+            id: true, name: true, slug: true, status: true, allowOutOfStock: true,
             images: {
               select: { id: true, url: true, alt: true },
               orderBy: { sortOrder: 'asc' },
@@ -43,7 +46,7 @@ export async function GET(request: NextRequest) {
         },
         variant: {
           select: {
-            id: true, name: true, sku: true, price: true, imageId: (await storefrontFields()).variant.imageId,
+            id: true, name: true, sku: true, imageId: (await storefrontFields()).variant.imageId,
             attributes: true,
             inventory: {
               select: { quantity: true, reservedQuantity: true },
@@ -54,16 +57,14 @@ export async function GET(request: NextRequest) {
       orderBy: { createdAt: 'desc' },
     });
 
-    // 计算购物车统计信息
+    await localizeCatalog('product', cartItems.map(({ product, variant }) =>
+      Object.assign(product, { variant }),
+    ));
+    const { lines, subtotal } = await cartPrices(prisma, cartItems, cartSelection(request, session.user.id));
     let totalItems = 0;
-    let subtotal = 0;
-
-    const formattedItems = cartItems.map(item => {
-      const price = Number(item.variant?.price || item.product.price);
-      const lineTotal = price * item.quantity;
-      
+    const formattedItems = cartItems.map((item, index) => {
+      const { price, lineTotal, currency, unavailable } = lines[index];
       totalItems += item.quantity;
-      subtotal += lineTotal;
 
       // 计算可用库存
       const availableQuantity = availableUnits(item.variant ? item.variant.inventory : item.product.inventory);
@@ -74,7 +75,8 @@ export async function GET(request: NextRequest) {
         variantId: item.variantId,
         quantity: item.quantity,
         price,
-        currency: item.product.currency,
+        currency,
+        unavailable,
         lineTotal,
         product: {
           id: item.product.id,
@@ -125,8 +127,10 @@ export async function POST(request: NextRequest) {
     }
     const { productId, variantId, quantity } = addToCartSchema.parse(await request.json());
     return await writeCart(userId, async tx => {
+      if (await blockedInCart(tx, request, userId, { productId, variantId, quantity }))
+        return NextResponse.json({ error: 'NOT_FOR_SALE' }, { status: 400 });
       const product = await tx.product.findUnique({
-        where: { id: productId }, select: { status: true, trackInventory: true, allowOutOfStock: true, inventory: true, _count: { select: { variants: true } } },
+        where: { id: productId, ...forSale(cartSelection(request,userId).split('.')[0]) }, select: { status: true, trackInventory: true, allowOutOfStock: true, inventory: true, _count: { select: { variants: true } } },
       });
       if (!product) {
         return NextResponse.json({ success: false, error: 'PRODUCT_NOT_FOUND', message: '商品不存在' }, { status: 404 });

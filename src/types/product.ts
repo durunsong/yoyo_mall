@@ -43,14 +43,19 @@ export type ProductDetailReview = {
 };
 
 export type ProductDetailData = ReturnType<typeof import('@/lib/server/variants').productOptions> & {
+  marketKey?: string;
+  priceVersion?: string;
+  priceUnavailable?: boolean;
   trackInventory: boolean;
   id: string;
   name: string;
   slug: string;
+  metaTitle?: string | null;
+  metaDesc?: string | null;
   description: string | null;
   shortDesc: string | null;
   sku: string;
-  price: number;
+  price: number | null;
   comparePrice: number | null;
   currency: string;
   tags: string[];

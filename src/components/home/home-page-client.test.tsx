@@ -30,8 +30,48 @@ function mount(...heroes: { title: string; image: string; href: string }[]) {
       value={{ locale: 'en-US', dictionaries: { home, common } }}
     >
       <HomePageClient
+        blocks={[
+          {
+            id: 'banner',
+            order: 1,
+            enabled: true,
+            type: 'banner',
+            config: { autoplay: false, interval: 5 },
+          },
+          {
+            id: 'categories',
+            order: 2,
+            enabled: true,
+            type: 'category-nav',
+            config: {
+              title: '',
+              displayType: 'grid',
+              showIcon: true,
+              limit: 8,
+            },
+          },
+          {
+            id: 'shelf',
+            order: 3,
+            enabled: true,
+            type: 'product-section',
+            config: {
+              title: '',
+              subtitle: '',
+              type: 'featured',
+              layout: 'grid',
+              columns: 4,
+              showRating: true,
+              showPrice: false,
+              showDiscount: true,
+              productIds: ['0', '1'],
+              limit: 2,
+            },
+          },
+        ]}
         sections={[
           {
+            moduleId: 'shelf',
             type: 'featured',
             title: '',
             subtitle: '',
@@ -63,9 +103,9 @@ it('keeps manual previews in sync and puts category links ahead of the shelf', (
   ).toBe('/Shoes.jpg');
   expect(
     screen.getByRole('link', { name: home.explore }).getAttribute('href'),
-  ).toBe('/products/1');
+  ).toBe('/en-US/products/Shoes');
   const category = screen.getByRole('link', { name: 'Sport' });
-  expect(category.getAttribute('href')).toBe('/products?category=a%26b');
+  expect(category.getAttribute('href')).toBe('/en-US/categories/sport');
   expect(
     category.compareDocumentPosition(
       screen.getByRole('region', { name: home.curated }),

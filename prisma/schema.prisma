@@ -22,6 +22,7 @@ model User {
   updatedAt DateTime @updatedAt
 
   // 关联关系
+  marketing      MarketingProfile?
   profile        UserProfile?
   addresses      Address[]
   orders         Order[]
@@ -37,6 +38,7 @@ model User {
 
 // 用户档案
 model UserProfile {
+  notificationLocale String?
   id          String    @id @default(cuid())
   userId      String    @unique
   firstName   String?
@@ -104,6 +106,10 @@ model Category {
 
 // 商品模型
 model Product {
+  brand             String?
+  saleFrom          DateTime?
+  saleUntil         DateTime?
+  saleCountries     String[] @default([])
   id                String        @id @default(cuid())
   name              String
   slug              String        @unique
@@ -197,6 +203,7 @@ model SystemSettings {
   contactEmail             String?
   contactPhone             String?
   defaultLanguage          String            @default("zh-CN")
+  languageDirectory        Json?
   defaultCurrency          String            @default("CNY")
   defaultCountry           String            @default("CN")
   supportedCountries       String[]          @default(["CN", "US", "DE", "AU"])
@@ -272,7 +279,30 @@ model CheckoutQuote {
   @@map("checkout_quotes")
 }
 
+model MarketChange {
+  id        String   @id @default(cuid())
+  marketId  String?
+  operator  String
+  action    String
+  details   Json
+  createdAt DateTime @default(now())
+
+  @@index([marketId, createdAt])
+  @@map("market_changes")
+}
+
 model MarketConfig {
+  policyDraft Json?
+  policyEdit Int @default(0)
+  policyRevision Int @default(0)
+  policyApproval String?
+  // currency denominates legacy freight and thresholds, never relabel those amounts.
+  salesEnabled         Boolean           @default(true)
+  tradeCurrency        String?
+  allowedCurrencies    String[]          @default([])
+  restrictedProducts   String[]          @default([])
+  salesRevision        Int               @default(0)
+  salesDraft           Json?
   id                   String            @id @default(cuid())
   countryCode          String            @unique
   countryName          String
@@ -300,6 +330,10 @@ model MarketConfig {
 }
 
 model ShippingZone {
+  feeCurrency           String?
+  postalRequired        Boolean  @default(false)
+  restrictedCategories  String[] @default([])
+  laneRevision          Int      @default(0)
   id                    String   @id @default(cuid())
   code                  String   @unique
   name                  String
@@ -324,6 +358,26 @@ model ShippingZone {
 }
 
 // Newsletter 订阅者
+model MarketingProfile {
+  userId   String   @id
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tags     String[] @default([])
+  country  String?
+  locale   String?
+  revision Int      @default(1)
+
+  @@map("marketing_profiles")
+}
+
+model AudienceGroup {
+  id       String @id @default(cuid())
+  name     String @unique
+  filter   Json
+  revision Int    @default(1)
+
+  @@map("audience_groups")
+}
+
 model NewsletterSubscriber {
   id               String           @id @default(cuid())
   email            String           @unique
@@ -344,7 +398,28 @@ model NewsletterSubscriber {
 }
 
 // Newsletter 发送记录
+model CampaignDelivery {
+  id           String @id @default(cuid())
+  campaignId   String
+  campaign     NewsletterCampaign @relation(fields: [campaignId],references: [id])
+  customerId   String
+  subscriberId String
+  addressKey   String
+  dispatchKey  String? @unique
+  locale       String
+  state        String @default("READY")
+  attempts     Int @default(0)
+  updatedAt    DateTime @updatedAt
+
+  @@unique([campaignId,addressKey])
+  @@map("campaign_deliveries")
+}
+
 model NewsletterCampaign {
+  release        Json?
+  reviewedBy     String?
+  reviewedAt     DateTime?
+  deliveries     CampaignDelivery[]
   id             String         @id @default(cuid())
   subject        String
   content        String         @db.Text
@@ -444,6 +519,8 @@ enum NotificationCategory {
 }
 
 model UserNotification {
+  messageLocale String?
+  emailState    String?
   id          String               @id
   userId      String
   type        NotificationType
@@ -522,6 +599,8 @@ model VariantAttribute {
 
 // 库存管理
 model Inventory {
+  stockCycle        Int       @default(0)
+  lowStockSince     DateTime?
   id                String   @id @default(cuid())
   productId         String?  @unique
   variantId         String?  @unique
@@ -539,6 +618,9 @@ model Inventory {
 
 // 订单模型
 model Order {
+  policySnapshot Json?
+  laneSnapshot      Json?
+  transactionLocale String?
   actions OrderAction[]
   cancelAfter DateTime?
   cancellationStartedAt DateTime?
@@ -596,7 +678,29 @@ enum ReservationStatus {
 }
 
 // 订单项
+model OrderReturn {
+  id String @id
+  itemId String
+  item OrderItem @relation(fields:[itemId],references:[id],onDelete:Restrict)
+  quantity Int
+  kind String
+  reason String
+  locale String
+  revision Int
+  policy String[]
+  stage String @default("REQUESTED")
+  review String?
+  tracking String?
+  disposition String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  refunds RefundOperation[]
+  @@index([itemId])
+  @@map("order_returns")
+}
+
 model OrderItem {
+  returns OrderReturn[]
   sourceCartItemId String?
   id              String   @id @default(cuid())
   orderId         String
@@ -654,6 +758,9 @@ enum RefundState {
 }
 
 model RefundOperation {
+  returnId String?
+  orderReturn OrderReturn? @relation(fields:[returnId],references:[id],onDelete:Restrict)
+  @@index([returnId])
   id               String      @id
   paymentId        String
   payment          Payment     @relation(fields: [paymentId], references: [id], onDelete: Restrict)
@@ -695,6 +802,7 @@ model Payment {
 
 // 物流信息
 model OrderAction {
+  event ShipmentEvent?
   id String @id
   orderId String
   order Order @relation(fields: [orderId], references: [id])
@@ -714,7 +822,21 @@ enum ShipmentNotice {
   SENT
 }
 
+model ShipmentEvent {
+  id String @id
+  shipmentId String
+  stage String
+  source String
+  occurredAt DateTime
+  applied Boolean
+  shipment Shipment @relation(fields:[shipmentId], references:[id])
+  action OrderAction @relation(fields:[id],references:[id])
+  @@unique([shipmentId,occurredAt,stage])
+  @@map("shipment_events")
+}
+
 model Shipment {
+  events ShipmentEvent[]
   operationId      String?        @unique
   notification     ShipmentNotice?
   notifiedAt       DateTime?
@@ -823,6 +945,9 @@ model CouponRedemption {
 }
 
 model Coupon {
+  promotion     Json?
+  marketId      String?
+  currency      String?
   redemptions CouponRedemption[]
   id            String     @id @default(cuid())
   code          String     @unique
@@ -936,6 +1061,15 @@ model LoginRecord {
   @@map("login_records")
 }
 
+// 文案与原始图片、运营开关分开保存，旧客户端写入不会清除翻译。
+model CampaignCopy {
+  resource     String @id
+  revision     Int    @default(1)
+  translations Json
+
+  @@map("campaign_copy")
+}
+
 // 首页配置模型
 model HomeConfig {
   id        String   @id @default(cuid())
@@ -1035,10 +1169,15 @@ model ShoppingVisit {
   id String @id @default(uuid())
   expiresAt DateTime
   events ShoppingEvent[]
+  searchConsent Boolean @default(false)
+  searches SearchSubmission[]
   @@map("shopping_visits")
 }
 
 model ShoppingEvent {
+  locale String?
+  campaign String?
+  products String[] @default([])
   key String @id
   visitId String
   visit ShoppingVisit @relation(fields: [visitId], references: [id], onDelete: Cascade)
@@ -1054,4 +1193,291 @@ model ShoppingEvent {
   @@index([visitId, attempt])
   @@index([at])
   @@map("shopping_events")
+}
+
+// Append-only trading policies, independent of historical reporting rates.
+model RateVersion {
+  id         String   @id @default(cuid())
+  pair       String
+  revision   Int
+  base       String
+  target     String
+  rate       Decimal  @db.Decimal(24, 12)
+  source     String
+  startsAt   DateTime
+  endsAt     DateTime
+  adjustment Decimal  @db.Decimal(9, 4)
+  precision  Int
+  rounding   String
+  ending     String?
+  reversible Boolean
+  operator   String
+  restoredFrom String?
+  createdAt  DateTime @default(now())
+
+  @@unique([pair, revision])
+  @@map("rate_versions")
+}
+
+// Namespaced immutable IDs (product:<id>, category:<id>, variant:<id>, attribute:<id>, image:<id>).
+model CatalogTranslation {
+  resource      String
+  field         String
+  locale        String
+  text          String
+  sourceVersion String
+  published     Boolean  @default(false)
+  source        Boolean  @default(false)
+  updatedAt     DateTime @updatedAt
+
+  @@id([resource, field, locale])
+  @@map("catalog_translations")
+}
+
+model ServiceRelease {
+  scope            String
+  locale           String
+  slug             String
+  revision         Int      @default(1)
+  draft            String[] @default([])
+  approved         String[] @default([])
+  source           String   @default("")
+  publishedVersion Int?
+
+  @@id([scope, locale, slug])
+  @@map("service_releases")
+}
+
+// A cleared price retains its revision to reject stale edits.
+model MarketPrice {
+  marketId     String
+  currency     String
+  unit         String
+  price        Decimal? @db.Decimal(10, 2)
+  comparePrice Decimal? @db.Decimal(10, 2)
+  enabled      Boolean
+  revision     Int
+  operator     String
+  updatedAt    DateTime @updatedAt
+
+  @@id([marketId, currency, unit])
+  @@map("market_prices")
+}
+
+model SearchPromptConfig {
+  id       String @id
+  revision Int
+  config   Json
+
+  @@map("search_prompt_configs")
+}
+
+model CatalogTransfer {
+  operator  String
+  batch     String
+  key       String
+  digest    String
+  productId String?
+  created   Boolean
+  updatedAt DateTime @updatedAt
+
+  @@id([operator, batch, key])
+  @@index([productId])
+  @@map("catalog_transfers")
+}
+
+// Scheduled overrides. The live HomeConfig remains the permanent store baseline.
+model HomeRelease {
+  id          String    @id @default(cuid())
+  scope       String
+  timezone    String    @default("UTC")
+  startsAt    DateTime
+  endsAt      DateTime
+  modules     Json
+  banners     Json
+  revision    Int       @default(1)
+  restoredFrom String?
+  editedBy    String
+  publishedBy String?
+  publishedAt DateTime?
+  withdrawnBy String?
+  withdrawnAt DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@index([scope, startsAt, endsAt])
+  @@map("home_releases")
+}
+
+model StorePage {
+  id        String @id @default(cuid())
+  slug      String
+  scope     String
+  locale    String
+  revision  Int @default(1)
+  published Int?
+  versions  StorePageVersion[]
+  @@unique([scope, locale, slug])
+  @@map("store_pages")
+}
+
+model StorePageVersion {
+  pageId String
+  version Int
+  page StorePage @relation(fields:[pageId], references:[id])
+  title String
+  body String
+  image String
+  alt String
+  header Boolean
+  footer Boolean
+  order Int
+  author String
+  createdAt DateTime @default(now())
+  @@id([pageId, version])
+  @@map("store_page_versions")
+}
+
+model RateRefresh {
+  pair            String    @id
+  source          String
+  enabled         Boolean   @default(false)
+  locked          Boolean   @default(false)
+  revision        Int       @default(1)
+  intervalSeconds Int
+  lifetimeSeconds Int
+  checkedAt       DateTime?
+  successAt       DateTime?
+  observedAt      DateTime?
+  failure         String?
+  operator        String
+
+  @@map("rate_refreshes")
+}
+
+// Append-only attribution, independent of deletable users and resources.
+model AdminAudit {
+  id        String   @id @default(cuid())
+  operator  String
+  action    String
+  objectId  String
+  version   String?
+  result    String
+  reason    String?
+  createdAt DateTime @default(now())
+
+  @@index([objectId, createdAt])
+  @@index([operator, createdAt])
+  @@index([createdAt])
+  @@map("admin_audit")
+}
+
+// The work queue never replaces a published translation or stores a copy of user data.
+model TranslationWork {
+  resource       String
+  field          String
+  locale         String
+  sourceVersion  String
+  liveVersion    String
+  verifiedSource String?
+  verifiedLive   String?
+  draft          String?
+  state          String
+  revision       Int      @default(1)
+  operator       String
+  updatedAt      DateTime @updatedAt
+
+  @@id([resource, field, locale])
+  @@map("translation_work")
+}
+
+model TranslationTask {
+  batch         String
+  key           String
+  operator      String
+  locale        String
+  resource      String
+  field         String
+  sourceVersion String
+  revision      String
+  attempts      Int      @default(0)
+  state         String   @default("queued")
+  error         String?
+  updatedAt     DateTime @updatedAt
+
+  @@id([batch, key])
+  @@index([operator, locale, updatedAt])
+  @@map("translation_tasks")
+}
+
+model TranslationDecision {
+  id            Int      @id @default(autoincrement())
+  key           String
+  resource      String
+  field         String
+  locale        String
+  sourceVersion String
+  text          String
+  action        String
+  operator      String
+  restoredFrom  Int?
+  createdAt     DateTime @default(now())
+
+  @@index([key, id])
+  @@index([resource, action])
+  @@map("translation_decisions")
+}
+
+model SearchSubmission {
+  device String?
+  campaign String?
+  currency String?
+  key       String @id
+  visitId   String
+  visit     ShoppingVisit @relation(fields: [visitId], references: [id], onDelete: Cascade)
+  term      String
+  market    String
+  locale    String
+  hits      Int
+  shown     String[]
+  clicks    SearchClick[]
+  at        DateTime @default(now())
+  @@index([at])
+  @@index([visitId])
+  @@map("search_submissions")
+}
+
+model SearchClick {
+  key         String @id
+  submission  String
+  search      SearchSubmission @relation(fields: [submission], references: [key], onDelete: Cascade)
+  productId   String
+  at          DateTime @default(now())
+  @@index([submission])
+  @@map("search_clicks")
+}
+
+// Both languages resolve the same immutable resource, even after a slug changes.
+model CatalogPath {
+  kind     String
+  segment  String
+  resource String
+
+  @@id([kind, segment])
+  @@map("catalog_paths")
+}
+
+// Append-only approved accounting inputs. Retail rates are not a fallback.
+model ReportingRate {
+  id String @id @default(cuid())
+  base String
+  target String
+  timeZone String
+  day String
+  rate Decimal @db.Decimal(24,12)
+  source String
+  operator String
+  createdAt DateTime @default(now())
+  @@unique([timeZone,target,day,base])
+  @@map("reporting_rates")
 }

@@ -4,7 +4,16 @@
  */
 
 'use client';
+import { LandedCost } from './landed-cost';
+import { ShippingLanes } from './shipping-lanes';
 
+import { ExchangeRates } from './exchange-rates';
+import { SearchPrompts } from './search-prompts';
+import { SalesMarkets } from './sales-markets';
+import { CampaignEditor } from '@/components/admin/campaign-editor';
+
+import { Languages } from './languages';
+import { directory } from '@/lib/i18n/publication';
 import { useEffect, useMemo, useState } from 'react';
 import { LoadingRegion } from '@/components/ui/skeleton';
 import { SettingsSkeleton } from '@/components/admin/admin-skeleton';
@@ -116,16 +125,33 @@ const SHARE_TYPE_OPTIONS: { label: string; value: ShareChannelType }[] = [
 ];
 
 export default function SettingsPage() {
+  const [tab, setTab] = useState('site');
+  useEffect(() => {
+    function followBookmark() {
+      const key = window.location.hash.slice(1);
+      setTab(['payment','email','notifications','product-detail','announcements'].includes(key) ? key : 'site');
+    }
+    followBookmark();
+    window.addEventListener('hashchange', followBookmark);
+    window.addEventListener('popstate', followBookmark);
+    return () => {
+      window.removeEventListener('hashchange', followBookmark);
+      window.removeEventListener('popstate', followBookmark);
+    };
+  }, []);
   const [saving, setSaving] = useState(false);
 
   // 网站基本设置
+  const [readOnly, setReadOnly] = useState(false);
   const [siteSettings, setSiteSettings] = useState({
+    updatedAt: '',
     siteName: 'Yobuy',
     siteDescription: '您的跨境电商平台',
     siteUrl: '',
     contactEmail: '',
     contactPhone: '',
     defaultLanguage: 'en-US',
+    languageDirectory: directory(null).entries,
     defaultCurrency: 'CNY',
   });
 
@@ -203,7 +229,7 @@ export default function SettingsPage() {
   const fetchAnnouncements = async () => {
     try {
       setAnnouncementLoading(true);
-      const response = await fetch('/api/announcements?includeConfig=true');
+      const response = await fetch('/api/announcements?manage=1&includeConfig=true');
       const data = await response.json();
 
       if (!response.ok || !data.success) {
@@ -238,15 +264,19 @@ export default function SettingsPage() {
         throw new Error(data?.error || '获取系统设置失败');
       }
 
+      setReadOnly(Boolean(data.readOnly));
       if (data.data) {
+        const catalog = directory(data.data.languageDirectory, data.data.defaultLanguage);
         // 网站基本信息
         setSiteSettings({
+          updatedAt: data.data.updatedAt,
           siteName: data.data.siteName || 'Yobuy',
           siteDescription: data.data.siteDescription || '',
           siteUrl: data.data.siteUrl || '',
           contactEmail: data.data.contactEmail || '',
           contactPhone: data.data.contactPhone || '',
-          defaultLanguage: data.data.defaultLanguage || 'en-US',
+          defaultLanguage: catalog.defaultLanguage,
+          languageDirectory: catalog.entries,
           defaultCurrency: data.data.defaultCurrency || 'CNY',
         });
         
@@ -511,6 +541,7 @@ export default function SettingsPage() {
         throw new Error(data?.error || '保存失败');
       }
 
+      setSiteSettings(current => ({ ...current, updatedAt: data.data.updatedAt }));
       toast.success('网站设置已保存');
     } catch (error) {
       console.error('保存失败:', error);
@@ -728,16 +759,29 @@ export default function SettingsPage() {
     <>
       {settingsLoading ? (
         <SettingsSkeleton />
+      ) : readOnly ? (
+        <section>
+          <h1>系统设置</h1>
+          <p role="status">设置暂为只读，请先完成数据库升级。</p>
+          <p>{siteSettings.siteName} · {siteSettings.defaultLanguage}</p>
+        </section>
       ) : (
         <div className="space-y-6">
         {/* 页面标题 */}
         <div className="border-b border-slate-200/80 pb-5">
           <h1 className="text-3xl font-bold tracking-tight text-slate-950">系统设置</h1>
-          <p className="mt-1 text-slate-600">配置网站参数和系统选项</p>
+          <p className="mt-1 text-slate-600">配置网站参数和系统选项 · <a className="underline" href="/admin/footer-config#store-pages">自定义页面、导航与素材</a></p>
         </div>
 
         {/* 设置标签页 */}
-        <Tabs defaultValue="site" className="space-y-6">
+        <Tabs
+          value={tab}
+          onValueChange={value => {
+            setTab(value);
+            window.history.replaceState(null, '', `#${value}`);
+          }}
+          className="space-y-6"
+        >
           <TabsList className="grid w-full grid-cols-2 sm:grid-cols-3 xl:grid-cols-6">
             <TabsTrigger value="site">
               <Globe className="mr-2 h-4 w-4" />
@@ -767,6 +811,7 @@ export default function SettingsPage() {
 
           {/* 网站设置 */}
           <TabsContent value="site">
+            <div className="mb-4"><CampaignEditor resource="brand" title="页脚品牌介绍" /></div>
             <Card>
               <CardHeader>
                 <CardTitle>网站基本信息</CardTitle>
@@ -845,24 +890,6 @@ export default function SettingsPage() {
 
                   <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                     <div className="grid gap-2">
-                      <Label htmlFor="defaultLanguage">默认语言</Label>
-                      <Select
-                        value={siteSettings.defaultLanguage}
-                        onValueChange={(value) =>
-                          setSiteSettings({ ...siteSettings, defaultLanguage: value })
-                        }
-                      >
-                        <SelectTrigger>
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="zh-CN">简体中文</SelectItem>
-                          <SelectItem value="en-US">English</SelectItem>
-                        </SelectContent>
-                      </Select>
-                    </div>
-
-                    <div className="grid gap-2">
                       <Label htmlFor="defaultCurrency">默认货币</Label>
                       <Select
                         value={siteSettings.defaultCurrency}
@@ -870,10 +897,12 @@ export default function SettingsPage() {
                           setSiteSettings({ ...siteSettings, defaultCurrency: value })
                         }
                       >
-                        <SelectTrigger>
+                        <SelectTrigger id="defaultCurrency">
                           <SelectValue />
                         </SelectTrigger>
                         <SelectContent>
+                          <SelectItem value="JPY">日元 (JPY)</SelectItem>
+                          <SelectItem value="GBP">英镑 (£)</SelectItem>
                           <SelectItem value="CNY">人民币 (¥)</SelectItem>
                           <SelectItem value="USD">美元 ($)</SelectItem>
                           <SelectItem value="EUR">欧元 (€)</SelectItem>
@@ -883,6 +912,14 @@ export default function SettingsPage() {
                   </div>
                 </div>
 
+                <Languages
+                  entries={siteSettings.languageDirectory}
+                  preferred={siteSettings.defaultLanguage}
+                  original={siteSettings.siteDescription}
+                  onChange={(languageDirectory, defaultLanguage) =>
+                    setSiteSettings(current => ({ ...current, languageDirectory, defaultLanguage }))
+                  }
+                />
                 <div className="flex justify-end">
                   <Button onClick={handleSaveSiteSettings} disabled={saving}>
                     {saving ? (
@@ -898,8 +935,13 @@ export default function SettingsPage() {
                     )}
                   </Button>
                 </div>
+                <SalesMarkets />
+                <ShippingLanes />
+                <LandedCost />
+                <ExchangeRates />
               </CardContent>
             </Card>
+            <SearchPrompts />
           </TabsContent>
 
           {/* 支付设置 */}
@@ -1242,6 +1284,11 @@ export default function SettingsPage() {
 
           <TabsContent value="product-detail">
             <div className="space-y-6">
+              <CampaignEditor resource="detail" title="商详" original={{
+                shareTitle:productDetailConfig.share.title, shareSubtitle:productDetailConfig.share.subtitle,
+                reviewsTitle:productDetailConfig.reviews.title, reviewsSubtitle:productDetailConfig.reviews.subtitle,
+                recommendationsTitle:productDetailConfig.recommendations.title, recommendationsSubtitle:productDetailConfig.recommendations.subtitle,
+              }}/>
               <Card>
                 <CardHeader>
                   <CardTitle className="flex items-center gap-2">
@@ -1659,6 +1706,7 @@ export default function SettingsPage() {
                                   </div>
                                 </div>
                                 <div className="flex items-center gap-2">
+                                  <CampaignEditor resource={`announcement:${item.id}`} title="公告" original={item}/>
                                   <Button variant="outline" size="sm" onClick={() => openEditAnnouncement(item)}>
                                     <Edit className="mr-1 h-4 w-4" />
                                     编辑

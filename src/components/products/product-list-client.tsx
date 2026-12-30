@@ -1,9 +1,13 @@
 'use client';
+import { catalogPath } from '@/lib/i18n/locale';
+
+import { EmptyPicks, useSearchPrompts } from './search-prompts';
 
 import { ProductGridSkeleton } from '@/components/ui/skeleton';
 
-import { useEffect, useMemo, useState, useTransition } from 'react';
-import { useRouter, useSearchParams, usePathname } from 'next/navigation';
+import { completedSearch, submittedSearch } from '@/lib/products/search-tracking';
+import { useEffect, useRef, useMemo, useState, useTransition } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { useStaticTranslations } from '@/hooks/use-i18n';
 import { useSession } from 'next-auth/react';
 import { Filter, Search } from 'lucide-react';
@@ -43,11 +47,16 @@ export function ProductsPageClient({
   initialQuery,
   translations,
 }: ProductsPageClientProps) {
-  const { t: fallback } = useStaticTranslations('common');
+  const { t: fallback, preferences, locale } = useStaticTranslations('common');
+  const unit = preferences?.confirmed ? ` (${preferences.currency})` : '';
   const t = useMemo(() => createTranslator(translations), [translations]);
   const router = useRouter();
-  const pathname = usePathname() ?? '/products';
+  const pathname = catalogPath(locale, 'products');
   const searchParams = useSearchParams();
+  // Category pages carry the filter in the path rather than the query string.
+  const params = new URLSearchParams(searchParams?.toString());
+  if (initialQuery.category && initialQuery.category !== 'all') params.set('category', initialQuery.category);
+  const currentSearch = params.toString();
   const [isPending, startTransition] = useTransition();
   const { data: session } = useSession();
   const wishlistStore = useWishlistStore();
@@ -55,6 +64,7 @@ export function ProductsPageClient({
   const { openCart } = useCartStore();
 
   const [keyword, setKeyword] = useState(initialQuery.search ?? '');
+  const prompts = useSearchPrompts(keyword, t('searchPlaceholder') || 'Search products...');
   const [activeCategory, setActiveCategory] = useState(initialQuery.category ?? 'all');
   const [sort, setSort] = useState(
     initialQuery.sortBy && initialQuery.sortOrder
@@ -81,19 +91,35 @@ export function ProductsPageClient({
       router.push(
         buildProductQueryString({
           pathname,
-          currentSearch: searchParams?.toString(),
+          currentSearch,
           overrides,
         }),
       );
     });
   };
 
+  const resultClick = useRef<ReturnType<typeof completedSearch>>(undefined);
+  useEffect(() => {
+    resultClick.current = undefined;
+    const capture = () => {
+      const click = completedSearch(initialQuery, status === 'ready', initialPagination.total, initialProducts.map(p => p.id));
+      if (click) resultClick.current = click;
+    };
+    capture();
+    window.addEventListener('search-submitted', capture);
+    return () => window.removeEventListener('search-submitted', capture);
+  }, [initialQuery, status, initialPagination, initialProducts]);
+
   const handleSearchSubmit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setCurrentPage(1);
     const fields = new FormData(event.currentTarget);
     const price = (key: string) => fields.get(key) === '' ? null : Number(fields.get(key));
-    navigateWithQuery({ search: keyword.trim(), minPrice: price('minPrice'), maxPrice: price('maxPrice'), inStock: fields.has('inStock'), page: 1 });
+    const search = String(fields.get('search') ?? '').trim();
+    const overrides = { search, minPrice: price('minPrice'), maxPrice: price('maxPrice'), inStock: fields.has('inStock'), page: 1 };
+    const href = buildProductQueryString({ pathname, currentSearch, overrides });
+    submittedSearch(search, href);
+    startTransition(() => router.push(href));
   };
 
   const handleCategoryChange = (category: string) => {
@@ -212,7 +238,7 @@ export function ProductsPageClient({
   return (
     <div className="container mx-auto px-4 py-8" aria-busy={isPending}>
       <div className="mb-6">
-        <h1 className="mb-2 text-3xl font-bold text-gray-900">{t('productList')}</h1>
+        <h1 className="mb-2 text-3xl font-bold text-gray-900">{categories.find(c=>c.id===initialQuery.category || c.slug===initialQuery.category)?.name ?? t('productList')}</h1>
         <p className="text-gray-600">{t('discoverProducts')}</p>
       </div>
 
@@ -223,6 +249,7 @@ export function ProductsPageClient({
               <div className="relative">
                 <Search className="pointer-events-none absolute left-3 top-1/2 z-10 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
                 <Input
+                  name="search"
                   aria-label={t('searchPlaceholder')}
                   clearLabel={t('clearInput')}
                   clearable
@@ -232,14 +259,15 @@ export function ProductsPageClient({
                     setKeyword('');
                     navigateWithQuery({ search: '', page: 1 });
                   }}
-                  placeholder={t('searchPlaceholder') || 'Search products...'}
+                  {...prompts.input}
                   className="pl-9 pr-10"
                 />
+                {prompts.list}
               </div>
             </div>
 
-            <label className="text-sm">{t('minPrice')}<Input name="minPrice" className="w-28" type="number" min="0" max="99999999.99" step="0.01" defaultValue={initialQuery.minPrice ?? ''} /></label>
-            <label className="text-sm">{t('maxPrice')}<Input name="maxPrice" className="w-28" type="number" min="0" max="99999999.99" step="0.01" defaultValue={initialQuery.maxPrice ?? ''} /></label>
+            <label className="text-sm">{t('minPrice')}{unit}<Input name="minPrice" className="w-28" type="number" min="0" max="99999999.99" step="0.01" defaultValue={initialQuery.minPrice ?? ''} /></label>
+            <label className="text-sm">{t('maxPrice')}{unit}<Input name="maxPrice" className="w-28" type="number" min="0" max="99999999.99" step="0.01" defaultValue={initialQuery.maxPrice ?? ''} /></label>
             <label className="flex min-h-10 items-center gap-2 text-sm"><input name="inStock" type="checkbox" defaultChecked={initialQuery.inStock} />{t('inStockOnly')}</label>
             <Button type="submit" disabled={isPending}>{t('applyFilters')}</Button>
             <div className="flex items-center gap-2">
@@ -249,6 +277,8 @@ export function ProductsPageClient({
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
+                  <SelectItem value="sales-desc">{t('salesSort')}</SelectItem>
+                  <SelectItem value="relevance-desc">{t('relevanceSort')}</SelectItem>
                   <SelectItem value="default">{t('defaultSort') || 'Default'}</SelectItem>
                   <SelectItem value="price-asc">{t('priceLowToHigh') || 'Price: Low to High'}</SelectItem>
                   <SelectItem value="price-desc">{t('priceHighToLow') || 'Price: High to Low'}</SelectItem>
@@ -314,6 +344,7 @@ export function ProductsPageClient({
               <ProductCard
                 key={product.id}
                 product={product}
+                onResultClick={() => resultClick.current?.(product.id)}
                 onAddToCart={handleAddToCart}
                 onAddToWishlist={handleToggleWishlist}
                 isWishlisted={wishlistStore.items.some((item) => item.productId === product.id)}
@@ -326,7 +357,7 @@ export function ProductsPageClient({
           {effectiveTotalPages > 1 && (
             <div className="mt-8">
               <PaginationControls
-                hrefForPage={page => buildProductQueryString({ pathname, currentSearch: searchParams?.toString(), overrides: { page } })}
+                hrefForPage={page => buildProductQueryString({ pathname, currentSearch, overrides: { page } })}
                 currentPage={currentPage}
                 totalPages={effectiveTotalPages}
                 onPageChange={handlePageChange}
@@ -350,6 +381,7 @@ export function ProductsPageClient({
             {t('noProducts') || fallback('emptyResults')}
           </h3>
           <p className="text-gray-600">{t('tryDifferentFilters')}</p>
+          {initialQuery.search && initialPagination.total === 0 && <EmptyPicks title={t('recommendedInstead')} />}
         </div>
       )}
     </div>

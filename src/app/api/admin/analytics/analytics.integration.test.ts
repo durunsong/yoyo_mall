@@ -14,6 +14,63 @@ suite('commerce analytics', () => {
       throw Error('test only');
   });
   afterAll(() => prisma.$disconnect());
+  it('keeps event-local days, original currencies and incomplete rate coverage separate', async () => {
+    const user = await prisma.user.create({
+      data: { email: randomUUID() + '@example.invalid', role: 'ADMIN' },
+    });
+    (auth as jest.Mock).mockResolvedValue({ user });
+    const order = await prisma.order.create({
+      data: {
+        userId: user.id,
+        orderNumber: randomUUID(),
+        status: 'CONFIRMED',
+        subtotal: 100,
+        totalAmount: 100,
+        payments: {
+          create: {
+            provider: 'stripe',
+            currency: 'USD',
+            amount: 100,
+            status: 'COMPLETED',
+            paymentMethod: 'CREDIT_CARD',
+            receivedMinor: 10000,
+            paidAt: new Date('2025-01-02T07:59:59Z'),
+            refunds: {
+              create: [true, false].map(ok => ({
+                id: randomUUID(),
+                requestedBy: 'test',
+                reason: 'test',
+                fullBalance: false,
+                amountMinor: 2000,
+                currency: 'USD',
+                state: ok ? 'SUCCEEDED' : 'PENDING',
+                succeededAt: ok ? new Date('2025-01-02T08:00:00Z') : null,
+              })),
+            },
+          },
+        },
+      },
+    });
+    const url =
+      'http://localhost/api/admin/analytics?from=2025-01-02&to=2025-01-03&timeZone=America/Los_Angeles&reportCurrency=JPY';
+    const read = async () =>
+      (await (await GET(new NextRequest(url))).json()).data.commerce.reporting;
+    const r = await read();
+    expect(r).toBeDefined();
+    expect(r.groups).toMatchObject([
+      { market: null, day: '2025-01-01', net: 10000, uncoveredReceived: 10000 },
+      { market: null, day: '2025-01-02', net: -2000, uncoveredRefunded: 2000 },
+    ]);
+    expect(r.net).toBeNull();
+    expect(
+      (await GET(new NextRequest(url.replace('America/Los_Angeles', 'bad'))))
+        .status,
+    ).toBe(400);
+    expect(
+      (await prisma.order.findUniqueOrThrow({ where: { id: order.id } }))
+        .currency,
+    ).toBe('USD');
+  });
   it('reconciles exact UTC boundaries, units, currency, historical evidence and admin access', async () => {
     const user = await prisma.user.create({
       data: { email: randomUUID() + '@example.invalid', role: 'ADMIN' },
@@ -119,6 +176,14 @@ suite('commerce analytics', () => {
       expect.objectContaining({ currency: 'EUR', net: 5000 }),
     );
     expect(first.unverified).toBeGreaterThan(0);
+    expect(first.exceptions).toHaveLength(first.unverified);
+    expect(first.exceptions).toContainEqual(
+      expect.objectContaining({
+        kind: 'payment',
+        orderId: expect.any(String),
+        orderNumber: expect.any(String),
+      }),
+    );
     expect(
       first.groups.find((x: { currency: string }) => x.currency === 'USD')
         .products[0],

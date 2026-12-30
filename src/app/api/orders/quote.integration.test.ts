@@ -94,22 +94,316 @@ integration('order review with disposable PostgreSQL', () => {
     };
     return { key, body, send, untouched, line, product };
   }
+  it('keeps the approved pre-discount basis and version around the inclusive threshold', async () => {
+    const { key, send, untouched } = await fixture();
+    const where = { countryCode: key };
+    await prisma.coupon.create({
+      data: { name: key, code: key, type: 'FIXED_AMOUNT', value: 7 },
+    });
+    for (const [dutyThreshold, duty] of [
+      [101, 0],
+      [100, 0],
+      [99, 5],
+    ]) {
+      await prisma.marketConfig.update({ where, data: { dutyThreshold } });
+      const { quote } = await send({ couponCode: key });
+      expect(quote).toMatchObject({
+        tax: 8,
+        insurance: 1,
+        discount: 7,
+        duty,
+        total: 102 + duty,
+        policy: {
+          basis: 'SUBTOTAL',
+          revision: 0,
+          currency: 'USD',
+          precision: 2,
+          threshold: String(dutyThreshold),
+        },
+      });
+    }
+    await untouched();
+  });
+  it('checks the selected lane before confirmation and preserves the paid components after changes', async () => {
+    const { key, body, send, product, untouched } = await fixture();
+    const zone = await prisma.shippingZone.update({
+      where: { code: key },
+      data: {
+        feeCurrency: 'USD',
+        laneRevision: 1,
+        perKgFee: 5,
+        fuelSurcharge: 2,
+        postalRequired: true,
+        freeShippingThreshold: 101,
+      },
+    });
+    await prisma.marketConfig.update({
+      where: { id: zone.marketId! },
+      data: { requiresPostalCode: false },
+    });
+    expect(
+      await send({
+        shippingAddress: { ...body.shippingAddress, postalCode: '' },
+      }),
+    ).toMatchObject({ error: 'INVALID_SHIPPING', field: 'postalCode' });
+    const first = (await send()).quote;
+    expect(first).toMatchObject({
+      shipping: 7,
+      lane: { base: 4, byWeight: 1, fuel: 2, waived: false, revision: 1 },
+    });
+    await prisma.shippingZone.update({
+      where: { code: key },
+      data: { restrictedCategories: [product.categoryId] },
+    });
+    expect(await send({ quoteId: first.id })).toMatchObject({
+      error: 'INVALID_SHIPPING',
+      reason: 'RESTRICTED',
+    });
+    await prisma.shippingZone.update({
+      where: { code: key },
+      data: {
+        restrictedCategories: [],
+        laneRevision: 2,
+        freeShippingThreshold: 100,
+      },
+    });
+    await prisma.product.update({
+      where: { id: product.id },
+      data: { weight: null },
+    });
+    expect(await send()).toMatchObject({
+      error: 'INVALID_SHIPPING',
+      reason: 'WEIGHT_REQUIRED',
+    });
+    await untouched();
+    await prisma.product.update({
+      where: { id: product.id },
+      data: { weight: 0.1 },
+    });
+    const changed = await send({ quoteId: first.id });
+    expect(changed).toMatchObject({
+      error: 'QUOTE_CHANGED',
+      quote: { shipping: 0, lane: { waived: true, revision: 2 } },
+    });
+    const order = await send({ quoteId: changed.quote.id });
+    await prisma.shippingZone.update({
+      where: { code: key },
+      data: { enabled: false, baseFee: 88 },
+    });
+    expect(
+      (await prisma.order.findUniqueOrThrow({ where: { id: order.data.id } }))
+        .laneSnapshot,
+    ).toMatchObject({ code: key, base: 4, waived: true, revision: 2 });
+  });
+  it('reconfirms equal amounts after a currency or rate revision and freezes one reviewed purchase', async () => {
+    const { key, product, send, untouched, line } = await fixture();
+    const market = await prisma.marketConfig.update({
+      where: { countryCode: key },
+      data: { allowedCurrencies: ['USD', 'EUR'] },
+    });
+    const publish = (revision: number) =>
+      prisma.rateVersion.create({
+        data: {
+          pair: 'EUR/USD',
+          revision,
+          base: 'USD',
+          target: 'EUR',
+          rate: 1,
+          precision: 2,
+          adjustment: 0,
+          rounding: 'HALF_UP',
+          reversible: false,
+          startsAt: new Date(Date.now() - 1000),
+          endsAt: new Date(Date.now() + 60000),
+          source: 'fixture',
+          operator: 'test',
+        },
+      });
+    await publish(1);
+    const { quote: usd } = await send({ currency: 'USD' });
+    const eur = { currency: 'EUR' };
+    // Non-zero USD fees must not acquire EUR labels, even if waived at this subtotal.
+    expect((await send({ ...eur, quoteId: usd.id })).status).toBe(400);
+    await prisma.shippingZone.update({
+      where: { code: key },
+      data: { baseFee: 0, freeShippingThreshold: null },
+    });
+    const current = (await send({ currency: 'USD' })).quote;
+    expect(await send({ ...eur, quoteId: current.id })).toMatchObject({
+      status: 409,
+      error: 'QUOTE_CHANGED',
+      quote: { total: current.total, currency: 'EUR' },
+    });
+    const coupon = await prisma.coupon.create({
+      data: {
+        code: key,
+        name: key,
+        type: 'FIXED_AMOUNT',
+        value: 4,
+        usageLimit: 1,
+        marketId: market.id,
+        currency: 'EUR',
+      },
+    });
+    const selection = { ...eur, couponCode: coupon.code };
+    const first = (await send(selection)).quote;
+    const rate = await publish(2);
+    const changed = await send({ ...selection, quoteId: first.id });
+    expect(changed).toMatchObject({
+      status: 409,
+      error: 'QUOTE_CHANGED',
+      quote: { total: 110, currency: 'EUR' },
+    });
+    await untouched();
+    expect(
+      await prisma.couponRedemption.count({ where: { couponId: coupon.id } }),
+    ).toBe(0);
+    const submit = () => send({ ...selection, quoteId: changed.quote.id });
+    const copies = await Promise.all([submit(), submit()]);
+    const id = copies[0].data.id;
+    expect(copies[1].data.id).toBe(id);
+    const order = await prisma.order.findUniqueOrThrow({
+      where: { id },
+      include: { items: true },
+    });
+    expect(order).toMatchObject({ marketId: market.id, currency: 'EUR' });
+    expect(order.items[0].productSnapshot).toMatchObject({
+      price: 50,
+      currency: 'EUR',
+      pricing: {
+        marketId: market.id,
+        unit: 'product:' + product.id,
+        source: 'exchange',
+        baseCurrency: 'USD',
+        baseAmount: '50',
+        versionId: rate.id,
+        totals: {
+          subtotal: 100,
+          tax: 8,
+          duty: 5,
+          shipping: 0,
+          insurance: 1,
+          discount: 4,
+          total: 110,
+          currency: 'EUR',
+        },
+      },
+    });
+    expect(await prisma.order.count({ where: { userId: line.userId } })).toBe(
+      1,
+    );
+    expect(
+      await prisma.couponRedemption.count({ where: { couponId: coupon.id } }),
+    ).toBe(1);
+    expect(
+      (
+        await prisma.inventory.findUniqueOrThrow({
+          where: { productId: product.id },
+        })
+      ).reservedQuantity,
+    ).toBe(2);
+  });
+  it('rejects a different requested currency before quoting a legacy single-currency market', async () => {
+    const { send, untouched } = await fixture();
+    expect(await send({ currency: 'EUR' })).toMatchObject({
+      status: 400,
+      error: 'INVALID_CURRENCY',
+    });
+    await untouched();
+    expect((await send({ currency: 'USD' })).quote.currency).toBe('USD');
+  });
+  it('freezes the same first-visit browser language as the storefront without changing the market', async () => {
+    const { send, body } = await fixture();
+    const { quote } = await send();
+    const response = await POST(
+      new NextRequest('http://localhost/api/orders', {
+        method: 'POST',
+        headers: { 'Accept-Language': 'zh-CN,en;q=0.8' },
+        body: JSON.stringify({ ...body, quoteId: quote.id }),
+      }),
+    );
+    expect(response.status).toBe(201);
+    const { id } = (await response.json()).data;
+    expect(await prisma.order.findUnique({ where: { id } })).toMatchObject({
+      transactionLocale: 'zh-CN',
+      currency: 'USD',
+    });
+  });
+  it('freezes published copy at confirmation independently of the quote and replay locale', async () => {
+    const { send, product, body } = await fixture();
+    const { quote } = await send();
+    const data = {
+      resource: 'product:' + product.id,
+      field: 'name',
+      locale: 'zh-CN',
+      text: '旅行箱',
+      published: true,
+      sourceVersion: 'fixture',
+    };
+    await prisma.catalogTranslation.create({ data });
+    const response = await POST(
+      new NextRequest('http://localhost/api/orders', {
+        method: 'POST',
+        headers: { cookie: 'locale=zh-CN' },
+        body: JSON.stringify({ ...body, quoteId: quote.id }),
+      }),
+    );
+    expect(response.status).toBe(201);
+    const { id } = (await response.json()).data;
+    await prisma.catalogTranslation.updateMany({
+      where: { resource: data.resource },
+      data: { text: '换名' },
+    });
+    expect((await send({ quoteId: quote.id })).data.id).toBe(id);
+    expect(
+      await prisma.order.findUnique({
+        where: { id },
+        include: { items: true },
+      }),
+    ).toMatchObject({
+      transactionLocale: 'zh-CN',
+      items: [{ productSnapshot: { name: '旅行箱', sku: product.sku } }],
+    });
+  });
   it('requires an explicit option and snapshots both chosen SKUs and their prices', async () => {
     const { product, send, line, untouched } = await fixture();
-    const variants = await Promise.all([40, 60].map(price => prisma.productVariant.create({ data: {
-      productId: product.id, name: String(price), sku: randomUUID(), price, inventory: { create: { quantity: 2 } },
-    } })));
+    const variants = await Promise.all(
+      [40, 60].map(price =>
+        prisma.productVariant.create({
+          data: {
+            productId: product.id,
+            name: String(price),
+            sku: randomUUID(),
+            price,
+            inventory: { create: { quantity: 2 } },
+          },
+        }),
+      ),
+    );
     expect((await send()).error).toBe('VARIANT_REQUIRED');
     await untouched();
     await prisma.cartItem.delete({ where: { id: line.id } });
-    const items = variants.map(v => ({ productId: product.id, variantId: v.id, quantity: 1 }));
-    await prisma.cartItem.createMany({ data: items.map(item => ({ ...item, userId: line.userId })) });
+    const items = variants.map(v => ({
+      productId: product.id,
+      variantId: v.id,
+      quantity: 1,
+    }));
+    await prisma.cartItem.createMany({
+      data: items.map(item => ({ ...item, userId: line.userId })),
+    });
     const { quote } = await send({ items });
     expect(quote.subtotal).toBe(100);
     const order = await send({ items, quoteId: quote.id });
-    const rows = await prisma.orderItem.findMany({ where: { orderId: order.data.id }, orderBy: { unitPrice: 'asc' } });
+    const rows = await prisma.orderItem.findMany({
+      where: { orderId: order.data.id },
+      orderBy: { unitPrice: 'asc' },
+    });
     expect(rows.map(row => Number(row.unitPrice))).toEqual([40, 60]);
-    for (const [i, row] of rows.entries()) expect(row.productSnapshot).toMatchObject({ sku: variants[i].sku, variant: { id: variants[i].id } });
+    for (const [i, row] of rows.entries())
+      expect(row.productSnapshot).toMatchObject({
+        sku: variants[i].sku,
+        variant: { id: variants[i].id },
+      });
   });
   it('requotes changed freight, rejects expired codes and rechecks a reduced subtotal', async () => {
     const { send, key, line, body, untouched } = await fixture();
@@ -351,5 +645,35 @@ integration('order review with disposable PostgreSQL', () => {
     });
     await change({ couponCode: key });
     expect(quote.discount).toBe(8);
+  });
+  it('rechecks market, product and zone eligibility after quoting and before a hold', async () => {
+    const { send, key, product, untouched } = await fixture();
+    const { quote } = await send();
+    for (const data of [
+      { salesEnabled: false },
+      { salesEnabled: true, restrictedProducts: [product.id] },
+      { restrictedProducts: [], restrictedCategories: [product.categoryId] },
+    ]) {
+      await prisma.marketConfig.update({ where: { countryCode: key }, data });
+      expect((await send({ quoteId: quote.id })).status).toBe(400);
+      await untouched();
+    }
+    await prisma.marketConfig.update({
+      where: { countryCode: key },
+      data: { restrictedCategories: [], allowedCurrencies: ['USD', 'EUR'] },
+    });
+    expect((await send({ currency: 'EUR' })).status).toBe(400);
+    await prisma.shippingZone.update({
+      where: { code: key },
+      data: { enabled: false },
+    });
+    expect((await send({ quoteId: quote.id })).status).toBe(400);
+    await untouched();
+    await prisma.shippingZone.update({
+      where: { code: key },
+      data: { enabled: true },
+    });
+    const renewed = (await send({ quoteId: quote.id })).quote;
+    expect((await send({ quoteId: renewed.id })).status).toBe(201);
   });
 });

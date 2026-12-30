@@ -7,6 +7,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { SearchSummary, type SearchReport } from './search-summary';
 import { CommercePanel } from '@/components/admin/commerce-panel';
 import type { CommerceReport } from '@/lib/server/commerce-report';
 import { formatCurrency } from '@/lib/currency';
@@ -50,6 +51,7 @@ import { AnalyticsSkeleton } from '@/components/admin/admin-skeleton';
 // 数据类型定义
 interface AnalyticsData {
   commerce: CommerceReport;
+  search: SearchReport;
   overview: {
     totalOrders: number;
     totalRevenue: number;
@@ -197,6 +199,7 @@ export default function AnalyticsPage() {
         </div>
 
         <CommercePanel report={data.commerce} />
+        <SearchSummary key={period} report={data.search} />
         {/* 核心指标卡片 */}
         <div className="grid gap-4 md:grid-cols-3">
           <Card>

@@ -1,4 +1,17 @@
 {
+  "basis": "Rates on the subtotal before discounts",
+  "lane": {
+    "base": "Base",
+    "weight": "Weight fee",
+    "fuel": "Fuel",
+    "waived": "Shipping waived",
+    "days": "days",
+    "postal": "Enter the postal code.",
+    "missing": "Item weight is missing.",
+    "restricted": "Restricted category for this destination.",
+    "heavy": "Shipment exceeds the weight limit.",
+    "none": "No eligible service in this currency."
+  },
   "result": {
     "processing": "Checking payment status",
     "missing": "Order unavailable",
@@ -22,6 +35,7 @@
     "exhausted": "All uses of this coupon are taken.",
     "expires": "Valid until {{time}}"
   },
+  "marketUnavailable": "Some items are unavailable in this market or currency. Remove them or change your shopping preferences before checkout.",
   "currencyMismatch": "Check item currencies and check out one currency at a time.",
   "pageTitle": "Checkout",
   "steps": {

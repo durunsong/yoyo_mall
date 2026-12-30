@@ -1,3 +1,6 @@
+import { forSale } from '@/lib/server/product-operations';
+import { catalogScope, priceFields, projectRows } from '@/lib/server/catalog-prices';
+import { localizeCatalog } from '@/lib/server/localize-catalog';
 /**
  * 心愿单API
  * 获取用户心愿单列表和添加商品到心愿单
@@ -39,11 +42,12 @@ export async function GET(request: NextRequest) {
     const wishlistItems = await prisma.wishlistItem.findMany({
       where: {
         userId: user.id,
-        product: { status: 'PUBLISHED' },
+        product: { ...forSale((await catalogScope())?.market?.countryCode) },
       },
       include: {
         product: {
           select: {
+            ...priceFields,
             ...(await storefrontFields()).product,
             images: {
               take: 1,
@@ -54,7 +58,8 @@ export async function GET(request: NextRequest) {
             inventory: true,
             category: {
               select: {
-                name: true,
+                id: true,
+                name: true, slug: true,
               },
             },
           },
@@ -65,10 +70,15 @@ export async function GET(request: NextRequest) {
       },
     });
 
-    return NextResponse.json({
-      success: true,
-      data: wishlistItems,
+    const products = await projectRows(wishlistItems.map(item => item.product), await catalogScope());
+    await localizeCatalog('product', products);
+    const data = wishlistItems.map((item, index) => {
+      const product = products[index];
+      return { ...item, product: { ...product, variants: undefined, marketPrices: undefined, _count: undefined,
+        requiresVariant: product._count.variants > 0,
+        price: product.priceUnavailable ? null : product.price } };
     });
+    return NextResponse.json({ success: true, data }, { headers: { 'Cache-Control': 'private, no-store' } });
   } catch (error) {
     console.error('获取心愿单失败:', error);
     return NextResponse.json(
@@ -118,7 +128,7 @@ export async function POST(request: NextRequest) {
 
     // 验证商品是否存在
     const product = await prisma.product.findUnique({
-      where: { id: productId, status: 'PUBLISHED' },
+      where: { id: productId, ...forSale((await catalogScope())?.market?.countryCode) },
       select: { id: true },
     });
 
@@ -155,6 +165,7 @@ export async function POST(request: NextRequest) {
       include: {
         product: {
           select: {
+            ...priceFields,
             ...(await storefrontFields()).product,
             images: {
               take: 1,

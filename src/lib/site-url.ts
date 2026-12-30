@@ -14,6 +14,12 @@ export function siteOrigin() {
   return url.origin;
 }
 
-export function productUrl(id: string, locale: Locale) {
-  return `${siteOrigin()}/products/${encodeURIComponent(id)}?lang=${locale}`;
+export function languageLinks(
+  locales: Locale[],
+  path: (locale: Locale) => string,
+) {
+  const origin = siteOrigin();
+  return Object.fromEntries(
+    locales.map(locale => [locale, origin + path(locale)]),
+  );
 }

@@ -1,24 +1,33 @@
-import { NextRequest, NextResponse } from 'next/server';
+import { publishedHome } from '@/lib/server/home-content';
+import { frozenBanners } from '@/lib/server/home-release-store';
+import { campaignLanguages } from '@/lib/server/campaign';
+import { NextResponse } from 'next/server';
 import { activeHomeBanners } from '@/lib/server/storefront-home';
 
 /**
  * GET /api/home-banners
  * 前台获取首页轮播图（公开接口）
  */
-export async function GET(request: NextRequest) {
+export async function GET() {
   try {
-    const banners = await activeHomeBanners();
+    const { release } = await publishedHome();
+    const { locale, fallback } = await campaignLanguages();
+    const banners = release
+      ? frozenBanners(release, locale, fallback)
+      : await activeHomeBanners(locale);
 
-    return NextResponse.json({
-      success: true,
-      data: banners,
-    });
+    return NextResponse.json(
+      {
+        success: true,
+        data: banners,
+      },
+      { headers: { 'Cache-Control': 'private, no-store' } },
+    );
   } catch (error) {
     console.error('获取轮播图失败:', error);
     return NextResponse.json(
       { success: false, error: '获取轮播图失败' },
-      { status: 500 }
+      { status: 500 },
     );
   }
 }
-

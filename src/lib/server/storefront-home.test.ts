@@ -1,3 +1,4 @@
+import { copyFor, translationsSchema } from '@/lib/i18n/campaign';
 import { homePlan, shelves, safeHomeUrl } from './storefront-home';
 import type { HomepageProduct } from '@/types/product';
 const section = (ids: string[], order = 1) => ({
@@ -100,4 +101,86 @@ test('reads enabled category and banner options, ignoring invalid intervals and 
       },
     ]).autoplaySeconds,
   ).toBe(5);
+});
+
+test('operational titles follow the module across reorder, never the legacy title or position', () => {
+  const weekly = {
+    ...section(['one'], 2),
+    id: 'a',
+    translations: {
+      'zh-CN': { title: '本周精选' },
+      'en-US': { title: 'Weekly Picks' },
+    },
+  };
+  const original = {
+    ...section(['two']),
+    id: 'b',
+    config: { ...section(['two']).config, title: '精选商品' },
+  };
+  expect(
+    homePlan([weekly, original], 'en-US').sections.map(s => s.title),
+  ).toEqual(['精选商品', 'Weekly Picks']);
+  expect(
+    homePlan([original, { ...weekly, order: 0 }], 'zh-CN').sections.map(
+      s => s.title,
+    ),
+  ).toEqual(['本周精选', '精选商品']);
+});
+
+test('a missing English image uses the original asset, not the Chinese promotion', () => {
+  const banner = { imageUrl: '/original.png', altText: 'Original' };
+  const translations = {
+    'zh-CN': { imageUrl: '/zh.png', altText: '大促' },
+    'en-US': { altText: 'Sale' },
+  };
+  expect({ ...banner, ...copyFor(translations, 'en-US', 'zh-CN') }).toEqual({
+    imageUrl: '/original.png',
+    altText: 'Sale',
+  });
+  expect(
+    translationsSchema.safeParse({ 'en-US': { imageUrl: 'javascript:bad' } })
+      .success,
+  ).toBe(false);
+});
+
+test('six ordered modules share one plan; unconfirmed samples, invalid targets and unknowns stay hidden', () => {
+  const tile = {
+    type: 'brand-showcase',
+    id: 'brand',
+    enabled: true,
+    order: 4,
+    config: { title: 'Original', linkUrl: '/products/a', confirmed: true },
+    translations: { 'en-US': { title: 'Studio', imageUrl: '/en.jpg' } },
+  };
+  const plan = homePlan([
+    { type: 'banner', enabled: true, order: 1 },
+    { ...tile, id: 'card', type: 'content-cards', order: 6 },
+    { ...tile, id: 'promo', type: 'promo-banner', order: 2 },
+    { type: 'category-nav', enabled: true, order: 3 },
+    tile,
+    section(['a'], 5),
+    { ...tile, id: 'legacy', config: { title: 'Sample' } },
+    { ...tile, type: 'unknown' },
+    ...[
+      '//bad',
+      '/admin',
+      '/products/..',
+      '/products/a?redirect=x',
+      'javascript:bad',
+    ].map(linkUrl => ({ ...tile, config: { ...tile.config, linkUrl } })),
+  ]);
+  expect(plan.blocks.map(b => b.type)).toEqual([
+    'banner',
+    'promo-banner',
+    'category-nav',
+    'brand-showcase',
+    'product-section',
+    'content-cards',
+  ]);
+  expect(plan.blocks[3]).toMatchObject({
+    config: { title: 'Studio', imageUrl: '/en.jpg' },
+  });
+  expect(
+    homePlan([{ ...tile, enabled: false }]).blocks.map(b => b.type),
+  ).toEqual(['banner', 'category-nav']);
 });

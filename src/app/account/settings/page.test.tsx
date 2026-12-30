@@ -22,6 +22,7 @@ jest.mock('next/navigation', () => ({
 }));
 
 jest.mock('@/hooks/use-i18n', () => ({
+  useI18n: () => ({ languages: [{ code: 'en-US', name: 'English' }, { code: 'zh-CN', name: '中文' }] }),
   useStaticTranslations: () => ({
     t: createTranslator(mockLocale === 'en-US' ? mockEnglish : mockChinese),
     locale: mockLocale,

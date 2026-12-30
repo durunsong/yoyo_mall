@@ -1,4 +1,17 @@
 {
+  "inbox": {
+    "loadFailed": "Could not load notifications",
+    "failed": "Action failed",
+    "readAll": "All notifications marked as read",
+    "deleted": "Notification deleted",
+    "title": "Notifications",
+    "unread": "Unread",
+    "all": "All",
+    "markAll": "Mark all as read",
+    "empty": "No notifications",
+    "caughtUp": "No unread notifications",
+    "remove": "Delete notification"
+  },
   "pageTitle": "Account Center",
   "tabs": {
     "profile": "Profile",
@@ -227,13 +240,14 @@
     "preferences": {
       "title": "Other Settings",
       "description": "Customize your experience",
-      "language": "Language",
-      "languageDesc": "Choose your interface language",
+      "language": "Order message language",
+      "languageDesc": "For new payment, shipping and refund messages only.",
       "currency": "Currency",
       "currencyDesc": "Choose the currency used for prices",
       "theme": "Theme",
       "themeDesc": "Choose an interface theme",
-      "languageValue": "Chinese",
+      "languageUnavailable": "Unavailable",
+      "languageValue": "Match order language",
       "currencyValue": "CNY ¥",
       "themeValue": "Light"
     },

@@ -1,0 +1,85 @@
+import 'server-only';
+import { cache } from 'react';
+import type { Locale } from '@/lib/i18n/locale';
+import { prisma } from '@/lib/prisma';
+import { storefrontSettings } from './storefront-locale';
+import { storefrontFields } from './storefront-fields';
+import { version } from './catalog-content';
+
+export const siteLanguages = cache(
+  async (): Promise<Locale[]> =>
+    (await storefrontSettings()).availableLanguages ?? ['en-US', 'zh-CN'],
+);
+
+// Legacy resources used both site languages. Once a name is managed, fallback copy
+// may still be read by a shopper but it is not an independent search result.
+export async function catalogLanguages(resources: string[]) {
+  const enabled = await siteLanguages();
+  const rows =
+    resources.length && (await storefrontFields()).catalogTranslations
+      ? await prisma.catalogTranslation.findMany({
+          where: { field: 'name', resource: { in: resources } },
+          select: {
+            resource: true,
+            locale: true,
+            text: true,
+            published: true,
+            source: true,
+            sourceVersion: true,
+          },
+        })
+      : [];
+  const names = new Map<string, typeof rows>();
+  for (const row of rows) {
+    const group = names.get(row.resource) ?? [];
+    group.push(row);
+    names.set(row.resource, group);
+  }
+  return (resource: string, original: string) => {
+    const managed = names.get(resource);
+    if (!managed) return enabled;
+    return enabled.filter(locale =>
+      managed.some(
+        row =>
+          row.locale === locale &&
+          row.published &&
+          row.text.trim() &&
+          (!row.source || row.sourceVersion === version(original)),
+      ),
+    );
+  };
+}
+
+export const productLanguages = cache(async (id: string) => {
+  const resource = 'product:' + id;
+  const [resolve, product] = await Promise.all([
+    catalogLanguages([resource]),
+    prisma.product.findUnique({ where: { id }, select: { name: true } }),
+  ]);
+  return product ? resolve(resource, product.name) : [];
+});
+
+export const articleLanguages = cache(async () => {
+  const enabled = await siteLanguages();
+  const pages = await prisma.storePage.findMany({
+    where: {
+      scope: 'store',
+      published: { not: null },
+      locale: { in: enabled },
+    },
+    select: {
+      slug: true,
+      locale: true,
+      published: true,
+      versions: { select: { version: true } },
+    },
+  });
+  const result = new Map<string, Locale[]>();
+  for (const page of pages) {
+    if (!page.versions.some(v => v.version === page.published)) continue;
+    const locales = result.get(page.slug) ?? [];
+    locales.push(page.locale as Locale);
+    result.set(page.slug, locales);
+  }
+  return result;
+});

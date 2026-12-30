@@ -5,6 +5,8 @@
  */
 
 import { NextRequest, NextResponse } from 'next/server';
+import { resolveLocale } from '@/lib/i18n/locale';
+import { storefrontSettings } from '@/lib/server/storefront-locale';
 import { auth } from '@/lib/auth';
 import { prisma } from '@/lib/prisma';
 import { mergeNotificationReadStates } from '@/lib/notifications/read-state';
@@ -25,6 +27,7 @@ interface Notification {
 }
 
 type NotificationCategory =
+  | 'PAYMENT_SUCCESS'
   | 'ORDER_PLACED'
   | 'ORDER_CONFIRMED'
   | 'ORDER_PROCESSING'
@@ -104,7 +107,7 @@ async function persistNotifications(userId: string, notifications: Notification[
 export async function GET(request: NextRequest) {
   try {
     const session = await auth();
-    if (!session?.user) {
+    if (!session?.user?.id) {
       return NextResponse.json(
         { success: false, error: '未登录' },
         { status: 401 },
@@ -113,6 +116,10 @@ export async function GET(request: NextRequest) {
 
     const userId = session.user.id;
     const userRole = session.user.role;
+    const messages = await prisma.userNotification.findMany({
+      where: { userId, type: 'ORDER', messageLocale: { not: null } },
+      select: { id: true, category: true, title: true, message: true, read: true, link: true, createdAt: true, metadata: true },
+    });
     const { searchParams } = new URL(request.url);
     const filter = searchParams.get('filter') || 'all'; // 'all' | 'unread'
 
@@ -168,64 +175,41 @@ export async function GET(request: NextRequest) {
         createdAt: new Date(Date.now() - 5 * 60 * 60 * 1000), // 5小时前
       });
     } else {
-      // 普通用户：获取订单相关通知
-      // 1. 获取最近的订单状态变化通知
-      const recentOrders = await prisma.order.findMany({
-        where: {
-          userId,
-        },
-      select: {
-        id: true,
-        orderNumber: true,
-        status: true,
-        totalAmount: true,
-        createdAt: true,
-        updatedAt: true,
-      },
-      orderBy: {
-        updatedAt: 'desc',
-      },
-      take: 10,
-    });
-
-    // 根据订单状态生成通知
-    recentOrders.forEach((order) => {
-      let title = '';
-      let message = '';
-      let type: NotificationType = 'order';
-
-      switch (order.status) {
-        case 'PROCESSING':
-          title = '订单处理中';
-          message = `您的订单 #${order.orderNumber} 正在处理中`;
-          break;
-        case 'SHIPPED':
-          title = '订单已发货';
-          message = `您的订单 #${order.orderNumber} 已发货，预计3天内送达`;
-          break;
-        case 'DELIVERED':
-          title = '订单已签收';
-          message = `您的订单 #${order.orderNumber} 已签收，感谢购买！`;
-          break;
-        case 'CANCELLED':
-          title = '订单已取消';
-          message = `您的订单 #${order.orderNumber} 已取消`;
-          break;
-        default:
-          return; // 跳过其他状态
+      const [recentOrders, profile, settings] = await Promise.all([
+        prisma.order.findMany({
+          where: { userId },
+          select: { id: true, orderNumber: true, status: true, transactionLocale: true, updatedAt: true },
+          orderBy: { updatedAt: 'desc' },
+          take: 10,
+        }),
+        prisma.userProfile.findUnique({ where: { userId }, select: { notificationLocale: true } }),
+        storefrontSettings(),
+      ]);
+      // Do not bring back a dismissed shipment as a synthetic status alert.
+      const shipped = new Set(messages.filter(m => m.category === 'ORDER_SHIPPED').map(m => m.link));
+      const labels = {
+        PROCESSING: ['Order processing', '订单处理中'],
+        SHIPPED: ['Order shipped', '订单已发货'],
+        DELIVERED: ['Order delivered', '订单已签收'],
+        CANCELLED: ['Order cancelled', '订单已取消'],
+      };
+      for (const order of recentOrders) {
+        const link = `/account/orders/${order.id}`;
+        if (order.status === 'SHIPPED' && shipped.has(link)) continue;
+        if (!(order.status in labels)) continue;
+        const locale = resolveLocale(profile?.notificationLocale ?? undefined, order.transactionLocale ?? undefined, settings.defaultLanguage, settings.availableLanguages);
+        const title = labels[order.status as keyof typeof labels][locale === 'en-US' ? 0 : 1];
+        notifications.push({
+          id: `user-${userId}-order-${order.id}`,
+          type: 'order',
+          category: `ORDER_${order.status}` as NotificationCategory,
+          title,
+          message: `#${order.orderNumber} · ${title}`,
+          read: false,
+          link,
+          createdAt: order.updatedAt,
+        });
       }
-
-      notifications.push({
-        id: `user-${userId}-order-${order.id}`,
-        type,
-        category: `ORDER_${order.status}` as NotificationCategory,
-        title,
-        message,
-        read: false, // 可以根据需要从数据库读取已读状态
-        link: `/account/orders`,
-        createdAt: order.updatedAt,
-      });
-      });
 
       // 系统通知（账户安全提醒等）
     const user = await prisma.user.findUnique({
@@ -256,6 +240,11 @@ export async function GET(request: NextRequest) {
     }
 
     const persistedNotifications = await persistNotifications(userId, notifications);
+
+    for (const { metadata, category, link, ...row } of messages) {
+      if (metadata && typeof metadata === 'object' && !Array.isArray(metadata) && metadata.dismissed === true) continue;
+      persistedNotifications.push({ ...row, category: category as NotificationCategory, type: 'order', link: link ?? undefined });
+    }
 
     // 按时间排序
     persistedNotifications.sort(
@@ -293,7 +282,7 @@ export async function GET(request: NextRequest) {
 export async function POST(request: NextRequest) {
   try {
     const session = await auth();
-    if (!session?.user) {
+    if (!session?.user?.id) {
       return NextResponse.json(
         { success: false, error: '未登录' },
         { status: 401 },

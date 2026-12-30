@@ -47,3 +47,15 @@ it('retains repeated search terms and page in the root redirect', async () => {
     '/zh-CN?search=a+b&search=c&page=2',
   );
 });
+
+it('ignores a cookie when the administrator withdraws that language', async () => {
+  mockChoice.mockReturnValue({ value: 'zh-CN' });
+  jest
+    .mocked(getSystemSettings)
+    .mockResolvedValue({
+      defaultLanguage: 'en-US',
+      availableLanguages: ['en-US'],
+    } as Awaited<ReturnType<typeof getSystemSettings>>);
+  await RootPage();
+  expect(redirect).toHaveBeenLastCalledWith('/en-US');
+});

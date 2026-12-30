@@ -1,55 +1,45 @@
+import { cache } from 'react';
+import { siteLanguages } from '@/lib/server/public-index';
+import { languageLinks } from '@/lib/site-url';
+import { storefrontLocale } from '@/lib/server/storefront-locale';
+import { storedMarket } from '@/lib/server/shopping-preferences';
 import { HomePageClient } from './home-page-client';
-import { getHomepageProducts } from '@/lib/server/products';
-import { getTopCategories } from '@/lib/server/categories';
-import {
-  activeHomeBanners,
-  activeHomeConfig,
-  homePlan,
-  safeHomeUrl,
-  shelves,
-} from '@/lib/server/storefront-home';
+import { homeContent, publishedHome } from '@/lib/server/home-content';
 
-async function loadHome() {
+const loadHome = cache(async () => {
   try {
-    const [config, banners] = await Promise.all([
-      activeHomeConfig(),
-      activeHomeBanners(),
-    ]);
-    const plan = homePlan(config?.modules);
-    const ids = [
-      ...new Set(plan.sections.flatMap(section => section.productIds)),
-    ];
-    const [categories, selected, available] = await Promise.all([
-      plan.categories ? getTopCategories(plan.categoryOptions.limit) : [],
-      ids.length ? getHomepageProducts(ids.length, ids) : [],
-      getHomepageProducts(10),
-    ]);
-    const heroes = plan.banner
-      ? banners.flatMap(banner => {
-          const image = safeHomeUrl(banner.imageUrl);
-          return image
-            ? [
-                {
-                  image,
-                  title: banner.altText?.trim(),
-                  href: safeHomeUrl(banner.linkUrl),
-                },
-              ]
-            : [];
-        })
-      : [];
-    const { sections, catalog } = shelves(plan, selected, available);
-    return {
-      sections,
-      catalog,
-      heroes,
-      categories,
-      categoryOptions: plan.categoryOptions,
-      autoplaySeconds: plan.autoplaySeconds,
-    };
+    const home = await publishedHome();
+    return await homeContent(home.config?.modules, home);
   } catch {
-    return { failed: true, sections: [], catalog: [], categories: [] };
+    return {
+      failed: true,
+      blocks: [],
+      sections: [],
+      catalog: [],
+      categories: [],
+    };
   }
+});
+export async function generateMetadata({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, unknown>>;
+}) {
+  const [locale, enabled, home, market] = await Promise.all([
+    storefrontLocale(),
+    siteLanguages(),
+    loadHome(),
+    storedMarket(),
+  ]);
+  const languages = languageLinks(enabled, l => `/${l}`);
+  const hidden =
+    !!market ||
+    ('failed' in home && home.failed) ||
+    Object.keys(await searchParams).length > 0;
+  return {
+    alternates: { canonical: languages[locale], languages },
+    robots: { index: !hidden, follow: !hidden },
+  };
 }
 
 export default async function StorefrontHome() {

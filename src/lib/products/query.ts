@@ -4,7 +4,7 @@ export type ProductQueryOverrides = {
   inStock?: boolean;
   search?: string;
   category?: string;
-  sortBy?: 'name' | 'price' | 'createdAt';
+  sortBy?: 'name' | 'price' | 'createdAt' | 'sales' | 'relevance';
   sortOrder?: 'asc' | 'desc';
   page?: number;
   limit?: number;

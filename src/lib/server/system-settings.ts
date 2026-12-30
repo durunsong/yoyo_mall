@@ -1,4 +1,5 @@
 import 'server-only';
+import { directory, describeStore } from '@/lib/i18n/publication';
 
 import { storefrontFields } from '@/lib/server/storefront-fields';
 import { prisma } from '@/lib/prisma';
@@ -8,7 +9,7 @@ import {
   mergeSystemSettings,
 } from '@/lib/settings/system-settings';
 
-export async function getSystemSettings(): Promise<SystemSettings> {
+export async function getSystemSettings(options?: { requireDirectory: boolean }): Promise<SystemSettings> {
   let record;
 
   try {
@@ -17,6 +18,7 @@ export async function getSystemSettings(): Promise<SystemSettings> {
       select: (await storefrontFields()).settings,
     });
   } catch (error) {
+    if (options?.requireDirectory) throw error;
     console.warn('[settings] Falling back to defaults:', error);
     return defaultSystemSettings;
   }
@@ -25,8 +27,19 @@ export async function getSystemSettings(): Promise<SystemSettings> {
     return defaultSystemSettings;
   }
 
+  const { languageDirectory, ...publicSettings } = record;
+  const catalog = directory(languageDirectory, record.defaultLanguage);
+  const descriptions = describeStore(catalog, record.siteDescription);
   return mergeSystemSettings({
-    ...record,
+    ...publicSettings,
+    defaultLanguage: catalog.defaultLanguage,
+    availableLanguages: catalog.available,
+    names: Object.fromEntries(
+      describeStore(catalog, record.siteName, 'siteName').fields.map(row => [row.target, row.value ?? record.siteName]),
+    ),
+    descriptions: Object.fromEntries(
+      descriptions.fields.filter(row => row.value).map(row => [row.target, row.value]),
+    ),
     preferredLogistics:
       record.preferredLogistics &&
       typeof record.preferredLogistics === 'object' &&

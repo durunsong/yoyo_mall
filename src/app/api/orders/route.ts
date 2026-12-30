@@ -1,3 +1,5 @@
+import { preferenceKeys } from '@/lib/shopping-preferences';
+import { localizeCatalog, shoppingLanguage } from '@/lib/server/localize-catalog';
 import { checkoutPaused, missingCheckoutSchema } from '@/lib/server/checkout-availability';
 import { deadline } from '@/lib/payments/cancellation';
 import { historicalItem } from '@/lib/server/order-item';
@@ -43,6 +45,7 @@ const orderQuerySchema = z.object({
 // 创建订单验证
 const createOrderSchema = z.object({
   items: quoteLines,
+  currency: z.string().trim().toUpperCase().regex(/^[A-Z]{3}$/).optional(),
   quoteId: z.string().uuid().optional(),
   shippingAddressId: z.string().min(1).optional(),
   shippingAddress: shippingSchema,
@@ -320,6 +323,10 @@ export async function POST(request: NextRequest) {
     if (process.env.PAUSE_CHECKOUT_ATTEMPTS === '1') {
       return checkoutPaused();
     }
+    const language = await shoppingLanguage(
+      request.cookies?.get(preferenceKeys(userId).locale)?.value ?? request.cookies?.get('locale')?.value,
+      request.headers?.get('accept-language'),
+    );
     const result = await prisma.$transaction(
       async tx => {
         if (checkoutAttemptId) {
@@ -331,15 +338,18 @@ export async function POST(request: NextRequest) {
           throw new PricingError('BILLING_ADDRESS_NOT_FOUND');
         }
         const sourceCart = await checkCart(tx, userId, data.items);
-        const basket = await priceBasket(tx, market, data.items, data.couponCode);
+        const basket = await priceBasket(tx, market, data.items, data.couponCode, data.currency,data.shippingAddress.postalCode);
         const quote = await reviewQuote(tx, userId, data, market, basket);
         if (quote) return { quote };
+        // Pricing, restrictions and quote identity must depend on facts, not translations.
+        await localizeCatalog('product', basket.lines.map(line => line.productSnapshot), tx, language);
         const confirmed = await confirmShipping(tx, userId, data);
         const { currency, subtotal, tax: taxAmount, shipping: shippingAmount, discount: discountAmount,
           total: totalAmount, duty: dutyAmount, insurance: insuranceAmount } = basket.totals;
         // 创建订单
         const newOrder = await tx.order.create({
           data: {
+            transactionLocale: language.target,
             cancelAfter: deadline(),
             checkoutAttemptId, checkoutDigest: digest,
             orderNumber: generateOrderNumber(),
@@ -361,6 +371,8 @@ export async function POST(request: NextRequest) {
             notes: data.notes,
             marketId: market.id,
             shippingZoneId: basket.zone.id,
+            laneSnapshot:basket.totals.lane,
+            policySnapshot: basket.totals.policy,
           },
         });
 
@@ -406,7 +418,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ success: false, error: code }, { status: ['CART_CHANGED', 'COUPON_PAUSED', 'COUPON_LIMIT_REACHED'].includes(code) ? 409 : 400 });
     }
     if (error instanceof InvalidShipping) {
-      return NextResponse.json({ success: false, error: error.message, field: error.field }, { status: 400 });
+      return NextResponse.json({ success: false, error: error.message, field: error.field,reason:error.reason }, { status: 400 });
     }
     if (error instanceof z.ZodError && error.issues[0]?.path[0] === 'shippingAddress') {
       return NextResponse.json({ success: false, error: 'INVALID_SHIPPING', field: error.issues[0].path[1] }, { status: 400 });

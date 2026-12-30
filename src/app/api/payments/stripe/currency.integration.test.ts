@@ -35,9 +35,10 @@ const post = (body: object) => new NextRequest('http://localhost/api', {
 // Disposable PostgreSQL only. Never fall back to a developer's configured DB.
 const integration = process.env.YOYO_CURRENCY_TEST === '1' ? describe : describe.skip;
 integration('cart → order → payment → refund (PostgreSQL and test Stripe transport)', () => {
-  beforeAll(() => {
+  beforeAll(async () => {
     const db = new URL(process.env.DATABASE_URL!);
     if (db.hostname !== '127.0.0.1' || db.pathname !== '/yoyo_currency_test') throw Error('Use an isolated test database');
+    await prisma.user.create({ data: { id: 'operator', email: 'operator@example.invalid', role: 'ADMIN' } });
   });
   afterAll(() => prisma.$disconnect());
 
@@ -85,34 +86,57 @@ integration('cart → order → payment → refund (PostgreSQL and test Stripe t
     expect(await prisma.order.count({ where: { userId: mockUser } })).toBe(0);
   });
 
-  it.each([['USD', 12.99, 0.13, 1299], ['JPY', 500, 5, 500]] as const)(
+  it.each([['USD', 12.99, 0.13, 1299], ['JPY', 500, 5, 500], ['EUR', 9.55, 0.1, 955]] as const)(
     'preserves %s after order creation and rejects mismatched notifications', async (currency, price, insurance, minor) => {
-      const body = await fixture(currency, price);
+      const alternate = currency === 'EUR';
+      const body = await fixture(alternate ? 'USD' : currency, alternate ? 12 : price);
+      const countryCode = body.shippingAddress.country;
+      const market = await prisma.marketConfig.findUniqueOrThrow({ where: { countryCode } });
+      if (alternate) {
+        await prisma.marketConfig.update({ where: { countryCode }, data: {
+          allowedCurrencies: ['USD', 'EUR'],
+          shippingZones: { updateMany: { where: {}, data: { freeShippingThreshold: null } } },
+        } });
+        await prisma.marketPrice.create({ data: {
+          marketId: market.id, currency, unit: 'product:' + body.items[0].productId,
+          price, enabled: true, revision: 1, operator: 'fixture',
+        } });
+      }
       expect((await add(post(body.items[0]))).ok).toBe(true);
       const recovered = await (await cart(new NextRequest('http://localhost/api/cart'))).json();
-      expect(recovered.data.items[0]).toMatchObject({ price, currency });
+      expect(recovered.data.items[0]).toMatchObject({ price: alternate ? 12 : price, currency: market.currency });
       // Offset the existing insurance with a real coupon, without changing production pricing.
       const couponCode = randomUUID().toUpperCase();
-      await prisma.coupon.create({ data: { code: couponCode, name: 'Test', type: 'FIXED_AMOUNT', value: insurance } });
-      const { quote } = await (await order(post({ ...body, couponCode }))).json();
-      const { data: created } = await (await order(post({ ...body, couponCode, quoteId: quote.id }))).json();
+      await prisma.coupon.create({ data: {
+        code: couponCode, name: 'Test', type: 'FIXED_AMOUNT', value: insurance,
+        ...(alternate ? { marketId: market.id, currency } : {}),
+      } });
+      const selection = { ...body, couponCode, currency };
+      const { quote } = await (await order(post(selection))).json();
+      const { data: created } = await (await order(post({ ...selection, quoteId: quote.id }))).json();
       const purchased = await prisma.orderItem.findFirstOrThrow({ where: { orderId: created.id } });
       expect(purchased.sourceCartItemId).toBe(recovered.data.items[0].id);
       const total = price;
       expect(created.currency).toBe(currency);
       expect(Number(created.totalAmount)).toBe(total);
-      const { data: payment } = await (await initialize(post({ orderId: created.id }))).json();
+      if (alternate) {
+        expect(purchased.productSnapshot).toMatchObject({ pricing: { source: 'override', revision: 1, versionId: null } });
+        await prisma.marketConfig.update({ where: { countryCode }, data: { allowedCurrencies: ['USD'] } });
+        await prisma.marketPrice.updateMany({ where: { marketId: market.id }, data: { price: 15, revision: 2 } });
+        expect((await order(post(selection))).status).toBe(400);
+        expect((await (await order(post({ ...selection, quoteId: quote.id }))).json()).data.id).toBe(created.id);
+      }
+      const { data: payment } = await (await initialize(post({ orderId: created.id, resume: alternate }))).json();
       expect(payment).toMatchObject({ amount: total, currency });
       const { stripe } = await import('@/lib/stripe');
       expect(stripe!.paymentIntents.create).toHaveBeenLastCalledWith(
         expect.objectContaining({ amount: minor, currency: currency.toLowerCase() }), expect.anything(),
       );
       const { paymentId, paymentIntentId } = payment;
-      const address = await prisma.address.findUniqueOrThrow({ where: { id: body.shippingAddressId } });
-      await prisma.marketConfig.update({ where: { countryCode: address.country }, data: { currency: 'EUR' } });
+      if (!alternate) await prisma.marketConfig.update({ where: { countryCode }, data: { currency: 'EUR' } });
       mockIntent = { id: paymentIntentId, amount: minor, amount_received: minor, currency: currency.toLowerCase(), status: 'succeeded', created: 1 };
       // A cached client secret may refer to a legacy intent charged at 100x.
-      const retry = () => initialize(post({ orderId: created.id }));
+      const retry = () => initialize(post({ orderId: created.id, resume: alternate }));
       mockIntent.amount = minor * 100;
       expect((await retry()).status).toBe(409);
       mockIntent.amount = minor;
@@ -138,6 +162,9 @@ integration('cart → order → payment → refund (PostgreSQL and test Stripe t
       const full = await (await refund(post({ operationId: randomUUID() }), { params })).json();
       expect(full.data).toMatchObject({ fullyRefunded: true, refundedAmount: minor });
       const settled = await prisma.order.findUniqueOrThrow({ where: { id: created.id } });
+      const entries = await prisma.refundOperation.findMany({ where: { paymentId } });
+      expect(entries.map(entry => entry.currency)).toEqual([currency, currency]);
+      expect(entries.reduce((sum, entry) => sum + Number(entry.amountMinor), 0)).toBe(minor);
       expect(settled.currency).toBe(currency);
       expect(Number(settled.totalAmount)).toBe(price);
       expect(settled.status).toBe('REFUNDED');

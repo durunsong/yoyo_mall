@@ -1,0 +1,228 @@
+'use client';
+import { useState } from 'react';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { useI18n } from '@/hooks/use-i18n';
+import { formatCurrency } from '@/lib/currency';
+import { fromStripeMinorUnits } from '@/lib/payments/stripe-transition';
+import type { conversionReport } from '@/lib/server/market-conversion';
+type Report = Awaited<ReturnType<typeof conversionReport>>;
+const percent = (n: number | null) =>
+  n === null ? '—' : (100 * n).toFixed(1) + '%';
+const money = (n: number, c: string) =>
+  (n < 0 ? '-' : '') + formatCurrency(fromStripeMinorUnits(Math.abs(n), c), c);
+export function MarketConversion({ from, to }: { from: string; to: string }) {
+  const [report, set] = useState<Report>();
+  const [busy, wait] = useState(false);
+  const [error, fail] = useState(false);
+  const [query, remember] = useState('');
+  const [open, toggle] = useState(false);
+  const { locale } = useI18n();
+  const t = (zh: string, en: string) => (locale === 'zh-CN' ? zh : en);
+  const labels = {
+    market: t('市场', 'Market'),
+    currency: t('交易币', 'Currency'),
+    locale: t('语言', 'Language'),
+    device: t('设备', 'Device'),
+    source: t('来源', 'Source'),
+    campaign: t('活动', 'Offer'),
+  };
+  const kinds = {
+    zero: t('零结果', 'No results'),
+    lane: t('无配送线路', 'No lane'),
+    price: t('商品缺价', 'Missing price'),
+    return: t('待审核退换', 'Return review'),
+  };
+  async function run(form?: FormData) {
+    if (busy) return;
+    wait(true);
+    fail(false);
+    const search = new URLSearchParams({ from, to, conversion: '1' });
+    if (form)
+      for (const [k, v] of form.entries()) {
+        if (v) search.set(k, String(v));
+      }
+    try {
+      const r = await fetch('/api/admin/analytics?' + search);
+      if (!r.ok) throw Error();
+      const result = await r.json();
+      set(result.data);
+      remember(search.toString());
+    } catch {
+      fail(true);
+      set(undefined);
+    } finally {
+      wait(false);
+    }
+  }
+  return (
+    <section
+      data-testid="conversion"
+      className="space-y-3 rounded-xl border p-4 text-sm"
+    >
+      <Button
+        variant="outline"
+        aria-expanded={open}
+        onClick={() => {
+          toggle(!open);
+          if (!open && !report) void run();
+        }}
+      >
+        {t('市场转化与异常', 'Market conversion and issues')}
+      </Button>
+      {open && (
+        <>
+          <p>
+            {t(
+              'UTC 左闭右开；同一市场和币种内按事件键去重。加购率为先看同商品再加购的访问数 / 查看访问数；完成率为已支付尝试 / 结算尝试。— 表示无分母。',
+              'UTC [from,to). Event keys deduplicate within a market and currency. Add rate: visits adding a viewed product / detail visits. Completion: paid attempts / checkout attempts. — means no denominator.',
+            )}
+          </p>
+          <p>
+            {t(
+              '活动指同标签页已同意跟踪后点击的有效活动，非广告归因。商品筛选展示命中订单的完整原币账、所选商品件数，不分摊退款。缺少来源单列。缺价与线路为当前快照，待审核按申请时间；无行为维度不作推断。',
+              'Offers indicate consented clicks in this tab, not ad attribution. Product filters count selected units but show whole matching orders and refunds. Unknown sources are separate. Prices and lanes are current; pending returns use request time.',
+            )}
+          </p>
+          {busy && <p role="status">…</p>}
+          {error && (
+            <Button onClick={() => run()}>
+              {t('重试分析', 'Retry analysis')}
+            </Button>
+          )}
+          {report && (
+            <>
+              <form
+                onSubmit={e => {
+                  e.preventDefault();
+                  void run(new FormData(e.currentTarget));
+                }}
+              >
+                <fieldset
+                  disabled={busy}
+                  className="grid min-w-0 gap-3 sm:grid-cols-3"
+                >
+                  {(Object.keys(labels) as (keyof typeof labels)[]).map(k => (
+                    <label key={k}>
+                      {labels[k]}
+                      <select
+                        className="block w-full rounded border p-2"
+                        name={k}
+                      >
+                        <option value="">{t('全部', 'All')}</option>
+                        {report.options[k].map(v => (
+                          <option key={v} value={v}>
+                            {v}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  ))}
+                  <label>
+                    {t('商品编号', 'Product ID')}
+                    <Input name="productId" />
+                  </label>
+                  <label>
+                    UTC ≥<Input name="from" defaultValue={from} />
+                  </label>
+                  <label>
+                    UTC &lt;
+                    <Input name="to" defaultValue={to} />
+                  </label>
+                  <Button type="submit">
+                    {t('应用分析筛选', 'Apply filters')}
+                  </Button>
+                </fieldset>
+              </form>
+              <div
+                className="space-y-2 break-words"
+                data-testid="conversion-results"
+              >
+                <p>
+                  {[...new URLSearchParams(query)]
+                    .filter(([k]) => k !== 'conversion')
+                    .map(([k, v]) => `${k}: ${v}`)
+                    .join(' · ')}
+                </p>
+                {!report.tracking && (
+                  <p>{t('行为跟踪已关闭', 'Tracking disabled')}</p>
+                )}
+                <p>
+                  {t('搜索 / 零结果', 'Searches / misses')} {report.searches} /{' '}
+                  {report.zero}
+                </p>
+                {!report.groups.length && (
+                  <p>{t('暂无漏斗样本', 'No funnel sample')} —</p>
+                )}
+                {report.groups.map(g => (
+                  <div className="border-t pt-2" key={g.market + g.currency}>
+                    <strong>
+                      {g.market} · {g.currency}
+                    </strong>
+                    <p>
+                      {[
+                        'exposure',
+                        'detail',
+                        'variant',
+                        'add',
+                        'checkout',
+                        'quote',
+                        'purchase',
+                        'refund',
+                      ]
+                        .map(k => `${k}: ${g.counts[k] ?? 0}`)
+                        .join(' · ')}
+                    </p>
+                    <p>
+                      {t('加购率', 'Add rate')} {g.adds}/{g.views} ·{' '}
+                      {percent(g.addRate)} / {t('完成率', 'Completion')}{' '}
+                      {g.purchases}/{g.attempts} · {percent(g.completionRate)}
+                    </p>
+                  </div>
+                ))}
+                {report.disabled && <p>{t('账务已停用', 'Ledger disabled')}</p>}
+                {report.ledger.map(g => (
+                  <details key={g.market + g.currency}>
+                    <summary>
+                      {g.market} · {g.currency} · {t('实收', 'Received')}{' '}
+                      {money(g.received, g.currency)} · {t('已退', 'Refunded')}{' '}
+                      {money(g.refunded, g.currency)} · {t('净收', 'Net')}{' '}
+                      {money(g.received - g.refunded, g.currency)} · {g.orders}{' '}
+                      {t('单', 'orders')} / {g.units} {t('件', 'units')} ·{' '}
+                      {t('来源未知', 'Unknown source')} {g.unknownSource}
+                    </summary>
+                    {g.rows.map((r, i) => (
+                      <p key={i}>
+                        <a
+                          target="_blank"
+                          rel="noreferrer"
+                          href={`/admin/orders/${r.id}`}
+                          className="underline"
+                        >
+                          {r.number}
+                        </a>{' '}
+                        · {r.type} {money(r.amount, g.currency)}
+                      </p>
+                    ))}
+                  </details>
+                ))}
+                {report.issues.map((r, i) => (
+                  <p key={i}>
+                    <a
+                      target="_blank"
+                      rel="noreferrer"
+                      className="underline"
+                      href={r.href}
+                    >
+                      {kinds[r.kind]} · {r.market} {r.currency} · {r.label}
+                    </a>
+                  </p>
+                ))}
+              </div>
+            </>
+          )}
+        </>
+      )}
+    </section>
+  );
+}

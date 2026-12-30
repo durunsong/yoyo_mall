@@ -1,4 +1,8 @@
 'use client';
+import { OrderReturns, type ReturnView, type Policy } from '@/components/order-returns';
+import { ShipmentProgress } from '@/components/shipment-progress';
+import type { ProgressEvent } from '@/lib/shipment-tracking';
+import { LaneDetails, PolicyDetails, type Totals } from '@/components/cart/delivery-estimate';
 
 import { LoadingRegion, Skeleton } from '@/components/ui/skeleton';
 
@@ -19,6 +23,8 @@ import { useStaticTranslations } from '@/hooks/use-i18n';
 import { normalizeMoney } from '@/lib/money';
 
 type OrderDetail = {
+  returns?: ReturnView[];
+  returnPolicies?: Policy[];
   id: string;
   orderNumber: string;
   status: string;
@@ -26,6 +32,8 @@ type OrderDetail = {
   createdAt: string;
   subtotal: number | string;
   taxAmount: number | string;
+  policySnapshot?: Totals['policy'] | null;
+  laneSnapshot?:Totals['lane']|null;
   shippingAmount: number | string;
   discountAmount: number | string;
   dutyAmount: number | string;
@@ -37,7 +45,7 @@ type OrderDetail = {
     unitPrice: number | string;
     displayName: string | null;
     product: { id: string; name: string; images?: Array<{ url: string; alt?: string | null }> } | null;
-    variant?: { name: string; attributes?: Array<{ name: string; value: string }> } | null;
+    variant?: { name: string; sku?: string; attributes?: Array<{ name: string; value: string }> } | null;
   }>;
   shippingAddressSource: 'snapshot' | 'addressBook' | 'missing';
   shippingAddress?: {
@@ -53,7 +61,7 @@ type OrderDetail = {
     phone?: string | null;
   } | null;
   payments?: Array<{ id: string; status: string; amount: number | string; currency: string; createdAt: string }>;
-  shipments?: Array<{ id: string; status: string; trackingNumber?: string | null; carrier?: string | null; deliveredAt?: string | null }>;
+  shipments?: Array<{ events?: ProgressEvent[]; id: string; status: string; trackingNumber?: string | null; carrier?: string | null; deliveredAt?: string | null }>;
 };
 
 function statusIcon(status: string) {
@@ -191,7 +199,8 @@ export default function OrderDetailPage() {
                   <div className="min-w-0 flex-1">
                     {item.product ? <Link href={`/products/${item.product.id}`} className="line-clamp-2 font-medium hover:text-primary">{item.displayName || item.product.name}</Link> :
                       <span className="font-medium">{item.displayName || t('detail.unknownProduct')}</span>}
-                    {item.variant?.name && <p className="mt-1 text-sm text-muted-foreground">{item.variant.name}</p>}
+                    {item.variant?.name && <p className="mt-1 text-sm text-muted-foreground">{item.variant.name} {item.variant.sku}
+                      {item.variant.attributes?.map(a => ` · ${a.name}: ${a.value}`)}</p>}
                     <p className="mt-1 text-sm text-muted-foreground">{t('order.quantity', { count: item.quantity })}</p>
                   </div>
                   <p className="shrink-0 font-semibold tabular-nums">{money(normalizeMoney(item.unitPrice) * item.quantity)}</p>
@@ -200,6 +209,7 @@ export default function OrderDetailPage() {
             </CardContent>
           </Card>
 
+          <OrderReturns order={order} refresh={loadOrder}/>
           {order.shippingAddressSource === 'missing' && <p>{t('detail.missing')}</p>}
           {address && (
             <Card>
@@ -219,7 +229,7 @@ export default function OrderDetailPage() {
             <Card>
               <CardHeader><CardTitle className="flex items-center gap-2"><Truck className="h-5 w-5" />{t('detail.shipmentTitle')}</CardTitle></CardHeader>
               <CardContent className="space-y-3 text-sm">
-                {order.shipments.map((shipment) => <div key={shipment.id} className="flex flex-wrap justify-between gap-2"><span>{t(`detail.shipmentStatus.${shipment.status.toLowerCase()}`)}</span><span className="text-muted-foreground">{shipment.carrier || ''}{shipment.trackingNumber ? ` · ${shipment.trackingNumber}` : t('detail.noTracking')}</span></div>)}
+                {order.shipments.map((shipment) => <div key={shipment.id} className="flex flex-wrap justify-between gap-2"><span>{t(`detail.shipmentStatus.${(shipment.events?.[0]?.stage ?? shipment.status).toLowerCase()}`)}</span><span className="text-muted-foreground">{shipment.carrier || ''}{shipment.trackingNumber ? ` · ${shipment.trackingNumber}` : t('detail.noTracking')}</span><ShipmentProgress shipment={shipment}/></div>)}
               </CardContent>
             </Card>
           ) : ['SHIPPED','DELIVERED'].includes(order.status) ? <p>{t('detail.noTracking')}</p> : null}
@@ -232,6 +242,8 @@ export default function OrderDetailPage() {
           <CardHeader><CardTitle>{t('detail.summaryTitle')}</CardTitle></CardHeader>
           <CardContent className="space-y-3 text-sm">
             <div className="flex justify-between"><span className="text-muted-foreground">{t('summary.subtotal')}</span><span>{money(order.subtotal)}</span></div>
+            <LaneDetails lane={order.laneSnapshot}/>
+            <PolicyDetails policy={order.policySnapshot}/>
             <div className="flex justify-between"><span className="text-muted-foreground">{t('summary.shipping')}</span><span>{money(order.shippingAmount)}</span></div>
             <div className="flex justify-between"><span className="text-muted-foreground">{t('summary.tax')}</span><span>{money(order.taxAmount)}</span></div>
             {normalizeMoney(order.dutyAmount) > 0 && <div className="flex justify-between"><span className="text-muted-foreground">{t('summary.duty')}</span><span>{money(order.dutyAmount)}</span></div>}

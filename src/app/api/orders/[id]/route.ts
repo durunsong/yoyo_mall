@@ -1,3 +1,5 @@
+import { orderReturns, returnPolicies } from '@/lib/server/order-returns';
+import { tracked } from '@/lib/server/audit-route';
 import { updateOrder } from '@/lib/server/fulfillment';
 import { historicalItem } from '@/lib/server/order-item';
 import { orderShipping } from '@/lib/server/order-shipping';
@@ -70,6 +72,7 @@ export async function GET(
         shipments: {
           select: {
             id: true,
+            events: { where: { applied: true }, select: { stage: true, occurredAt: true, source: true, applied: true }, orderBy: { occurredAt: 'desc' } },
             trackingNumber: true,
             carrier: true,
             method: true,
@@ -93,6 +96,8 @@ export async function GET(
     // 格式化订单数据
     const formattedOrder = {
       ...orderShipping(order),
+      returns: await orderReturns(id),
+      returnPolicies: order.status === 'DELIVERED' ? await returnPolicies(prisma) : [],
       items: order.items.map(historicalItem),
     };
 
@@ -110,7 +115,7 @@ export async function GET(
 }
 
 // 更新订单状态（仅管理员）
-export async function PUT(
+async function handlePUT(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> },
 ) {
@@ -134,3 +139,4 @@ export async function PUT(
     );
   }
 }
+export const PUT = tracked(handlePUT);

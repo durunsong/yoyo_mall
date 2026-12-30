@@ -1,4 +1,5 @@
 'use client';
+import { catalogPath } from '@/lib/i18n/locale';
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
@@ -12,13 +13,13 @@ import {
   Play,
 } from 'lucide-react';
 import { useStaticTranslations } from '@/hooks/use-i18n';
-import { formatCurrency } from '@/lib/currency';
+import { formatCatalogPrice } from '@/lib/currency';
 import type { HomepageProduct } from '@/types/product';
 
 interface SpotlightProps {
   products: HomepageProduct[];
   autoplaySeconds?: number;
-  heroes?: { title?: string; image: string; href?: string }[];
+  heroes?: { title?: string; image: string; href?: string; buttonText?: string }[];
 }
 
 export function StorefrontSpotlight({
@@ -26,7 +27,7 @@ export function StorefrontSpotlight({
   heroes,
   autoplaySeconds = 0,
 }: SpotlightProps) {
-  const { t } = useStaticTranslations('home');
+  const { t, locale } = useStaticTranslations('home');
   const [selected, setSelected] = useState(0);
   const [broken, setBroken] = useState<string>();
   const slideCount = heroes?.length || products.length;
@@ -49,7 +50,7 @@ export function StorefrontSpotlight({
   const title = (hero ? hero.title : product?.name) || t('browse');
   const image = hero?.image ?? product?.image ?? product?.images?.[0]?.url;
   const href =
-    hero?.href ?? (!hero && product ? `/products/${product.id}` : '/products');
+    hero?.href ?? catalogPath(locale, 'products', hero ? undefined : product);
   const buttonClass =
     'grid size-10 place-items-center rounded-full border border-white/35 transition-colors hover:bg-white/15 active:bg-white/25';
 
@@ -122,7 +123,7 @@ export function StorefrontSpotlight({
               href={href}
               className="group inline-flex min-h-12 items-center gap-3 rounded-full bg-[#d5fc94] px-5 py-3 text-sm font-semibold text-emerald-950 transition-colors hover:bg-white lg:gap-5 lg:px-6"
             >
-              {t('explore')}
+              {hero?.buttonText || t('explore')}
               <ArrowRight
                 aria-hidden
                 className="size-4 transition-transform group-hover:translate-x-1"
@@ -130,7 +131,7 @@ export function StorefrontSpotlight({
             </Link>
             {!hero && product && (
               <strong className="text-xl font-medium [overflow-wrap:anywhere] tabular-nums">
-                {formatCurrency(product.price, product.currency)}
+                {formatCatalogPrice(product.price, product.currency, locale)}
               </strong>
             )}
           </div>

@@ -4,6 +4,9 @@
  */
 
 'use client';
+import { localLink } from '@/lib/i18n/locale';
+
+import { isAdmin } from '@/lib/admin-access';
 
 import { useState } from 'react';
 import Link from 'next/link';
@@ -42,6 +45,7 @@ import { useAuthModal } from '@/hooks/use-auth-modal';
 import { useSession, signOut } from 'next-auth/react';
 import { useStaticTranslations } from '@/hooks/use-i18n';
 import ProductSearch from '@/components/products/product-search';
+import { ShoppingPreferenceButton } from '@/components/layout/shopping-preference-button';
 import LanguageSwitcher from '@/components/ui/language-switcher';
 import { UserNotifications } from '@/components/layout/user-notifications';
 import { AnnouncementBar } from '@/components/layout/announcement-bar';
@@ -51,6 +55,7 @@ import { useWishlistStore } from '@/store/wishlist-store';
 import { toast } from 'sonner';
 import { TawkToAPI } from '@/components/chat/tawk-to-widget';
 import { MessageCircle } from 'lucide-react';
+import { useServiceNavigation } from '@/hooks/use-footer-config';
 import { SUPPORT_HREF } from '@/lib/navigation/support';
 
 // 导航菜单配置（去掉 Home，Logo 已可回到首页）
@@ -62,7 +67,7 @@ const getNavItems = (tNav: (key: string) => string) => [
   { key: '/admin', label: tNav('admin'), href: '/admin' },
 ];
 
-export function ShadcnHeader() {
+export function ShadcnHeader({ brand = 'Yobuy' }: { brand?: string }) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [mobileSearchOpen, setMobileSearchOpen] = useState(false); // 移动端搜索状态
   const pathname = usePathname();
@@ -70,7 +75,8 @@ export function ShadcnHeader() {
   const { isOpen, defaultTab, openModal, closeModal } = useAuthModal();
   const { data: session } = useSession();
   // 使用 navigation 命名空间渲染导航文案，使用 common 渲染通用文案
-  const { t: tNav } = useStaticTranslations('navigation');
+  const { t: tNav, locale } = useStaticTranslations('navigation');
+  const navigation = useServiceNavigation(locale);
   const { t: tCommon } = useStaticTranslations('common');
 
   // 获取购物车和心愿单数据
@@ -82,7 +88,13 @@ export function ShadcnHeader() {
   const wishlistCount = wishlistItems.length;
 
   // 获取翻译后的导航项
-  const navItems = getNavItems(tNav);
+  const navItems = getNavItems(tNav).map(item => item.href === '/admin' ? item : { ...item, href: localLink(locale, item.href), label: navigation.label(item.href, item.label) });
+
+  navItems.push(
+    ...navigation.pages.filter(page => page.header).map(page => ({
+      key: page.id, href: page.href, label: page.name,
+    })),
+  );
 
   // 处理心愿单点击
   const handleWishlistClick = () => {
@@ -113,16 +125,16 @@ export function ShadcnHeader() {
           <div className="flex h-16 items-center justify-between gap-1 lg:gap-3 xl:gap-6">
             {/* Logo */}
             <div className="flex items-center">
-              <Link href="/" className="flex items-center">
+              <Link prefetch={false} href={`/${locale}`} className="flex items-center">
                 <Image
                   src="/icons/web-logo.svg"
-                  alt="Yobuy"
+                  alt={brand}
                   width={160}
                   height={50}
                   priority
                   className="h-auto w-[86px] sm:w-[108px]"
                 />
-                <span className="sr-only">Yobuy</span>
+                <span className="sr-only">{brand}</span>
               </Link>
             </div>
 
@@ -132,7 +144,7 @@ export function ShadcnHeader() {
                     {navItems
                       .filter((item) => {
                         const role = session?.user?.role;
-                        return item.href !== '/admin' ? true : role === 'ADMIN' || role === 'SUPER_ADMIN';
+                        return item.href !== '/admin' ? true : isAdmin(role);
                       })
                       .map((item) => (
                       <NavigationMenuItem key={item.key}>
@@ -212,7 +224,8 @@ export function ShadcnHeader() {
               </Button>
 
               {/* 语言切换 - 仅桌面端显示 */}
-              <div className="hidden md:block">
+              <div className="hidden items-center md:flex">
+                <ShoppingPreferenceButton />
                 <LanguageSwitcher mode="select" />
               </div>
 
@@ -302,7 +315,7 @@ export function ShadcnHeader() {
                       {navItems
                         .filter((item) => {
                           const role = session?.user?.role;
-                          return item.href !== '/admin' ? true : role === 'ADMIN' || role === 'SUPER_ADMIN';
+                          return item.href !== '/admin' ? true : isAdmin(role);
                         })
                         .map((item) => 
                             item.href === '/admin' ? (
@@ -358,10 +371,11 @@ export function ShadcnHeader() {
                       >
                         <Link href={SUPPORT_HREF} onClick={() => setMobileMenuOpen(false)}>
                           <LifeBuoy className="mr-2 h-4 w-4 text-blue-600" />
-                          {tNav('support')}
+                          {navigation.title('support')}
                         </Link>
                       </Button>
 
+                      <ShoppingPreferenceButton />
                       {/* 语言切换 */}
                       <div className="flex items-center justify-between rounded-lg border p-3">
                         <span className="text-sm font-medium">{tNav('language')}</span>

@@ -1,4 +1,17 @@
 {
+  "basis": "按优惠前商品小计计费（小数费率）",
+  "lane": {
+    "base": "基础费",
+    "weight": "重量费",
+    "fuel": "燃油费",
+    "waived": "已免运费",
+    "days": "天",
+    "postal": "请填写邮编。",
+    "missing": "商品缺少必要重量。",
+    "restricted": "该目的地限制此品类。",
+    "heavy": "已超过线路限重。",
+    "none": "当前币种无可用线路。"
+  },
   "result": {
     "processing": "正在查询付款状态",
     "missing": "无法查看该订单",
@@ -22,6 +35,7 @@
     "exhausted": "优惠券名额已用完。",
     "expires": "有效期至 {{time}}"
   },
+  "marketUnavailable": "部分商品在当前市场或币种下不可售，请移除这些商品或更改购物偏好后再结算。",
   "currencyMismatch": "请先核对商品币种，不同币种需分开结算",
   "pageTitle": "结算",
   "steps": {

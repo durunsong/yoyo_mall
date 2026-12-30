@@ -9,7 +9,7 @@ const prisma = new PrismaClient();
 require('./admin-session.cjs')(
   prisma,
   'http://127.0.0.1:35021',
-  async ({ email, a }) => {
+  async ({ email, a, id, login, localOnly }) => {
     const key = randomUUID();
     const order = await prisma.order.create({
       data: {
@@ -70,6 +70,15 @@ require('./admin-session.cjs')(
     assert.equal(requests.length, 2);
     assert.deepEqual(requests[0], requests[1]);
     assert.equal(requests[0].amount, 20);
+    await require('./admin-audit.cjs')(
+      prisma,
+      a,
+      email,
+      order,
+      id,
+      login,
+      localOnly,
+    );
     console.log(
       'admin form: USD 100 → confirm 20 → transport failure → same operation retry → pending 20 / available 80',
     );

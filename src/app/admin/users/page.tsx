@@ -4,7 +4,11 @@
  */
 
 'use client';
+import { CustomerTags } from '@/components/admin/audiences';
 
+import { AuditPanel } from './audit-panel';
+
+import { useSearchParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { UserManagementSkeleton } from '@/components/admin/admin-skeleton';
 import {
@@ -86,6 +90,11 @@ interface Pagination {
 }
 
 export default function UsersPage() {
+  const id = useSearchParams()?.get('id') || '';
+  return <UserList key={id} id={id} />;
+}
+
+function UserList({ id }: { id: string }) {
   const [users, setUsers] = useState<User[]>([]);
   const [loading, setLoading] = useState(true);
   const [pagination, setPagination] = useState<Pagination>({
@@ -140,6 +149,7 @@ export default function UsersPage() {
         limit: pagination.limit.toString(),
       });
 
+      if (id) params.set('id', id);
       if (search) params.append('search', search);
       if (roleFilter !== 'all') params.append('role', roleFilter);
       if (statusFilter !== 'all') params.append('status', statusFilter);
@@ -321,6 +331,8 @@ export default function UsersPage() {
               <p className="text-gray-600 mt-1">管理所有用户账户</p>
             </div>
 
+            <AuditPanel />
+
             {/* 统计卡片 */}
             <div className="grid gap-4 md:grid-cols-4">
               <Card>
@@ -456,6 +468,7 @@ export default function UsersPage() {
                               <TableCell>{formatDate(user.createdAt)}</TableCell>
                               <TableCell className="text-right">
                                 <div className="flex justify-end gap-2">
+                                  {user.role === 'CUSTOMER' && <CustomerTags userId={user.id} email={user.email} />}
                                   <Button
                                     variant="ghost"
                                     size="sm"

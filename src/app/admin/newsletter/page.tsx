@@ -3,6 +3,7 @@
  */
 
 'use client';
+import { AudienceEditor } from '@/components/admin/audiences';
 
 import { TableRowsSkeleton } from '@/components/admin/admin-skeleton';
 
@@ -63,6 +64,7 @@ export default function NewsletterAdminPage() {
   const exportSubscribers = async () => {
     try {
       const response = await fetch('/api/admin/newsletter/export');
+      if (!response.ok) throw Error('导出失败');
       const blob = await response.blob();
       const url = window.URL.createObjectURL(blob);
       const a = document.createElement('a');
@@ -107,6 +109,7 @@ export default function NewsletterAdminPage() {
           <p className="text-muted-foreground">管理邮件订阅者和发送营销活动</p>
         </div>
 
+        <AudienceEditor />
         {/* Stats Cards */}
         <div className="grid gap-4 md:grid-cols-4">
           <Card>

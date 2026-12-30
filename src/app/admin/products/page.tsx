@@ -6,6 +6,8 @@
 
 'use client';
 
+import { useSearchParams } from 'next/navigation';
+import { useI18n } from '@/hooks/use-i18n';
 import { useEffect, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
 import {
@@ -59,7 +61,11 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import Image from 'next/image';
+import { SkuEditor, draftFields, openDraft, type EditorData } from './sku-editor';
+import { MarketPriceEditor } from './market-price-editor';
+import { CatalogEditor } from './catalog-editor';
 import { ImageUpload } from '@/components/admin/image-upload';
+import { CatalogTransfer } from './catalog-transfer';
 import { BulkActions } from '@/components/admin/bulk-actions';
 import { PaginationControls } from '@/components/ui/pagination-controls';
 import { ProductsPageSkeleton } from '@/components/admin/admin-skeleton';
@@ -106,6 +112,11 @@ const resolveImageUrl = (src?: string | null) => {
 
 // 商品接口定义
 interface Product {
+  editor: EditorData;
+  updatedAt: string;
+  weight?: string;
+  metaTitle?: string;
+  metaDesc?: string;
   id: string;
   name: string;
   slug: string;
@@ -164,6 +175,13 @@ interface ProductFormData {
 }
 
 export default function ProductsPage() {
+  const id = useSearchParams()?.get('id') || '';
+  return <ProductList key={id} id={id} />;
+}
+
+function ProductList({ id }: { id: string }) {
+  const translations = useSearchParams()?.get('view') === 'translations';
+  const { locale } = useI18n();
   const [products, setProducts] = useState<Product[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
   const [loading, setLoading] = useState(true);
@@ -190,6 +208,7 @@ export default function ProductsPage() {
     trackInventory: true,
     allowOutOfStock: false,
   });
+  const [draft, setDraft] = useState(() => openDraft());
   const [imageUrls, setImageUrls] = useState<string[]>([]);
   const [selectedProducts, setSelectedProducts] = useState<string[]>([]);
   const [submitting, setSubmitting] = useState(false);
@@ -259,11 +278,11 @@ export default function ProductsPage() {
   }, []);
 
   // 获取商品列表
-  const fetchProducts = async () => {
+  const fetchProducts = async (background = false) => {
     try {
-      setLoading(true);
+      if (!background) setLoading(true);
       const payload = await requestJson<ApiResponse<Product[]>>(
-        '/api/products?limit=100&scope=admin',
+        `/api/products?limit=100&scope=admin${id ? `&id=${encodeURIComponent(id)}` : ''}`,
         { cache: 'no-store' },
         '加载商品列表失败',
       );
@@ -280,7 +299,7 @@ export default function ProductsPage() {
   const fetchCategories = async () => {
     try {
       const payload = await requestJson<ApiResponse<Category[]>>(
-        '/api/categories',
+        '/api/categories?scope=admin',
         { cache: 'no-store' },
         '加载分类失败',
       );
@@ -338,6 +357,7 @@ export default function ProductsPage() {
 
   // 重置表单
   const resetForm = () => {
+    setDraft(openDraft());
     setFormData({
       name: '',
       shortDesc: '',
@@ -364,6 +384,7 @@ export default function ProductsPage() {
   // 打开编辑对话框
   const handleOpenEditDialog = (product: Product) => {
     setSelectedProduct(product);
+    setDraft(openDraft(product));
     setFormData({
       name: product.name,
       shortDesc: product.shortDesc || '',
@@ -393,13 +414,14 @@ export default function ProductsPage() {
     return Number.isFinite(parsed) && parsed >= 0 ? parsed : fallback;
   };
 
-  const buildImagePayload = (name: string) =>
-    imageUrls
-      .map((url, index) => ({
-        url,
-        alt: `${name} 图片 ${index + 1}`,
-        sortOrder: index,
-      }));
+  const buildImagePayload = (name: string, existing: Product['images'] = []) => {
+    const remaining = [...existing];
+    return imageUrls.map((url, sortOrder) => {
+      const index = remaining.findIndex(image => image.url === url);
+      const image = index < 0 ? undefined : remaining.splice(index, 1)[0];
+      return { id: image?.id, url, alt: image ? image.alt : `${name} 图片 ${sortOrder + 1}`, sortOrder };
+    });
+  };
 
   const slugify = (value: string) =>
     value
@@ -721,6 +743,7 @@ export default function ProductsPage() {
 
   const renderProductForm = (idPrefix: 'add' | 'edit') => (
     <div className="space-y-6">
+      <h3 className="font-semibold">基础信息与媒体</h3>
       <div className="grid gap-6 lg:grid-cols-[1.6fr_1fr]">
         <div className="space-y-4">
           <div className="grid gap-2">
@@ -883,6 +906,7 @@ export default function ProductsPage() {
           </div>
         </div>
       </div>
+      <SkuEditor draft={draft} change={setDraft} images={imageUrls} source={idPrefix === 'edit' ? selectedProduct ?? undefined : undefined} />
     </div>
   );
 
@@ -925,7 +949,7 @@ export default function ProductsPage() {
               </div>
             </div>
           </div>
-          <div className="flex shrink-0 items-center gap-1 opacity-0 transition-opacity group-hover:opacity-100">
+          <div className="flex shrink-0 items-center gap-1 md:opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
             <Button
               variant="ghost"
               size="icon"
@@ -978,8 +1002,8 @@ export default function ProductsPage() {
       }
 
       const normalizedComparePrice = parsePositiveNumber(formData.comparePrice);
-      const inventoryQuantityValue = parseNonNegativeInt(formData.inventoryQuantity, 0);
-      const lowStockThresholdValue = parseNonNegativeInt(formData.lowStockThreshold, 10);
+      const inventoryQuantityValue = Number(formData.inventoryQuantity || 0);
+      const lowStockThresholdValue = Number(formData.lowStockThreshold || 10);
       const imagesPayload = buildImagePayload(formData.name);
 
       const response = await requestJson<ApiResponse<Product>>(
@@ -988,6 +1012,7 @@ export default function ProductsPage() {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
+            ...draftFields(draft),
             name: formData.name,
             slug: `${slug}-${Date.now()}`,
             shortDesc: formData.shortDesc,
@@ -1051,9 +1076,9 @@ export default function ProductsPage() {
       }
 
       const normalizedComparePrice = parsePositiveNumber(formData.comparePrice);
-      const inventoryQuantityValue = parseNonNegativeInt(formData.inventoryQuantity, 0);
-      const lowStockThresholdValue = parseNonNegativeInt(formData.lowStockThreshold, 10);
-      const imagesPayload = buildImagePayload(formData.name || selectedProduct.name);
+      const inventoryQuantityValue = Number(formData.inventoryQuantity || 0);
+      const lowStockThresholdValue = Number(formData.lowStockThreshold || 10);
+      const imagesPayload = buildImagePayload(formData.name || selectedProduct.name, selectedProduct.images);
 
       await requestJson<ApiResponse<Product>>(
         `/api/products/${selectedProduct.id}`,
@@ -1061,7 +1086,10 @@ export default function ProductsPage() {
           method: 'PATCH',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
+            ...draftFields(draft),
             name: formData.name,
+            expectedUpdate: selectedProduct.updatedAt,
+            previousQuantity: selectedProduct.inventory?.quantity ?? null,
             shortDesc: formData.shortDesc || '',
             description: formData.description || '',
             sku: formData.sku,
@@ -1319,6 +1347,9 @@ export default function ProductsPage() {
 
   return (
     <>
+      {translations && <p className="mb-4 border-l-2 border-emerald-600 pl-3 text-sm" role="status">
+        {locale === 'zh-CN' ? '商品翻译：编辑商品或分类，再选择「编辑译文」。' : 'Product translations: edit a product or category, then select 编辑译文.'}
+      </p>}
       {/* 商品管理主容器，左侧分类面板在大屏保持窄列，移动端自动换行 */}
       <div className="grid gap-4 lg:grid-cols-[minmax(200px,240px)_1fr] xl:grid-cols-[minmax(220px,280px)_1fr]">
         <div className="space-y-4">
@@ -1371,6 +1402,7 @@ export default function ProductsPage() {
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-2">
+              <CatalogTransfer ids={selectedProducts} reload={() => fetchProducts(true)} />
               <Button variant="outline" onClick={handleOpenCreateCategory}>
                 <Plus className="mr-2 h-4 w-4" />
                 新增分类
@@ -1523,6 +1555,11 @@ export default function ProductsPage() {
                   <Table className="w-full">
                   <TableBody>
                     {paginatedProducts.map((product) => {
+                      const variants = product.editor.variants;
+                      const stocks = variants.length ? variants.filter(v => v.isActive).map(v => v.inventory) : [product.inventory];
+                      const held = stocks.reduce((sum, stock) => sum + (stock?.reservedQuantity ?? 0), 0);
+                      const available = stocks.reduce((sum, stock) => sum + (stock?.quantity ?? 0), 0) - held;
+                      const low = stocks.some(stock => stock && stock.quantity - (stock.reservedQuantity ?? 0) <= (stock.lowStockThreshold ?? 10));
                       const priceValue = Number(product.price ?? 0);
                       const comparePriceValue = Number(product.comparePrice ?? 0);
                       const hasComparePrice = Number.isFinite(comparePriceValue) && comparePriceValue > 0;
@@ -1532,6 +1569,7 @@ export default function ProductsPage() {
                         <TableRow key={product.id}>
                         <TableCell>
                           <Checkbox
+                            aria-label={`选择商品 ${product.name}`}
                             checked={selectedProducts.includes(product.id)}
                             onCheckedChange={() => toggleProductSelection(product.id)}
                           />
@@ -1568,26 +1606,18 @@ export default function ProductsPage() {
                         <TableCell>
                           <div>
                             <div className="font-medium">
-                              ${priceValue.toFixed(2)}
+                              {product.currency} {priceValue.toFixed(2)}
                             </div>
                             {hasComparePrice && (
                               <div className="text-sm text-gray-400 line-through">
-                                ${comparePriceValue.toFixed(2)}
+                                {product.currency} {comparePriceValue.toFixed(2)}
                               </div>
                             )}
                           </div>
                         </TableCell>
                         <TableCell>
-                          <Badge
-                            variant={
-                              (product.inventory?.quantity || 0) > 10
-                                ? 'default'
-                                : (product.inventory?.quantity || 0) > 0
-                                  ? 'secondary'
-                                  : 'destructive'
-                            }
-                          >
-                            {product.inventory?.quantity || 0}
+                          <Badge variant={!available ? 'destructive' : low ? 'secondary' : 'default'}>
+                            可售 {available} · 预留 {held}
                           </Badge>
                         </TableCell>
                         <TableCell>{product.category?.name || '-'}</TableCell>
@@ -1611,6 +1641,7 @@ export default function ProductsPage() {
                             <Button
                               variant="ghost"
                               size="icon"
+                              aria-label={`编辑商品 ${product.name}`}
                               onClick={() => handleOpenEditDialog(product)}
                             >
                               <Edit className="h-4 w-4" />
@@ -1671,6 +1702,7 @@ export default function ProductsPage() {
           </DialogHeader>
           <div className="space-y-4 py-2">
             <div className="grid gap-2">
+              {editingCategory && <CatalogEditor key={editingCategory.id} kind="category" id={editingCategory.id} />}
               <Label htmlFor="category-name">分类名称 *</Label>
               <Input
                 id="category-name"
@@ -1837,7 +1869,7 @@ export default function ProductsPage() {
 
       {/* 添加商品对话框 */}
       <Dialog open={isAddDialogOpen} onOpenChange={setIsAddDialogOpen}>
-        <DialogContent className="max-w-4xl">
+        <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-4xl">
           <DialogHeader>
             <DialogTitle>添加新商品</DialogTitle>
             <DialogDescription>填写商品信息添加新商品到系统中</DialogDescription>
@@ -1869,12 +1901,14 @@ export default function ProductsPage() {
 
       {/* 编辑商品对话框 */}
       <Dialog open={isEditDialogOpen} onOpenChange={setIsEditDialogOpen}>
-        <DialogContent className="max-w-4xl">
+        <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-4xl">
           <DialogHeader>
             <DialogTitle>编辑商品</DialogTitle>
             <DialogDescription>修改商品信息</DialogDescription>
           </DialogHeader>
           <div className="py-2">
+            {selectedProduct && <CatalogEditor key={selectedProduct.id} kind="product" id={selectedProduct.id} />}
+            {selectedProduct && <MarketPriceEditor key={`price:${selectedProduct.id}`} productId={selectedProduct.id} />}
             {renderProductForm('edit')}
           </div>
           <DialogFooter>

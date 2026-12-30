@@ -1,3 +1,6 @@
+import { forSale } from '@/lib/server/product-operations';
+import { catalogScope, rankedRows, type CatalogView } from './catalog-prices';
+import { localizeCatalog } from '@/lib/server/localize-catalog';
 import 'server-only';
 
 import { prisma } from '@/lib/prisma';
@@ -19,12 +22,26 @@ function mapCategory(category: {
   };
 }
 
-export async function getTopCategories(limit = 8): Promise<CategorySummary[]> {
+async function countPrices(
+  categories: { id: string; _count: { products: number } }[], view?: CatalogView,
+) {
+  const scope = view ? view.scope : await catalogScope();
+  if (!scope) return;
+  const counts = new Map(categories.map(c => [c.id, c._count]));
+  for (const count of counts.values()) count.products = 0;
+  const products = await rankedRows(scope, {
+    categoryId: { in: [...counts.keys()] },
+    ...forSale(scope.market?.countryCode),
+  });
+  for (const row of products) counts.get(row.categoryId)!.products++;
+}
+
+export async function getTopCategories(limit = 8, view?: CatalogView): Promise<CategorySummary[]> {
   const categories = await prisma.category.findMany({
     where: { isActive: true },
     include: {
       _count: {
-        select: { products: { where: { status: 'PUBLISHED' } } },
+        select: { products: { where: { ...forSale() } } },
       },
     },
     orderBy: [
@@ -38,15 +55,19 @@ export async function getTopCategories(limit = 8): Promise<CategorySummary[]> {
     take: limit,
   });
 
+  await countPrices(categories, view);
+  await localizeCatalog('category', categories, prisma, view?.language);
   return categories.map(mapCategory);
 }
 
-export async function getActiveCategories(): Promise<CategorySummary[]> {
+export async function getActiveCategories(view?: CatalogView): Promise<CategorySummary[]> {
   const categories = await prisma.category.findMany({
     where: { isActive: true },
-    include: { _count: { select: { products: { where: { status: 'PUBLISHED' } } } } },
+    include: { _count: { select: { products: { where: { ...forSale() } } } } },
     orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }, { id: 'asc' }],
   });
+  await countPrices(categories, view);
+  await localizeCatalog('category', categories, prisma, view?.language);
   const byId = new Map(categories.map(c => [c.id, c]));
   const counts = new Map<string, number>();
   for (const category of categories) {

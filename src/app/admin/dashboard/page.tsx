@@ -5,6 +5,7 @@
 
 'use client';
 
+import { useI18n } from '@/hooks/use-i18n';
 import { useEffect, useState } from 'react';
 import { CommercePanel } from '@/components/admin/commerce-panel';
 import type { CommerceReport } from '@/lib/server/commerce-report';
@@ -70,6 +71,7 @@ interface DashboardData {
 }
 
 export default function DashboardPage() {
+  const zh = useI18n().locale === 'zh-CN';
   const [loading, setLoading] = useState(true);
   const [data, setData] = useState<DashboardData | null>(null);
 
@@ -78,7 +80,7 @@ export default function DashboardPage() {
     const fetchData = async () => {
       try {
         setLoading(true);
-        const response = await fetch('/api/admin/analytics?period=7');
+        const response = await fetch('/api/admin/analytics?period=7', { signal: AbortSignal.timeout(15000) });
         const result = await response.json();
 
         if (result.success) {
@@ -147,7 +149,7 @@ export default function DashboardPage() {
     );
   };
 
-  if (!loading && !data) return <><div role="alert">统计加载失败，<button className="underline" onClick={() => window.location.reload()}>重新加载</button></div></>;
+  if (!loading && !data) return <><div role="alert">{zh ? '统计加载失败，' : 'Unavailable. '}<button className="underline" onClick={() => window.location.reload()}>{zh ? '重新加载' : 'Retry'}</button></div></>;
   if (loading || !data) {
     return (
       <>
@@ -162,14 +164,25 @@ export default function DashboardPage() {
         {/* 页面标题 */}
         <div className="flex items-center justify-between">
           <div>
-            <h1 className="text-3xl font-bold text-gray-900">仪表板</h1>
-            <p className="text-gray-600 mt-1">系统概览和关键指标</p>
+            <h1 className="text-3xl font-bold text-gray-900">{zh ? '仪表板' : 'Dashboard'}</h1>
+            <p className="text-gray-600 mt-1">{zh ? '系统概览和关键指标' : 'Store overview and tasks'}</p>
           </div>
           <Button asChild>
-            <Link href="/admin/analytics">查看详细分析</Link>
+            <Link href="/admin/analytics">{zh ? '查看详细分析' : 'Analytics'}</Link>
           </Button>
         </div>
 
+        <nav aria-label={zh ? '订单待办' : 'Order queues'} className="grid gap-3 sm:grid-cols-3">
+          {[
+            {status:'PENDING', label:zh?'待处理订单':'Pending orders', count:data.overview.pendingOrders},
+            {status:'ACTIVE', label:zh?'处理中订单':'Active orders', count:data.overview.processingOrders},
+            {status:'DELIVERED', label:zh?'已完成订单':'Delivered orders', count:data.overview.completedOrders},
+          ].map(({status,label,count}) => (
+            <Link key={status} href={`/admin/orders?status=${status}`} className="flex items-center justify-between rounded-xl border bg-card px-5 py-4 text-sm font-medium hover:border-emerald-600">
+              {label}<strong className="ml-auto text-2xl tabular-nums">{count}</strong><ArrowUpRight className="ml-2 size-4"/>
+            </Link>
+          ))}
+        </nav>
         <CommercePanel report={data.commerce} />
         {/* 核心指标卡片 */}
         <div className="grid gap-4 md:grid-cols-3">
@@ -203,45 +216,6 @@ export default function DashboardPage() {
             <CardContent>
               <div className="text-2xl font-bold">{data.overview.totalProducts}</div>
               <p className="text-sm text-gray-500 mt-1">库存总数</p>
-            </CardContent>
-          </Card>
-        </div>
-
-        {/* 订单状态统计 */}
-        <div className="grid gap-4 md:grid-cols-3">
-          <Card>
-            <CardHeader className="pb-2">
-              <CardTitle className="text-sm font-medium">待处理订单</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <div className="text-2xl font-bold text-yellow-600">
-                {data.overview.pendingOrders}
-              </div>
-              <p className="text-xs text-gray-500 mt-1">需要及时处理</p>
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader className="pb-2">
-              <CardTitle className="text-sm font-medium">处理中订单</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <div className="text-2xl font-bold text-blue-600">
-                {data.overview.processingOrders}
-              </div>
-              <p className="text-xs text-gray-500 mt-1">正在处理中</p>
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader className="pb-2">
-              <CardTitle className="text-sm font-medium">已完成订单</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <div className="text-2xl font-bold text-green-600">
-                {data.overview.completedOrders}
-              </div>
-              <p className="text-xs text-gray-500 mt-1">成功完成</p>
             </CardContent>
           </Card>
         </div>

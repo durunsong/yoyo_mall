@@ -1,11 +1,14 @@
+import { forSale } from '@/lib/server/product-operations';
+import { priceBooks, restricted } from './market-prices';
 import { optionImage } from './variants';
 import { createHash, randomUUID } from 'node:crypto';
-import { Prisma, type MarketConfig, type ShippingZone } from '@prisma/client';
+import { marketOptions, pricePolicy, pricedZone, eligibleCurrency, eligibleZone } from './sales-market';
+import { Prisma } from '@prisma/client';
 import { deliverable } from '@/lib/shipping-address';
 import { z } from 'zod';
 import { validateCouponAndCalculateDiscount } from '@/lib/coupon';
 import { requiresHold, StockUnavailable } from '@/lib/payments/reservations';
-import { isCheckoutAmount, SUPPORTED_CURRENCIES } from '@/lib/payments/stripe-transition';
+import { isCheckoutAmount, paymentPrecision } from '@/lib/payments/stripe-transition';
 import { calculateCheckoutTotals } from '@/lib/pricing';
 import {
   InvalidShipping,
@@ -45,39 +48,6 @@ export async function checkCart(db: Client, userId: string, lines: Lines) {
   return cart;
 }
 
-function pricePolicy(market: MarketConfig) {
-  const { taxRate, dutyRate, dutyThreshold, insuranceRate, quoteTtlSeconds } =
-    market;
-  if (
-    !taxRate ||
-    !dutyRate ||
-    !insuranceRate ||
-    !quoteTtlSeconds ||
-    quoteTtlSeconds < 1 ||
-    (dutyRate.gt(0) && !dutyThreshold) ||
-    [
-      taxRate,
-      dutyRate,
-      dutyThreshold,
-      insuranceRate,
-      market.minOrderAmount,
-    ].some(n => n?.lt(0))
-  ) {
-    return null;
-  }
-  return { taxRate, dutyRate, dutyThreshold, insuranceRate, quoteTtlSeconds };
-}
-
-function pricedZone(zone: ShippingZone): zone is ShippingZone & { baseFee: Prisma.Decimal } {
-  return !!zone.baseFee && ![
-    zone.baseFee,
-    zone.perKgFee,
-    zone.fuelSurcharge,
-    zone.freeShippingThreshold,
-    zone.maxWeight,
-  ].some(n => n?.lt(0));
-}
-
 // Filter before advertising a destination. The basket must still check currency,
 // category, weight and the actual selected zone again inside the order transaction.
 export async function checkoutDestinations(db: Client) {
@@ -87,8 +57,7 @@ export async function checkoutDestinations(db: Client) {
     orderBy: { countryName: 'asc' },
   });
   return markets.filter(market =>
-    Object.hasOwn(SUPPORTED_CURRENCIES, market.currency.toUpperCase()) &&
-    pricePolicy(market) && market.shippingZones.some(pricedZone),
+    eligibleCurrency(market, marketOptions(market).preferred),
   ).map(({ countryCode, countryName, requiresPostalCode }) => ({
     countryCode, countryName, requiresPostalCode,
   }));
@@ -99,13 +68,16 @@ export async function priceBasket(
   market: Awaited<ReturnType<typeof resolveMarket>>,
   items: Lines,
   code?: string,
+  requested?: string,
+  postalCode?: string,
 ) {
-  const currency = market.currency.toUpperCase();
+  const currency = requested ?? marketOptions(market).preferred;
+  if (!eligibleCurrency(market, currency)) throw new PricingError('INVALID_CURRENCY');
   const policy = pricePolicy(market);
   if (!policy) throw new InvalidShipping('country');
   const { taxRate, dutyRate, dutyThreshold, insuranceRate, quoteTtlSeconds } = policy;
   const products = await db.product.findMany({
-    where: { id: { in: items.map(i => i.productId) }, status: 'PUBLISHED' },
+    where: { id: { in: items.map(i => i.productId) }, ...forSale(market.countryCode) },
     include: {
       inventory: true,
       category: { select: { slug: true, name: true } },
@@ -117,18 +89,16 @@ export async function priceBasket(
       },
     },
   });
+  const { books } = await priceBooks(db, market, currency, products);
   let value = new Prisma.Decimal(0);
   let weight = new Prisma.Decimal(0);
   let missingWeight = false;
+  let zeroWeight=false;
   const lines = items.map(item => {
     const product = products.find(p => p.id === item.productId);
     if (!product) throw new StockUnavailable('PRODUCT_NOT_AVAILABLE');
-    if (
-      [product.categoryId, product.category.slug, product.category.name].some(
-        v => market.restrictedCategories.includes(v),
-      )
-    )
-      throw new InvalidShipping('country');
+    if (restricted(market, product))
+      throw new InvalidShipping('country','RESTRICTED');
     if (!item.variantId && product._count.variants) throw new PricingError('VARIANT_REQUIRED');
     const variant = product.variants.find(v => v.id === item.variantId);
     if (item.variantId && !variant) throw new PricingError('VARIANT_NOT_FOUND');
@@ -138,15 +108,15 @@ export async function priceBasket(
       (!stock || stock.quantity - stock.reservedQuantity < item.quantity)
     )
       throw new StockUnavailable('INSUFFICIENT_STOCK');
-    const price = variant?.price ?? product.price;
-    if (
-      product.currency.toUpperCase() !== currency ||
-      !isCheckoutAmount(price.toNumber(), currency)
-    )
-      throw new PricingError('INVALID_CURRENCY');
+    const unit = variant ? `variant:${variant.id}` : `product:${product.id}`;
+    const quote = books.get(product.id)?.[unit];
+    if (!quote?.sellable)
+      throw new PricingError(quote?.reason === 'NOT_FOR_SALE' ? 'NOT_FOR_SALE' : 'INVALID_CURRENCY');
+    const price = new Prisma.Decimal(quote.amount);
     const totalPrice = price.mul(item.quantity);
     value = value.add(totalPrice);
     const unitWeight = variant?.weight ?? product.weight;
+    if(unitWeight?.isZero()) zeroWeight=true;
     if (!unitWeight || unitWeight.lt(0)) missingWeight = true;
     else weight = weight.add(unitWeight.mul(item.quantity));
     return {
@@ -158,6 +128,16 @@ export async function priceBasket(
         name: product.name,
         sku: variant?.sku ?? product.sku,
         price: price.toNumber(),
+        pricing: {
+          marketId: market.id,
+          salesRevision: market.salesRevision,
+          unit,
+          baseCurrency: product.currency.toUpperCase(),
+          baseAmount: (variant ?? product).price.toFixed(),
+          source: quote.source,
+          revision: quote.revision,
+          versionId: quote.versionId,
+        },
         currency,
         image: optionImage(product.images, variant?.imageId) ?? null,
         weight: unitWeight?.toNumber() ?? null,
@@ -177,12 +157,11 @@ export async function priceBasket(
   });
   if (market.minOrderAmount && value.lt(market.minOrderAmount))
     throw new PricingError('ORDER_BELOW_MINIMUM');
-  const zone = selectShippingZone(market, weight.toNumber());
-  if (
-    !pricedZone(zone) ||
-    (missingWeight && (zone.maxWeight || zone.perKgFee?.gt(0)))
-  )
-    throw new InvalidShipping('country');
+  const zone = selectShippingZone({
+    shippingZones: market.shippingZones.filter(zone => eligibleZone(market, zone, currency)),
+  }, weight, missingWeight,zeroWeight,new Set(products.map(p=>p.categoryId)),postalCode);
+  if (!pricedZone(zone)) throw new InvalidShipping('country','NO_LANE');
+  if(zone.feeCurrency && market.requiresPostalCode && !postalCode?.trim()) throw new InvalidShipping('postalCode','POSTAL_REQUIRED');
   const component = (amount: Prisma.Decimal) =>
     currency === 'JPY'
       ? amount.toNumber()
@@ -198,7 +177,9 @@ export async function priceBasket(
   const subtotal = value.toNumber();
   const coupon = code
     ? await validateCouponAndCalculateDiscount(
-        { code, currency, subtotal, shippingAmount: shipping },
+        { code, currency, market, subtotal, shippingAmount: shipping,
+          lines: lines.map(({ productId, totalPrice }) => ({ productId, lineTotal: totalPrice })),
+          originalCurrency: products.every(product => product.currency.toUpperCase() === currency) },
         db,
       )
     : null;
@@ -218,9 +199,33 @@ export async function priceBasket(
   const totals = calculateCheckoutTotals(amounts);
   if (!isCheckoutAmount(totals.total, currency))
     throw new PricingError('INVALID_AMOUNT');
+  const lane = { id:zone.id,code:zone.code,name:zone.name,revision:zone.laneRevision,currency,
+    base:zone.baseFee.toNumber(),byWeight:component(weight.mul(zone.perKgFee??0)),fuel:zone.fuelSurcharge?.toNumber()??0,
+    waived:!!zone.freeShippingThreshold?.gt(0) && value.gte(zone.freeShippingThreshold),
+    weight:missingWeight?null:weight.toFixed(),perKg:zone.perKgFee?.toFixed()??null,threshold:zone.freeShippingThreshold?.toFixed()??null,
+    deliveryMinDays:zone.deliveryMinDays,deliveryMaxDays:zone.deliveryMaxDays,carrierCodes:zone.carrierCodes };
+  const reviewed = { ...totals, currency, delivery: zone.name, lane, policy: {
+    country: market.countryCode, currency, precision: paymentPrecision(currency),
+    rounding: currency === 'JPY' ? 'EXACT' : 'HALF_UP', basis: 'SUBTOTAL',
+    revision: market.policyRevision, source: market.policyApproval ?? 'LEGACY_MARKET',
+    taxRate: taxRate.toFixed(), dutyRate: dutyRate.toFixed(), insuranceRate: insuranceRate.toFixed(),
+    threshold: dutyThreshold?.toFixed() ?? null, thresholdCurrency: market.currency, quoteTtlSeconds,
+  } };
   return {
-    lines,
-    totals: { ...totals, currency, delivery: zone.name },
+    lines: lines.map(line => ({
+      ...line,
+      productSnapshot: {
+        ...line.productSnapshot,
+        pricing: {
+          ...line.productSnapshot.pricing,
+          zoneId: zone.id,
+          couponId: coupon?.coupon.id ?? null,
+          // Order-wide totals, not additional charges per unit.
+          totals: reviewed,
+        },
+      },
+    })),
+    totals: reviewed,
     zone,
     coupon: coupon?.coupon,
     quoteTtlSeconds,
@@ -246,8 +251,10 @@ export async function reviewQuote(
   const fingerprint = createHash('sha256')
     .update(
       JSON.stringify([
-        1,
+        2,
         userId,
+        // Bind the source and immutable rate version even for identical rounded amounts.
+        lines.map(line => line.productSnapshot.pricing),
         { ...selection, items: prices },
         totals,
         market.id,

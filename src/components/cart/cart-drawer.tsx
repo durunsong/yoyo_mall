@@ -1,5 +1,6 @@
 'use client';
 
+import { ShoppingPreferenceButton } from '@/components/layout/shopping-preference-button';
 import { useAuthModal } from '@/hooks/use-auth-modal';
 import Image from 'next/image';
 import Link from 'next/link';
@@ -46,6 +47,7 @@ export function CartDrawer() {
               <span className="text-sm font-normal text-muted-foreground">{t('itemsCount', { count: itemCount })}</span>
             )}
           </SheetTitle>
+          <ShoppingPreferenceButton />
           <SheetDescription className="sr-only">{t('drawerDescription')}</SheetDescription>
         </SheetHeader>
 
@@ -121,7 +123,7 @@ export function CartDrawer() {
                           </Button>
                         </div>
                         <span className="text-sm font-semibold tabular-nums">
-                          {item.currency ? formatCurrency(item.price * item.quantity, item.currency) : '—'}
+                          {item.currency ? formatCurrency(item.price * item.quantity, item.currency) : t('guest.unavailable')}
                         </span>
                       </div>
                     </div>

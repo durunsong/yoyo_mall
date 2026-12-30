@@ -26,6 +26,8 @@ export async function GET() {
 const schema = z.object({
   country: z.string().trim().min(1).toUpperCase(),
   items: quoteLines,
+  postalCode:z.string().trim().max(32).optional(),
+  currency: z.string().trim().toUpperCase().regex(/^[A-Z]{3}$/).optional(),
   couponCode: z.string().optional(),
 });
 export async function POST(request: Request) {
@@ -35,7 +37,7 @@ export async function POST(request: Request) {
   const { country, items, couponCode } = input.data;
   try {
     const market = await resolveMarket(prisma, country);
-    const { totals } = await priceBasket(prisma, market, items, couponCode);
+    const { totals } = await priceBasket(prisma, market, items, couponCode, input.data.currency,input.data.postalCode);
     return NextResponse.json({ estimate: totals });
   } catch (error) {
     if (missingCheckoutSchema(error)) return checkoutPaused();
@@ -46,7 +48,7 @@ export async function POST(request: Request) {
       error instanceof CouponError
     ) {
       return NextResponse.json(
-        { error: error instanceof CouponError ? error.code : 'ESTIMATE_UNAVAILABLE' },
+        { error: error instanceof CouponError ? error.code : 'ESTIMATE_UNAVAILABLE',reason:error instanceof InvalidShipping ? error.reason : error instanceof PricingError ? error.message : undefined },
         { status: 400 },
       );
     }

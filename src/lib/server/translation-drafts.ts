@@ -1,0 +1,213 @@
+import { z } from 'zod';
+import type { Prisma, TranslationTask } from '@prisma/client';
+import { prisma } from '@/lib/prisma';
+import { allowedDraft, protect } from '../i18n/draft-protection';
+import type { Locale } from '../i18n/locale';
+import { inventory } from './translation-inventory';
+import { audit } from './admin-audit';
+
+// No provider has been authorized. This is a loopback-only transport for the isolated catalog tests.
+export function draftingEnabled() {
+  if (process.env.YOYO_CATALOG_TEST !== '1') return false;
+  const url = new URL(process.env.DATABASE_URL!);
+  return url.hostname === '127.0.0.1' && url.pathname === '/yoyo_catalog_test';
+}
+async function translate(text: string, locale: string) {
+  if (!draftingEnabled()) throw Error('DISABLED');
+  const response = await fetch('http://127.0.0.1:35084/', {
+    method: 'POST',
+    redirect: 'error',
+    signal: AbortSignal.timeout(1500),
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ locale, text }),
+  });
+  if (!response.ok)
+    throw Error(response.status === 429 ? 'RATE_LIMIT' : 'UNAVAILABLE');
+  const value = z
+    .object({ text: z.string().max(50000) })
+    .strict()
+    .safeParse(await response.json().catch(() => null));
+  if (!value.success) throw Error('FORMAT');
+  return value.data.text;
+}
+const serial = { isolationLevel: 'Serializable' as const };
+function conflict(): never {
+  throw Object.assign(Error('STALE'), { status: 409 });
+}
+export async function startDrafts(
+  operator: string,
+  batch: string,
+  locale: Locale,
+  fields: { key: string; revision: string }[],
+) {
+  if (new Set(fields.map(f => f.key)).size !== fields.length) conflict();
+  await prisma.$transaction(async db => {
+    const existing = await db.translationTask.findMany({ where: { batch } });
+    if (existing.length) {
+      if (
+        existing.length !== fields.length ||
+        !existing.every(
+          t =>
+            t.operator === operator &&
+            t.locale === locale &&
+            fields.some(f => f.key === t.key && f.revision === t.revision),
+        )
+      )
+        conflict();
+      return;
+    }
+    const { rows } = await inventory(db, locale);
+    const data = fields.map(({ key, revision }) => {
+      const row = rows.find(r => r.key === key);
+      if (!row || row.revision !== revision || !allowedDraft(row)) conflict();
+      const { field, resource, sourceVersion } = row;
+      return {
+        batch,
+        key,
+        operator,
+        locale,
+        resource,
+        field,
+        sourceVersion,
+        revision,
+      };
+    });
+    await db.translationTask.createMany({ data });
+    await audit(
+      db,
+      operator,
+      `translation.${locale}.start`,
+      batch,
+      data.length,
+    );
+  }, serial);
+}
+async function current(db: Prisma.TransactionClient, task: TranslationTask) {
+  const row = (await inventory(db, task.locale as Locale)).rows.find(
+    r => r.key === task.key,
+  );
+  return row &&
+    row.revision === task.revision &&
+    row.sourceVersion === task.sourceVersion &&
+    allowedDraft(row)
+    ? row
+    : null;
+}
+async function generate(task: TranslationTask) {
+  try {
+    const row = await prisma.$transaction(db => current(db, task), {
+      isolationLevel: 'RepeatableRead',
+    });
+    if (!row) return { error: 'STALE' };
+    const product = row.resource.startsWith('product:')
+      ? await prisma.product.findUnique({
+          where: { id: row.resource.slice(8) },
+          select: {
+            brand: true,
+            sku: true,
+            variants: { select: { sku: true } },
+          },
+        })
+      : null;
+    const mask = protect(
+      row.original,
+      product
+        ? [
+            product.sku,
+            product.brand ?? '',
+            ...product.variants.map(v => v.sku),
+          ]
+        : [],
+    );
+    const draft = mask.restore(await translate(mask.text, row.locale));
+    if (
+      draft.length >
+      (row.field === 'description' || row.field === 'body'
+        ? 50000
+        : row.catalog
+          ? 500
+          : 1000)
+    )
+      return { error: 'FORMAT' };
+    return { draft };
+  } catch (e) {
+    if (e instanceof Error && e.name === 'TimeoutError')
+      return { error: 'TIMEOUT' };
+    return {
+      error:
+        e instanceof Error && ['RATE_LIMIT', 'FORMAT'].includes(e.message)
+          ? e.message
+          : 'UNAVAILABLE',
+    };
+  }
+}
+export async function runDraft(
+  operator: string,
+  batch: string,
+  key: string,
+  attempts: number,
+) {
+  const where = { batch_key: { batch, key } };
+  const task = await prisma.$transaction(async db => {
+    const t = await db.translationTask.findUnique({ where });
+    if (!t || t.operator !== operator) conflict();
+    if (
+      t.attempts !== attempts ||
+      t.state === 'done' ||
+      t.error === 'STALE' ||
+      (t.state === 'running' && Date.now() - t.updatedAt.getTime() < 30000)
+    )
+      return null;
+    await audit(
+      db,
+      operator,
+      'translation.generate',
+      key,
+      attempts + 1,
+      'PENDING',
+    );
+    return db.translationTask.update({
+      where,
+      data: { attempts: { increment: 1 }, state: 'running', error: null },
+    });
+  }, serial);
+  if (!task) return;
+  // No database locks held across a provider request. A recovered lease supersedes a late response.
+  const result = await generate(task);
+  await prisma.$transaction(async db => {
+    const active = await db.translationTask.findUnique({ where });
+    if (active?.attempts !== task.attempts || active.state !== 'running')
+      return;
+    const row = await current(db, task);
+    const error = row ? result.error : 'STALE';
+    if (row && result.draft) {
+      const { resource, field, locale, sourceVersion, liveVersion } = row;
+      const id = { resource, field, locale };
+      const data = {
+        sourceVersion,
+        liveVersion,
+        operator,
+        draft: result.draft,
+        state: 'pending',
+      };
+      await db.translationWork.upsert({
+        where: { resource_field_locale: id },
+        create: { ...id, ...data },
+        update: { ...data, revision: { increment: 1 } },
+      });
+    }
+    await db.translationTask.update({
+      where,
+      data: { state: error ? 'failed' : 'done', error: error ?? null },
+    });
+    await audit(
+      db,
+      operator,
+      'translation.result',
+      key,
+      task.attempts,
+      error ? 'FAILED' : 'SUCCEEDED',
+      error,
+    );
+  }, serial);
+}

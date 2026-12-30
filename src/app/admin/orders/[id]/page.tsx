@@ -4,6 +4,7 @@
  */
 
 'use client';
+import { OrderReturns, type ReturnView } from '@/components/order-returns';
 
 import { Fulfillment, type ShipmentView } from './fulfillment';
 import { RefundForm } from './refund-form';
@@ -56,6 +57,7 @@ type OrderStatus =
 
 // 订单接口
 interface Order {
+  returns?: ReturnView[];
   shipments: ShipmentView[];
   actions: { id:string; operator:string; result:string; reason:string; createdAt:string }[];
   currency: string;
@@ -78,7 +80,7 @@ interface Order {
     quantity: number;
     unitPrice: number;
     totalPrice: number;
-    productSnapshot?: { sku?: string; image?: string; variant?: { name: string; sku: string } };
+    productSnapshot?: { name?: string; sku?: string; image?: string; variant?: { name: string; sku: string } };
     product: {
       id: string;
       name: string;
@@ -287,6 +289,7 @@ export default function OrderDetailPage({
           </div>
         </div>
 
+        <OrderReturns admin order={order} refresh={fetchOrderDetail}/>
         <Fulfillment order={order} refresh={fetchOrderDetail} />
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
           {/* 左侧主要内容 */}
@@ -321,7 +324,7 @@ export default function OrderDetailPage({
                               {item.productSnapshot?.image || item.product.images?.[0]?.url ? (
                                 <Image
                                   src={item.productSnapshot?.image || item.product.images?.[0]?.url || ''}
-                                  alt={item.product.name}
+                                  alt={item.productSnapshot?.name || item.product.name}
                                   fill
                                   className="object-cover"
                                 />
@@ -333,7 +336,7 @@ export default function OrderDetailPage({
                             </div>
                             <div>
                               <div className="font-medium">
-                                {item.product.name}
+                                {item.productSnapshot?.name || item.product.name}
                               </div>
                               <span>{item.productSnapshot?.variant?.name} {item.productSnapshot?.variant?.sku ?? item.productSnapshot?.sku}</span>
                             </div>
@@ -502,7 +505,7 @@ export default function OrderDetailPage({
                     </div>
                   )}
                   {['COMPLETED','REFUNDED'].includes(order.payment.status) && order.payment.refund && (
-                    <RefundForm key={order.id} orderId={order.id} summary={order.payment.refund} refresh={fetchOrderDetail} />
+                    <RefundForm claims={order.returns} key={order.id} orderId={order.id} summary={order.payment.refund} refresh={fetchOrderDetail} />
                   )}
                   <div>
                     <div className="text-sm text-gray-600">支付时间</div>

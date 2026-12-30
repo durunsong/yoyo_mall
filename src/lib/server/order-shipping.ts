@@ -6,7 +6,10 @@ import {
 } from '@/lib/shipping-address';
 
 export class InvalidShipping extends Error {
-  constructor(public readonly field: string) {
+  constructor(
+    public readonly field: string,
+    public readonly reason?: string,
+  ) {
     super('INVALID_SHIPPING');
   }
 }
@@ -60,18 +63,36 @@ export async function resolveMarket(db: Client, country: string) {
       },
     },
   });
-  if (!market) throw new InvalidShipping('country');
+  if (!market) throw new InvalidShipping('country', 'NO_LANE');
   return market;
 }
 
 export function selectShippingZone(
   market: { shippingZones: ShippingZone[] },
-  weight: number,
+  weight: Prisma.Decimal,
+  missingWeight: boolean,
+  zeroWeight: boolean,
+  categories: Set<string>,
+  postalCode?: string,
 ) {
-  const zone = market.shippingZones.find(
-    row => row.maxWeight === null || Number(row.maxWeight) >= weight,
+  const allowed = market.shippingZones.filter(
+    row => !row.restrictedCategories?.some(id => categories.has(id)),
   );
-  if (!zone) throw new InvalidShipping('country');
+  if (!allowed.length)
+    throw new InvalidShipping(
+      'country',
+      market.shippingZones.length ? 'RESTRICTED' : 'NO_LANE',
+    );
+  const weighed = allowed.filter(
+    row =>
+      (!missingWeight && !(zeroWeight && row.feeCurrency)) ||
+      (!row.maxWeight && !row.perKgFee?.gt(0)),
+  );
+  if (!weighed.length) throw new InvalidShipping('country', 'WEIGHT_REQUIRED');
+  const zone = weighed.find(row => !row.maxWeight || row.maxWeight.gte(weight));
+  if (!zone) throw new InvalidShipping('country', 'OVERWEIGHT');
+  if (zone.postalRequired && !postalCode?.trim())
+    throw new InvalidShipping('postalCode', 'POSTAL_REQUIRED');
   return zone;
 }
 

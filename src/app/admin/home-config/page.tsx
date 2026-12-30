@@ -1,5 +1,11 @@
 'use client';
 
+import { ReleasePanel } from './release-panel';
+import { featureConfig, featureType } from '@/lib/home-feature';
+import { HomePageClient, type HomePageClientProps } from '@/components/home/home-page-client';
+import { CampaignFields } from '@/components/admin/campaign-editor';
+import { fields, type Translations } from '@/lib/i18n/campaign';
+import type { Locale } from '@/lib/i18n/locale';
 import { useEffect, useState } from 'react';
 import { useSession } from 'next-auth/react';
 import { useRouter } from 'next/navigation';
@@ -47,11 +53,8 @@ import { toast } from 'sonner';
 import {
   HomePageModule,
   ProductSectionConfig,
-  PromoBannerConfig,
   CategoryNavOptions,
   BannerOptions,
-  BrandShowcaseConfig,
-  ContentCardConfig,
 } from '@/types/home-config';
 
 // 可拖拽的模块项组件
@@ -102,6 +105,7 @@ function SortableModuleItem({
       <button
         {...attributes}
         {...listeners}
+        aria-label={`移动${moduleInfo.name}`}
         className="cursor-grab text-gray-400 hover:text-gray-600 active:cursor-grabbing"
       >
         <GripVertical className="h-5 w-5" />
@@ -117,16 +121,15 @@ function SortableModuleItem({
               · {(module.config as ProductSectionConfig).title || '精选商品'}
             </span>
           )}
-          {module.type === 'promo-banner' && (
-            <span className="text-sm text-gray-500">
-              · {(module.config as PromoBannerConfig).title}
+          {featureType.safeParse(module.type).success && (
+            <span className="text-sm text-muted-foreground">
+              · {module.config && typeof module.config === 'object' && 'confirmed' in module.config && module.config.confirmed && typeof module.config.title === 'string' ? module.config.title : '待确认，不展示'}
             </span>
           )}
         </div>
         <div className="text-xs text-gray-400">
           {module.type === 'product-section' &&
-            `${(module.config as ProductSectionConfig).limit} 个商品 · ${(module.config as ProductSectionConfig).layout} 布局`}
-          {module.type === 'promo-banner' && `${(module.config as PromoBannerConfig).type} 类型`}
+            `${(module.config as ProductSectionConfig).limit} 个商品 · ${(module.config as ProductSectionConfig).layout || 'grid'} 布局`}
         </div>
       </div>
 
@@ -148,23 +151,33 @@ type EditorFields = Partial<Omit<ProductSectionConfig, 'type'> & CategoryNavOpti
   description?: string;
   imageUrl?: string;
   linkUrl?: string;
-  bgColor?: string;
-  textColor?: string;
+  confirmed?: boolean;
 };
 
 // 模块编辑对话框
 function ModuleEditDialog({
   module,
   onClose,
-  onSave,
+  onSave: submit,
+  fallback,
 }: {
+  fallback: Locale;
   module: HomePageModule;
   onClose: () => void;
-  onSave: (config: HomePageModule['config']) => void;
+  onSave: (config: HomePageModule['config'], translations: Translations) => void;
 }) {
+  const [translations, setTranslations] = useState(module.translations ?? {});
+  const onSave = (data: HomePageModule['config']) => submit(data, translations);
   const [config, setConfig] = useState<EditorFields>(() => {
     if (module.type === 'banner') return { autoplay: false, interval: 5, ...(!Array.isArray(module.config) && module.config) };
     if (module.type === 'category-nav') return { limit: 8, ...(!Array.isArray(module.config) && module.config) };
+    if (featureType.safeParse(module.type).success) {
+      const source = module.config && typeof module.config === 'object' && !Array.isArray(module.config) ? module.config : {};
+      return { ...source, title: 'title' in source ? source.title : '',
+        imageUrl: 'imageUrl' in source ? source.imageUrl : 'image' in source ? source.image : '',
+        linkUrl: 'linkUrl' in source ? source.linkUrl : 'link' in source ? source.link : '',
+      };
+    }
     if (Array.isArray(module.config)) return {};
     return module.type === 'product-section' ? { limit: 10, ...module.config } : module.config;
   });
@@ -183,16 +196,21 @@ function ModuleEditDialog({
         toast.error('轮播间隔应为 3 至 10 秒');
         return;
       }
-      onSave({ autoplay, interval });
+      onSave({ ...config, autoplay, interval });
     } else if (module.type === 'category-nav') {
       const { title = '', displayType = 'grid', limit, showIcon = true } = config;
       if (!limit || !Number.isInteger(limit) || limit < 4 || limit > 20) {
         toast.error('分类数量应为 4 至 20 的整数');
         return;
       }
-      onSave({ title, displayType, limit, showIcon });
+      onSave({ ...config, title, displayType, limit, showIcon });
     } else {
-      onSave(module.type === 'promo-banner' ? { ...module.config, ...config } as PromoBannerConfig : module.config);
+      const parsed = featureConfig.safeParse(config);
+      if (!parsed.success || (config.imageUrl && !parsed.data.imageUrl)) {
+        toast.error('请填写标题、有效的商品或分类地址，并确认前台展示');
+        return;
+      }
+      onSave({ ...config, ...parsed.data });
     }
     onClose();
   };
@@ -338,76 +356,20 @@ function ModuleEditDialog({
         );
 
       case 'promo-banner':
+      case 'brand-showcase':
+      case 'content-cards':
         return (
           <div className="space-y-4">
-            <div>
-              <Label htmlFor="title">横幅标题</Label>
-              <Input
-                id="title"
-                value={config.title || ''}
-                onChange={(e) => setConfig({ ...config, title: e.target.value })}
-                placeholder="促销活动标题"
-              />
-            </div>
-            <div>
-              <Label htmlFor="description">描述文字</Label>
-              <Textarea
-                id="description"
-                value={config.description || ''}
-                onChange={(e) => setConfig({ ...config, description: e.target.value })}
-                placeholder="活动描述"
-                rows={3}
-              />
-            </div>
-            <div>
-              <Label htmlFor="imageUrl">图片地址</Label>
-              <Input
-                id="imageUrl"
-                value={config.imageUrl || ''}
-                onChange={(e) => setConfig({ ...config, imageUrl: e.target.value })}
-                placeholder="https://"
-              />
-            </div>
-            <div>
-              <Label htmlFor="linkUrl">跳转链接</Label>
-              <Input
-                id="linkUrl"
-                value={config.linkUrl || ''}
-                onChange={(e) => setConfig({ ...config, linkUrl: e.target.value })}
-                placeholder="/products 或 https://"
-              />
-            </div>
-            <div>
-              <Label htmlFor="type">横幅类型</Label>
-              <Select value={config.type || 'full'} onValueChange={(v) => setConfig({ ...config, type: v })}>
-                <SelectTrigger>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="full">全宽横幅</SelectItem>
-                  <SelectItem value="half">半宽横幅</SelectItem>
-                  <SelectItem value="card">卡片样式</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-            <div>
-              <Label htmlFor="bgColor">背景颜色</Label>
-              <Input
-                id="bgColor"
-                value={config.bgColor || '#ffffff'}
-                onChange={(e) => setConfig({ ...config, bgColor: e.target.value })}
-                type="color"
-              />
-            </div>
-            <div>
-              <Label htmlFor="textColor">文字颜色</Label>
-              <Input
-                id="textColor"
-                value={config.textColor || '#000000'}
-                onChange={(e) => setConfig({ ...config, textColor: e.target.value })}
-                type="color"
-              />
-            </div>
+            <Label htmlFor="title">展示标题（原文）</Label>
+            <Input id="title" value={config.title ?? ''} onChange={e => setConfig({ ...config, title: e.target.value })} />
+            <Label htmlFor="description">描述文字</Label>
+            <Textarea id="description" value={config.description ?? ''} onChange={e => setConfig({ ...config, description: e.target.value })} />
+            <Label htmlFor="imageUrl">图片地址（选填）</Label>
+            <Input id="imageUrl" value={config.imageUrl ?? ''} onChange={e => setConfig({ ...config, imageUrl: e.target.value })} />
+            <Label htmlFor="linkUrl">跳转链接</Label>
+            <Input id="linkUrl" value={config.linkUrl ?? ''} onChange={e => setConfig({ ...config, linkUrl: e.target.value })} />
+            <p className="text-xs text-muted-foreground">支持 /products、/products/商品ID 或 /products?category=分类ID。不可售的目标会自动隐藏。</p>
+            <Label><input type="checkbox" checked={config.confirmed === true} onChange={e => setConfig({ ...config, confirmed: e.target.checked })} />确认前台展示</Label>
           </div>
         );
 
@@ -517,6 +479,10 @@ function ModuleEditDialog({
           <DialogDescription>配置 {module.type} 模块的显示内容和样式</DialogDescription>
         </DialogHeader>
         <div className="py-4">{renderConfigForm()}</div>
+        {module.type !== 'banner' && Object.hasOwn(fields, module.type) && (
+          <CampaignFields keys={fields[module.type]} original={config} translations={translations}
+            onChange={setTranslations} fallback={fallback} />
+        )}
         <DialogFooter>
           <Button variant="outline" onClick={onClose}>
             取消
@@ -534,8 +500,29 @@ export default function HomeConfigPage() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [modules, setModules] = useState<HomePageModule[]>([]);
+  const [fallback, setFallback] = useState<Locale>('en-US');
+  const [version, setVersion] = useState('');
+  const [failed, setFailed] = useState(false);
   const [configId, setConfigId] = useState<string>('');
   const [editingModule, setEditingModule] = useState<HomePageModule | null>(null);
+
+  const [scheduled, setScheduled] = useState(false);
+  const [preview, setPreview] = useState<HomePageClientProps>();
+  const [previewing, setPreviewing] = useState(false);
+  const showPreview = async () => {
+    setPreviewing(true);
+    try {
+      const response = await fetch('/api/admin/home-config/preview', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ modules }),
+      });
+      if (!response.ok) throw new Error();
+      setPreview((await response.json()).data);
+    } catch {
+      toast.error('预览失败，请检查配置后重试');
+    } finally {
+      setPreviewing(false);
+    }
+  };
 
   // 拖拽传感器
   const sensors = useSensors(
@@ -556,11 +543,14 @@ export default function HomeConfigPage() {
         const result = await response.json();
         if (signal.aborted) return;
         if (!response.ok || !result.success) throw new Error('加载配置失败');
+        setFallback(result.fallback);
+        setVersion(result.data.updatedAt);
         setConfigId(result.data?.id || '');
-        setModules(result.data?.modules || []);
+        setModules((result.data?.modules || []).sort((a: HomePageModule, b: HomePageModule) => a.order - b.order));
       } catch (error) {
         if (signal.aborted) return;
         console.error('加载配置失败:', error);
+        setFailed(true);
         toast.error('加载配置失败');
       } finally {
         if (!signal.aborted) setLoading(false);
@@ -600,8 +590,8 @@ export default function HomeConfigPage() {
       config: getDefaultConfig(type),
     };
 
-    setModules([...modules, newModule]);
-    toast.success('模块已添加，请配置相关信息');
+    if (!featureType.safeParse(type).success) setModules([...modules, newModule]);
+    if (!featureType.safeParse(type).success) toast.success('模块已添加，请配置相关信息');
     
     // 自动打开编辑对话框
     setEditingModule(newModule);
@@ -625,42 +615,10 @@ export default function HomeConfigPage() {
           order: 1,
           enabled: true,
         } as ProductSectionConfig;
-      case 'promo-banner':
-        return {
-          id: `config-${crypto.randomUUID()}`,
-          title: '限时促销',
-          description: '全场低至5折，限时抢购',
-          type: 'full',
-          bgColor: '#ff6b6b',
-          textColor: '#ffffff',
-          order: 1,
-          enabled: true,
-        } as PromoBannerConfig;
       case 'banner':
         return { autoplay: false, interval: 5 };
       case 'category-nav':
         return { title: '', displayType: 'grid', showIcon: true, limit: 8 };
-      case 'brand-showcase':
-        return {
-          id: `brand-${crypto.randomUUID()}`,
-          title: '合作品牌',
-          brandIds: [],
-          layout: 'grid',
-          showLogo: true,
-          order: 1,
-          enabled: true,
-        } as BrandShowcaseConfig;
-      case 'content-cards':
-        return [
-          {
-            id: `card-${crypto.randomUUID()}`,
-            title: '服务保障',
-            description: '支持自定义内容、图标、链接等信息',
-            type: 'info',
-            order: 1,
-            enabled: true,
-          },
-        ] as ContentCardConfig[];
       default:
         return [];
     }
@@ -684,17 +642,17 @@ export default function HomeConfigPage() {
   };
 
   // 保存模块配置
-  const saveModuleConfig = (config: HomePageModule['config']) => {
+  const saveModuleConfig = (config: HomePageModule['config'], translations: Translations) => {
     if (!editingModule) return;
 
     setModules(
-      modules.map((m) =>
+      (modules.some(m => m.id === editingModule.id) ? modules : [...modules, editingModule]).map((m) =>
         m.id === editingModule.id
-          ? { ...m, config }
+          ? { ...m, config, translations }
           : m
       )
     );
-    toast.success('模块配置已更新');
+    toast.success('模块已更新，请保存首页配置后发布');
   };
 
   // 保存整体配置
@@ -703,7 +661,7 @@ export default function HomeConfigPage() {
       setSaving(true);
 
       const method = configId ? 'PUT' : 'POST';
-      const body = configId ? { id: configId, modules } : { modules };
+      const body = configId ? { id: configId, modules, updatedAt: version } : { modules };
 
       const response = await fetch('/api/admin/home-config', {
         method,
@@ -717,6 +675,8 @@ export default function HomeConfigPage() {
         toast.success('保存成功！首页配置已更新');
         if (result.data?.id) {
           setConfigId(result.data.id);
+          setVersion(result.data.updatedAt);
+          setModules(result.data.modules);
         }
       } else {
         toast.error(result.error || '保存失败');
@@ -729,6 +689,11 @@ export default function HomeConfigPage() {
     }
   };
 
+  if (failed) return <Button onClick={() => window.location.reload()}>重新加载首页配置</Button>;
+  if (!loading && modules.some(module => !module.id?.trim())) return <div className="space-y-4">
+    <p>旧版模块需要先保存唯一标识，才能调整顺序和编辑翻译。此操作保留现有文案、图片和商品。</p>
+    <Button disabled={saving} onClick={saveConfig}>为旧模块补充标识</Button>
+  </div>;
   if (loading) {
     return (
       <>
@@ -747,11 +712,11 @@ export default function HomeConfigPage() {
             <p className="mt-1 text-gray-500">拖拽调整模块顺序，自由配置首页布局 · 当前共 {modules.length} 个模块</p>
           </div>
           <div className="flex gap-2">
-            <Button variant="outline" onClick={() => window.open('/', '_blank')}>
+            <Button variant="outline" disabled={previewing} onClick={showPreview}>
               <Eye className="mr-2 h-4 w-4" />
               预览首页
             </Button>
-            <Button onClick={saveConfig} disabled={saving}>
+            <Button onClick={saveConfig} disabled={saving || scheduled}>
               {saving ? (
                 <>
                   <Loader2 className="mr-2 h-4 w-4 animate-spin" />
@@ -767,6 +732,7 @@ export default function HomeConfigPage() {
           </div>
         </div>
 
+        <ReleasePanel modules={modules} load={setModules} scheduled={scheduled} start={() => setScheduled(true)} />
         {/* 提示信息 */}
         {modules.length === 0 && (
           <div className="rounded-lg border border-blue-200 bg-blue-50 p-6 text-center">
@@ -914,18 +880,28 @@ export default function HomeConfigPage() {
               </CardHeader>
               <CardContent className="space-y-2 text-xs text-green-700">
                 <p>• 商品按手选 ID 顺序展示，跨模块自动去重</p>
-                <p>• 促销横幅、品牌和内容卡片暂不在前台展示</p>
-                <p>• 拖拽调整各商品模块的显示顺序</p>
+                <p>• 促销横幅、品牌和内容卡片需编辑确认后才会展示</p>
+                <p>• 拖拽调整各模块的显示顺序</p>
                 <p>• 禁用模块不会删除配置</p>
               </CardContent>
             </Card>
           </div>
         </div>
 
+        {preview && <Dialog open onOpenChange={() => setPreview(undefined)}>
+          <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-[90vw]">
+            <DialogHeader>
+              <DialogTitle>首页预览</DialogTitle>
+              <DialogDescription>当前语言与市场的只读预览。定时版本请在投放面板查看快照。</DialogDescription>
+            </DialogHeader>
+            <div inert><HomePageClient {...preview} /></div>
+          </DialogContent>
+        </Dialog>}
         {/* 模块编辑对话框 */}
         {editingModule && (
           <ModuleEditDialog
             key={editingModule.id}
+            fallback={fallback}
             module={editingModule}
             onClose={() => setEditingModule(null)}
             onSave={saveModuleConfig}

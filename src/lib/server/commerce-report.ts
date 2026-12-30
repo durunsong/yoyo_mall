@@ -1,7 +1,9 @@
+import { projectCurrency } from './reporting-currency';
 import { prisma } from '@/lib/prisma';
-import { isPaymentIntentAmountMatching } from '@/lib/payments/stripe-transition';
+import { verifiedPayment } from './verified-payment';
 
 type Entry = {
+  market: string|null; country: string|null;
   id: string;
   orderId: string;
   orderNumber: string;
@@ -23,21 +25,25 @@ type Group = {
   entries: Entry[];
 };
 export type CommerceReport = {
+  reporting?: Awaited<ReturnType<typeof projectCurrency>>;
   from: string;
   to: string;
   groups: Group[];
   unverified: number;
+  exceptions: { orderId: string; orderNumber: string; kind: 'payment' | 'refund' }[];
   disabled: boolean;
 };
 export async function commerceReport(
   from: Date,
   to: Date,
+  options?: { target:string; timeZone:string },
 ): Promise<CommerceReport> {
   const report: CommerceReport = {
     from: from.toISOString(),
     to: to.toISOString(),
     groups: [],
     unverified: 0,
+    exceptions: [],
     disabled: process.env.PAUSE_COMMERCE_REPORT === '1',
   };
   if (report.disabled) return report;
@@ -66,6 +72,7 @@ export async function commerceReport(
     select: {
       id: true,
       orderNumber: true,
+      marketId:true,market:{ select:{ countryCode:true } },
       status: true,
       currency: true,
       totalAmount: true,
@@ -105,20 +112,8 @@ export async function commerceReport(
     const p = order.payments[0];
     const currency = order.currency.toUpperCase();
     const amount = Number(p.receivedMinor);
-    if (
-      order.payments.length !== 1 ||
-      ['PENDING', 'CANCELLED'].includes(order.status) ||
-      !p.paidAt ||
-      !p.amount.equals(order.totalAmount) ||
-      !p.receivedMinor ||
-      !isPaymentIntentAmountMatching({
-        stripeAmountInMinorUnits: amount,
-        storedAmount: Number(p.amount),
-        stripeCurrency: p.currency,
-        storedCurrency: currency,
-      })
-    ) {
-      report.unverified++;
+    if (!p.paidAt || !verifiedPayment(order)) {
+      report.exceptions.push({ orderId: order.id, orderNumber: order.orderNumber, kind: 'payment' });
       continue;
     }
     const g: Group = groups.get(currency) ?? {
@@ -133,7 +128,7 @@ export async function commerceReport(
       products: [],
       entries: [],
     };
-    const ref = { orderId: order.id, orderNumber: order.orderNumber };
+    const ref = { market:order.marketId,country:order.market?.countryCode??null,orderId: order.id, orderNumber: order.orderNumber };
     if (p.paidAt >= from && p.paidAt < to) {
       g.received += amount;
       g.orders++;
@@ -176,7 +171,7 @@ export async function commerceReport(
     }
     for (const refund of p.refunds) {
       if (!refund.succeededAt || refund.currency.toUpperCase() !== currency) {
-        report.unverified++;
+        report.exceptions.push({ ...ref, kind: 'refund' });
         continue;
       }
       if (refund.succeededAt < from || refund.succeededAt >= to) continue;
@@ -195,6 +190,7 @@ export async function commerceReport(
     g.net = g.received - g.refunded;
     if (g.entries.length) groups.set(currency, g);
   }
+  report.unverified = report.exceptions.length;
   report.groups = [...groups.values()].sort((a, b) =>
     a.currency.localeCompare(b.currency),
   );
@@ -204,5 +200,6 @@ export async function commerceReport(
       (a, b) => a.time.localeCompare(b.time) || a.id.localeCompare(b.id),
     );
   }
+  if(options)report.reporting=await projectCurrency(report,options);
   return report;
 }

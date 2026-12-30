@@ -9,7 +9,7 @@ const prisma = new PrismaClient();
 require('./admin-session.cjs')(
   prisma,
   'http://127.0.0.1:35025',
-  async ({ email, a, id }) => {
+  async ({ email, a, id, ctx, login, localOnly }) => {
     const key = randomUUID();
     const now = new Date();
     const order = await prisma.order.create({
@@ -54,6 +54,9 @@ require('./admin-session.cjs')(
         },
       },
     });
+    await ctx.addCookies([
+      { name: 'locale', value: 'zh-CN', url: new URL(a.url()).origin },
+    ]);
     const go = path => a.goto(path, { waitUntil: 'domcontentloaded' });
     await a.route('**/api/admin/analytics?*', r => r.abort(), { times: 1 });
     await go('/admin/dashboard');
@@ -61,7 +64,7 @@ require('./admin-session.cjs')(
     for (const page of ['dashboard', 'analytics']) {
       if (page === 'analytics') await go('/admin/analytics');
       const panel = a.getByRole('region', { name: '原币核对' });
-      await panel.getByText('USD', { exact: true }).waitFor();
+      await panel.getByRole('heading', { name: 'USD', exact: true }).waitFor();
       const data = await prisma.payment.findMany({
         where: {
           providerTransactionId: { not: null },
@@ -85,6 +88,15 @@ require('./admin-session.cjs')(
         .first()
         .waitFor();
     }
+    await require('./admin-navigation.cjs')({
+      prisma,
+      email,
+      a,
+      ctx,
+      login,
+      localOnly,
+      order,
+    });
     console.log(
       'dashboard retry and analytics: USD 100 - 20, pending 10 excluded, detail trace verified',
     );
