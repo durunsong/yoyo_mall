@@ -70,6 +70,7 @@ export async function uploadImages(
     try {
       const result = await uploadFile({
         file: Buffer.from(await file.arrayBuffer()),
+        filename: `${crypto.randomUUID()}.${file.type.toLowerCase().slice(6)}`,
         originalName: file.name,
         mimeType: file.type,
         folder,

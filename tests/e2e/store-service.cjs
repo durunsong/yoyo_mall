@@ -171,6 +171,7 @@ async function login(page, context) {
     console.log('missing locale not substituted');
     fixture = false;
     await require('./service-releases.cjs')(prisma, a, page);
+    await require('./store-pages.cjs')(prisma, a, page);
   } finally {
     await browser.close();
     await prisma.$disconnect();

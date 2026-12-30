@@ -1188,3 +1188,32 @@ model HomeRelease {
   @@index([scope, startsAt, endsAt])
   @@map("home_releases")
 }
+
+model StorePage {
+  id        String @id @default(cuid())
+  slug      String
+  scope     String
+  locale    String
+  revision  Int @default(1)
+  published Int?
+  versions  StorePageVersion[]
+  @@unique([scope, locale, slug])
+  @@map("store_pages")
+}
+
+model StorePageVersion {
+  pageId String
+  version Int
+  page StorePage @relation(fields:[pageId], references:[id])
+  title String
+  body String
+  image String
+  alt String
+  header Boolean
+  footer Boolean
+  order Int
+  author String
+  createdAt DateTime @default(now())
+  @@id([pageId, version])
+  @@map("store_page_versions")
+}

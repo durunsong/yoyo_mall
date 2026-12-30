@@ -1,5 +1,6 @@
 /** @jest-environment node */
 
+jest.mock('@/lib/server/store-pages', () => ({ publicPages: jest.fn().mockResolvedValue({ links:[] }) }));
 jest.mock('@/lib/prisma', () => ({
   __esModule: true,
   default: {

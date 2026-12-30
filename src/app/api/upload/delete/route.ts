@@ -4,6 +4,7 @@
  */
 
 import { NextRequest, NextResponse } from 'next/server';
+import { mediaInUse } from '@/lib/server/store-pages';
 import { deleteFile, deleteFiles } from '@/lib/oss';
 
 import { auth } from '@/lib/auth';
@@ -22,7 +23,18 @@ export async function DELETE(request: NextRequest) {
   if (
     !Array.isArray(keys) ||
     !keys.length ||
-    keys.some(key => typeof key !== 'string' || !key.trim())
+    keys.length > 1000 ||
+    keys.some(
+      key =>
+        typeof key !== 'string' ||
+        key.length > 1024 ||
+        key
+          .split('/')
+          .some(
+            (part: string) =>
+              !/^[-a-zA-Z0-9_.]+$/.test(part) || part === '.' || part === '..',
+          ),
+    )
   ) {
     return NextResponse.json(
       { success: false, error: '请提供有效的文件标识' },
@@ -30,6 +42,11 @@ export async function DELETE(request: NextRequest) {
     );
   }
   try {
+    if (await mediaInUse(keys))
+      return NextResponse.json(
+        { success: false, error: '素材被页面、历史版本或商品引用，不能删除' },
+        { status: 409 },
+      );
     if (body.key) {
       if (!(await deleteFile(body.key))) throw new Error('Delete failed');
       return NextResponse.json({

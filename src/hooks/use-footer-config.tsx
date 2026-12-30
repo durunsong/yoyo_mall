@@ -6,6 +6,8 @@ import {
   useEffect,
   type ReactNode,
 } from 'react';
+import type { PageLink } from '@/lib/navigation/store-pages';
+import { useStaticTranslations } from '@/hooks/use-i18n';
 import type { Locale } from '@/lib/i18n/locale';
 import {
   serviceNavigation,
@@ -49,6 +51,7 @@ interface FooterSocial {
 }
 
 interface FooterConfig {
+  pages?: PageLink[];
   policies?: Record<Locale, Partial<Record<StoreInfoSlug, string[]>>>;
   sections: FooterSection[];
   contacts: FooterContact[];
@@ -69,12 +72,13 @@ export function FooterConfigProvider({
   path?: string;
 }) {
   // A persistent layout must not reuse yesterday's approval on a new service visit.
-  const key =
-    /^\/(support|help|shipping|returns|privacy|terms|contact|faq|account\/orders)(\/|$)/.test(
-      path,
-    )
-      ? path
-      : '';
+  const { locale, preferences } = useStaticTranslations('layout');
+  const key = JSON.stringify([
+    path,
+    locale,
+    preferences?.owner,
+    preferences?.previous,
+  ]);
   const [snapshot, setSnapshot] = useState<{
     key: string;
     data: FooterConfig | null;
@@ -126,5 +130,6 @@ export function useFooterConfig() {
 }
 
 export function useServiceNavigation(locale: Locale) {
-  return serviceNavigation(locale, useContext(FooterContext)?.data);
+  const data = useContext(FooterContext)?.data;
+  return { ...serviceNavigation(locale, data), pages: data?.pages ?? [] };
 }

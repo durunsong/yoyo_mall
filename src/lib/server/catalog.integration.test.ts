@@ -567,3 +567,89 @@ suite('scheduled home overrides', () => {
     expect(await prisma.homeRelease.count()).toBe(3);
   });
 });
+
+suite('published custom pages', () => {
+  beforeAll(() => {
+    const db = new URL(process.env.DATABASE_URL!);
+    if (db.hostname !== '127.0.0.1' || db.pathname !== '/yoyo_catalog_test')
+      throw Error('Test DB only');
+  });
+  afterAll(() => prisma.$disconnect());
+  it('keeps legacy links and frozen images across new drafts, conflicts, rollback and withdrawal', async () => {
+    const { writePage, readPages, mediaInUse } = await import('./store-pages');
+    const old = await prisma.footerSection.create({
+      data: {
+        key: randomUUID(),
+        title: 'Old',
+        links: {
+          create: { href: 'https://example.invalid/help', name: 'Help' },
+        },
+      },
+      include: { links: true },
+    });
+    const data = {
+      slug: 'guide',
+      scope: 'store',
+      locale: 'en-US',
+      title: 'New guide',
+      body: 'How to',
+      order: 1,
+      image: '/icons/share.svg',
+      alt: 'Share',
+      header: true,
+      footer: true,
+    };
+    const draft = await writePage({ action: 'save', data }, 'editor');
+    expect(await readPages('store', 'en-US')).toHaveLength(0);
+    await expect(
+      writePage({ action: 'save', data }, 'editor'),
+    ).rejects.toMatchObject({ code: 'P2002' });
+    const ref = { id: draft.id, revision: 1, published: null };
+    await writePage({ ...ref, action: 'publish' }, 'admin');
+    await writePage(
+      {
+        ...ref,
+        published: 1,
+        action: 'save',
+        data: { ...data, image: '/icons/web-logo.svg' },
+      },
+      'editor',
+    );
+    await expect(
+      writePage({ ...ref, action: 'withdraw' }, 'admin'),
+    ).rejects.toThrow();
+    expect((await readPages('store', 'en-US'))[0]).toMatchObject({
+      image: data.image,
+    });
+    await writePage(
+      { ...ref, action: 'publish', revision: 2, published: 1 },
+      'admin',
+    );
+    expect(await mediaInUse(['icons/share.svg'])).toBe(true);
+    expect((await readPages('GB', 'en-US'))[0]).toMatchObject({
+      image: '/icons/web-logo.svg',
+    });
+    await prisma.$executeRaw`ALTER TABLE store_pages RENAME TO hidden_pages`;
+    try {
+      for (let i = 0; i < 2; i++)
+        expect(await readPages('store', 'en-US')).toEqual([]);
+      expect(
+        await prisma.footerSection.findUnique({
+          where: { id: old.id },
+          include: { links: true },
+        }),
+      ).toEqual(old);
+    } finally {
+      await prisma.$executeRaw`ALTER TABLE hidden_pages RENAME TO store_pages`;
+    }
+    expect(await readPages('store', 'en-US')).toHaveLength(1);
+    await writePage(
+      { ...ref, action: 'withdraw', revision: 2, published: 2 },
+      'admin',
+    );
+    expect(await readPages('store', 'en-US')).toHaveLength(0);
+    expect(
+      await prisma.storePageVersion.count({ where: { pageId: draft.id } }),
+    ).toBe(2);
+  });
+});

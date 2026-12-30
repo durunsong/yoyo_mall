@@ -89,6 +89,12 @@ export function ShadcnHeader({ brand = 'Yobuy' }: { brand?: string }) {
   // 获取翻译后的导航项
   const navItems = getNavItems(tNav).map(item => item.href === '/admin' ? item : { ...item, label: navigation.label(item.href, item.label) });
 
+  navItems.push(
+    ...navigation.pages.filter(page => page.header).map(page => ({
+      key: page.id, href: page.href, label: page.name,
+    })),
+  );
+
   // 处理心愿单点击
   const handleWishlistClick = () => {
     if (!session) {

@@ -5,6 +5,7 @@
 
 'use client';
 
+import { StorePageEditor } from './store-page-editor';
 import { ServiceEditor, VerifyContact } from './service-editor';
 import { useState, useEffect } from 'react';
 import { Plus, Edit, Trash2, Save, X, ChevronDown, ChevronUp, ExternalLink } from 'lucide-react';
@@ -442,6 +443,7 @@ export default function FooterConfigPage() {
       </section>
 
       <ServiceEditor refresh={refreshReview} />
+      <StorePageEditor />
 
       {/* 标签页导航 */}
       <Tabs value={activeTab} onValueChange={setActiveTab}>
