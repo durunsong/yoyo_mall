@@ -23,7 +23,7 @@ async function seed(name) {
   });
   return product.id;
 }
-const base = 'http://127.0.0.1:35006';
+const base = 'http://localhost:35006';
 (async () => {
   const b = await chromium.launch({ channel: 'chrome' });
   const ctx = await b.newContext({ baseURL: base, locale: 'zh-CN' });
@@ -175,6 +175,7 @@ const base = 'http://127.0.0.1:35006';
     console.log(
       'mobile keyboard, named shopping controls and bilingual empty list OK',
     );
+    await require('./shopping-preferences.cjs')(prisma, base, b, login);
     await require('./language-publication.cjs')(prisma, base, a);
   } finally {
     await b.close();

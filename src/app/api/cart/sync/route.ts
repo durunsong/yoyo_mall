@@ -1,3 +1,4 @@
+import { preferenceKeys } from '@/lib/shopping-preferences';
 import { localizeCatalog, shoppingLanguage } from '@/lib/server/localize-catalog';
 import { checkoutPaused, missingCheckoutSchema } from '@/lib/server/checkout-availability';
 import { storefrontFields } from '@/lib/server/storefront-fields';
@@ -111,7 +112,10 @@ export async function POST(request: NextRequest) {
     );
   const { variant } = await storefrontFields();
   // Resolve before writeCart takes the lock and borrows a transaction connection.
-  const language = await shoppingLanguage(request.cookies?.get('locale')?.value);
+  const language = await shoppingLanguage(
+    request.cookies?.get(preferenceKeys(userId).locale)?.value ?? request.cookies?.get('locale')?.value,
+    request.headers?.get('accept-language'),
+  );
   const selection = digest(items);
   const result = () =>
     NextResponse.json({ success: true, state: 'merged', batchId });

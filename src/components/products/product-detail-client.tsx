@@ -102,7 +102,10 @@ export function ProductDetailClient({
   const removeWishlistItem = useWishlistStore((state) => state.removeItem);
   const { openModal } = useAuthModal();
 
-  const [selectedImage, setSelectedImage] = useState(0);
+  const requestedOption = useSearchParams()?.get('variant');
+  const initialOption = product.variants.find(v => v.id === requestedOption && v.inStock);
+  const [selectedImage, setSelectedImage] = useState(() => initialOption?.imageId
+    ? Math.max(0, product.images.findIndex(image => image.id === initialOption.imageId)) : 0);
   const [quantity, setQuantity] = useState(1);
   const [wishlistLoading, setWishlistLoading] = useState(false);
   const [previewOpen, setPreviewOpen] = useState(false);
@@ -127,7 +130,7 @@ export function ProductDetailClient({
   }, [product.id]);
 
   useEffect(() => { reportShopping('detail', product.currency, product.id); }, [product.currency, product.id]);
-  const [optionId, setOptionId] = useState('');
+  const [optionId, setOptionId] = useState(initialOption?.id ?? '');
   const [mustReselect, setMustReselect] = useState(false);
   const [showBar, setShowBar] = useState(false);
   const [brokenImage, setBrokenImage] = useState('');
@@ -848,6 +851,9 @@ export function ProductDetailClient({
                   type="button" className="h-auto min-h-11 max-w-full whitespace-normal" aria-pressed={option.id === optionId}
                   disabled={!option.inStock} onClick={() => {
                     reportShopping('variant', product.currency, product.id, option.id);
+                    const url = new URL(window.location.href);
+                    url.searchParams.set('variant', option.id);
+                    window.history.replaceState(null, '', url);
                     setOptionId(option.id); setQuantity(1); setMustReselect(false);
                     setSelectedImage(Math.max(0, product.images.findIndex(image => image.id === option.imageId)));
                   }}>

@@ -1,4 +1,3 @@
-import { legacyLocale } from '@/lib/i18n/publication';
 import { resolveLocale } from '@/lib/i18n/locale';
 import 'server-only';
 import type { Prisma } from '@prisma/client';
@@ -7,10 +6,10 @@ import { prisma } from '@/lib/prisma';
 import { isLocale } from '@/lib/i18n/locale';
 import { applyTranslations, collectFields, type Root } from './catalog-content';
 import { storefrontFields } from './storefront-fields';
-import { storefrontLocale, storefrontSettings } from './storefront-locale';
+import { requestLanguage, storefrontLocale, storefrontSettings } from './storefront-locale';
 
 // Resolve before taking a transaction connection; never borrow another during a write.
-export async function shoppingLanguage(choice?: string) {
+export async function shoppingLanguage(choice?: string, accept?: string | null) {
   const { defaultLanguage, availableLanguages } = await storefrontSettings();
   const fallback = resolveLocale(
     undefined,
@@ -18,12 +17,7 @@ export async function shoppingLanguage(choice?: string) {
     defaultLanguage,
     availableLanguages,
   );
-  const target = resolveLocale(
-    undefined,
-    legacyLocale(choice),
-    fallback,
-    availableLanguages,
-  );
+  const target = await requestLanguage(choice, accept);
   return { target, fallback };
 }
 

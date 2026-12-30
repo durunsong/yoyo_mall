@@ -5,6 +5,7 @@
 
 'use client';
 
+import { ShoppingPreferenceButton } from '@/components/layout/shopping-preference-button';
 import { LoadingRegion, Skeleton } from '@/components/ui/skeleton';
 
 import { useState, useEffect } from 'react';
@@ -765,9 +766,7 @@ function SettingsForm({ userId, role, updateSession }: {
                         <p className="font-medium">{t('settings.preferences.currency')}</p>
                         <p className="text-sm text-gray-500">{t('settings.preferences.currencyDesc')}</p>
                     </div>
-                    <Button variant="outline" size="sm">
-                        {t('settings.preferences.currencyValue')}
-                    </Button>
+                    <ShoppingPreferenceButton />
                   </div>
 
                   <Separator />

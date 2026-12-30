@@ -1,3 +1,4 @@
+import { shoppingPreferences } from '@/lib/server/shopping-preferences';
 import { PromptProvider } from '@/components/products/search-prompts';
 import { storefrontPrompts } from '@/lib/server/search-prompts';
 import { emptyPrompts, presentPrompts } from '@/lib/products/prompts';
@@ -71,9 +72,10 @@ export default async function RootLayout({
   children: React.ReactNode;
 }>) {
   const locale = await storefrontLocale();
-  const [dictionaries, prompts] = await Promise.all([
+  const [dictionaries, prompts, preferences] = await Promise.all([
     getDictionaries(locale, namespaces),
     storefrontPrompts().catch(() => emptyPrompts),
+    shoppingPreferences().catch(() => undefined),
   ]);
   const authEnabled = Boolean(
     process.env.AUTH_SECRET || process.env.NEXTAUTH_SECRET,
@@ -83,6 +85,7 @@ export default async function RootLayout({
     <html lang={locale} suppressHydrationWarning>
       <body className="font-sans antialiased">
         <RootProviders
+          preferences={preferences}
           authEnabled={authEnabled}
           locale={locale}
           available={(await storefrontSettings()).availableLanguages}

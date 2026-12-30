@@ -1,3 +1,4 @@
+import { preferenceKeys } from '@/lib/shopping-preferences';
 import { localizeCatalog, shoppingLanguage } from '@/lib/server/localize-catalog';
 import { checkoutPaused, missingCheckoutSchema } from '@/lib/server/checkout-availability';
 import { deadline } from '@/lib/payments/cancellation';
@@ -322,7 +323,10 @@ export async function POST(request: NextRequest) {
     if (process.env.PAUSE_CHECKOUT_ATTEMPTS === '1') {
       return checkoutPaused();
     }
-    const language = await shoppingLanguage(request.cookies?.get('locale')?.value);
+    const language = await shoppingLanguage(
+      request.cookies?.get(preferenceKeys(userId).locale)?.value ?? request.cookies?.get('locale')?.value,
+      request.headers?.get('accept-language'),
+    );
     const result = await prisma.$transaction(
       async tx => {
         if (checkoutAttemptId) {

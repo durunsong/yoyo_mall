@@ -103,6 +103,23 @@ integration('order review with disposable PostgreSQL', () => {
     await untouched();
     expect((await send({ currency: 'USD' })).quote.currency).toBe('USD');
   });
+  it('freezes the same first-visit browser language as the storefront without changing the market', async () => {
+    const { send, body } = await fixture();
+    const { quote } = await send();
+    const response = await POST(
+      new NextRequest('http://localhost/api/orders', {
+        method: 'POST',
+        headers: { 'Accept-Language': 'zh-CN,en;q=0.8' },
+        body: JSON.stringify({ ...body, quoteId: quote.id }),
+      }),
+    );
+    expect(response.status).toBe(201);
+    const { id } = (await response.json()).data;
+    expect(await prisma.order.findUnique({ where: { id } })).toMatchObject({
+      transactionLocale: 'zh-CN',
+      currency: 'USD',
+    });
+  });
   it('freezes published copy at confirmation independently of the quote and replay locale', async () => {
     const { send, product, body } = await fixture();
     const { quote } = await send();

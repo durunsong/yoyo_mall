@@ -5,6 +5,8 @@
 
 'use client';
 
+import type { ShoppingPreferences } from '@/lib/shopping-preferences';
+import { useSession } from 'next-auth/react';
 import React from 'react';
 import { StorefrontContext, type Locale } from '@/hooks/use-i18n';
 import { useRouter } from 'next/navigation';
@@ -21,7 +23,25 @@ interface RootProvidersProps {
   authEnabled: boolean;
   locale: Locale;
   available?: Locale[];
+  preferences?: ShoppingPreferences;
   dictionaries: Record<string, TranslationDictionary>;
+}
+
+function PreferenceSync({ owner }: { owner: string | null }) {
+  const { data, status } = useSession();
+  const sessionOwner = data?.user?.id ?? null;
+  const router = useRouter();
+  React.useEffect(() => {
+    if (status !== 'loading' && sessionOwner !== owner) router.refresh();
+  }, [status, sessionOwner, owner, router]);
+  React.useEffect(() => {
+    const refresh = (event: StorageEvent) => {
+      if (event.key === 'shopping:changed') router.refresh();
+    };
+    window.addEventListener('storage', refresh);
+    return () => window.removeEventListener('storage', refresh);
+  }, [router]);
+  return null;
 }
 
 export function RootProviders({
@@ -29,12 +49,14 @@ export function RootProviders({
   authEnabled,
   locale,
   available,
+  preferences,
   dictionaries,
 }: RootProvidersProps) {
   const router = useRouter();
   React.useEffect(() => {
     // Existing browsers may have only the pre-cookie preference. Never override an explicit URL.
     if (
+      preferences?.owner ||
       isLocale(window.location.pathname.slice(1)) ||
       document.cookie
         .split('; ')
@@ -53,10 +75,11 @@ export function RootProviders({
     } catch {
       /* Storage is optional; the server locale remains valid. */
     }
-  }, [router, locale, available]);
+  }, [router, locale, available, preferences?.owner]);
   return (
-    <StorefrontContext.Provider value={{ locale, dictionaries, available }}>
+    <StorefrontContext.Provider value={{ locale, dictionaries, available, preferences }}>
       <AuthProvider authEnabled={authEnabled}>
+        {preferences && <PreferenceSync owner={preferences.owner} />}
         {children}
         <Toaster position="top-right" offset={56} gap={8} visibleToasts={4} richColors closeButton />
         {/* 购物车数据同步 */}

@@ -18,7 +18,7 @@ module.exports = async (prisma, base, member) => {
     const customer = await member
       .context()
       .browser()
-      .newPage({ baseURL: base });
+      .newPage({ baseURL: base, locale: 'fr-FR' });
     customer.setDefaultTimeout(10000);
     await customer.route('**/*', r =>
       new URL(r.request().url()).origin === base ? r.continue() : r.abort(),
