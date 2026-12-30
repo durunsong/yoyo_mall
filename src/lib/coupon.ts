@@ -8,6 +8,7 @@ import { Prisma } from '@prisma/client';
 import { priceComponent } from '@/lib/pricing';
 
 export type CouponErrorCode =
+  | 'COUPON_SCOPE'
   | 'COUPON_PAUSED'
   | 'INVALID_COUPON'
   | 'COUPON_LIMIT_REACHED'
@@ -24,7 +25,9 @@ interface CouponValidationOptions {
   code: string;
   subtotal: number;
   shippingAmount: number;
-  currency?: string;
+  currency: string;
+  originalCurrency: boolean;
+  market?: { id: string; currency: string } | null;
 }
 
 export async function validateCouponAndCalculateDiscount({
@@ -32,6 +35,8 @@ export async function validateCouponAndCalculateDiscount({
   subtotal,
   shippingAmount,
   currency,
+  market,
+  originalCurrency,
 }: CouponValidationOptions, db: Prisma.TransactionClient = prisma) {
   const normalizedCode = code.trim().toUpperCase();
 
@@ -59,6 +64,15 @@ export async function validateCouponAndCalculateDiscount({
   if (!coupon) {
     throw new CouponError('INVALID_COUPON', '优惠券无效或已过期');
   }
+
+  // Unscoped coupons keep the legacy basket's denomination only. Never exchange a threshold.
+  const matches = coupon.marketId === null && coupon.currency === null
+    ? originalCurrency && (!market || market.currency.toUpperCase() === currency)
+    : coupon.marketId === market?.id && coupon.currency === currency;
+  if (!matches || (currency === 'JPY' && (
+    (coupon.type === 'FIXED_AMOUNT' && !coupon.value.isInteger()) ||
+    (coupon.minimumAmount && !coupon.minimumAmount.isInteger())
+  ))) throw new CouponError('COUPON_SCOPE', '优惠券不适用于当前市场或币种');
 
   if (
     coupon.usageLimit !== null &&

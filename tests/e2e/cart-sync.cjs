@@ -123,6 +123,7 @@ const base = 'http://127.0.0.1:35005';
     console.log(
       'confirmed removal → other tab navigates to real empty cart → persists on refresh',
     );
+    await require('./cart-market.cjs')(prisma, ctx, a, c, email);
   } finally {
     await b.close();
   }

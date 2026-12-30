@@ -13,11 +13,13 @@ type Totals = ReturnType<typeof calculateCheckoutTotals> & {
 type Item = { productId: string; variantId?: string; quantity: number };
 export function DeliveryEstimate({
   items,
+  currency,
   couponCode,
   initialCountry = '',
   onCountryChange,
 }: {
   items: Item[];
+  currency?: string;
   couponCode?: string;
   initialCountry?: string;
   onCountryChange?: (country: string) => void;
@@ -39,6 +41,7 @@ export function DeliveryEstimate({
   }>();
   const body = JSON.stringify({
     country,
+    currency,
     items: items.map(({ productId, variantId, quantity }) => ({
       productId,
       variantId,

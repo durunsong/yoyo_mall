@@ -9,6 +9,10 @@ import {
   resetPriceFilters,
   type ShoppingPreferences,
 } from '@/lib/shopping-preferences';
+import { withCartLock, refreshCart } from '@/lib/cart/sync';
+import { loadDraft } from '@/lib/cart/guest';
+import { formatCatalogPrice } from '@/lib/currency';
+import type { reviewCart } from '@/lib/server/cart-review';
 import { useCartStore } from '@/store/cart-store';
 import { Button } from '@/components/ui/button';
 import {
@@ -54,9 +58,22 @@ function PreferenceDialog({
   const { locale, languages } = useI18n();
   const zh = locale === 'zh-CN';
   const title = zh ? '购物偏好' : 'Shopping preferences';
-  const review = zh
-    ? '请先确认购物车重新计价。'
-    : 'Review your cart before changing prices.';
+  const [review, setReview] =
+    useState<Awaited<ReturnType<typeof reviewCart>>>(null);
+  const syncing = useCartStore(
+    state => state.syncStatus === 'syncing' || state.syncStatus === 'loading',
+  );
+  const couponCode = useCartStore(state => state.coupon?.code);
+  const [forceReview, setForceReview] = useState(false);
+  const stale = zh
+    ? '购物车或价格已变化，请重新试算。'
+    : 'Cart or prices changed. Please review again.';
+  const amount = (price: number | null, code?: string) =>
+    price !== null && code
+      ? formatCatalogPrice(price, code, locale)
+      : zh
+        ? '不可售'
+        : 'Unavailable';
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [filters, setFilters] = useState(false);
@@ -70,6 +87,8 @@ function PreferenceDialog({
   const market = current.markets.find(m => m.country === country);
   function toggle(next: boolean) {
     if (request.current) return;
+    setReview(null);
+    setForceReview(false);
     if (next) {
       setFilters(
         resetPriceFilters(window.location, '', current.currency) !==
@@ -85,43 +104,64 @@ function PreferenceDialog({
   async function confirm() {
     if (!market || !currency || request.current || loading) return;
     const cart = useCartStore.getState();
+    const changed =
+      country !== current.country || currency !== current.currency;
     if (
-      (country !== current.country || currency !== current.currency) &&
-      (cart.items.length ||
-        cart.owner !== current.owner ||
-        cart.syncStatus !== 'ready')
+      (changed || review) &&
+      (cart.owner !== current.owner || cart.syncStatus !== 'ready')
     ) {
-      setError(review);
+      setReview(null);
+      setError(stale);
       return;
     }
+    const preview =
+      !review && (forceReview || (changed && cart.items.length > 0));
     const controller = new AbortController();
     request.current = controller;
     setBusy(true);
     setError('');
     try {
-      const response = await fetch('/api/shopping-preferences', {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        signal: controller.signal,
-        body: JSON.stringify({
-          owner: current.owner,
-          previous: current.previous,
-          country,
-          currency,
-          locale: language,
-          revision: market.revision,
-        }),
+      const response = await withCartLock(() => {
+        const latest = useCartStore.getState();
+        if (latest.owner !== current.owner || controller.signal.aborted)
+          throw new Error('owner changed');
+        return fetch('/api/shopping-preferences', {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          signal: controller.signal,
+          body: JSON.stringify({
+            owner: current.owner,
+            previous: current.previous,
+            country,
+            currency,
+            locale: language,
+            revision: market.revision,
+            draft: current.owner ? undefined : (loadDraft(null) ?? undefined),
+            couponCode: latest.coupon?.code,
+            preview,
+            version: review?.version,
+          }),
+        });
       });
       const result = await response.json();
       if (controller.signal.aborted) return;
       if (!response.ok) {
         if (result.error === 'CART_REVIEW') {
-          setError(review);
+          setReview(null);
+          setForceReview(true);
+          setError(stale);
+          void refreshCart();
           return;
         }
         if (response.status === 409) router.refresh();
         throw new Error('selection rejected');
       }
+      if (preview) {
+        setReview(result);
+        return;
+      }
+      if (result.couponError) useCartStore.getState().clearCoupon();
+      if (changed || review) void refreshCart();
       setOpen(false);
       try {
         localStorage.setItem(
@@ -141,12 +181,15 @@ function PreferenceDialog({
       if (target !== pathname + search) window.location.assign(target + hash);
       else router.refresh();
     } catch {
-      if (!controller.signal.aborted)
+      if (!controller.signal.aborted) {
+        setReview(null);
+        if (!preview) router.refresh();
         setError(
           zh
             ? '未能保存，请检查选项并重试。'
             : 'Could not save. Check your choices and retry.',
         );
+      }
     } finally {
       request.current = null;
       if (!controller.signal.aborted) setBusy(false);
@@ -172,7 +215,7 @@ function PreferenceDialog({
           </span>
         </Button>
       </DialogTrigger>
-      <DialogContent>
+      <DialogContent className="max-h-[90dvh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription>
@@ -188,7 +231,10 @@ function PreferenceDialog({
               : 'Previous selection unavailable. Choose again.'}
           </p>
         )}
-        <fieldset disabled={busy} className="grid gap-4 text-sm font-medium">
+        <fieldset
+          disabled={busy || !!review}
+          className="grid gap-4 text-sm font-medium"
+        >
           <label>
             {zh ? '配送至' : 'Ship to'}
             <select
@@ -198,6 +244,8 @@ function PreferenceDialog({
                 const next = current.markets.find(
                   m => m.country === e.target.value,
                 );
+                setReview(null);
+                setForceReview(false);
                 if (next) {
                   setCountry(next.country);
                   setCurrency(
@@ -252,6 +300,54 @@ function PreferenceDialog({
             </select>
           </label>
         </fieldset>
+        {review && (
+          <section aria-live="polite" className="space-y-2 text-sm">
+            <h3 className="font-semibold">
+              {zh ? '购物车重新计价' : 'Review cart prices'}
+            </h3>
+            {review.lines.map(line => (
+              <div
+                key={line.variantId ?? line.productId}
+                className="border-t pt-2"
+              >
+                <p className="break-words">
+                  {line.name ?? line.productId} · {line.sku} × {line.quantity}
+                </p>
+                <p className="tabular-nums">
+                  {amount(line.before, line.beforeCurrency)} →{' '}
+                  {amount(line.price, line.currency)}
+                </p>
+              </div>
+            ))}
+            {review.subtotal === null ? (
+              <p role="alert">
+                {zh
+                  ? '不可售商品将保留，请移除或切换市场后再结算。'
+                  : 'Unavailable items stay in your cart. Remove them or change market before checkout.'}
+              </p>
+            ) : (
+              <p className="font-medium">
+                {zh ? '商品小计' : 'Subtotal'}:{' '}
+                {amount(review.subtotal, review.currency)}
+              </p>
+            )}
+            {review.couponError ? (
+              <p role="alert">
+                {couponCode}{' '}
+                {zh
+                  ? '不再适用，确认后请重新选券。'
+                  : 'no longer applies. Choose another coupon after confirming.'}
+              </p>
+            ) : (
+              review.discount > 0 && (
+                <p>
+                  {zh ? '优惠' : 'Discount'}:{' '}
+                  {amount(review.discount, review.currency)}
+                </p>
+              )
+            )}
+          </section>
+        )}
         {error && (
           <p role="alert" className="text-destructive">
             {error}
@@ -275,10 +371,16 @@ function PreferenceDialog({
           </Button>
           <Button
             type="button"
-            disabled={!market || busy || loading}
+            disabled={!market || busy || loading || syncing}
             onClick={confirm}
           >
-            {zh ? '确认偏好' : 'Confirm preferences'}
+            {review
+              ? zh
+                ? '应用新价格'
+                : 'Apply new prices'
+              : zh
+                ? '确认偏好'
+                : 'Confirm preferences'}
           </Button>
         </DialogFooter>
       </DialogContent>

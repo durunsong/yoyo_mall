@@ -125,6 +125,7 @@ module.exports = async (db, base, browser, login) => {
       ).items[0].variantId,
       p.variants[0].id,
     );
+    await page.locator('button[aria-label="打开购物车"]').filter({ hasText: '1' }).first().waitFor({ state: 'attached' });
     await open(true);
     await select('配送至').selectOption('DE');
     assert.deepEqual(
@@ -132,15 +133,24 @@ module.exports = async (db, base, browser, login) => {
       ['EUR'],
     );
     await button('确认偏好').press('Enter');
-    await page
-      .getByRole('alert')
-      .getByText(/购物车/)
-      .or(page.getByText('请先确认购物车重新计价。'))
-      .first()
-      .waitFor();
+    await page.getByText('购物车重新计价', { exact: true }).waitFor();
+    await page.getByText('不可售', { exact: false }).first().waitFor();
     await button('取消').press('Enter');
     assert.equal((await read()).country, 'US');
+    // Same-market guest repricing: no EUR price, but the exact variant must stay removable.
+    await page.getByRole('dialog', { name: '购物偏好' }).waitFor({ state: 'detached' });
+    await open(true);
+    await select('交易币种').selectOption('EUR');
+    await button('确认偏好').press('Enter');
+    await page.getByText('购物车重新计价', { exact: true }).waitFor();
+    await button('应用新价格').press('Enter');
+    await page.getByRole('dialog', { name: '购物偏好' }).waitFor({ state: 'detached' });
+    assert.equal((await read()).previous, 'US.EUR');
     await page.goto('/cart');
+    await page.getByRole('main').getByText('商品已失效', { exact: true }).waitFor();
+    const draft = await page.evaluate(() => JSON.parse(localStorage.getItem('yoyo:guest')));
+    assert.equal(draft.items[0].variantId, p.variants[0].id);
+    assert.equal(draft.items[0].quantity, 1);
     await page
       .getByRole('main')
       .getByRole('button', { name: /移除|删除/ })

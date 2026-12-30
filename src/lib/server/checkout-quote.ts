@@ -71,8 +71,6 @@ export async function priceBasket(
 ) {
   const currency = requested ?? marketOptions(market).preferred;
   if (!eligibleCurrency(market, currency)) throw new PricingError('INVALID_CURRENCY');
-  // No implicit exchange rate or reinterpretation of a legacy coupon.
-  if (code && currency !== market.currency.toUpperCase()) throw new PricingError('INVALID_CURRENCY');
   const policy = pricePolicy(market);
   if (!policy) throw new InvalidShipping('country');
   const { taxRate, dutyRate, dutyThreshold, insuranceRate, quoteTtlSeconds } = policy;
@@ -170,7 +168,8 @@ export async function priceBasket(
   const subtotal = value.toNumber();
   const coupon = code
     ? await validateCouponAndCalculateDiscount(
-        { code, currency, subtotal, shippingAmount: shipping },
+        { code, currency, market, subtotal, shippingAmount: shipping,
+          originalCurrency: products.every(product => product.currency.toUpperCase() === currency) },
         db,
       )
     : null;

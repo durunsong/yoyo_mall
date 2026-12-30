@@ -847,6 +847,8 @@ model CouponRedemption {
 }
 
 model Coupon {
+  marketId      String?
+  currency      String?
   redemptions CouponRedemption[]
   id            String     @id @default(cuid())
   code          String     @unique

@@ -1,3 +1,4 @@
+import { cartPrices, cartSelection } from '@/lib/server/cart-pricing';
 import { preferenceKeys } from '@/lib/shopping-preferences';
 import { localizeCatalog, shoppingLanguage } from '@/lib/server/localize-catalog';
 import { checkoutPaused, missingCheckoutSchema } from '@/lib/server/checkout-availability';
@@ -38,6 +39,7 @@ async function review(
   db: Prisma.TransactionClient,
   items: Lines,
   imageId: boolean,
+  selection: string,
   userId?: string,
   language?: Parameters<typeof localizeCatalog>[3],
 ) {
@@ -54,7 +56,9 @@ async function review(
   const existing = userId
     ? await db.cartItem.findMany({ where: { userId } })
     : [];
-  return items.map(item => {
+  const priced = selection ? await cartPrices(db, items, selection) : null;
+  return items.map((item, index) => {
+    const line = priced?.lines[index];
     const product = products.find(p => p.id === item.productId);
     const variant = product?.variants.find(v => v.id === item.variantId);
     const current =
@@ -77,11 +81,12 @@ async function review(
     return {
       ...item,
       name: variant ? `${product.name} · ${variant.name}` : product.name,
-      currency: product.currency,
-      price: Number(variant?.price ?? product.price),
+      currency: line ? line.currency : product.currency,
+      price: line ? line.price : Number(variant?.price ?? product.price),
+      unavailable: line?.unavailable,
       image: optionImage(product.images, variant?.imageId) ?? '',
       current,
-      available: Math.max(0, Math.min(100, limit) - current),
+      available: line?.unavailable ? 0 : Math.max(0, Math.min(100, limit) - current),
     };
   });
 }
@@ -102,7 +107,7 @@ export async function POST(request: NextRequest) {
   if (preview)
     return NextResponse.json({
       state: 'review',
-      items: await review(prisma, items, (await storefrontFields()).variant.imageId),
+      items: await review(prisma, items, (await storefrontFields()).variant.imageId, cartSelection(request, null)),
     });
   const userId = (await auth())?.user?.id;
   if (!userId)
@@ -129,9 +134,9 @@ export async function POST(request: NextRequest) {
       if (process.env.PAUSE_GUEST_CART_MERGE === '1')
         return NextResponse.json({ error: 'PAUSED' }, { status: 503 });
     }
-    const rows = await review(tx, items, variant.imageId, userId, language);
+    const rows = await review(tx, items, variant.imageId, cartSelection(request, userId), userId, language);
     // Switching languages is not a change in SKU, quantity, price or availability.
-    const version = digest([userId, batchId, rows.map(row => [row.productId, row.variantId,
+    const version = digest([userId, batchId, cartSelection(request, userId), rows.map(row => [row.productId, row.variantId,
       row.quantity, row.current, row.available, row.price, row.currency])]);
     if (
       rows.some(r => r.quantity > r.available) ||

@@ -6,7 +6,7 @@ import {
   CouponError,
   validateCouponAndCalculateDiscount,
 } from '@/lib/coupon';
-import { roundCurrency } from '@/lib/pricing';
+import { cartPrices, cartSelection } from '@/lib/server/cart-pricing';
 
 export async function POST(request: NextRequest) {
   try {
@@ -31,10 +31,7 @@ export async function POST(request: NextRequest) {
 
     const cartItems = await prisma.cartItem.findMany({
       where: { userId: session.user.id, product: { status: 'PUBLISHED' } },
-      include: {
-        product: { select: { price: true, currency: true } },
-        variant: { select: { price: true } },
-      },
+      select: { productId: true, variantId: true, quantity: true },
     });
 
     if (cartItems.length === 0) {
@@ -44,23 +41,15 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const subtotal = roundCurrency(
-      cartItems.reduce((total, item) => {
-        const price = Number(item.variant?.price ?? item.product.price);
-        return total + price * item.quantity;
-      }, 0),
-    );
-
-    // A cart without a destination has no confirmed freight to discount yet.
+    const { subtotal, currency, market, originalCurrency } = await cartPrices(prisma, cartItems, cartSelection(request, session.user.id));
     const shippingAmount = 0;
-    const currency = cartItems[0].product.currency;
-    if (cartItems.some(item => item.product.currency !== currency)) {
+    if (!currency || subtotal === null) {
       return NextResponse.json({ success: false, error: 'INVALID_CURRENCY' }, { status: 400 });
     }
 
     const { coupon, discountAmount } =
       await validateCouponAndCalculateDiscount({
-        code, currency,
+        code, currency, market, originalCurrency,
         subtotal,
         shippingAmount,
       });

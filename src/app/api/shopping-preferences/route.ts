@@ -1,3 +1,7 @@
+import { draftSchema } from '@/lib/cart/guest';
+import { writeCart } from '@/lib/cart/write';
+import { reviewCart } from '@/lib/server/cart-review';
+import type { Prisma } from '@prisma/client';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { prisma } from '@/lib/prisma';
@@ -8,6 +12,10 @@ const edit = z
   .object({
     owner: z.string().nullable(),
     previous: z.string(),
+    draft: draftSchema.optional(),
+    preview: z.boolean().optional(),
+    version: z.string().length(64).optional(),
+    couponCode: z.string().trim().min(1).max(255).optional(),
     locale: z.enum(['en-US', 'zh-CN']),
     country: z.string().regex(/^[A-Z]{2}$/),
     currency: z.string().regex(/^[A-Z]{3}$/),
@@ -42,30 +50,48 @@ export async function PUT(request: Request) {
       !(availableLanguages ?? ['en-US', 'zh-CN']).includes(locale)
     )
       return fail('INVALID_SELECTION');
-    // B6 must replace this guard with a confirmed, server-priced cart review.
-    if (
-      owner &&
-      (country !== current.country || currency !== current.currency) &&
-      (await prisma.cartItem.findFirst({
-        where: { userId: owner },
-        select: { id: true },
-      }))
-    )
-      return fail('CART_REVIEW', 409);
-    const keys = preferenceKeys(owner);
-    const response = NextResponse.json({ country, currency, locale });
-    const options = {
-      path: '/',
-      sameSite: 'lax',
-      maxAge: 31536000,
-      secure: new URL(request.url).protocol === 'https:',
-    } as const;
-    response.cookies.set(keys.market, `${country}.${currency}`, {
-      ...options,
-      httpOnly: true,
-    });
-    response.cookies.set(keys.locale, locale, options);
-    return response;
+    const { preview, version, draft } = parsed.data;
+    if (owner && draft) return fail('INVALID_DRAFT');
+    const apply = async (db: Prisma.TransactionClient) => {
+      const changed =
+        country !== current.country || currency !== current.currency;
+      let couponError: string | undefined;
+      if (changed || preview || version || previous === '') {
+        const result = await reviewCart(db, parsed.data);
+        if (!result) return fail('STALE_MARKET', 409);
+        if (preview) return NextResponse.json(result);
+        const needsReview = result.lines.some(
+          line =>
+            changed ||
+            line.price !== line.before ||
+            line.currency !== line.beforeCurrency ||
+            line.unavailable,
+        );
+        if ((needsReview || version) && version !== result.version)
+          return fail('CART_REVIEW', 409);
+        couponError = result.couponError;
+      }
+      const keys = preferenceKeys(owner);
+      const response = NextResponse.json({
+        country,
+        currency,
+        locale,
+        couponError,
+      });
+      const options = {
+        path: '/',
+        sameSite: 'lax',
+        maxAge: 31536000,
+        secure: new URL(request.url).protocol === 'https:',
+      } as const;
+      response.cookies.set(keys.market, `${country}.${currency}`, {
+        ...options,
+        httpOnly: true,
+      });
+      response.cookies.set(keys.locale, locale, options);
+      return response;
+    };
+    return await (owner ? writeCart(owner, apply) : prisma.$transaction(apply));
   } catch {
     return fail('UNAVAILABLE', 503);
   }

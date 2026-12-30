@@ -5,7 +5,7 @@ import { CartItemsSkeleton, CartSkeleton } from '@/components/cart/cart-skeleton
 import { useEffect, useRef } from 'react';
 import { useSession } from 'next-auth/react';
 import { cartStatusFor, useCartStore } from '@/store/cart-store';
-import { useStaticTranslations } from '@/hooks/use-i18n';
+import { useI18n, useStaticTranslations } from '@/hooks/use-i18n';
 import { toast } from 'sonner';
 import { changeCartLine, connectCart, refreshCart, respondToDraft } from '@/lib/cart/sync';
 import { formatCurrency } from '@/lib/currency';
@@ -17,12 +17,14 @@ export function CartSync() {
   useEffect(() => connectCart(owner, status === 'loading'), [owner, status]);
   const review = useCartStore(cart => cart.owner === owner && cart.syncStatus === 'review' ? cart.review : undefined);
   const { t, locale } = useStaticTranslations('cart');
-  const lastLanguage = useRef(locale);
+  const { preferences } = useI18n();
+  const selection = `${locale}:${preferences?.previous ?? ''}`;
+  const lastSelection = useRef(selection);
   useEffect(() => {
-    if (lastLanguage.current === locale) return;
-    lastLanguage.current = locale;
+    if (lastSelection.current === selection) return;
+    lastSelection.current = selection;
     if (status !== 'loading') void refreshCart();
-  }, [locale, status]);
+  }, [selection, status]);
   if (!review) return null;
   return <section aria-label={t('guest.review')} className="fixed inset-x-3 bottom-4 z-50 mx-auto max-h-[75vh] max-w-lg space-y-3 overflow-auto rounded-xl border bg-background p-5 shadow-xl">
     <h2 className="font-semibold">{t('guest.review')}</h2>
