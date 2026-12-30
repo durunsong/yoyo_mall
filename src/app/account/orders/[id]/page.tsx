@@ -1,5 +1,7 @@
 'use client';
 
+import { LoadingRegion, Skeleton } from '@/components/ui/skeleton';
+
 import { useFooterConfig } from '@/hooks/use-footer-config';
 import { formatCurrency } from '@/lib/currency';
 
@@ -112,11 +114,34 @@ export default function OrderDetailPage() {
 
   if (sessionStatus === 'loading' || loading) {
     return (
-      <div className="container mx-auto max-w-4xl space-y-6 px-4 py-8" aria-busy="true">
-        <div className="skeleton-wave h-8 w-48 rounded" />
-        <div className="skeleton-wave h-32 rounded-lg" />
-        <div className="skeleton-wave h-64 rounded-lg" />
-      </div>
+      <LoadingRegion className="container mx-auto max-w-5xl px-4 py-8">
+        <div className="mb-6 flex items-center justify-between gap-3">
+          <Skeleton className="h-10 w-24" /><Skeleton className="h-5 w-28" />
+        </div>
+        <Skeleton className="h-5 w-52" />
+        <Skeleton className="mt-1 mb-2 h-9 w-40" />
+        <Skeleton className="mb-8 h-5 w-60" />
+        <div className="grid gap-6 lg:grid-cols-[1fr_320px]">
+          <div className="space-y-6">
+            <Card className="space-y-4 p-5">
+              <Skeleton className="h-6 w-28" />
+              {[0, 1].map(i => (
+                <div key={i} className="flex items-center gap-3">
+                  <Skeleton className="size-16 shrink-0" />
+                  <div className="flex-1 space-y-2"><Skeleton className="h-5 w-3/4" /><Skeleton className="h-4 w-1/3" /></div>
+                </div>
+              ))}
+            </Card>
+            <Card className="space-y-3 p-5">
+              <Skeleton className="h-6 w-28" /><Skeleton className="h-5 w-2/3" /><Skeleton className="h-5 w-1/2" />
+            </Card>
+          </div>
+          <Card className="h-fit space-y-4 p-5">
+            <Skeleton className="h-6 w-32" />
+            {[0, 1, 2, 3].map(i => <Skeleton key={i} className="h-5" />)}
+          </Card>
+        </div>
+      </LoadingRegion>
     );
   }
 

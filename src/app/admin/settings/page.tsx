@@ -6,6 +6,7 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
+import { LoadingRegion } from '@/components/ui/skeleton';
 import { SettingsSkeleton } from '@/components/admin/admin-skeleton';
 import {
   Card,
@@ -191,7 +192,7 @@ export default function SettingsPage() {
   const [announcementSaving, setAnnouncementSaving] = useState(false);
   const [announcementConfig, setAnnouncementConfig] = useState<{ rotationInterval: number }>({ rotationInterval: 5000 });
   const [announcementConfigSaving, setAnnouncementConfigSaving] = useState(false);
-  const [settingsLoading, setSettingsLoading] = useState(false);
+  const [settingsLoading, setSettingsLoading] = useState(true);
   const announcementActionOptions: { label: string; value: AnnouncementActionType }[] = [
     { label: '无操作', value: 'NONE' },
     { label: '跳转链接', value: 'URL' },
@@ -1608,11 +1609,11 @@ export default function SettingsPage() {
 
                   <div className="space-y-4">
                     {announcementLoading ? (
-                      <div className="space-y-3">
+                      <LoadingRegion className="space-y-3">
                         {[1, 2].map((item) => (
                           <div key={item} className="skeleton-wave h-24 rounded-md" />
                         ))}
-                      </div>
+                      </LoadingRegion>
                     ) : announcements.length === 0 ? (
                       <div className="rounded-md border border-dashed p-10 text-center text-sm text-muted-foreground">
                         暂无公告，点击右上角「新增公告」开始配置。

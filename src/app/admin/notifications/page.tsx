@@ -22,7 +22,7 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useRouter } from 'next/navigation';
-import { TableSkeleton } from '@/components/admin/admin-skeleton';
+import { AdminNotificationsSkeleton } from '@/components/admin/admin-skeleton';
 
 /**
  * 通知类型
@@ -190,7 +190,7 @@ export default function NotificationsPage() {
   if (loading) {
     return (
       <>
-        <TableSkeleton rows={8} cols={4} />
+        <AdminNotificationsSkeleton />
       </>
     );
   }
@@ -199,7 +199,7 @@ export default function NotificationsPage() {
     <>
       <div className="space-y-6">
         {/* 页面标题 */}
-        <div className="flex items-center justify-between">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h1 className="text-3xl font-bold text-gray-900">通知中心</h1>
             <p className="text-gray-600 mt-1">

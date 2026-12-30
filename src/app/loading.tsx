@@ -1,12 +1,10 @@
-import { QuerySkeleton } from '@/components/ui/skeleton';
+import { LoadingRegion, Skeleton } from '@/components/ui/skeleton';
 
+// A neutral fallback for redirects and routes without a data-dependent shell.
 export default function Loading() {
   return (
-    <main
-      className="mx-auto min-h-[60vh] max-w-3xl px-6 py-16"
-      aria-live="polite"
-    >
-      <QuerySkeleton className="bg-card rounded-lg" />
-    </main>
+    <LoadingRegion className="min-h-[60vh]">
+      <Skeleton className="h-1 w-full rounded-none" />
+    </LoadingRegion>
   );
 }

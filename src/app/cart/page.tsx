@@ -135,7 +135,7 @@ export default function CartPage() {
     router.push('/checkout');
   };
 
-  if (syncStatus !== 'ready') return <CartStatus />;
+  if (syncStatus !== 'ready') return <CartStatus view="cart" />;
 
   if (items.length === 0) {
     return (

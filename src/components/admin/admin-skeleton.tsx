@@ -1,734 +1,368 @@
-/**
- * 后台管理骨架屏组件
- * 提供不同类型的骨架屏布局，用于后台各个模块的加载状态
- */
-
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
+import { LoadingRegion, Skeleton } from '@/components/ui/skeleton';
 
-/**
- * Dashboard 仪表板骨架屏
- * 包含统计卡片、图表区域等
- */
-export function DashboardSkeleton() {
+function Heading({
+  action,
+  back = false,
+}: {
+  action?: string;
+  back?: boolean;
+}) {
   return (
-    <div className="space-y-6">
-      {/* 顶部统计卡片网格 */}
-      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
-        {Array.from({ length: 4 }).map((_, i) => (
-          <Card key={i}>
-            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-              <div className="skeleton-wave h-4 w-24 rounded" />
-              <div className="skeleton-wave h-4 w-4 rounded" />
-            </CardHeader>
-            <CardContent>
-              <div className="skeleton-wave mb-1 h-8 w-32 rounded" />
-              <div className="skeleton-wave h-3 w-40 rounded" />
-            </CardContent>
-          </Card>
-        ))}
+    <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="flex min-w-0 items-center gap-3">
+        {back && <Skeleton className="size-10 shrink-0" />}
+        <div className="min-w-0 space-y-1">
+          <Skeleton className="h-9 w-36" />
+          <Skeleton className="h-6 w-56" />
+        </div>
       </div>
-
-      {/* 图表区域 */}
-      <div className="grid gap-4 md:grid-cols-2">
-        <Card>
-          <CardHeader>
-            <div className="skeleton-wave h-5 w-32 rounded" />
-            <div className="skeleton-wave h-4 w-48 rounded" />
-          </CardHeader>
-          <CardContent>
-            <div className="skeleton-wave h-[300px] w-full rounded" />
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader>
-            <div className="skeleton-wave h-5 w-32 rounded" />
-            <div className="skeleton-wave h-4 w-48 rounded" />
-          </CardHeader>
-          <CardContent>
-            <div className="skeleton-wave h-[300px] w-full rounded" />
-          </CardContent>
-        </Card>
-      </div>
-
-      {/* 最新订单列表 */}
-      <Card>
-        <CardHeader>
-          <div className="skeleton-wave h-5 w-32 rounded" />
-          <div className="skeleton-wave h-4 w-48 rounded" />
-        </CardHeader>
-        <CardContent>
-          <div className="space-y-3">
-            {Array.from({ length: 5 }).map((_, i) => (
-              <div key={i} className="flex items-center justify-between">
-                <div className="flex items-center gap-3">
-                  <div className="skeleton-wave h-10 w-10 rounded-full" />
-                  <div className="space-y-2">
-                    <div className="skeleton-wave h-4 w-32 rounded" />
-                    <div className="skeleton-wave h-3 w-24 rounded" />
-                  </div>
-                </div>
-                <div className="skeleton-wave h-6 w-20 rounded-full" />
-              </div>
-            ))}
-          </div>
-        </CardContent>
-      </Card>
+      {action && <Skeleton className={`h-10 ${action}`} />}
     </div>
   );
 }
 
-/**
- * 表格列表骨架屏
- * 用于商品列表、订单列表、用户列表等
- */
-export function TableSkeleton({ rows = 10, cols = 6 }: { rows?: number; cols?: number }) {
+function Panel({
+  children,
+  description = false,
+}: React.PropsWithChildren<{ description?: boolean }>) {
   return (
-    <Card>
+    <Card className="min-w-0">
       <CardHeader>
-        <div className="flex items-center justify-between">
-          <div>
-            <div className="skeleton-wave mb-2 h-6 w-32 rounded" />
-            <div className="skeleton-wave h-4 w-48 rounded" />
-          </div>
-          <div className="skeleton-wave h-10 w-24 rounded" />
-        </div>
+        <Skeleton className="h-6 w-32" />
+        {description && <Skeleton className="h-5 w-48" />}
       </CardHeader>
-      <CardContent>
-        <TableContentSkeleton rows={rows} cols={cols} />
-      </CardContent>
+      <CardContent className="space-y-3">{children}</CardContent>
     </Card>
   );
 }
 
-type TableContentSkeletonProps = {
-  rows?: number;
-  cols?: number;
-  filterItems?: number;
-  showFilters?: boolean;
-  showPagination?: boolean;
-  firstColumnType?: 'text' | 'media';
-};
-
-export function TableContentSkeleton({
-  rows = 10,
-  cols = 6,
-  filterItems = 2,
-  showFilters = true,
-  showPagination = true,
-  firstColumnType = 'text',
-}: TableContentSkeletonProps) {
+function Metrics({
+  count,
+  className,
+  trend = false,
+}: {
+  count: number;
+  className: string;
+  trend?: boolean;
+}) {
   return (
-    <div className="space-y-4">
-      {showFilters && (
-        <div className="flex flex-col gap-4 md:flex-row md:items-center">
-          <div className="skeleton-wave h-10 flex-1 rounded" />
-          {Array.from({ length: filterItems }).map((_, i) => (
-            <div key={i} className="skeleton-wave h-10 w-[160px] rounded" />
+    <div className={`grid gap-4 ${className}`}>
+      {Array.from({ length: count }, (_, i) => (
+        <Card key={i} className="px-4 pt-4 pb-6">
+          <div className="mb-2 flex items-center justify-between gap-2">
+            <Skeleton className="h-5 w-20" />
+            <Skeleton className="size-4 shrink-0" />
+          </div>
+          <Skeleton className="ml-2 h-8 w-1/2" />
+          {trend && <Skeleton className="mt-1 ml-2 h-5 w-3/4" />}
+        </Card>
+      ))}
+    </div>
+  );
+}
+
+// Both reports begin with the currency breakdown, followed by three-column metrics.
+export function DashboardSkeleton({
+  analytics = false,
+}: {
+  analytics?: boolean;
+}) {
+  return (
+    <LoadingRegion className="space-y-6">
+      <Heading action={analytics ? 'w-full sm:w-[180px]' : 'w-32'} />
+      <div className="space-y-3">
+        <Skeleton className="h-7 w-32" />
+        <Skeleton className="h-5 w-2/3" />
+        <div className="grid gap-4 xl:grid-cols-2">
+          {[0, 1].map(i => (
+            <Card key={i} className="space-y-4 rounded-xl p-5">
+              <Skeleton className="h-7 w-16" />
+              <div className="grid grid-cols-3 gap-2">
+                {[0, 1, 2].map(j => (
+                  <Skeleton key={j} className="h-12" />
+                ))}
+              </div>
+              <Skeleton className="h-5 w-3/4" />
+              <Skeleton className="h-5 w-1/3" />
+            </Card>
           ))}
         </div>
-      )}
+      </div>
+      <Metrics count={3} className="md:grid-cols-3" trend />
+      <Metrics count={3} className="md:grid-cols-3" />
+    </LoadingRegion>
+  );
+}
 
-      <div className="overflow-hidden rounded-md bg-muted/30 shadow-sm">
-        <div className="flex items-center gap-4 bg-muted/40 px-4 py-3">
-          <div className="skeleton-wave h-4 w-4 rounded" />
-          {Array.from({ length: cols }).map((_, i) => (
-            <div key={i} className="skeleton-wave h-4 flex-1 rounded" />
-          ))}
-        </div>
+export function AnalyticsSkeleton() {
+  return <DashboardSkeleton analytics />;
+}
 
-        {Array.from({ length: rows }).map((_, rowIndex) => (
+export function TableRowsSkeleton({
+  cols,
+  rows = 5,
+  media = false,
+  header = true,
+}: {
+  cols: number;
+  rows?: number;
+  media?: boolean;
+  header?: boolean;
+}) {
+  return (
+    <div className="overflow-hidden rounded-md border">
+      {Array.from({ length: rows + Number(header) }, (_, i) => {
+        const head = header && i === 0;
+        return (
           <div
-            key={rowIndex}
-            className="flex items-center gap-4 px-4 py-3 odd:bg-muted/20"
+            key={i}
+            className={`flex items-center gap-4 border-b px-4 last:border-0 ${head ? 'bg-muted/40 h-12' : media ? 'h-20' : 'h-16'}`}
           >
-            <div className="skeleton-wave h-4 w-4 rounded" />
-            {Array.from({ length: cols }).map((_, colIndex) => (
-              <div key={colIndex} className="flex-1">
-                {colIndex === 0 && firstColumnType === 'media' ? (
-                  <div className="flex items-center gap-3">
-                    <div className="skeleton-wave h-10 w-10 rounded" />
-                    <div className="space-y-2">
-                      <div className="skeleton-wave h-4 w-32 rounded" />
-                      <div className="skeleton-wave h-3 w-24 rounded" />
-                    </div>
-                  </div>
-                ) : (
-                  <div className="skeleton-wave h-4 w-24 rounded" />
+            {Array.from({ length: cols }, (_, j) => (
+              <div key={j} className="flex min-w-0 flex-1 items-center gap-2">
+                {!head && media && j === 1 && (
+                  <Skeleton className="hidden size-10 shrink-0 xl:block" />
                 )}
+                <Skeleton className={head ? 'h-4 w-2/3' : 'h-4 w-full'} />
               </div>
             ))}
           </div>
+        );
+      })}
+    </div>
+  );
+}
+
+function ManagementTable({
+  cols,
+  filters,
+  media,
+}: {
+  cols: number;
+  filters: number;
+  media?: boolean;
+}) {
+  return (
+    <Panel description>
+      <div className="flex flex-col gap-4 md:flex-row">
+        <Skeleton className="h-10 md:flex-1" />
+        {Array.from({ length: filters }, (_, i) => (
+          <Skeleton key={i} className="h-10 md:w-40" />
         ))}
       </div>
-
-      {showPagination && (
-        <div className="mt-4 flex items-center justify-between">
-          <div className="skeleton-wave h-4 w-40 rounded" />
-          <div className="flex gap-2">
-            <div className="skeleton-wave h-10 w-20 rounded" />
-            <div className="skeleton-wave h-10 w-20 rounded" />
-          </div>
-        </div>
-      )}
-    </div>
+      <TableRowsSkeleton rows={8} cols={cols} media={media} />
+    </Panel>
   );
 }
 
 export function ProductsPageSkeleton() {
   return (
-    <div className="grid gap-4 lg:grid-cols-[minmax(200px,240px)_1fr] xl:grid-cols-[minmax(220px,280px)_1fr]">
-      <div className="space-y-4">
-        <Card className="flex flex-col">
-          <CardHeader className="pb-3">
-            <div className="flex items-center justify-between">
-              <div>
-                <div className="skeleton-wave mb-1 h-6 w-24 rounded" />
-                <div className="skeleton-wave h-4 w-40 rounded" />
-              </div>
-              <div className="skeleton-wave h-8 w-20 rounded" />
-            </div>
-            <div className="skeleton-wave mt-3 h-8 w-full rounded" />
-          </CardHeader>
-          <CardContent className="flex-1 space-y-2 overflow-hidden">
-            {Array.from({ length: 6 }).map((_, i) => (
-              <div
-                key={i}
-                className="flex items-center gap-2 rounded-lg bg-muted/30 px-3 py-2"
-              >
-                <div className="skeleton-wave h-4 w-4 rounded" />
-                <div className="flex-1 space-y-2">
-                  <div className="skeleton-wave h-4 w-32 rounded" />
-                  <div className="skeleton-wave h-3 w-24 rounded" />
-                </div>
-              </div>
-            ))}
-          </CardContent>
-        </Card>
-      </div>
-
-      <div className="space-y-5">
-        <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-          <div className="space-y-2">
-            <div className="skeleton-wave h-8 w-40 rounded" />
-            <div className="skeleton-wave h-4 w-64 rounded" />
+    <LoadingRegion className="grid gap-4 lg:grid-cols-[minmax(200px,240px)_1fr] xl:grid-cols-[minmax(220px,280px)_1fr]">
+      <Card className="space-y-3 overflow-hidden p-4 lg:h-[calc(100vh-95px)]">
+        <div className="flex items-center justify-between gap-2">
+          <div className="min-w-0 space-y-1">
+            <Skeleton className="h-6 w-20" />
+            <Skeleton className="h-4 w-24" />
           </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="skeleton-wave h-10 w-28 rounded" />
-            <div className="skeleton-wave h-10 w-32 rounded" />
-          </div>
+          <Skeleton className="h-8 w-16" />
         </div>
-
+        <Skeleton className="h-10" />
+        {[0, 1, 2, 3].map(i => (
+          <Skeleton key={i} className="h-11" />
+        ))}
+      </Card>
+      <div className="min-w-0 space-y-5">
+        <Heading action="w-52" />
         <div className="grid gap-2 md:grid-cols-3">
-          {Array.from({ length: 3 }).map((_, i) => (
-            <Card key={i}>
-              <CardHeader className="flex flex-row items-center justify-between space-y-0 p-3 pb-1">
-                <div className="skeleton-wave h-4 w-20 rounded" />
-                <div className="skeleton-wave h-4 w-4 rounded" />
-              </CardHeader>
-              <CardContent className="px-3 py-2">
-                <div className="skeleton-wave h-6 w-12 rounded" />
-              </CardContent>
+          {[0, 1, 2].map(i => (
+            <Card key={i} className="space-y-2 p-3">
+              <Skeleton className="h-4 w-20" />
+              <Skeleton className="h-5 w-12" />
             </Card>
           ))}
         </div>
-
-        <Card>
-          <CardHeader>
-            <div className="skeleton-wave h-5 w-32 rounded" />
-            <div className="skeleton-wave h-4 w-48 rounded" />
-          </CardHeader>
-          <CardContent>
-            <TableContentSkeleton rows={8} cols={7} filterItems={2} firstColumnType="media" />
-          </CardContent>
-        </Card>
+        <ManagementTable cols={8} filters={2} media />
       </div>
-    </div>
+    </LoadingRegion>
   );
 }
 
 export function OrdersPageSkeleton() {
   return (
-    <div className="space-y-6">
-      <div>
-        <div className="skeleton-wave h-8 w-36 rounded" />
-        <div className="skeleton-wave mt-2 h-4 w-72 rounded" />
-      </div>
-
-      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-5">
-        {Array.from({ length: 5 }).map((_, i) => (
-          <Card key={i}>
-            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-              <div className="skeleton-wave h-4 w-20 rounded" />
-              <div className="skeleton-wave h-4 w-4 rounded" />
-            </CardHeader>
-            <CardContent>
-              <div className="skeleton-wave h-8 w-16 rounded" />
-            </CardContent>
-          </Card>
-        ))}
-      </div>
-
-      <Card>
-        <CardHeader>
-          <div className="skeleton-wave h-5 w-32 rounded" />
-          <div className="skeleton-wave h-4 w-48 rounded" />
-        </CardHeader>
-        <CardContent>
-          <TableContentSkeleton rows={8} cols={6} filterItems={1} firstColumnType="text" />
-        </CardContent>
-      </Card>
-    </div>
+    <LoadingRegion className="space-y-6">
+      <Heading />
+      <Metrics count={5} className="md:grid-cols-2 lg:grid-cols-5" />
+      <ManagementTable cols={7} filters={1} />
+    </LoadingRegion>
   );
 }
 
-/**
- * 设置页面骨架屏
- * 用于系统设置、用户设置等表单类页面
- */
-export function SettingsSkeleton() {
-  return (
-    <div className="space-y-6">
-      <Card>
-        <CardHeader>
-          <div className="skeleton-wave mb-2 h-6 w-40 rounded" />
-          <div className="skeleton-wave h-4 w-64 rounded" />
-        </CardHeader>
-        <CardContent className="space-y-6">
-          {Array.from({ length: 5 }).map((_, i) => (
-            <div key={i} className="space-y-2">
-              <div className="skeleton-wave h-4 w-32 rounded" />
-              <div className="skeleton-wave h-10 w-full rounded" />
-            </div>
-          ))}
-          <div className="flex gap-3">
-            <div className="skeleton-wave h-10 w-24 rounded" />
-            <div className="skeleton-wave h-10 w-24 rounded" />
-          </div>
-        </CardContent>
-      </Card>
-    </div>
-  );
-}
-
-/**
- * 分析统计页面骨架屏
- * 用于数据分析、报表等页面
- */
-export function AnalyticsSkeleton() {
-  return (
-    <div className="space-y-6">
-      {/* 时间筛选器 */}
-      <Card>
-        <CardContent className="pt-6">
-          <div className="flex items-center gap-4">
-            <div className="skeleton-wave h-4 w-24 rounded" />
-            <div className="skeleton-wave h-10 w-48 rounded" />
-            <div className="skeleton-wave h-10 w-32 rounded" />
-          </div>
-        </CardContent>
-      </Card>
-
-      {/* 统计卡片 */}
-      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
-        {Array.from({ length: 4 }).map((_, i) => (
-          <Card key={i}>
-            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-              <div className="skeleton-wave h-4 w-24 rounded" />
-              <div className="skeleton-wave h-4 w-4 rounded" />
-            </CardHeader>
-            <CardContent>
-              <div className="skeleton-wave mb-1 h-8 w-32 rounded" />
-              <div className="skeleton-wave h-3 w-40 rounded" />
-            </CardContent>
-          </Card>
-        ))}
-      </div>
-
-      {/* 大图表 */}
-      <Card>
-        <CardHeader>
-          <div className="skeleton-wave h-5 w-32 rounded" />
-          <div className="skeleton-wave h-4 w-48 rounded" />
-        </CardHeader>
-        <CardContent>
-          <div className="skeleton-wave h-[400px] w-full rounded" />
-        </CardContent>
-      </Card>
-
-      {/* 双栏图表 */}
-      <div className="grid gap-4 md:grid-cols-2">
-        {Array.from({ length: 2 }).map((_, i) => (
-          <Card key={i}>
-            <CardHeader>
-              <div className="skeleton-wave h-5 w-32 rounded" />
-              <div className="skeleton-wave h-4 w-48 rounded" />
-            </CardHeader>
-            <CardContent>
-              <div className="skeleton-wave h-[300px] w-full rounded" />
-            </CardContent>
-          </Card>
-        ))}
-      </div>
-    </div>
-  );
-}
-
-/**
- * 订单详情页骨架屏
- * 用于订单详情页面
- */
-export function OrderDetailSkeleton() {
-  return (
-    <div className="space-y-6">
-      {/* 订单头部信息 */}
-      <Card>
-        <CardHeader>
-          <div className="flex items-start justify-between">
-            <div className="space-y-2">
-              <div className="skeleton-wave h-6 w-48 rounded" />
-              <div className="skeleton-wave h-4 w-32 rounded" />
-            </div>
-            <div className="skeleton-wave h-8 w-24 rounded-full" />
-          </div>
-        </CardHeader>
-      </Card>
-
-      <div className="grid gap-6 md:grid-cols-3">
-        {/* 左侧主内容 */}
-        <div className="space-y-6 md:col-span-2">
-          {/* 订单商品 */}
-          <Card>
-            <CardHeader>
-              <div className="skeleton-wave h-5 w-32 rounded" />
-            </CardHeader>
-            <CardContent className="space-y-4">
-              {Array.from({ length: 3 }).map((_, i) => (
-                <div key={i} className="flex gap-4">
-                  <div className="skeleton-wave h-20 w-20 rounded" />
-                  <div className="flex-1 space-y-2">
-                    <div className="skeleton-wave h-4 w-48 rounded" />
-                    <div className="skeleton-wave h-3 w-32 rounded" />
-                    <div className="skeleton-wave h-4 w-24 rounded" />
-                  </div>
-                </div>
-              ))}
-            </CardContent>
-          </Card>
-
-          {/* 配送地址 */}
-          <Card>
-            <CardHeader>
-              <div className="skeleton-wave h-5 w-32 rounded" />
-            </CardHeader>
-            <CardContent className="space-y-2">
-              {Array.from({ length: 4 }).map((_, i) => (
-                <div key={i} className="skeleton-wave h-4 w-full rounded" />
-              ))}
-            </CardContent>
-          </Card>
-        </div>
-
-        {/* 右侧摘要 */}
-        <div className="space-y-6">
-          <Card>
-            <CardHeader>
-              <div className="skeleton-wave h-5 w-32 rounded" />
-            </CardHeader>
-            <CardContent className="space-y-3">
-              {Array.from({ length: 5 }).map((_, i) => (
-                <div key={i} className="flex justify-between">
-                  <div className="skeleton-wave h-4 w-20 rounded" />
-                  <div className="skeleton-wave h-4 w-24 rounded" />
-                </div>
-              ))}
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader>
-              <div className="skeleton-wave h-5 w-32 rounded" />
-            </CardHeader>
-            <CardContent className="space-y-3">
-              {Array.from({ length: 3 }).map((_, i) => (
-                <div key={i} className="skeleton-wave h-4 w-full rounded" />
-              ))}
-            </CardContent>
-          </Card>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-/**
- * 用户管理页面骨架屏
- * 包含统计卡片和用户列表表格
- */
 export function UserManagementSkeleton() {
   return (
-    <div className="space-y-6">
-      {/* 页面标题 */}
-      <div>
-        <div className="skeleton-wave mb-1 h-9 w-32 rounded" />
-        <div className="skeleton-wave h-5 w-48 rounded" />
-      </div>
+    <LoadingRegion className="space-y-6">
+      <Heading />
+      <Metrics count={4} className="md:grid-cols-4" />
+      <ManagementTable cols={5} filters={2} />
+    </LoadingRegion>
+  );
+}
 
-      {/* 统计卡片 */}
-      <div className="grid gap-4 md:grid-cols-4">
-        {Array.from({ length: 4 }).map((_, i) => (
-          <Card key={i}>
-            <CardHeader className="flex flex-row items-center justify-between pb-2">
-              <div className="skeleton-wave h-4 w-20 rounded" />
-              <div className="skeleton-wave h-4 w-4 rounded" />
-            </CardHeader>
-            <CardContent>
-              <div className="skeleton-wave h-8 w-16 rounded" />
-            </CardContent>
-          </Card>
+export function SettingsSkeleton() {
+  return (
+    <LoadingRegion className="space-y-6">
+      <div className="border-b pb-5">
+        <Heading />
+      </div>
+      <div className="grid grid-cols-2 gap-1 sm:grid-cols-3 xl:grid-cols-6">
+        {Array.from({ length: 6 }, (_, i) => (
+          <Skeleton key={i} className="h-10" />
         ))}
       </div>
-
-      {/* 用户列表卡片 */}
-      <Card>
-        <CardHeader>
-          <div className="flex items-center justify-between">
-            <div>
-              <div className="skeleton-wave mb-2 h-6 w-32 rounded" />
-              <div className="skeleton-wave h-4 w-48 rounded" />
-            </div>
-            <div className="skeleton-wave h-10 w-28 rounded" />
+      <Panel description>
+        {[0, 1, 2, 3].map(i => (
+          <div key={i} className="space-y-2">
+            <Skeleton className="h-4 w-24" />
+            <Skeleton className={i === 2 ? 'h-24' : 'h-10'} />
           </div>
-        </CardHeader>
-        <CardContent>
-          {/* 搜索和筛选 */}
-          <div className="mb-6 flex gap-4">
-            <div className="skeleton-wave h-10 flex-1 rounded" />
-            <div className="skeleton-wave h-10 w-[150px] rounded" />
-            <div className="skeleton-wave h-10 w-[150px] rounded" />
-          </div>
-
-          {/* 用户表格 */}
-          <div className="rounded-md">
-            {/* 表头 */}
-            <div className="flex items-center gap-4 bg-gray-50 px-4 py-3">
-              {['用户', '角色', '订单数', '注册时间', '操作'].map((_, i) => (
-                <div
-                  key={i}
-                  className={`skeleton-wave h-4 rounded ${i === 0 ? 'flex-[2]' : 'flex-1'}`}
-                />
-              ))}
-            </div>
-
-            {/* 表格行 */}
-            {Array.from({ length: 8 }).map((_, rowIndex) => (
-              <div
-                key={rowIndex}
-                className="flex items-center gap-4 px-4 py-3"
-              >
-                {/* 用户信息（头像+姓名+邮箱） */}
-                <div className="flex flex-[2] items-center gap-3">
-                  <div className="skeleton-wave h-10 w-10 rounded-full" />
-                  <div className="space-y-2">
-                    <div className="skeleton-wave h-4 w-32 rounded" />
-                    <div className="skeleton-wave h-3 w-40 rounded" />
-                  </div>
-                </div>
-                {/* 角色 */}
-                <div className="flex-1">
-                  <div className="skeleton-wave h-6 w-16 rounded-full" />
-                </div>
-                {/* 订单数 */}
-                <div className="flex-1">
-                  <div className="skeleton-wave h-6 w-10 rounded-full" />
-                </div>
-                {/* 注册时间 */}
-                <div className="flex-1">
-                  <div className="skeleton-wave h-4 w-24 rounded" />
-                </div>
-                {/* 操作按钮 */}
-                <div className="flex flex-1 justify-end gap-2">
-                  <div className="skeleton-wave h-8 w-8 rounded" />
-                  <div className="skeleton-wave h-8 w-8 rounded" />
-                  <div className="skeleton-wave h-8 w-8 rounded" />
-                </div>
-              </div>
-            ))}
-          </div>
-
-          {/* 分页 */}
-          <div className="mt-4 flex items-center justify-between">
-            <div className="skeleton-wave h-4 w-48 rounded" />
-            <div className="flex gap-2">
-              <div className="skeleton-wave h-10 w-20 rounded" />
-              <div className="skeleton-wave h-10 w-20 rounded" />
-            </div>
-          </div>
-        </CardContent>
-      </Card>
-    </div>
+        ))}
+      </Panel>
+    </LoadingRegion>
   );
 }
 
-/**
- * 首页配置管理骨架屏
- * 用于首页配置拖拽编辑页面
- */
+export function OrderDetailSkeleton() {
+  return (
+    <LoadingRegion className="space-y-6">
+      <Heading back action="w-40" />
+      <div className="grid gap-6 lg:grid-cols-3">
+        <div className="space-y-6 lg:col-span-2">
+          <Panel>
+            <TableRowsSkeleton rows={2} cols={4} media />
+            <Skeleton className="ml-auto h-16 w-44" />
+          </Panel>
+          <Panel>
+            <Skeleton className="h-6 w-3/4" />
+            <Skeleton className="h-6 w-1/2" />
+          </Panel>
+        </div>
+        <div className="space-y-6">
+          {[0, 1].map(i => (
+            <Panel key={i}>
+              <Skeleton className="h-5 w-1/2" />
+              <Skeleton className="h-5 w-3/4" />
+              <Skeleton className="h-5" />
+            </Panel>
+          ))}
+        </div>
+      </div>
+    </LoadingRegion>
+  );
+}
+
+export function AdminNotificationsSkeleton() {
+  return (
+    <LoadingRegion className="space-y-6">
+      <Heading action="w-48" />
+      <Panel description>
+        {Array.from({ length: 5 }, (_, i) => (
+          <div key={i} className="flex gap-4 rounded-lg border p-4">
+            <Skeleton className="mt-1 size-5 shrink-0 rounded-full" />
+            <div className="min-w-0 flex-1 space-y-2">
+              <Skeleton className="h-5 w-1/3" />
+              <Skeleton className="h-4 w-4/5" />
+              <Skeleton className="h-4 w-24" />
+            </div>
+            <Skeleton className="size-8 shrink-0" />
+          </div>
+        ))}
+      </Panel>
+    </LoadingRegion>
+  );
+}
+
 export function HomeConfigSkeleton() {
   return (
-    <div className="container mx-auto space-y-6 p-6">
-      {/* 页面头部 */}
-      <div className="flex items-center justify-between">
-        <div>
-          <div className="skeleton-wave mb-2 h-9 w-32 rounded" />
-          <div className="skeleton-wave h-5 w-64 rounded" />
-        </div>
-        <div className="flex gap-2">
-          <div className="skeleton-wave h-10 w-24 rounded" />
-          <div className="skeleton-wave h-10 w-28 rounded" />
-        </div>
-      </div>
-
-      {/* 主要内容 */}
+    <LoadingRegion className="container mx-auto space-y-5 sm:space-y-6">
+      <Heading action="w-52" />
       <div className="grid gap-6 lg:grid-cols-3">
-        {/* 左侧：模块列表 */}
         <div className="lg:col-span-2">
-          <Card>
-            <CardHeader>
-              <div className="skeleton-wave h-6 w-32 rounded" />
-              <div className="skeleton-wave h-4 w-40 rounded" />
-            </CardHeader>
-            <CardContent className="space-y-3">
-              {Array.from({ length: 5 }).map((_, i) => (
-                <div
-                  key={i}
-                  className="flex items-center gap-3 rounded-lg bg-white p-4"
-                >
-                  <div className="skeleton-wave h-5 w-5 rounded" />
-                  <div className="flex-1">
-                    <div className="skeleton-wave h-5 w-32 rounded" />
-                  </div>
-                  <div className="skeleton-wave h-6 w-12 rounded-full" />
-                  <div className="skeleton-wave h-8 w-8 rounded" />
-                  <div className="skeleton-wave h-8 w-8 rounded" />
-                </div>
-              ))}
-            </CardContent>
-          </Card>
-        </div>
-
-        {/* 右侧：添加模块 */}
-        <div>
-          <Card>
-            <CardHeader>
-              <div className="skeleton-wave h-6 w-24 rounded" />
-              <div className="skeleton-wave h-4 w-32 rounded" />
-            </CardHeader>
-            <CardContent className="space-y-2">
-              {Array.from({ length: 6 }).map((_, i) => (
-                <div key={i} className="skeleton-wave h-10 w-full rounded" />
-              ))}
-            </CardContent>
-          </Card>
-
-          <Card className="mt-4">
-            <CardHeader>
-              <div className="skeleton-wave h-6 w-24 rounded" />
-            </CardHeader>
-            <CardContent className="space-y-2">
-              {Array.from({ length: 3 }).map((_, i) => (
-                <div key={i} className="skeleton-wave h-10 w-full rounded" />
-              ))}
-            </CardContent>
-          </Card>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-/**
- * Footer配置管理骨架屏
- * 用于Footer配置页面
- */
-export function FooterConfigSkeleton() {
-  return (
-    <div className="container mx-auto p-6 space-y-6">
-      {/* 页面标题卡片 */}
-      <Card>
-        <CardHeader>
-          <div className="flex items-center justify-between">
-            <div>
-              <div className="skeleton-wave mb-2 h-8 w-48 rounded" />
-              <div className="skeleton-wave h-4 w-64 rounded" />
-            </div>
-            <div className="skeleton-wave h-10 w-28 rounded" />
-          </div>
-        </CardHeader>
-      </Card>
-
-      {/* 标签页导航 */}
-      <div className="flex space-x-4">
-        <div className="skeleton-wave h-10 w-24 rounded-t" />
-        <div className="skeleton-wave h-10 w-24 rounded-t" />
-        <div className="skeleton-wave h-10 w-24 rounded-t" />
-      </div>
-
-      {/* Footer区块列表卡片 */}
-      <Card>
-        <CardHeader>
-          <div className="skeleton-wave h-6 w-40 rounded" />
-          <div className="skeleton-wave h-4 w-56 rounded" />
-        </CardHeader>
-        <CardContent>
-          <div className="space-y-4">
-            {/* Footer区块项 */}
-            {Array.from({ length: 4 }).map((_, i) => (
-              <div key={i} className="rounded-lg bg-card">
-                {/* 区块头部 */}
-                <div className="flex items-center justify-between p-4 shadow-sm">
-                  <div className="flex items-center space-x-4">
-                    <div className="skeleton-wave h-8 w-8 rounded" />
-                    <div>
-                      <div className="flex items-center space-x-2 mb-2">
-                        <div className="skeleton-wave h-5 w-32 rounded" />
-                        <div className="skeleton-wave h-5 w-12 rounded-full" />
-                        <div className="skeleton-wave h-5 w-16 rounded-full" />
-                      </div>
-                      <div className="skeleton-wave h-4 w-40 rounded" />
-                    </div>
-                  </div>
-                  <div className="flex items-center space-x-2">
-                    <div className="skeleton-wave h-9 w-24 rounded" />
-                    <div className="skeleton-wave h-9 w-9 rounded" />
-                    <div className="skeleton-wave h-9 w-9 rounded" />
-                  </div>
-                </div>
-
-                {/* 链接列表（展开状态） */}
-                {i === 0 && (
-                  <div className="p-4">
-                    <div className="space-y-2">
-                      {Array.from({ length: 3 }).map((_, j) => (
-                        <div key={j} className="flex items-center justify-between py-2">
-                          <div className="skeleton-wave h-4 w-32 rounded" />
-                          <div className="skeleton-wave h-4 w-48 rounded" />
-                          <div className="skeleton-wave h-4 w-12 rounded" />
-                          <div className="skeleton-wave h-5 w-12 rounded-full" />
-                          <div className="flex space-x-2">
-                            <div className="skeleton-wave h-8 w-8 rounded" />
-                            <div className="skeleton-wave h-8 w-8 rounded" />
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                )}
+          <Panel description>
+            {[0, 1, 2, 3].map(i => (
+              <div
+                key={i}
+                className="flex items-center gap-3 rounded-lg border p-4"
+              >
+                <Skeleton className="size-6" />
+                <Skeleton className="h-6 flex-1" />
+                <Skeleton className="h-6 w-12 rounded-full" />
               </div>
             ))}
-          </div>
-        </CardContent>
-      </Card>
-    </div>
+          </Panel>
+        </div>
+        <div>
+          <Panel>
+            {[0, 1, 2, 3].map(i => (
+              <Skeleton key={i} className="h-10" />
+            ))}
+          </Panel>
+        </div>
+      </div>
+    </LoadingRegion>
   );
 }
 
+export function BannersSkeleton() {
+  return (
+    <LoadingRegion className="container mx-auto space-y-5 sm:space-y-6">
+      <Heading action="w-32" back />
+      <Panel description>
+        {[0, 1, 2].map(i => (
+          <div
+            key={i}
+            className="flex flex-wrap items-center gap-2 rounded-lg border p-3 sm:flex-nowrap sm:gap-3 sm:p-4"
+          >
+            <Skeleton className="size-5" />
+            <Skeleton className="h-12 w-20 sm:h-20 sm:w-32" />
+            <div className="min-w-0 flex-1 basis-1/3 space-y-2 sm:basis-0">
+              <Skeleton className="h-5 w-32" />
+              <Skeleton className="h-4 w-48" />
+            </div>
+            <Skeleton className="h-6 w-12 rounded-full" />
+            <Skeleton className="size-8" />
+          </div>
+        ))}
+      </Panel>
+    </LoadingRegion>
+  );
+}
+
+export function FooterConfigSkeleton() {
+  return (
+    <LoadingRegion className="container mx-auto space-y-6 p-6">
+      <Card className="p-4">
+        <Heading action="w-28" />
+      </Card>
+      <div className="space-y-3 rounded-lg border p-4">
+        <Skeleton className="h-6 w-36" />
+        <Skeleton className="h-5 w-3/4" />
+      </div>
+      <div className="grid grid-cols-3 gap-1">
+        {[0, 1, 2].map(i => (
+          <Skeleton key={i} className="h-10" />
+        ))}
+      </div>
+      <Panel description>
+        {[0, 1, 2].map(i => (
+          <div
+            key={i}
+            className="flex flex-wrap items-center justify-between gap-3 rounded-lg border p-4"
+          >
+            <Skeleton className="h-6 w-32" />
+            <Skeleton className="h-9 w-24" />
+          </div>
+        ))}
+      </Panel>
+    </LoadingRegion>
+  );
+}

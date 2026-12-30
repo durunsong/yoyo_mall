@@ -4,6 +4,8 @@
 
 'use client';
 
+import { LoadingRegion, Skeleton } from '@/components/ui/skeleton';
+
 import { Suspense } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
@@ -63,7 +65,16 @@ function VerifyErrorContent() {
 
 export default function NewsletterVerifyErrorPage() {
   return (
-    <Suspense fallback={<div>加载中...</div>}>
+    <Suspense fallback={
+      <LoadingRegion className="flex min-h-screen items-center justify-center px-4">
+        <div className="bg-card w-full max-w-md space-y-6 rounded-lg p-8">
+          <Skeleton className="mx-auto size-20 rounded-full" />
+          <Skeleton className="mx-auto h-8 w-1/2" />
+          <Skeleton className="h-5" />
+          <Skeleton className="h-10" />
+        </div>
+      </LoadingRegion>
+    }>
       <VerifyErrorContent />
     </Suspense>
   );

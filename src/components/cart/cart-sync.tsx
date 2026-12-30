@@ -1,5 +1,7 @@
 'use client';
 
+import { CartItemsSkeleton, CartSkeleton } from '@/components/cart/cart-skeleton';
+
 import { useEffect } from 'react';
 import { useSession } from 'next-auth/react';
 import { cartStatusFor, useCartStore } from '@/store/cart-store';
@@ -40,7 +42,7 @@ export function useCartStatus() {
   return status === 'loading' ? 'loading' : current;
 }
 
-export function CartStatus() {
+export function CartStatus({ view = 'compact' }: { view?: 'cart' | 'checkout' | 'compact' }) {
   const status = useCartStatus();
   const { t } = useStaticTranslations('cart');
   if (status === 'ready') return null;
@@ -51,7 +53,7 @@ export function CartStatus() {
       <Button type="button" onClick={() => void refreshCart()}>{t('retry')}</Button>
     </div>
   );
-  return <p className="p-6 text-center" role="status" aria-busy="true">{t('loading')}</p>;
+  return view === 'compact' ? <CartItemsSkeleton /> : <CartSkeleton checkout={view === 'checkout'} />;
 }
 
 export function useCartLine() {

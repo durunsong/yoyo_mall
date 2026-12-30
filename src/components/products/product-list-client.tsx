@@ -1,5 +1,7 @@
 'use client';
 
+import { ProductGridSkeleton } from '@/components/ui/skeleton';
+
 import { useEffect, useMemo, useState, useTransition } from 'react';
 import { useRouter, useSearchParams, usePathname } from 'next/navigation';
 import { useStaticTranslations } from '@/hooks/use-i18n';
@@ -300,17 +302,7 @@ export function ProductsPageClient({
       )}
 
       {isPending ? (
-        <div className="grid gap-4 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5" aria-hidden="true">
-          {Array.from({ length: effectiveLimit }).map((_, index) => (
-            <div key={index} className="overflow-hidden rounded-lg bg-card shadow-none">
-              <div className="skeleton-wave aspect-square" />
-              <div className="space-y-3 p-4">
-                <div className="skeleton-wave h-4 w-4/5 rounded" />
-                <div className="skeleton-wave h-6 w-2/5 rounded" />
-              </div>
-            </div>
-          ))}
-        </div>
+        <ProductGridSkeleton count={effectiveLimit} />
       ) : status === 'error' ? (
         <div role="alert"><Button type="button" onClick={() => router.refresh()}>{t('retryCatalog')}</Button></div>
       ) : status === 'invalid-category' ? (

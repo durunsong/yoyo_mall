@@ -48,7 +48,7 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import Image from 'next/image';
-import { QuerySkeleton } from '@/components/ui/skeleton';
+import { LoadingRegion, Skeleton } from '@/components/ui/skeleton';
 
 // 评价类型定义
 interface Review {
@@ -354,7 +354,19 @@ export function ProductReviews({ productId }: ProductReviewsProps) {
 
       {/* 评价列表 */}
       {loading ? (
-        <QuerySkeleton />
+        <LoadingRegion className="space-y-4">
+          {[0, 1].map(i => (
+            <Card key={i} className="space-y-4 p-6">
+              <div className="flex items-start gap-4">
+                <Skeleton className="size-10 shrink-0 rounded-full" />
+                <div className="min-w-0 flex-1 space-y-2">
+                  <Skeleton className="h-5 w-32" /><Skeleton className="h-4 w-24" />
+                </div>
+              </div>
+              <Skeleton className="h-4 w-11/12" /><Skeleton className="h-4 w-3/5" />
+            </Card>
+          ))}
+        </LoadingRegion>
       ) : reviews.length === 0 ? (
         <Card>
           <CardContent className="py-12 text-center text-gray-500">

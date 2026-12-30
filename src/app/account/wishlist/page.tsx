@@ -5,6 +5,8 @@
 
 'use client';
 
+import { LoadingRegion, ProductGridSkeleton, Skeleton } from '@/components/ui/skeleton';
+
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useSession } from 'next-auth/react';
@@ -165,11 +167,12 @@ export default function WishlistPage() {
 
   if (status === 'loading' || loading) {
     return (
-      <div className="container mx-auto px-4 py-8">
-        <div className="flex items-center justify-center py-12">
-          <Loader2 className="h-8 w-8 animate-spin text-gray-400" />
-        </div>
-      </div>
+      <LoadingRegion className="container mx-auto px-4 py-8">
+        <Skeleton className="mb-4 h-10 w-24" />
+        <Skeleton className="mb-1 h-9 w-44" />
+        <Skeleton className="mb-8 h-6 w-56" />
+        <ProductGridSkeleton wishlist className="grid gap-6 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5" />
+      </LoadingRegion>
     );
   }
 

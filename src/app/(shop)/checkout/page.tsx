@@ -5,6 +5,10 @@
 
 'use client';
 
+import { LoadingRegion } from '@/components/ui/skeleton';
+
+import { CartSkeleton, ShippingFieldsSkeleton } from '@/components/cart/cart-skeleton';
+
 import { reportShopping, shoppingAllowed } from '@/lib/performance';
 import { useState, useEffect, useRef } from 'react';
 import { shippingSchema, type ShippingAddress, type Destination } from '@/lib/shipping-address';
@@ -364,8 +368,8 @@ function Checkout({ resumeOrderId }: { resumeOrderId: string | null }) {
   }, [cartReady, items, pendingOrderId, resumeLoading, resumeOrderId, router]);
 
   if (status === 'unauthenticated') return <Button onClick={() => openModal('login')}>{t('result.login')}</Button>;
-  if (resumeOrderId && (resumeLoading || !pendingOrderId)) return <p role="status">{t('actions.processing')}</p>;
-  if (!resumeOrderId && !pendingOrderId && !cartReady) return <CartStatus />;
+  if (resumeOrderId && (resumeLoading || !pendingOrderId)) return <CartSkeleton checkout />;
+  if (!resumeOrderId && !pendingOrderId && !cartReady) return <CartStatus view="checkout" />;
 
   return (
     <div className="min-h-screen bg-gray-50">
@@ -457,7 +461,7 @@ function Checkout({ resumeOrderId }: { resumeOrderId: string | null }) {
                         {t('shipping.retry')}
                       </Button>
                     </div>
-                  ) : loadStatus === 'loading' ? <p role="status">{t('actions.processing')}</p> : (
+                  ) : loadStatus === 'loading' ? <LoadingRegion><ShippingFieldsSkeleton /></LoadingRegion> : (
                     <fieldset disabled={creatingCheckout} className="grid min-w-0 gap-4 sm:grid-cols-2">
                       <div className="min-w-0 sm:col-span-2">
                         <Label htmlFor="savedAddress">{t('shipping.saved')}</Label>

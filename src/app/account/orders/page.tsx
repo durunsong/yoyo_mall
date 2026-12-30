@@ -5,6 +5,8 @@
 
 'use client';
 
+import { LoadingRegion } from '@/components/ui/skeleton';
+
 import { formatCurrency } from '@/lib/currency';
 
 import { useEffect, useState } from 'react';
@@ -186,7 +188,7 @@ export default function OrdersPage() {
   // 初次加载时显示整页骨架屏
   if (showInitialLoading) {
     return (
-      <div className="min-h-screen bg-gray-50">
+      <LoadingRegion className="min-h-screen bg-gray-50">
         <div className="container mx-auto px-4 py-8">
           {/* 标题骨架 */}
           <div className="mb-8">
@@ -195,57 +197,20 @@ export default function OrdersPage() {
           </div>
 
           {/* 搜索栏骨架 */}
-          <div className="mb-6">
-            <div className="skeleton-wave h-10 w-full max-w-md rounded" />
+          <div className="mb-6 flex flex-wrap items-center gap-3">
+            <div className="skeleton-wave h-10 min-w-0 flex-1 rounded sm:max-w-md" />
+            <div className="skeleton-wave h-10 w-16 rounded" />
+            <div className="skeleton-wave h-10 w-16 rounded" />
+            <div className="basis-full"><div className="skeleton-wave h-5 w-64 rounded" /></div>
           </div>
 
           {/* 标签页骨架 */}
           <div className="skeleton-wave mb-6 h-10 w-full max-w-2xl rounded" />
 
           {/* 订单列表骨架 */}
-          <div className="space-y-4">
-            {Array.from({ length: 3 }).map((_, i) => (
-              <Card key={i}>
-                <CardHeader className="bg-gray-50 py-4">
-                  <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-                    <div className="space-y-2">
-                      <div className="skeleton-wave h-5 w-48 rounded" />
-                      <div className="skeleton-wave h-4 w-40 rounded" />
-                    </div>
-                    <div className="flex items-center gap-4">
-                      <div className="space-y-2">
-                        <div className="skeleton-wave h-4 w-16 rounded" />
-                        <div className="skeleton-wave h-6 w-20 rounded" />
-                      </div>
-                      <div className="skeleton-wave h-9 w-24 rounded" />
-                    </div>
-                  </div>
-                </CardHeader>
-                <CardContent className="p-6">
-                  <div className="space-y-3">
-                    {Array.from({ length: 2 }).map((_, j) => (
-                      <div key={j} className="flex gap-4">
-                        <div className="skeleton-wave h-16 w-16 rounded-md" />
-                        <div className="flex flex-1 items-center justify-between">
-                          <div className="space-y-2">
-                            <div className="skeleton-wave h-4 w-32 rounded" />
-                            <div className="skeleton-wave h-3 w-20 rounded" />
-                          </div>
-                          <div className="skeleton-wave h-5 w-16 rounded" />
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                  <div className="mt-4 flex gap-2">
-                    <div className="skeleton-wave h-9 w-24 rounded" />
-                    <div className="skeleton-wave h-9 w-24 rounded" />
-                  </div>
-                </CardContent>
-              </Card>
-            ))}
-          </div>
+          <OrderListSkeleton />
         </div>
-      </div>
+      </LoadingRegion>
     );
   }
 
@@ -314,41 +279,7 @@ export default function OrdersPage() {
 
         {/* 订单列表 */}
         {listLoading ? (
-          <div className="space-y-4">
-            {Array.from({ length: 3 }).map((_, index) => (
-              <Card key={index} className="overflow-hidden">
-                <CardHeader className="bg-gray-50 py-4">
-                  <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-                    <div className="space-y-2">
-                      <div className="skeleton-wave h-4 w-40 rounded" />
-                      <div className="skeleton-wave h-3 w-32 rounded" />
-                    </div>
-                    <div className="flex items-center gap-4">
-                      <div className="space-y-2 text-right">
-                        <div className="skeleton-wave h-3 w-20 rounded" />
-                        <div className="skeleton-wave h-6 w-24 rounded" />
-                      </div>
-                      <div className="skeleton-wave h-9 w-24 rounded" />
-                    </div>
-                  </div>
-                </CardHeader>
-                <CardContent className="space-y-3 p-6">
-                  {Array.from({ length: 2 }).map((_, itemIndex) => (
-                    <div key={itemIndex} className="flex gap-4">
-                      <div className="skeleton-wave h-16 w-16 rounded-md" />
-                      <div className="flex flex-1 items-center justify-between">
-                        <div className="space-y-2">
-                          <div className="skeleton-wave h-4 w-32 rounded" />
-                          <div className="skeleton-wave h-3 w-24 rounded" />
-                        </div>
-                        <div className="skeleton-wave h-4 w-16 rounded" />
-                      </div>
-                    </div>
-                  ))}
-                </CardContent>
-              </Card>
-            ))}
-          </div>
+          <LoadingRegion><OrderListSkeleton /></LoadingRegion>
         ) : current?.error ? (
           <div role="alert" className="space-y-3 py-8 text-center">
             <p>{t('toast.loadFailed')}</p>
@@ -471,6 +402,52 @@ export default function OrdersPage() {
         {current && !current.error && <PaginationControls currentPage={page} totalPages={current.pages}
           hrefForPage={n => route(n)} onPageChange={n => router.push(route(n))} />}
       </div>
+    </div>
+  );
+}
+
+function OrderListSkeleton() {
+  return (
+    <div className="space-y-4">
+      {Array.from({ length: 3 }).map((_, i) => (
+        <Card key={i}>
+          <CardHeader className="bg-gray-50 py-4">
+            <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+              <div className="min-w-0 space-y-2">
+                <div className="skeleton-wave h-5 w-48 rounded" />
+                <div className="skeleton-wave h-4 w-40 rounded" />
+              </div>
+              <div className="flex items-center gap-4">
+                <div className="min-w-0 space-y-2">
+                  <div className="skeleton-wave h-4 w-16 rounded" />
+                  <div className="skeleton-wave h-6 w-20 rounded" />
+                </div>
+                <div className="skeleton-wave h-9 w-24 rounded" />
+              </div>
+            </div>
+          </CardHeader>
+          <CardContent className="p-6">
+            <div className="space-y-3">
+              {Array.from({ length: 2 }).map((_, j) => (
+                <div key={j} className="flex gap-4">
+                  <div className="skeleton-wave h-16 w-16 rounded-md" />
+                  <div className="flex min-w-0 flex-1 items-center justify-between gap-2">
+                    <div className="min-w-0 space-y-2">
+                      <div className="skeleton-wave h-4 w-32 rounded" />
+                      <div className="skeleton-wave h-3 w-20 rounded" />
+                    </div>
+                    <div className="skeleton-wave h-5 w-16 rounded" />
+                  </div>
+                </div>
+              ))}
+            </div>
+            <div className="mt-4 flex gap-2">
+              <div className="skeleton-wave h-9 w-24 rounded" />
+              <div className="skeleton-wave h-9 w-24 rounded" />
+            </div>
+          </CardContent>
+        </Card>
+      ))}
     </div>
   );
 }

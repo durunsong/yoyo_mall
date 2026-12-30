@@ -5,6 +5,8 @@
 
 'use client';
 
+import { LoadingRegion } from '@/components/ui/skeleton';
+
 import { useEffect, useState } from 'react';
 import { useSession } from 'next-auth/react';
 import {
@@ -210,7 +212,7 @@ export default function ProfilePage() {
 
   if (loading) {
     return (
-      <div className="container mx-auto px-4 py-8">
+      <LoadingRegion className="container mx-auto px-4 py-8">
         <div className="mb-8">
           <div className="skeleton-wave mb-2 h-9 w-32 rounded" />
           <div className="skeleton-wave h-5 w-64 rounded" />
@@ -227,9 +229,9 @@ export default function ProfilePage() {
               <div className="skeleton-wave h-4 w-40 rounded" />
             </CardHeader>
             <CardContent>
-              <div className="flex items-center gap-6">
+              <div className="flex flex-wrap items-center gap-6">
                 <div className="skeleton-wave h-24 w-24 rounded-full" />
-                <div className="flex-1 space-y-2">
+                <div className="min-w-0 flex-1 space-y-2">
                   <div className="skeleton-wave h-10 w-32 rounded" />
                   <div className="skeleton-wave h-4 w-48 rounded" />
                 </div>
@@ -243,20 +245,20 @@ export default function ProfilePage() {
               <div className="skeleton-wave h-6 w-24 rounded" />
               <div className="skeleton-wave h-4 w-48 rounded" />
             </CardHeader>
-            <CardContent className="space-y-4">
-              {Array.from({ length: 5 }).map((_, i) => (
-                <div key={i} className="space-y-2">
+            <CardContent className="grid gap-4 md:grid-cols-2">
+              {Array.from({ length: 6 }).map((_, i) => (
+                <div key={i} className={i === 2 || i === 3 ? 'space-y-2 md:col-span-2' : 'space-y-2'}>
                   <div className="skeleton-wave h-4 w-20 rounded" />
                   <div className="skeleton-wave h-10 w-full rounded" />
                 </div>
               ))}
-              <div className="flex justify-end pt-4">
+              <div className="flex justify-end pt-4 md:col-span-2">
                 <div className="skeleton-wave h-10 w-32 rounded" />
               </div>
             </CardContent>
           </Card>
         </div>
-      </div>
+      </LoadingRegion>
     );
   }
 
@@ -282,7 +284,7 @@ export default function ProfilePage() {
               <CardDescription>上传您的个人头像</CardDescription>
             </CardHeader>
             <CardContent>
-              <div className="flex items-center gap-6">
+              <div className="flex flex-wrap items-center gap-6">
                 <div className="relative">
                   <Avatar className="h-24 w-24">
                     <AvatarImage src={avatarPreview || session?.user?.image || ''} />

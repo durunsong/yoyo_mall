@@ -4,6 +4,10 @@
 
 'use client';
 
+import { TableRowsSkeleton } from '@/components/admin/admin-skeleton';
+
+import { LoadingRegion, Skeleton } from '@/components/ui/skeleton';
+
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -111,7 +115,7 @@ export default function NewsletterAdminPage() {
               <Users className="h-4 w-4 text-muted-foreground" />
             </CardHeader>
             <CardContent>
-              <div className="text-2xl font-bold">{stats.total}</div>
+              <div className="text-2xl font-bold">{loading ? <Skeleton className="h-8 w-12" /> : stats.total}</div>
             </CardContent>
           </Card>
 
@@ -121,7 +125,7 @@ export default function NewsletterAdminPage() {
               <Mail className="h-4 w-4 text-green-500" />
             </CardHeader>
             <CardContent>
-              <div className="text-2xl font-bold">{stats.active}</div>
+              <div className="text-2xl font-bold">{loading ? <Skeleton className="h-8 w-12" /> : stats.active}</div>
             </CardContent>
           </Card>
 
@@ -131,7 +135,7 @@ export default function NewsletterAdminPage() {
               <Mail className="h-4 w-4 text-yellow-500" />
             </CardHeader>
             <CardContent>
-              <div className="text-2xl font-bold">{stats.pending}</div>
+              <div className="text-2xl font-bold">{loading ? <Skeleton className="h-8 w-12" /> : stats.pending}</div>
             </CardContent>
           </Card>
 
@@ -141,7 +145,7 @@ export default function NewsletterAdminPage() {
               <Mail className="h-4 w-4 text-gray-500" />
             </CardHeader>
             <CardContent>
-              <div className="text-2xl font-bold">{stats.unsubscribed}</div>
+              <div className="text-2xl font-bold">{loading ? <Skeleton className="h-8 w-12" /> : stats.unsubscribed}</div>
             </CardContent>
           </Card>
         </div>
@@ -195,9 +199,9 @@ export default function NewsletterAdminPage() {
 
                 {/* 订阅者表格 */}
                 {loading ? (
-                  <div className="text-center py-8">加载中...</div>
+                  <LoadingRegion><TableRowsSkeleton cols={5} /></LoadingRegion>
                 ) : (
-                  <div className="rounded-md border">
+                  <div className="overflow-x-auto rounded-md border">
                     <table className="w-full">
                       <thead>
                         <tr className="border-b bg-muted/50">

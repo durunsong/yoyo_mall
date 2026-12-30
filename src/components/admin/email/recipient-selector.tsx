@@ -28,7 +28,8 @@ import {
 } from '@/components/ui/table';
 import { PaginationControls } from '@/components/ui/pagination-controls';
 import { formatDate } from '@/lib/utils';
-import { QuerySkeleton } from '@/components/ui/skeleton';
+import { LoadingRegion } from '@/components/ui/skeleton';
+import { TableRowsSkeleton } from '@/components/admin/admin-skeleton';
 
 export interface EmailRecipient {
   id: string;
@@ -80,7 +81,7 @@ export function EmailRecipientSelector({
   const [search, setSearch] = useState('');
   const [debouncedSearch] = useDebounce(search, 400);
   const [page, setPage] = useState(1);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [recipients, setRecipients] = useState<EmailRecipient[]>([]);
   const [pagination, setPagination] = useState({
     page: 1,
@@ -257,7 +258,7 @@ export function EmailRecipientSelector({
                   {loading ? (
                     <TableRow>
                       <TableCell colSpan={6} className="p-0">
-                        <QuerySkeleton />
+                        <LoadingRegion><TableRowsSkeleton cols={6} header={false} /></LoadingRegion>
                       </TableCell>
                     </TableRow>
                   ) : recipients.length === 0 ? (

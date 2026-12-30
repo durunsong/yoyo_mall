@@ -6,6 +6,8 @@
 
 'use client';
 
+import { LoadingRegion, Skeleton } from '@/components/ui/skeleton';
+
 import { useEffect, useState } from 'react';
 import { useSession } from 'next-auth/react';
 import {
@@ -293,9 +295,17 @@ export default function AddressesPage() {
 
       {/* 地址列表 */}
       {loading ? (
-        <div className="flex items-center justify-center py-12">
-          <Loader2 className="h-8 w-8 animate-spin text-gray-400" />
-        </div>
+        <LoadingRegion className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+          {[0, 1, 2].map(i => (
+            <Card key={i} className="space-y-3 p-5">
+              <Skeleton className="mb-5 h-6 w-28" />
+              <Skeleton className="h-5 w-2/3" />
+              <Skeleton className="h-4 w-4/5" />
+              <Skeleton className="h-4 w-1/2" />
+              <Skeleton className="mt-6 h-9 w-36" />
+            </Card>
+          ))}
+        </LoadingRegion>
       ) : addresses.length === 0 ? (
         <Card>
           <CardContent className="py-12 text-center">

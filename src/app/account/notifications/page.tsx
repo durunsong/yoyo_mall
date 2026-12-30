@@ -205,7 +205,7 @@ export default function NotificationsPage() {
     <div className="container mx-auto px-4 py-8 max-w-4xl">
       <Card>
         <CardHeader>
-          <div className="flex items-center justify-between">
+          <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-3">
               <Bell className="h-6 w-6 text-blue-600" />
               <CardTitle>通知中心</CardTitle>
@@ -213,7 +213,7 @@ export default function NotificationsPage() {
                 <Badge variant="destructive">{unreadCount} 条未读</Badge>
               )}
             </div>
-            <div className="flex gap-2">
+            <div className="flex flex-wrap gap-2">
               <Button
                 variant={filter === 'all' ? 'default' : 'outline'}
                 size="sm"

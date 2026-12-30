@@ -1,5 +1,7 @@
 'use client';
 
+import { LoadingRegion, Skeleton } from '@/components/ui/skeleton';
+
 import Link from 'next/link';
 import { useFooterConfig } from '@/hooks/use-footer-config';
 import { useStaticTranslations, type Locale } from '@/hooks/use-i18n';
@@ -30,7 +32,13 @@ function ServiceDetails({
         </Button>
       </div>
     );
-  if (!data) return <p role="status">{zh ? '正在加载…' : 'Loading…'}</p>;
+  if (!data) return (
+    <LoadingRegion className="space-y-3 py-1.5">
+      <Skeleton className="h-4 w-11/12" />
+      <Skeleton className="h-4 w-4/5" />
+      <Skeleton className="h-4 w-1/2" />
+    </LoadingRegion>
+  );
   if (slug === 'contact')
     return data.contacts?.length ? (
       <ul>

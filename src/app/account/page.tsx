@@ -5,6 +5,8 @@
 
 'use client';
 
+import { LoadingRegion } from '@/components/ui/skeleton';
+
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -90,14 +92,14 @@ export default function AccountPage() {
 
   if (status === 'loading') {
     return (
-      <div className="min-h-screen bg-gray-50">
+      <LoadingRegion className="min-h-screen bg-gray-50">
         <div className="container mx-auto px-4 py-8">
           {/* 用户信息卡片骨架 */}
           <Card className="mb-8">
             <CardContent className="p-6">
               <div className="flex flex-col items-center gap-4 sm:flex-row sm:items-start">
                 <div className="skeleton-wave h-20 w-20 rounded-full" />
-                <div className="flex-1 space-y-2 text-center sm:text-left">
+                <div className="flex flex-1 flex-col items-center gap-2 sm:items-start">
                   <div className="skeleton-wave h-7 w-32 rounded" />
                   <div className="skeleton-wave h-5 w-48 rounded" />
                   <div className="skeleton-wave h-6 w-16 rounded-full" />
@@ -143,7 +145,7 @@ export default function AccountPage() {
             ))}
           </div>
         </div>
-      </div>
+      </LoadingRegion>
     );
   }
 
@@ -262,7 +264,9 @@ export default function AccountPage() {
                     </div>
                     <div>
                       <p className="text-sm text-gray-600">{stat.label}</p>
-                      <p className="text-2xl font-bold text-gray-900">{stat.count}</p>
+                      {statsLoading ? <div className="skeleton-wave h-8 w-12 rounded" /> : (
+                        <p className="text-2xl font-bold text-gray-900">{stat.count}</p>
+                      )}
                     </div>
                   </Link>
                 );
@@ -318,11 +322,11 @@ export default function AccountPage() {
           </CardHeader>
           <CardContent>
             {statsLoading ? (
-              <div className="space-y-3" aria-busy="true">
+              <LoadingRegion className="space-y-3">
                 {Array.from({ length: 3 }).map((_, index) => (
                   <div key={index} className="skeleton-wave h-14 rounded" />
                 ))}
-              </div>
+              </LoadingRegion>
             ) : statsError ? (
               <div className="py-8 text-center text-gray-500">
                 <p>{t('dashboard.loadFailed')}</p>

@@ -5,6 +5,8 @@
 
 'use client';
 
+import { LoadingRegion, Skeleton } from '@/components/ui/skeleton';
+
 import { useState, useEffect } from 'react';
 import { useSession } from 'next-auth/react';
 import { useRouter } from 'next/navigation';
@@ -31,10 +33,10 @@ import { PASSWORD_CHANGE_ENDPOINT } from './constants';
 
 function ProfileSkeleton() {
   return (
-    <div className="space-y-6" role="status" aria-busy="true">
-      <div className="flex items-center gap-4">
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-center gap-6">
         <div className="h-24 w-24 rounded-full skeleton-wave" />
-        <div className="flex-1 space-y-3">
+        <div className="min-w-0 flex-1 space-y-3">
           <div className="h-10 w-36 rounded-full skeleton-wave" />
           <div className="h-3 w-56 rounded skeleton-wave" />
         </div>
@@ -55,6 +57,22 @@ function ProfileSkeleton() {
   );
 }
 
+function PreferenceRowsSkeleton() {
+  return (
+    <LoadingRegion className="space-y-6">
+      {[0, 1, 2].map(index => (
+        <div key={index} className="flex items-center justify-between gap-3">
+          <div className="min-w-0 space-y-2">
+            <Skeleton className="h-4 w-32" />
+            <Skeleton className="h-3 w-52" />
+          </div>
+          <Skeleton className="h-9 w-20 shrink-0 rounded-full" />
+        </div>
+      ))}
+    </LoadingRegion>
+  );
+}
+
 export default function AccountSettingsPage() {
   const { data: session, status, update: updateSession } = useSession();
   const router = useRouter();
@@ -64,7 +82,20 @@ export default function AccountSettingsPage() {
     }
   }, [router, status]);
 
-  if (status === 'loading') return <ProfileSkeleton />;
+  if (status === 'loading') return (
+    <LoadingRegion className="container mx-auto px-4 py-8">
+      <div className="mx-auto max-w-4xl">
+        <Skeleton className="mb-2 h-9 w-40" />
+        <Skeleton className="mb-8 h-6 w-64" />
+        <Skeleton className="mb-6 h-10" />
+        <Card className="p-6">
+          <Skeleton className="mb-2 h-6 w-28" />
+          <Skeleton className="mb-5 h-4 w-52" />
+          <ProfileSkeleton />
+        </Card>
+      </div>
+    </LoadingRegion>
+  );
   if (status !== 'authenticated' || !session?.user?.id) return null;
   return <SettingsForm key={session.user.id} userId={session.user.id} role={session.user.role} updateSession={updateSession} />;
 }
@@ -327,11 +358,11 @@ function SettingsForm({ userId, role, updateSession }: {
               </CardHeader>
               <CardContent>
                 {showSkeleton ? (
-                  <ProfileSkeleton />
+                  <LoadingRegion><ProfileSkeleton /></LoadingRegion>
                 ) : (
                   <form onSubmit={handleUpdateProfile} className="space-y-6">
                   {/* 头像上传 */}
-                  <div className="flex items-center gap-6">
+                  <div className="flex flex-wrap items-center gap-6">
                     <Avatar className="h-24 w-24">
                       <AvatarImage src={profileForm.avatar} alt={profileForm.name} />
                       <AvatarFallback className="bg-gradient-to-br from-blue-500 to-purple-500 text-2xl text-white">
@@ -533,7 +564,7 @@ function SettingsForm({ userId, role, updateSession }: {
               </CardHeader>
               <CardContent>
                 {showSkeleton ? (
-                  <div className="space-y-4">
+                  <LoadingRegion className="space-y-4">
                     {Array.from({ length: 3 }).map((_, index) => (
                       <div key={index} className="space-y-2">
                         <div className="h-4 w-28 rounded skeleton-wave" />
@@ -544,7 +575,7 @@ function SettingsForm({ userId, role, updateSession }: {
                       <div className="h-10 w-24 rounded-full skeleton-wave" />
                       <div className="h-10 w-32 rounded-full skeleton-wave" />
                     </div>
-                  </div>
+                  </LoadingRegion>
                 ) : (
                   <form onSubmit={handleChangePassword} className="space-y-4">
                   <div className="space-y-2">
@@ -631,17 +662,7 @@ function SettingsForm({ userId, role, updateSession }: {
               </CardHeader>
               <CardContent>
                 {showSkeleton ? (
-                  <div className="space-y-6">
-                    {Array.from({ length: 3 }).map((_, index) => (
-                      <div key={index} className="flex items-center justify-between">
-                        <div className="space-y-2">
-                          <div className="h-4 w-32 rounded skeleton-wave" />
-                          <div className="h-3 w-52 rounded skeleton-wave" />
-                        </div>
-                        <div className="h-9 w-24 rounded-full skeleton-wave" />
-                      </div>
-                    ))}
-                  </div>
+                  <PreferenceRowsSkeleton />
                 ) : (
                   <div className="space-y-4">
                   <div className="flex items-center justify-between">
@@ -692,17 +713,7 @@ function SettingsForm({ userId, role, updateSession }: {
               </CardHeader>
               <CardContent>
                 {showSkeleton ? (
-                  <div className="space-y-6">
-                    {Array.from({ length: 3 }).map((_, index) => (
-                      <div key={index} className="flex items-center justify-between">
-                        <div className="space-y-2">
-                          <div className="h-4 w-32 rounded skeleton-wave" />
-                          <div className="h-3 w-48 rounded skeleton-wave" />
-                        </div>
-                        <div className="h-9 w-24 rounded-full skeleton-wave" />
-                      </div>
-                    ))}
-                  </div>
+                  <PreferenceRowsSkeleton />
                 ) : (
                   <div className="space-y-4">
                   <div className="flex items-center justify-between">

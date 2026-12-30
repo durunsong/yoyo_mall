@@ -40,7 +40,7 @@
   --sidebar-border: oklch(0.922 0 0);
   --sidebar-ring: oklch(0.708 0 0);
 
-  --skeleton-base: #f3f4f6;
+  --skeleton-base: #e9edf2;
   --skeleton-highlight: #ffffff;
   /* 全局文本选中高亮颜色（浅色模式） */
   --selection-bg: rgba(59, 130, 246, 0.35);
@@ -717,6 +717,12 @@ img[loading="lazy"]:not([src]) {
   }
 }
 
+@layer base {
+  .skeleton-wave {
+    max-width: 100%;
+  }
+}
+
 .skeleton-wave {
   position: relative;
   overflow: hidden;
@@ -737,8 +743,8 @@ img[loading="lazy"]:not([src]) {
   );
   transform: translateX(-100%);
   animation: skeleton-wave 1.6s ease-in-out infinite;
-  background-size: 50% 100%;
-  opacity: 0.65;
+  background-repeat: no-repeat;
+  opacity: 0.55;
   border-radius: inherit;
 }
 

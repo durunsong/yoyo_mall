@@ -10,7 +10,8 @@ import {
   CardHeader,
   CardTitle,
 } from '@/components/ui/card';
-import { QuerySkeleton } from '@/components/ui/skeleton';
+import { LoadingRegion } from '@/components/ui/skeleton';
+import { TableRowsSkeleton } from '@/components/admin/admin-skeleton';
 import {
   Table,
   TableBody,
@@ -104,7 +105,7 @@ export function SendHistoryTable({
             {loading ? (
               <TableRow>
                 <TableCell colSpan={7} className="p-0">
-                  <QuerySkeleton />
+                  <LoadingRegion><TableRowsSkeleton cols={7} header={false} /></LoadingRegion>
                 </TableCell>
               </TableRow>
             ) : data.length === 0 ? (

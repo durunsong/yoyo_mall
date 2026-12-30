@@ -32,7 +32,7 @@ export default function AdminEmailPage() {
   const [sending, setSending] = useState(false);
 
   const [logs, setLogs] = useState<EmailSendLog[]>([]);
-  const [logsLoading, setLogsLoading] = useState(false);
+  const [logsLoading, setLogsLoading] = useState(true);
 
   const selectedCount = Object.keys(selectedRecipients).length;
 

@@ -1,5 +1,7 @@
 'use client';
 
+import { BannersSkeleton } from '@/components/admin/admin-skeleton';
+
 import { useEffect, useState } from 'react';
 import { useSession } from 'next-auth/react';
 import { useRouter } from 'next/navigation';
@@ -337,46 +339,7 @@ export default function HomeBannersPage() {
     }
   };
 
-  if (loading) {
-    return (
-      <>
-        <div className="container mx-auto space-y-5 sm:space-y-6">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-3">
-              <div className="skeleton-wave h-10 w-10 rounded" />
-              <div>
-                <div className="skeleton-wave mb-2 h-9 w-32 rounded" />
-                <div className="skeleton-wave h-5 w-48 rounded" />
-              </div>
-            </div>
-            <div className="flex gap-2">
-              <div className="skeleton-wave h-10 w-28 rounded" />
-              <div className="skeleton-wave h-10 w-24 rounded" />
-            </div>
-          </div>
-          <Card>
-            <CardHeader>
-              <div className="skeleton-wave h-6 w-32 rounded" />
-            </CardHeader>
-            <CardContent className="space-y-3 px-3 sm:px-6">
-              {Array.from({ length: 3 }).map((_, i) => (
-                <div key={i} className="flex items-center gap-3 rounded-lg bg-white p-4">
-                  <div className="skeleton-wave h-5 w-5 rounded" />
-                  <div className="skeleton-wave h-20 w-32 rounded" />
-                  <div className="flex-1 space-y-2">
-                    <div className="skeleton-wave h-5 w-32 rounded" />
-                    <div className="skeleton-wave h-4 w-48 rounded" />
-                  </div>
-                  <div className="skeleton-wave h-6 w-12 rounded-full" />
-                  <div className="skeleton-wave h-8 w-8 rounded" />
-                </div>
-              ))}
-            </CardContent>
-          </Card>
-        </div>
-      </>
-    );
-  }
+  if (loading) return <BannersSkeleton />;
 
   return (
     <>

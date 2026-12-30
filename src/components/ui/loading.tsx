@@ -113,48 +113,7 @@ export function LoadingButton({
   );
 }
 
-// SkeletonProps接口
-interface SkeletonProps {
-  /** 自定义类名 */
-  className?: string;
-  /** 是否显示动画 */
-  animate?: boolean;
-}
-
-/**
- * Skeleton组件 - 骨架屏加载状态
- */
-export function Skeleton({ className, animate = true }: SkeletonProps) {
-  return (
-    <div
-      className={cn(
-        'rounded-md bg-gray-200',
-        animate && 'animate-pulse',
-        className,
-        'border-0 shadow-none',
-      )}
-    />
-  );
-}
-
-/**
- * ProductCardSkeleton组件 - 商品卡片骨架屏
- */
-export function ProductCardSkeleton() {
-  return (
-    <div className="space-y-4 rounded-lg bg-white p-4 shadow-none">
-      <Skeleton className="h-48 w-full" />
-      <div className="space-y-2">
-        <Skeleton className="h-4 w-3/4" />
-        <Skeleton className="h-4 w-1/2" />
-      </div>
-      <div className="flex items-center justify-between">
-        <Skeleton className="h-6 w-20" />
-        <Skeleton className="h-8 w-24" />
-      </div>
-    </div>
-  );
-}
+export { Skeleton, ProductCardSkeleton } from './skeleton';
 
 /**
  * PageLoader组件 - 页面级加载组件

@@ -1,4 +1,6 @@
 'use client';
+
+import { LoadingRegion, Skeleton } from '@/components/ui/skeleton';
 import { Suspense, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
@@ -135,7 +137,12 @@ function ResultPanel({ id, status }: { id: string; status: string }) {
 }
 export default function Success() {
   return (
-    <Suspense>
+    <Suspense fallback={
+      <LoadingRegion className="mx-auto max-w-xl space-y-5 px-6 py-16">
+        <Skeleton className="h-8 w-72" />
+        <Skeleton className="h-10 w-32" />
+      </LoadingRegion>
+    }>
       <ReturnPage />
     </Suspense>
   );
