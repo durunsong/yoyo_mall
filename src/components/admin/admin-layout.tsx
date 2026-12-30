@@ -120,13 +120,13 @@ export function AdminLayout({ children }: AdminLayoutProps) {
   };
 
   return (
-    <div className="min-h-screen bg-gray-50">
+    <div className="min-h-screen bg-slate-100/80">
       {/* 侧边栏 */}
-      <div className={`fixed inset-y-0 left-0 z-50 w-64 bg-white shadow-lg transform transition-transform duration-300 ease-in-out ${
+      <div className={`fixed inset-y-0 left-0 z-50 w-64 border-r border-slate-200/90 bg-white shadow-[8px_0_28px_rgba(15,23,42,0.06)] transform transition-transform duration-300 ease-in-out ${
         sidebarOpen ? 'translate-x-0' : '-translate-x-full'
       } lg:translate-x-0`}>
         {/* 侧边栏头部 */}
-        <div className="flex items-center justify-between h-16 px-6 shadow-sm">
+        <div className="flex h-16 items-center justify-between border-b border-slate-200/80 px-6 shadow-sm">
           <div className="flex items-center space-x-2">
             <Image
               src="/icons/web-logo.svg"
@@ -179,7 +179,7 @@ export function AdminLayout({ children }: AdminLayoutProps) {
         </nav>
 
         {/* 侧边栏底部 */}
-        <div className="absolute bottom-0 left-0 right-0 p-4 shadow-sm">
+        <div className="absolute bottom-0 left-0 right-0 border-t border-slate-200/80 bg-white p-4 shadow-[0_-6px_20px_rgba(15,23,42,0.04)]">
           <Button
             variant="outline"
             onClick={handleBackToFrontend}
@@ -194,8 +194,8 @@ export function AdminLayout({ children }: AdminLayoutProps) {
       {/* 主内容区域 */}
       <div className="lg:pl-64">
         {/* 顶部导航栏 */}
-        <header className="bg-white shadow-[0_4px_20px_rgba(15,23,42,0.08)]">
-          <div className="flex items-center justify-between h-16 px-6">
+        <header className="border-b border-slate-200/80 bg-white shadow-[0_4px_20px_rgba(15,23,42,0.08)]">
+          <div className="flex h-16 items-center justify-between px-6">
             {/* 左侧：移动端菜单按钮 */}
             <div className="flex items-center">
               <Button
@@ -214,7 +214,7 @@ export function AdminLayout({ children }: AdminLayoutProps) {
             </div>
 
             {/* 右侧：通知和用户菜单 */}
-            <div className="flex items-center space-x-4">
+            <div className="flex items-center space-x-2">
               {/* 通知中心 */}
               <AdminNotifications />
 

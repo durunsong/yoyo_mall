@@ -22,7 +22,7 @@ export default function ShoppingCartBadge({
     <Button 
       variant="ghost" 
       size="icon" 
-      className="relative h-12"
+      className="relative h-10 w-10"
       onClick={onClick}
     >
       <ShoppingCart className="h-5 w-5" />

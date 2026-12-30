@@ -56,7 +56,7 @@ export function RootProviders({
     <StorefrontContext.Provider value={{ locale, dictionaries }}>
       <AuthProvider authEnabled={authEnabled}>
         {children}
-        <Toaster position="top-right" richColors closeButton />
+        <Toaster position="top-right" offset={56} gap={8} visibleToasts={4} richColors closeButton />
         {/* 购物车数据同步 */}
         <CartSync />
         {/* 心愿单数据同步 */}

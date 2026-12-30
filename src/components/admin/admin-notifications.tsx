@@ -167,13 +167,13 @@ export function AdminNotifications() {
   return (
     <DropdownMenu open={open} onOpenChange={setOpen}>
       <DropdownMenuTrigger asChild>
-        <Button variant="ghost" size="icon" aria-label="通知中心" aria-describedby={unreadCount ? 'admin-notifications-count' : undefined} className="relative h-12">
+        <Button variant="ghost" size="icon" aria-label="通知中心" aria-describedby={unreadCount ? 'admin-notifications-count' : undefined} className="relative h-10 w-10">
           <Bell className="h-4 w-4" />
           <CountBadge id="admin-notifications-count" count={unreadCount} />
         </Button>
       </DropdownMenuTrigger>
 
-      <DropdownMenuContent align="end" className="w-96 max-w-[calc(100vw-1rem)] p-0">
+      <DropdownMenuContent align="end" sideOffset={6} className="w-96 max-w-[calc(100vw-1rem)] p-0">
         {/* 头部 */}
         <div className="flex items-center justify-between px-4 py-3 border-b">
           <div className="flex items-center gap-2">

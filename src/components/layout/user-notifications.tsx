@@ -208,7 +208,7 @@ export function UserNotifications() {
         <Button 
           variant="ghost" 
           size="icon" 
-          className="relative h-12"
+          className="relative h-10 w-10"
           aria-describedby={unreadCount ? 'header-notifications-count' : undefined}
           aria-label={t('notifications')}
         >

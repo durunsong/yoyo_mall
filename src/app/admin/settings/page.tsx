@@ -731,14 +731,14 @@ export default function SettingsPage() {
       ) : (
         <div className="space-y-6">
         {/* 页面标题 */}
-        <div>
-          <h1 className="text-3xl font-bold text-gray-900">系统设置</h1>
-          <p className="text-gray-600 mt-1">配置网站参数和系统选项</p>
+        <div className="border-b border-slate-200/80 pb-5">
+          <h1 className="text-3xl font-bold tracking-tight text-slate-950">系统设置</h1>
+          <p className="mt-1 text-slate-600">配置网站参数和系统选项</p>
         </div>
 
         {/* 设置标签页 */}
         <Tabs defaultValue="site" className="space-y-6">
-          <TabsList className="grid w-full grid-cols-6">
+          <TabsList className="grid w-full grid-cols-2 sm:grid-cols-3 xl:grid-cols-6">
             <TabsTrigger value="site">
               <Globe className="mr-2 h-4 w-4" />
               网站设置
@@ -812,7 +812,7 @@ export default function SettingsPage() {
                     />
                   </div>
 
-                  <div className="grid grid-cols-2 gap-4">
+                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                     <div className="grid gap-2">
                       <Label htmlFor="contactEmail">联系邮箱</Label>
                       <Input
@@ -843,7 +843,7 @@ export default function SettingsPage() {
                     </div>
                   </div>
 
-                  <div className="grid grid-cols-2 gap-4">
+                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                     <div className="grid gap-2">
                       <Label htmlFor="defaultLanguage">默认语言</Label>
                       <Select
@@ -1019,7 +1019,7 @@ export default function SettingsPage() {
               </CardHeader>
               <CardContent className="space-y-6">
                 <div className="grid gap-4">
-                  <div className="grid grid-cols-2 gap-4">
+                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                     <div className="grid gap-2">
                       <Label htmlFor="smtpHost">SMTP 主机</Label>
                       <Input
@@ -1045,7 +1045,7 @@ export default function SettingsPage() {
                     </div>
                   </div>
 
-                  <div className="grid grid-cols-2 gap-4">
+                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                     <div className="grid gap-2">
                       <Label htmlFor="smtpUser">SMTP 用户名</Label>
                       <Input
@@ -1073,7 +1073,7 @@ export default function SettingsPage() {
                     </div>
                   </div>
 
-                  <div className="grid grid-cols-2 gap-4">
+                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                     <div className="grid gap-2">
                       <Label htmlFor="emailFrom">发件人邮箱</Label>
                       <Input
