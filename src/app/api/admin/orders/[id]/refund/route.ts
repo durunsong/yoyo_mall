@@ -1,3 +1,4 @@
+import { tracked } from '@/lib/server/audit-route';
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { auth } from '@/lib/auth';
@@ -12,7 +13,7 @@ const schema = z
       .default('requested_by_customer'),
   })
   .strict();
-export async function POST(
+async function handlePOST(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> },
 ) {
@@ -61,3 +62,4 @@ export async function POST(
     );
   }
 }
+export const POST = tracked(handlePOST);

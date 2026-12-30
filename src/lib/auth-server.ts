@@ -1,3 +1,4 @@
+import { currentRole } from '@/lib/server/admin-audit';
 import NextAuth, { type NextAuthConfig } from 'next-auth';
 import Credentials from 'next-auth/providers/credentials';
 import Google from 'next-auth/providers/google';
@@ -71,7 +72,7 @@ export const authConfig = {
     async session({ session, token }) {
       if (token) {
         session.user.id = token.id;
-        session.user.role = token.role;
+        session.user.role = await currentRole(token.id, token.role);
         session.user.provider = token.provider;
         if (token.name) session.user.name = token.name;
         if (token.avatar) {

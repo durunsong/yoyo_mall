@@ -1,3 +1,5 @@
+import { tracked } from '@/lib/server/audit-route';
+import { audit } from '@/lib/server/admin-audit';
 /**
  * 管理后台 - 用户管理API
  * 提供用户列表查询、搜索、筛选功能
@@ -17,7 +19,10 @@ const querySchema = z.object({
   search: z.string().optional(),
   role: z.enum(['ADMIN', 'CUSTOMER', 'GUEST']).optional(),
   status: z.enum(['active', 'inactive']).optional(),
-  sortBy: z.enum(['createdAt', 'name', 'email', 'updatedAt']).optional().default('createdAt'),
+  sortBy: z
+    .enum(['createdAt', 'name', 'email', 'updatedAt'])
+    .optional()
+    .default('createdAt'),
   sortOrder: z.enum(['asc', 'desc']).optional().default('desc'),
 });
 
@@ -52,14 +57,18 @@ export async function GET(request: NextRequest) {
     // 解析查询参数
     const { searchParams } = new URL(request.url);
     const rawQuery: any = {};
-    
+
     if (searchParams.has('page')) rawQuery.page = searchParams.get('page');
     if (searchParams.has('limit')) rawQuery.limit = searchParams.get('limit');
-    if (searchParams.has('search')) rawQuery.search = searchParams.get('search');
+    if (searchParams.has('search'))
+      rawQuery.search = searchParams.get('search');
     if (searchParams.has('role')) rawQuery.role = searchParams.get('role');
-    if (searchParams.has('status')) rawQuery.status = searchParams.get('status');
-    if (searchParams.has('sortBy')) rawQuery.sortBy = searchParams.get('sortBy');
-    if (searchParams.has('sortOrder')) rawQuery.sortOrder = searchParams.get('sortOrder');
+    if (searchParams.has('status'))
+      rawQuery.status = searchParams.get('status');
+    if (searchParams.has('sortBy'))
+      rawQuery.sortBy = searchParams.get('sortBy');
+    if (searchParams.has('sortOrder'))
+      rawQuery.sortOrder = searchParams.get('sortOrder');
 
     const query = querySchema.parse(rawQuery);
 
@@ -140,8 +149,6 @@ export async function GET(request: NextRequest) {
       },
     });
   } catch (error) {
-    console.error('获取用户列表失败:', error);
-
     // Zod验证错误
     if (error instanceof z.ZodError) {
       return NextResponse.json(
@@ -165,7 +172,7 @@ export async function GET(request: NextRequest) {
 /**
  * POST - 创建新用户（管理员功能）
  */
-export async function POST(request: NextRequest) {
+async function handlePOST(request: NextRequest) {
   try {
     // 验证管理员权限
     const session = await auth();
@@ -222,29 +229,38 @@ export async function POST(request: NextRequest) {
     const hashedPassword = await bcrypt.hash(password, 12);
 
     // 创建用户
-    const newUser = await prisma.user.create({
-      data: {
-        email,
-        name,
-        password: hashedPassword,
-        role: normalizedRole,
-        profile: {
-          create: {},
+    if (normalizedRole === 'SUPER_ADMIN' && session.user.role !== 'SUPER_ADMIN')
+      return NextResponse.json({ error: 'FORBIDDEN' }, { status: 403 });
+    const newUser = await prisma.$transaction(async db => {
+      const created = await db.user.create({
+        data: {
+          email,
+          name,
+          password: hashedPassword,
+          role: normalizedRole,
+          profile: {
+            create: {},
+          },
         },
-      },
-      select: {
-        id: true,
-        email: true,
-        name: true,
-        role: true,
-        createdAt: true,
-      },
-    });
+        select: {
+          id: true,
+          email: true,
+          name: true,
+          role: true,
+          createdAt: true,
+        },
+      });
 
-    console.log('管理员创建新用户:', {
-      adminId: session.user.id,
-      newUserId: newUser.id,
-      email: newUser.email,
+      const permission = await audit(
+        db,
+        session.user.id,
+        `user.create.${created.role}`,
+        created.id,
+        created.createdAt.toISOString(),
+      );
+      if (created.role === 'SUPER_ADMIN' && permission !== 'SUPER_ADMIN')
+        throw new Error('FORBIDDEN');
+      return created;
     });
 
     return NextResponse.json({
@@ -252,13 +268,11 @@ export async function POST(request: NextRequest) {
       message: '用户创建成功',
       data: newUser,
     });
-  } catch (error) {
-    console.error('创建用户失败:', error);
+  } catch {
     return NextResponse.json(
       { success: false, error: '创建用户失败' },
       { status: 500 },
     );
   }
 }
-
-
+export const POST = tracked(handlePOST);

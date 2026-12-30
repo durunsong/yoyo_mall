@@ -7,8 +7,11 @@ jest.mock('@/lib/auth', () => ({
 }));
 jest.mock('@/lib/prisma', () => {
   const tx = {
+    $queryRaw: async () => [{ role: 'ADMIN' }],
+    adminAudit: { create: jest.fn() },
     catalogTransfer: { findFirst: async () => ({ created: true }) },
     product: {
+      findMany: async () => [{ id: 'copy' }],
       findUniqueOrThrow: async () => ({
         sku: 'copy',
         trackInventory: true,

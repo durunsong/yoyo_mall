@@ -35,9 +35,10 @@ const post = (body: object) => new NextRequest('http://localhost/api', {
 // Disposable PostgreSQL only. Never fall back to a developer's configured DB.
 const integration = process.env.YOYO_CURRENCY_TEST === '1' ? describe : describe.skip;
 integration('cart → order → payment → refund (PostgreSQL and test Stripe transport)', () => {
-  beforeAll(() => {
+  beforeAll(async () => {
     const db = new URL(process.env.DATABASE_URL!);
     if (db.hostname !== '127.0.0.1' || db.pathname !== '/yoyo_currency_test') throw Error('Use an isolated test database');
+    await prisma.user.create({ data: { id: 'operator', email: 'operator@example.invalid', role: 'ADMIN' } });
   });
   afterAll(() => prisma.$disconnect());
 

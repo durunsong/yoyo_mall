@@ -1,3 +1,5 @@
+import { tracked } from '@/lib/server/audit-route';
+import { audit } from '@/lib/server/admin-audit';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { requireAdmin } from '@/lib/authz';
@@ -42,7 +44,7 @@ function fail(status: number, message: string): never {
 }
 async function handle(request: Request, write: boolean) {
   try {
-    await requireAdmin();
+    const { user } = await requireAdmin();
     if (!(await storefrontFields()).catalogTranslations)
       fail(503, '请先完成商品译文表升级');
     const { kind, id, locale } = target.parse(
@@ -91,6 +93,23 @@ async function handle(request: Request, write: boolean) {
               });
             }
           }
+          await audit(
+            tx,
+            user.id,
+            `translation.${locale}.${payload.published ? 'publish' : 'save'}`,
+            id,
+            version([
+              fields,
+              await tx.catalogTranslation.findMany({
+                where: { resource: { in: resources } },
+                orderBy: [
+                  { resource: 'asc' },
+                  { field: 'asc' },
+                  { locale: 'asc' },
+                ],
+              }),
+            ]),
+          );
           return { saved: payload.changes.length };
         }
         const lookup = indexTranslations(rows);
@@ -158,4 +177,4 @@ async function handle(request: Request, write: boolean) {
   }
 }
 export const GET = (request: Request) => handle(request, false);
-export const PUT = (request: Request) => handle(request, true);
+export const PUT = tracked((request: Request) => handle(request, true));

@@ -1,3 +1,5 @@
+import { tracked } from '@/lib/server/audit-route';
+import { audit } from '@/lib/server/admin-audit';
 import { Prisma } from '@prisma/client';
 import { requireAdmin } from '@/lib/authz';
 import { prisma } from '@/lib/prisma';
@@ -79,7 +81,7 @@ export async function GET(request: Request) {
     return failure(e);
   }
 }
-export async function PUT(request: Request) {
+async function handlePUT(request: Request) {
   try {
     const { user } = await requireAdmin();
     const parsed = priceEdit.safeParse(await request.json().catch(() => null));
@@ -127,6 +129,14 @@ export async function PUT(request: Request) {
             data,
           });
         } else await db.marketPrice.create({ data: { ...key, ...data } });
+        if ((previous?.revision ?? 0) === revision)
+          await audit(
+            db,
+            user.id,
+            'market-prices',
+            productId,
+            `${market.id}:${currency}:${unit}:${data.revision}`,
+          );
         return Response.json({ revision: data.revision });
       },
       { isolationLevel: 'Serializable' },
@@ -135,3 +145,4 @@ export async function PUT(request: Request) {
     return failure(e);
   }
 }
+export const PUT = tracked(handlePUT);

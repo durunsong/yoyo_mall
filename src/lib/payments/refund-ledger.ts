@@ -1,3 +1,4 @@
+import { audit } from '@/lib/server/admin-audit';
 import { recordMessage, deliverMessage } from '@/lib/server/order-messages';
 import { scheduleShopping, settlement } from '@/lib/server/funnel';
 import type { Payment, Prisma, RefundOperation } from '@prisma/client';
@@ -134,6 +135,7 @@ async function reserve(orderId: string, userId: string, input: Input) {
         requestedBy: userId,
       },
     });
+    await audit(tx,userId,'refund',orderId,operation.id,'PENDING');
     return { operation, pi, fresh: true };
   });
 }

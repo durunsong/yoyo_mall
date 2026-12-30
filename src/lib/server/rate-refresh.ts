@@ -1,3 +1,4 @@
+import { audit } from '@/lib/server/admin-audit';
 import { Prisma } from '@prisma/client';
 import { z } from 'zod';
 import { prisma } from '@/lib/prisma';
@@ -58,6 +59,7 @@ export async function refreshRate(
   source: Source,
   force = false,
   expectedRevision?: number,
+  operator?: string,
 ) {
   const config = await prisma.rateRefresh.findUnique({ where: { pair } });
   if (!config?.enabled || config.source !== source.name) return 'DISABLED';
@@ -100,10 +102,20 @@ export async function refreshRate(
           data: { revision: { increment: 1 }, checkedAt: now },
         });
         if (!claimed.count) return 'CONFLICT';
-        async function failed(failure: string) {
+        const failed = async (failure: string) => {
+          if (operator)
+            await audit(
+              db,
+              operator,
+              'refresh.run',
+              pair,
+              config.revision + 1,
+              'FAILED',
+              failure,
+            );
           await db.rateRefresh.update({ where: { pair }, data: { failure } });
           return failure;
-        }
+        };
         if (result.error) return failed(result.error);
         const startsAt = new Date(result.sample.observedAt);
         const endsAt = new Date(+startsAt + config.lifetimeSeconds * 1000);
@@ -111,7 +123,17 @@ export async function refreshRate(
           return failed('INVALID');
         // Source is fixed per pair. Keep the high-water mark across locks,
         // manual replacements and disables; replay must not renew a window.
-        if (+startsAt === config.observedAt?.getTime()) return 'DUPLICATE';
+        if (+startsAt === config.observedAt?.getTime()) {
+          if (operator)
+            await audit(
+              db,
+              operator,
+              'refresh.duplicate',
+              pair,
+              config.revision + 1,
+            );
+          return 'DUPLICATE';
+        }
         if (
           startsAt <= current.startsAt ||
           (config.observedAt && startsAt < config.observedAt) ||
@@ -146,7 +168,9 @@ export async function refreshRate(
           })
         )
           return failed('DIRECTION_CONFLICT');
-        await db.rateVersion.create({ data: next });
+        const version = await db.rateVersion.create({ data: next });
+        if (operator)
+          await audit(db, operator, 'refresh.run', pair, version.id);
         await db.rateRefresh.update({
           where: { pair },
           data: { successAt: now, observedAt: startsAt, failure: null },

@@ -1,3 +1,5 @@
+import { tracked } from '@/lib/server/audit-route';
+import { audit } from '@/lib/server/admin-audit';
 import { Prisma } from '@prisma/client';
 import { z } from 'zod';
 import { requireAdmin } from '@/lib/authz';
@@ -124,7 +126,7 @@ export async function GET() {
   }
 }
 
-export async function PUT(request: Request) {
+async function handlePUT(request: Request) {
   try {
     const { user } = await requireAdmin();
     const parsed = edit.safeParse(await request.json().catch(() => null));
@@ -132,8 +134,11 @@ export async function PUT(request: Request) {
     const input = parsed.data;
     await prisma.$transaction(
       async db => {
-        const record = (marketId: string, details: Prisma.InputJsonObject) =>
-          db.marketChange.create({
+        const record = async (
+          marketId: string,
+          details: Prisma.InputJsonObject,
+        ) => {
+          const change = await db.marketChange.create({
             data: {
               operator: user.id,
               marketId,
@@ -141,6 +146,14 @@ export async function PUT(request: Request) {
               details,
             },
           });
+          await audit(
+            db,
+            user.id,
+            `market.${input.action}`,
+            marketId,
+            change.id,
+          );
+        };
         if (input.action === 'create') {
           const { countryCode, countryName, currency } = input;
           if (
@@ -229,3 +242,4 @@ export async function PUT(request: Request) {
     return failure(e);
   }
 }
+export const PUT = tracked(handlePUT);

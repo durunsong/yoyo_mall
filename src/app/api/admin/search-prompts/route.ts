@@ -1,3 +1,5 @@
+import { tracked } from '@/lib/server/audit-route';
+import { audit } from '@/lib/server/admin-audit';
 import { z } from 'zod';
 import { requireAdmin } from '@/lib/authz';
 import { prisma } from '@/lib/prisma';
@@ -21,7 +23,7 @@ const conflict = () =>
   reply({ error: '搜索配置已更新，请重新加载后再保存。' }, 409);
 async function handle(request: Request) {
   try {
-    await requireAdmin();
+    const { user } = await requireAdmin();
     if (!(await storefrontFields()).searchPrompts)
       return reply({ error: '请先升级搜索配置表。' }, 503);
     if (request.method === 'GET')
@@ -36,18 +38,21 @@ async function handle(request: Request) {
     const visible = await visiblePrompts(config);
     if (config.items.some(i => i.enabled && !visible.items.includes(i)))
       return reply({ error: '目标已下架或不存在，请更换或停用该项。' }, 400);
-    if (revision === 0)
-      await prisma.searchPromptConfig.create({
-        data: { id: 'global', config, revision: 1 },
-      });
-    else {
-      const updated = await prisma.searchPromptConfig.updateMany({
-        where: { id: 'global', revision },
-        data: { config, revision: { increment: 1 } },
-      });
-      if (!updated.count) return conflict();
-    }
-    return reply({ revision: revision + 1, config });
+    return await prisma.$transaction(async db => {
+      if (revision === 0)
+        await db.searchPromptConfig.create({
+          data: { id: 'global', config, revision: 1 },
+        });
+      else {
+        const updated = await db.searchPromptConfig.updateMany({
+          where: { id: 'global', revision },
+          data: { config, revision: { increment: 1 } },
+        });
+        if (!updated.count) return conflict();
+      }
+      await audit(db, user.id, 'search-prompts', 'global', revision + 1);
+      return reply({ revision: revision + 1, config });
+    });
   } catch (error) {
     if (error instanceof SyntaxError)
       return reply({ error: '请求格式错误' }, 400);
@@ -63,4 +68,4 @@ async function handle(request: Request) {
   }
 }
 export const GET = handle;
-export const PUT = handle;
+export const PUT = tracked(handle);

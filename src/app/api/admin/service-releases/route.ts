@@ -1,3 +1,5 @@
+import { tracked } from '@/lib/server/audit-route';
+import { audit } from '@/lib/server/admin-audit';
 import { z } from 'zod';
 import { requireAdmin } from '@/lib/authz';
 import prisma from '@/lib/prisma';
@@ -74,79 +76,90 @@ export async function GET(request: Request) {
     return failure(e);
   }
 }
-export async function PUT(request: Request) {
+async function handlePUT(request: Request) {
   try {
-    await requireAdmin();
+    const { user } = await requireAdmin();
     const command = commands.parse(await request.json());
-    if (command.action === 'verify') {
-      const { id, updatedAt, source } = command;
-      const contact = await prisma.footerContact.findUnique({ where: { id } });
-      if (!contact || contact.updatedAt.toISOString() !== updatedAt)
-        return conflict();
-      if (!contact.isActive || !usable(contact))
-        return Response.json({ error: '联系资料不可用' }, { status: 400 });
-      const ref = { scope, locale: 'und', slug: `contact:${id}` };
-      const where = { scope_locale_slug: ref };
-      const prior = await prisma.serviceRelease.findUnique({ where });
-      const revision = (prior?.revision ?? 0) + 1;
-      const data = {
-        revision,
-        publishedVersion: revision,
-        source,
-        approved: [updatedAt],
-      };
-      if (prior)
-        await prisma.serviceRelease.update({
-          where: { ...where, revision: prior.revision },
-          data,
-        });
-      else await prisma.serviceRelease.create({ data: { ...ref, ...data } });
-      return Response.json({ revision });
-    }
-    const { slug, locale, revision, action } = command;
-    const ref = { scope, locale, slug };
-    const where = { scope_locale_slug: ref, revision };
-    if (action === 'save') {
-      const draft = command.paragraphs;
-      if (draft.length !== topics[slug].length)
-        return Response.json({ error: '请补齐全部正文' }, { status: 400 });
-      if (!revision)
-        await prisma.serviceRelease.create({ data: { ...ref, draft } });
-      else
-        await prisma.serviceRelease.update({
-          where,
-          data: { draft, revision: { increment: 1 } },
-        });
-    } else if (action === 'approve') {
-      // Only approve the stored draft the operator reviewed, never request-provided paragraphs.
-      const current = await prisma.serviceRelease.findUnique({ where });
-      if (
-        !current ||
-        current.draft.length !== topics[slug].length ||
-        current.draft.some(v => !v.trim())
-      )
-        return conflict();
-      await prisma.serviceRelease.update({
-        where,
-        data: {
-          approved: current.draft,
-          source: command.source,
+    return await prisma.$transaction(async db => {
+      if (command.action === 'verify') {
+        const { id, updatedAt, source } = command;
+        const contact = await db.footerContact.findUnique({ where: { id } });
+        if (!contact || contact.updatedAt.toISOString() !== updatedAt)
+          return conflict();
+        if (!contact.isActive || !usable(contact))
+          return Response.json({ error: '联系资料不可用' }, { status: 400 });
+        const ref = { scope, locale: 'und', slug: `contact:${id}` };
+        const where = { scope_locale_slug: ref };
+        const prior = await db.serviceRelease.findUnique({ where });
+        const revision = (prior?.revision ?? 0) + 1;
+        const data = {
+          revision,
           publishedVersion: revision,
-          revision: { increment: 1 },
-        },
-      });
-    } else {
-      const data = { approved: [], source: '', publishedVersion: 0 };
-      if (!revision)
-        await prisma.serviceRelease.create({ data: { ...ref, ...data } });
-      else
-        await prisma.serviceRelease.update({
+          source,
+          approved: [updatedAt],
+        };
+        if (prior)
+          await db.serviceRelease.update({
+            where: { ...where, revision: prior.revision },
+            data,
+          });
+        else await db.serviceRelease.create({ data: { ...ref, ...data } });
+        await audit(db, user.id, 'service.verify', contact.id, revision);
+        return Response.json({ revision });
+      }
+      const { slug, locale, revision, action } = command;
+      const ref = { scope, locale, slug };
+      const where = { scope_locale_slug: ref, revision };
+      if (action === 'save') {
+        const draft = command.paragraphs;
+        if (draft.length !== topics[slug].length)
+          return Response.json({ error: '请补齐全部正文' }, { status: 400 });
+        if (!revision)
+          await db.serviceRelease.create({ data: { ...ref, draft } });
+        else
+          await db.serviceRelease.update({
+            where,
+            data: { draft, revision: { increment: 1 } },
+          });
+      } else if (action === 'approve') {
+        // Only approve the stored draft the operator reviewed, never request-provided paragraphs.
+        const current = await db.serviceRelease.findUnique({ where });
+        if (
+          !current ||
+          current.draft.length !== topics[slug].length ||
+          current.draft.some(v => !v.trim())
+        )
+          return conflict();
+        await db.serviceRelease.update({
           where,
-          data: { ...data, revision: { increment: 1 } },
+          data: {
+            approved: current.draft,
+            source: command.source,
+            publishedVersion: revision,
+            revision: { increment: 1 },
+          },
         });
-    }
-    return Response.json({ revision: revision + 1 });
+      } else {
+        const data = { approved: [], source: '', publishedVersion: 0 };
+        if (!revision)
+          await db.serviceRelease.create({ data: { ...ref, ...data } });
+        else
+          await db.serviceRelease.update({
+            where,
+            data: { ...data, revision: { increment: 1 } },
+          });
+      }
+      await audit(
+        db,
+        user.id,
+        `service.${action}`,
+        `${locale}:${slug}`,
+        revision + 1,
+      );
+      return Response.json({ revision: revision + 1 });
+    });
   } catch (e) {
     return failure(e);
   }
 }
+export const PUT = tracked(handlePUT);

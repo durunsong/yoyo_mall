@@ -3,15 +3,25 @@ import { prisma } from '@/lib/prisma';
 import { GET, PATCH, PUT } from './route';
 
 jest.mock('server-only', () => ({}), { virtual: true });
+jest.mock('@/lib/auth', () => ({
+  auth: async () => ({ user: { id: 'operator' } }),
+}));
 jest.mock('@/lib/authz', () => ({
   requireAdmin: async () => ({ user: { id: 'operator' } }),
 }));
 const suite = process.env.YOYO_CATALOG_TEST === '1' ? describe : describe.skip;
 suite('automatic rate publication on disposable PostgreSQL', () => {
-  beforeAll(() => {
+  beforeAll(async () => {
     const db = new URL(process.env.DATABASE_URL!);
     if (db.hostname !== '127.0.0.1' || db.pathname !== '/yoyo_catalog_test')
       throw Error('Test DB only');
+    await prisma.user.create({
+      data: {
+        id: 'operator',
+        email: 'operator@example.invalid',
+        role: 'ADMIN',
+      },
+    });
   });
   afterAll(() => prisma.$disconnect());
   const manual = async (revision: number) => {

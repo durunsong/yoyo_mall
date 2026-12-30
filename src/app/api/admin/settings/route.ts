@@ -1,3 +1,5 @@
+import { tracked } from '@/lib/server/audit-route';
+import { audit } from '@/lib/server/admin-audit';
 /**
  * 系统设置API
  * GET - 获取系统设置
@@ -9,7 +11,11 @@ import type { Prisma } from '@prisma/client';
 import { SUPPORTED_CURRENCIES } from '@/lib/payments/stripe-transition';
 import { prisma } from '@/lib/prisma';
 import { storefrontFields } from '@/lib/server/storefront-fields';
-import { directory, hasFieldValue, validDirectory } from '@/lib/i18n/publication';
+import {
+  directory,
+  hasFieldValue,
+  validDirectory,
+} from '@/lib/i18n/publication';
 import { hasDictionaries } from '@/lib/server/translations';
 import { requireAdmin } from '@/lib/authz';
 import {
@@ -29,11 +35,14 @@ export async function GET(request: NextRequest) {
 
     // 检查 Prisma 是否正确初始化
     if (!prisma || !prisma.systemSettings) {
-      console.error('Prisma client not properly initialized or SystemSettings model not found');
+      console.error(
+        'Prisma client not properly initialized or SystemSettings model not found',
+      );
       return NextResponse.json(
         {
           success: false,
-          error: 'Database client not properly initialized. Please restart the server after running: npx prisma generate',
+          error:
+            'Database client not properly initialized. Please restart the server after running: npx prisma generate',
         },
         { status: 500 },
       );
@@ -41,7 +50,10 @@ export async function GET(request: NextRequest) {
 
     const { settings: select } = await storefrontFields();
     if (!select.languageDirectory) {
-      const data = await prisma.systemSettings.findUnique({ where: { id: 'global' }, select });
+      const data = await prisma.systemSettings.findUnique({
+        where: { id: 'global' },
+        select,
+      });
       return NextResponse.json({ success: true, readOnly: true, data });
     }
 
@@ -82,7 +94,7 @@ export async function GET(request: NextRequest) {
     });
   } catch (error: any) {
     console.error('获取系统设置失败:', error);
-    
+
     const status = error.status || 500;
     const message = error.message || '获取系统设置失败';
 
@@ -100,7 +112,7 @@ export async function GET(request: NextRequest) {
  * PUT /api/admin/settings
  * 更新系统设置（支持部分更新）
  */
-export async function PUT(request: NextRequest) {
+async function handlePUT(request: NextRequest) {
   try {
     // 验证管理员权限
     const session = await requireAdmin();
@@ -109,7 +121,10 @@ export async function PUT(request: NextRequest) {
 
     // 验证必填字段（如果提供的话）
     if (!(await storefrontFields()).settings.languageDirectory) {
-      return NextResponse.json({ success: false, error: '设置暂为只读，请先完成数据库升级' }, { status: 503 });
+      return NextResponse.json(
+        { success: false, error: '设置暂为只读，请先完成数据库升级' },
+        { status: 503 },
+      );
     }
     if (body.siteName !== undefined && !hasFieldValue(body.siteName)) {
       return NextResponse.json(
@@ -123,15 +138,21 @@ export async function PUT(request: NextRequest) {
 
     // 构建更新数据对象（只更新提供的字段）
     const updateData: any = {};
-    
+
     // 网站基本信息
     if (body.siteName !== undefined) updateData.siteName = body.siteName;
-    if (body.siteDescription !== undefined) updateData.siteDescription = body.siteDescription || null;
+    if (body.siteDescription !== undefined)
+      updateData.siteDescription = body.siteDescription || null;
     if (body.siteUrl !== undefined) updateData.siteUrl = body.siteUrl || null;
-    if (body.contactEmail !== undefined) updateData.contactEmail = body.contactEmail || null;
-    if (body.contactPhone !== undefined) updateData.contactPhone = body.contactPhone || null;
+    if (body.contactEmail !== undefined)
+      updateData.contactEmail = body.contactEmail || null;
+    if (body.contactPhone !== undefined)
+      updateData.contactPhone = body.contactPhone || null;
     const where: { id: string; updatedAt?: Date } = { id: 'global' };
-    if (body.languageDirectory !== undefined || body.defaultLanguage !== undefined) {
+    if (
+      body.languageDirectory !== undefined ||
+      body.defaultLanguage !== undefined
+    ) {
       let entries = body.languageDirectory;
       if (entries === undefined) {
         // Older clients submit only the default. Reject a stale edit rather than
@@ -143,16 +164,27 @@ export async function PUT(request: NextRequest) {
         entries = directory(current?.languageDirectory).entries;
         where.updatedAt = current?.updatedAt ?? new Date(0);
       }
-      if (!(await validDirectory(entries, body.defaultLanguage, hasDictionaries))) {
+      if (
+        !(await validDirectory(entries, body.defaultLanguage, hasDictionaries))
+      ) {
         return NextResponse.json(
-          { success: false, error: '请检查重复代码、默认语言及已发布语言的完整词典' },
+          {
+            success: false,
+            error: '请检查重复代码、默认语言及已发布语言的完整词典',
+          },
           { status: 400 },
         );
       }
       // One statement persists the ordered directory and its sole default.
       if (body.languageDirectory !== undefined) {
-        if (typeof body.updatedAt !== 'string' || !Number.isFinite(Date.parse(body.updatedAt))) {
-          return NextResponse.json({ success: false, error: '缺少设置版本，请刷新后重试' }, { status: 409 });
+        if (
+          typeof body.updatedAt !== 'string' ||
+          !Number.isFinite(Date.parse(body.updatedAt))
+        ) {
+          return NextResponse.json(
+            { success: false, error: '缺少设置版本，请刷新后重试' },
+            { status: 409 },
+          );
         }
         where.updatedAt = new Date(body.updatedAt);
         updateData.languageDirectory = entries;
@@ -160,39 +192,64 @@ export async function PUT(request: NextRequest) {
       updateData.defaultLanguage = body.defaultLanguage;
     }
     if (body.defaultCurrency !== undefined) {
-      if (typeof body.defaultCurrency !== 'string' || !Object.hasOwn(SUPPORTED_CURRENCIES, body.defaultCurrency)) {
-        return NextResponse.json({ success: false, error: '不支持该币种' }, { status: 400 });
+      if (
+        typeof body.defaultCurrency !== 'string' ||
+        !Object.hasOwn(SUPPORTED_CURRENCIES, body.defaultCurrency)
+      ) {
+        return NextResponse.json(
+          { success: false, error: '不支持该币种' },
+          { status: 400 },
+        );
       }
       updateData.defaultCurrency = body.defaultCurrency;
     }
-    
+
     // 支付设置
-    if (body.stripeEnabled !== undefined) updateData.stripeEnabled = body.stripeEnabled;
-    if (body.stripePublicKey !== undefined) updateData.stripePublicKey = body.stripePublicKey || null;
-    if (body.stripeSecretKey !== undefined) updateData.stripeSecretKey = body.stripeSecretKey || null;
+    if (body.stripeEnabled !== undefined)
+      updateData.stripeEnabled = body.stripeEnabled;
+    if (body.stripePublicKey !== undefined)
+      updateData.stripePublicKey = body.stripePublicKey || null;
+    if (body.stripeSecretKey !== undefined)
+      updateData.stripeSecretKey = body.stripeSecretKey || null;
     // 支付宝和微信支付尚未接入完整的支付、回调与退款链路，禁止后台误启用。
     if (body.alipayEnabled !== undefined) updateData.alipayEnabled = false;
-    if (body.alipayAppId !== undefined) updateData.alipayAppId = body.alipayAppId || null;
-    if (body.alipayPrivateKey !== undefined) updateData.alipayPrivateKey = body.alipayPrivateKey || null;
-    if (body.wechatPayEnabled !== undefined) updateData.wechatPayEnabled = false;
-    if (body.wechatPayMchId !== undefined) updateData.wechatPayMchId = body.wechatPayMchId || null;
-    if (body.wechatPayApiKey !== undefined) updateData.wechatPayApiKey = body.wechatPayApiKey || null;
-    
+    if (body.alipayAppId !== undefined)
+      updateData.alipayAppId = body.alipayAppId || null;
+    if (body.alipayPrivateKey !== undefined)
+      updateData.alipayPrivateKey = body.alipayPrivateKey || null;
+    if (body.wechatPayEnabled !== undefined)
+      updateData.wechatPayEnabled = false;
+    if (body.wechatPayMchId !== undefined)
+      updateData.wechatPayMchId = body.wechatPayMchId || null;
+    if (body.wechatPayApiKey !== undefined)
+      updateData.wechatPayApiKey = body.wechatPayApiKey || null;
+
     // 邮件设置
-    if (body.smtpHost !== undefined) updateData.smtpHost = body.smtpHost || null;
-    if (body.smtpPort !== undefined) updateData.smtpPort = body.smtpPort ? parseInt(body.smtpPort) : null;
-    if (body.smtpUser !== undefined) updateData.smtpUser = body.smtpUser || null;
-    if (body.smtpPassword !== undefined) updateData.smtpPassword = body.smtpPassword || null;
+    if (body.smtpHost !== undefined)
+      updateData.smtpHost = body.smtpHost || null;
+    if (body.smtpPort !== undefined)
+      updateData.smtpPort = body.smtpPort ? parseInt(body.smtpPort) : null;
+    if (body.smtpUser !== undefined)
+      updateData.smtpUser = body.smtpUser || null;
+    if (body.smtpPassword !== undefined)
+      updateData.smtpPassword = body.smtpPassword || null;
     if (body.smtpSecure !== undefined) updateData.smtpSecure = body.smtpSecure;
-    if (body.emailFrom !== undefined) updateData.emailFrom = body.emailFrom || null;
-    if (body.emailFromName !== undefined) updateData.emailFromName = body.emailFromName || null;
-    
+    if (body.emailFrom !== undefined)
+      updateData.emailFrom = body.emailFrom || null;
+    if (body.emailFromName !== undefined)
+      updateData.emailFromName = body.emailFromName || null;
+
     // 通知设置
-    if (body.orderNotifications !== undefined) updateData.orderNotifications = body.orderNotifications;
-    if (body.userNotifications !== undefined) updateData.userNotifications = body.userNotifications;
-    if (body.inventoryAlerts !== undefined) updateData.inventoryAlerts = body.inventoryAlerts;
-    if (body.emailNotifications !== undefined) updateData.emailNotifications = body.emailNotifications;
-    if (body.smsNotifications !== undefined) updateData.smsNotifications = body.smsNotifications;
+    if (body.orderNotifications !== undefined)
+      updateData.orderNotifications = body.orderNotifications;
+    if (body.userNotifications !== undefined)
+      updateData.userNotifications = body.userNotifications;
+    if (body.inventoryAlerts !== undefined)
+      updateData.inventoryAlerts = body.inventoryAlerts;
+    if (body.emailNotifications !== undefined)
+      updateData.emailNotifications = body.emailNotifications;
+    if (body.smsNotifications !== undefined)
+      updateData.smsNotifications = body.smsNotifications;
 
     if (body.productDetailConfig !== undefined) {
       updateData.productDetailConfig = sanitizeProductDetailConfigForStorage(
@@ -201,39 +258,65 @@ export async function PUT(request: NextRequest) {
     }
 
     // 更新或创建系统设置
-    const save = (db: Prisma.TransactionClient) => db.systemSettings.upsert({
-      where,
-      update: updateData,
-      create: {
-        id: 'global',
-        siteName: body.siteName || 'Yobuy',
-        siteDescription: body.siteDescription || null,
-        siteUrl: body.siteUrl || null,
-        contactEmail: body.contactEmail || null,
-        contactPhone: body.contactPhone || null,
-        defaultLanguage: body.defaultLanguage || 'en-US',
-        defaultCurrency: body.defaultCurrency || 'CNY',
-        productDetailConfig: updateData.productDetailConfig
-          ? updateData.productDetailConfig
-          : JSON.parse(JSON.stringify(defaultProductDetailConfig)),
-        ...updateData,
-      },
-    });
+    const save = (db: Prisma.TransactionClient) =>
+      db.systemSettings.upsert({
+        where,
+        update: updateData,
+        create: {
+          id: 'global',
+          siteName: body.siteName || 'Yobuy',
+          siteDescription: body.siteDescription || null,
+          siteUrl: body.siteUrl || null,
+          contactEmail: body.contactEmail || null,
+          contactPhone: body.contactPhone || null,
+          defaultLanguage: body.defaultLanguage || 'en-US',
+          defaultCurrency: body.defaultCurrency || 'CNY',
+          productDetailConfig: updateData.productDetailConfig
+            ? updateData.productDetailConfig
+            : JSON.parse(JSON.stringify(defaultProductDetailConfig)),
+          ...updateData,
+        },
+      });
 
-    const settings = body.defaultCurrency === undefined ? await save(prisma) :
-      await prisma.$transaction(async db => {
-        const previous = await db.systemSettings.findUnique({
-          where: { id: 'global' }, select: { defaultCurrency: true },
-        });
+    const settings = await prisma.$transaction(
+      async db => {
+        const previous =
+          body.defaultCurrency === undefined
+            ? null
+            : await db.systemSettings.findUnique({
+                where: { id: 'global' },
+                select: { defaultCurrency: true },
+              });
         const updated = await save(db);
-        if (previous?.defaultCurrency !== updated.defaultCurrency) {
-          await db.marketChange.create({ data: {
-            action: 'baseCurrency', operator: session.user.id,
-            details: { from: previous?.defaultCurrency ?? null, to: updated.defaultCurrency },
-          } });
+        await audit(
+          db,
+          session.user.id,
+          body.languageDirectory !== undefined ||
+            body.defaultLanguage !== undefined
+            ? 'languages'
+            : 'settings',
+          'global',
+          updated.updatedAt.toISOString(),
+        );
+        if (
+          body.defaultCurrency !== undefined &&
+          previous?.defaultCurrency !== updated.defaultCurrency
+        ) {
+          await db.marketChange.create({
+            data: {
+              action: 'baseCurrency',
+              operator: session.user.id,
+              details: {
+                from: previous?.defaultCurrency ?? null,
+                to: updated.defaultCurrency,
+              },
+            },
+          });
         }
         return updated;
-      }, { isolationLevel: 'Serializable' });
+      },
+      { isolationLevel: 'Serializable' },
+    );
 
     return NextResponse.json({
       success: true,
@@ -246,13 +329,19 @@ export async function PUT(request: NextRequest) {
       message: '系统设置已保存',
     });
   } catch (error: any) {
-    if (error.code === 'P2002' || error.code === 'P2025' || error.code === 'P2034') {
-      return NextResponse.json({ success: false, error: '设置已变化，请刷新后重试' }, { status: 409 });
+    if (
+      error.code === 'P2002' ||
+      error.code === 'P2025' ||
+      error.code === 'P2034'
+    ) {
+      return NextResponse.json(
+        { success: false, error: '设置已变化，请刷新后重试' },
+        { status: 409 },
+      );
     }
-    console.error('保存系统设置失败:', error);
-    
+
     const status = error.status || 500;
-    const message = error.message || '保存系统设置失败';
+    const message = error.status ? error.message : '保存系统设置失败';
 
     return NextResponse.json(
       {
@@ -263,3 +352,4 @@ export async function PUT(request: NextRequest) {
     );
   }
 }
+export const PUT = tracked(handlePUT);

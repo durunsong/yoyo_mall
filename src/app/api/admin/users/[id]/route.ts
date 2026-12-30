@@ -1,3 +1,5 @@
+import { tracked } from '@/lib/server/audit-route';
+import { audit } from '@/lib/server/admin-audit';
 /**
  * 管理后台 - 单个用户管理API
  * 提供用户详情查看、更新、删除功能
@@ -22,10 +24,7 @@ const updateUserSchema = z.object({
 /**
  * GET - 获取用户详情
  */
-export async function GET(
-  request: NextRequest,
-  { params }: RouteParams,
-) {
+export async function GET(request: NextRequest, { params }: RouteParams) {
   try {
     const { id: userId } = await params;
     // 验证管理员权限
@@ -125,7 +124,10 @@ export async function GET(
       })),
       addresses: user.addresses.map(address => ({
         ...address,
-        fullName: [address.firstName, address.lastName].filter(Boolean).join(' ').trim(),
+        fullName: [address.firstName, address.lastName]
+          .filter(Boolean)
+          .join(' ')
+          .trim(),
         streetAddress: address.addressLine1,
       })),
     };
@@ -134,8 +136,7 @@ export async function GET(
       success: true,
       data: formattedUser,
     });
-  } catch (error) {
-    console.error('获取用户详情失败:', error);
+  } catch {
     return NextResponse.json(
       { success: false, error: '获取用户详情失败' },
       { status: 500 },
@@ -146,10 +147,7 @@ export async function GET(
 /**
  * PATCH - 更新用户信息
  */
-export async function PATCH(
-  request: NextRequest,
-  { params }: RouteParams,
-) {
+async function handlePATCH(request: NextRequest, { params }: RouteParams) {
   try {
     const { id: userId } = await params;
     // 验证管理员权限
@@ -190,28 +188,43 @@ export async function PATCH(
       );
     }
 
-    // 更新用户信息
-    const updatedUser = await prisma.user.update({
-      where: { id: userId },
-      data: {
-        ...(validatedData.name && { name: validatedData.name }),
-        ...(validatedData.role && { role: validatedData.role }),
-        ...(validatedData.avatar !== undefined && { avatar: validatedData.avatar }),
-      },
-      select: {
-        id: true,
-        email: true,
-        name: true,
-        avatar: true,
-        role: true,
-        updatedAt: true,
-      },
-    });
+    const role = validatedData.role ?? user.role;
+    const protectedRole = role === 'SUPER_ADMIN' || user.role === 'SUPER_ADMIN';
+    if (
+      (protectedRole && session.user.role !== 'SUPER_ADMIN') ||
+      (user.id === session.user.id && role !== user.role)
+    )
+      return NextResponse.json({ error: 'FORBIDDEN' }, { status: 403 });
+    const updatedUser = await prisma.$transaction(async db => {
+      const saved = await db.user.update({
+        where: { id: userId, updatedAt: user.updatedAt },
+        data: {
+          ...(validatedData.name && { name: validatedData.name }),
+          ...(validatedData.role && { role: validatedData.role }),
+          ...(validatedData.avatar !== undefined && {
+            avatar: validatedData.avatar,
+          }),
+        },
+        select: {
+          id: true,
+          email: true,
+          name: true,
+          avatar: true,
+          role: true,
+          updatedAt: true,
+        },
+      });
 
-    console.log('管理员更新用户信息:', {
-      adminId: session.user.id,
-      targetUserId: userId,
-      changes: validatedData,
+      const current = await audit(
+        db,
+        session.user.id,
+        role === user.role ? 'user.update' : `role.${user.role}.${role}`,
+        saved.id,
+        saved.updatedAt.toISOString(),
+      );
+      if (protectedRole && current !== 'SUPER_ADMIN')
+        throw new Error('FORBIDDEN');
+      return saved;
     });
 
     return NextResponse.json({
@@ -220,8 +233,6 @@ export async function PATCH(
       data: updatedUser,
     });
   } catch (error) {
-    console.error('更新用户信息失败:', error);
-
     // Zod验证错误
     if (error instanceof z.ZodError) {
       return NextResponse.json(
@@ -246,10 +257,7 @@ export async function PATCH(
  * DELETE - 删除用户
  * 注意：这是软删除，实际项目中可能需要更复杂的逻辑
  */
-export async function DELETE(
-  request: NextRequest,
-  { params }: RouteParams,
-) {
+async function handleDELETE(request: NextRequest, { params }: RouteParams) {
   try {
     const { id: userId } = await params;
     // 验证管理员权限
@@ -313,27 +321,33 @@ export async function DELETE(
     }
 
     // 删除用户（级联删除相关数据）
-    await prisma.user.delete({
-      where: { id: userId },
-    });
-
-    console.log('管理员删除用户:', {
-      adminId: session.user.id,
-      deletedUserId: userId,
-      email: user.email,
+    if (user.role === 'SUPER_ADMIN' && session.user.role !== 'SUPER_ADMIN')
+      return NextResponse.json({ error: 'FORBIDDEN' }, { status: 403 });
+    await prisma.$transaction(async db => {
+      const current = await audit(
+        db,
+        session.user.id,
+        `user.delete.${user.role}`,
+        userId,
+        user.updatedAt.toISOString(),
+      );
+      if (user.role === 'SUPER_ADMIN' && current !== 'SUPER_ADMIN')
+        throw new Error('FORBIDDEN');
+      await db.user.delete({
+        where: { id: userId, updatedAt: user.updatedAt },
+      });
     });
 
     return NextResponse.json({
       success: true,
       message: '用户删除成功',
     });
-  } catch (error) {
-    console.error('删除用户失败:', error);
+  } catch {
     return NextResponse.json(
       { success: false, error: '删除用户失败' },
       { status: 500 },
     );
   }
 }
-
-
+export const PATCH = tracked(handlePATCH);
+export const DELETE = tracked(handleDELETE);

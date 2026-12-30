@@ -31,7 +31,7 @@ suite('manual and timeout cancellation', () => {
     jest.clearAllMocks();
     const id = randomUUID();
     const user = await prisma.user.create({
-      data: { email: id + '@example.invalid' },
+      data: { email: id + '@example.invalid', role: 'ADMIN' },
     });
     (auth as jest.Mock).mockResolvedValue({
       user: { id: user.id, role: 'ADMIN' },
@@ -128,6 +128,26 @@ suite('manual and timeout cancellation', () => {
     });
     return { id: order.id, send, read, inventory, observe, intent };
   }
+  it('does not start an administrator cancellation without an audit trail', async () => {
+    const sample = await fixture(false);
+    await prisma.$executeRaw`ALTER TABLE admin_audit ADD CONSTRAINT audit_outage CHECK (result <> 'SUCCEEDED') NOT VALID`;
+    try {
+      expect((await sample.send()).ok).toBe(false);
+      expect(await sample.read()).toMatchObject({
+        status: 'PENDING',
+        cancellationStartedAt: null,
+      });
+    } finally {
+      await prisma.$executeRaw`ALTER TABLE admin_audit DROP CONSTRAINT audit_outage`;
+    }
+    expect((await sample.send()).ok).toBe(true);
+    expect((await sample.send()).ok).toBe(true);
+    expect(
+      await prisma.adminAudit.count({
+        where: { objectId: (await sample.read()).id, action: 'cancel.claim' },
+      }),
+    ).toBe(1);
+  });
   it('both PUT paths release only this order once, including the no-intent path', async () => {
     const a = await fixture(false);
     expect((await a.send()).ok).toBe(true);

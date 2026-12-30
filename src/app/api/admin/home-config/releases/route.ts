@@ -1,3 +1,4 @@
+import { tracked } from '@/lib/server/audit-route';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { auth } from '@/lib/auth';
@@ -25,7 +26,7 @@ export async function GET() {
   });
   return json({ markets, releases });
 }
-export async function POST(request: Request) {
+async function handlePOST(request: Request) {
   const session = await auth();
   if (!session?.user?.id || !isAdmin(session.user.role)) return json({}, 403);
   try {
@@ -43,3 +44,4 @@ export async function POST(request: Request) {
     throw error;
   }
 }
+export const POST = tracked(handlePOST);

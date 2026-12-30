@@ -47,7 +47,7 @@
 | C4 | [#75 管理店铺导航自定义页面与本地化素材](https://github.com/durunsong/yoyo_mall/issues/75) | [publish-localized-store-pages](changes/publish-localized-store-pages/proposal.md) | C1、A6、B1 | [验收](changes/publish-localized-store-pages/design.md) · [规格](changes/publish-localized-store-pages/specs/localized-store-pages/spec.md) · [任务](changes/publish-localized-store-pages/tasks.md) | 待关联 |
 | C5 | [#76 统一商品编辑与库存预警](https://github.com/durunsong/yoyo_mall/issues/76) | [streamline-product-inventory-editing](changes/streamline-product-inventory-editing/proposal.md) | C1、A2、B3 | [验收](changes/streamline-product-inventory-editing/design.md) · [规格](changes/streamline-product-inventory-editing/specs/product-operations/spec.md) · [任务](changes/streamline-product-inventory-editing/tasks.md) | 待关联 |
 | C6 | [#77 批量导入导出并复制商品](https://github.com/durunsong/yoyo_mall/issues/77) | [import-and-copy-catalog](changes/import-and-copy-catalog/proposal.md) | C5 | [验收](changes/import-and-copy-catalog/design.md) · [规格](changes/import-and-copy-catalog/specs/catalog-batch-transfer/spec.md) · [任务](changes/import-and-copy-catalog/tasks.md) | 待关联 |
-| C7 | [#78 审计后台敏感操作与管理权限](https://github.com/durunsong/yoyo_mall/issues/78) | audit-admin-operations | C1 | 验收 · 规格 · 任务 | 待关联 |
+| C7 | [#78 审计后台敏感操作与管理权限](https://github.com/durunsong/yoyo_mall/issues/78) | [audit-admin-operations](changes/audit-admin-operations/proposal.md) | C1 | [验收](changes/audit-admin-operations/design.md) · [规格](changes/audit-admin-operations/specs/admin-operation-audit/spec.md) · [任务](changes/audit-admin-operations/tasks.md) | 待关联 |
 
 ### 四期 · AI 翻译与审核
 

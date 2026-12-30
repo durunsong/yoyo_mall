@@ -1256,3 +1256,20 @@ model RateRefresh {
 
   @@map("rate_refreshes")
 }
+
+// Append-only attribution, independent of deletable users and resources.
+model AdminAudit {
+  id        String   @id @default(cuid())
+  operator  String
+  action    String
+  objectId  String
+  version   String?
+  result    String
+  reason    String?
+  createdAt DateTime @default(now())
+
+  @@index([objectId, createdAt])
+  @@index([operator, createdAt])
+  @@index([createdAt])
+  @@map("admin_audit")
+}

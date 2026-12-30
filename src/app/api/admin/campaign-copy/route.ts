@@ -1,3 +1,5 @@
+import { tracked } from '@/lib/server/audit-route';
+import { audit } from '@/lib/server/admin-audit';
 import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
 import { requireAdmin } from '@/lib/authz';
@@ -47,9 +49,9 @@ export async function GET(request: Request) {
     return failure(error);
   }
 }
-export async function PUT(request: Request) {
+async function handlePUT(request: Request) {
   try {
-    await requireAdmin();
+    const { user } = await requireAdmin();
     const { resource, revision, translations } = bodySchema.parse(
       await request.json(),
     );
@@ -89,14 +91,18 @@ export async function PUT(request: Request) {
     for (const lang of ['zh-CN', 'en-US'] as const)
       if (translations[lang])
         merged[lang] = { ...merged[lang], ...translations[lang] };
-    const row = revision
-      ? await prisma.campaignCopy.update({
-          where: { resource, revision },
-          data: { translations: merged, revision: { increment: 1 } },
-        })
-      : await prisma.campaignCopy.create({
-          data: { resource, translations: merged },
-        });
+    const row = await prisma.$transaction(async db => {
+      const row = revision
+        ? await db.campaignCopy.update({
+            where: { resource, revision },
+            data: { translations: merged, revision: { increment: 1 } },
+          })
+        : await db.campaignCopy.create({
+            data: { resource, translations: merged },
+          });
+      await audit(db, user.id, 'campaign-copy', resource, row.revision);
+      return row;
+    });
     if (kind === 'detail') revalidatePath('/products/[id]', 'page');
     else if (kind === 'banner') await revalidateHome();
     else revalidatePath('/', 'layout');
@@ -108,3 +114,4 @@ export async function PUT(request: Request) {
     return failure(error);
   }
 }
+export const PUT = tracked(handlePUT);

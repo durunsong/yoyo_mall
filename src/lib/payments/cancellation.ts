@@ -1,3 +1,4 @@
+import { audit } from '@/lib/server/admin-audit';
 import { repairForCancellation } from './initialize-stripe';
 import { prisma } from '@/lib/prisma';
 import { stripe, confirmPayment } from '@/lib/stripe';
@@ -25,11 +26,15 @@ async function claim(id: string, by: string) {
       include: { payments: true, initialization: true, items: true },
     });
     if (!order || order.status !== 'PENDING') return order;
-    if (!order.cancellationStartedAt)
+    if (!order.cancellationStartedAt) {
+      const startedAt = new Date();
+      if (by !== 'timeout')
+        await audit(tx, by, 'cancel.claim', id, startedAt.toISOString());
       await tx.order.update({
         where: { id },
-        data: { cancellationStartedAt: new Date(), cancellationBy: by },
+        data: { cancellationStartedAt: startedAt, cancellationBy: by },
       });
+    }
     return order;
   });
 }

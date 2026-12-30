@@ -71,6 +71,25 @@ module.exports = async (db, a, page, ids) => {
     200,
   );
   await post(publish(broken), 422);
+  const log = async objectId =>
+    (
+      await (
+        await a.request.get('/api/admin/audit', { params: { objectId } })
+      ).json()
+    ).events;
+  assert(
+    (await log(store.id)).some(
+      e =>
+        e.action === 'home-release.publish' &&
+        e.result === 'SUCCEEDED' &&
+        e.version === String(store.revision),
+    ),
+  );
+  assert(
+    (await log(broken.id)).some(
+      e => e.result === 'FAILED' && e.reason === 'INVALID_INPUT',
+    ),
+  );
   await a.goto('/admin/home-config');
   await button(a, '管理定时版本').press('Enter');
   await row(store.id).waitFor();

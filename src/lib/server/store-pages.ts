@@ -1,3 +1,4 @@
+import { audit } from '@/lib/server/admin-audit';
 import 'server-only';
 import { z } from 'zod';
 import { Prisma } from '@prisma/client';
@@ -25,6 +26,19 @@ export async function writePage(raw: unknown, author: string) {
   const cmd = change.parse(raw);
   return prisma.$transaction(
     async db => {
+      async function saved<T extends { id: string; revision: number }>(
+        write: Promise<T>,
+      ) {
+        const updated = await write;
+        await audit(
+          db,
+          author,
+          `page.${cmd.action}`,
+          updated.id,
+          updated.revision,
+        );
+        return updated;
+      }
       const ref =
         'id' in cmd
           ? { id: cmd.id, revision: cmd.revision, published: cmd.published }
@@ -51,19 +65,29 @@ export async function writePage(raw: unknown, author: string) {
           create: { ...content, author, version: (current?.revision ?? 0) + 1 },
         };
         if (!ref)
-          return db.storePage.create({
-            data: { slug, locale, scope, versions },
-          });
-        return db.storePage.update({
-          where: { ...ref, slug, locale, scope },
-          data: { revision: { increment: 1 }, versions },
-        });
+          return saved(
+            db.storePage.create({
+              data: { slug, locale, scope, versions },
+            }),
+          );
+        return saved(
+          db.storePage.update({
+            where: { ...ref, slug, locale, scope },
+            data: { revision: { increment: 1 }, versions },
+          }),
+        );
       }
       // Publish only a stored version, never a caller-supplied body or navigation target.
-      return db.storePage.update({
-        where: { id: cmd.id, revision: cmd.revision, published: cmd.published },
-        data: { published: cmd.action === 'publish' ? cmd.revision : null },
-      });
+      return saved(
+        db.storePage.update({
+          where: {
+            id: cmd.id,
+            revision: cmd.revision,
+            published: cmd.published,
+          },
+          data: { published: cmd.action === 'publish' ? cmd.revision : null },
+        }),
+      );
     },
     { isolationLevel: 'Serializable' },
   );

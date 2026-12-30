@@ -35,7 +35,9 @@ test('prices must be positive in one supported denomination, with strict target 
 jest.mock('@/lib/auth', () => ({
   auth: async () => ({ user: { id: 'buyer', role: 'CUSTOMER' } }),
 }));
-jest.mock('@/lib/prisma', () => ({ prisma: {} }));
+jest.mock('@/lib/prisma', () => ({
+  prisma: { adminAudit: { create: jest.fn() } },
+}));
 test('customers cannot read admin rules or write even a valid price', async () => {
   const { GET, PUT } = await import('@/app/api/admin/market-prices/route');
   const url = 'http://localhost/api/admin/market-prices';
@@ -47,4 +49,14 @@ test('customers cannot read admin rules or write even a valid price', async () =
       )
     ).status,
   ).toBe(403);
+  const { prisma } = await import('@/lib/prisma');
+  expect(prisma.adminAudit.create).toHaveBeenCalledWith({
+    data: {
+      operator: 'buyer',
+      objectId: 'market-prices',
+      action: 'market-prices',
+      result: 'DENIED',
+      reason: 'FORBIDDEN',
+    },
+  });
 });

@@ -1,3 +1,4 @@
+import { audit } from '@/lib/server/admin-audit';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { prisma } from '@/lib/prisma';
@@ -27,7 +28,7 @@ const actions = z.discriminatedUnion('action', [
   z.object({ action: z.literal('NOTIFY'), shipmentId: value }).strict(),
 ]);
 class Conflict extends Error {}
-async function notify(orderId: string, id: string) {
+async function notify(orderId: string, id: string, operator?: string) {
   const key = `shipped:${id}`;
   const claimed = await prisma.$transaction(async tx => {
     const result = await tx.shipment.updateMany({
@@ -35,6 +36,7 @@ async function notify(orderId: string, id: string) {
       data: { notification: 'SENDING' },
     });
     if (!result.count) return false;
+    if (operator) await audit(tx, operator, 'shipment.retry', orderId, id);
     // Only an explicit retry may create the missing message for an old shipment.
     if (!(await tx.userNotification.findUnique({ where: { id: key } }))) {
       const shipment = await tx.shipment.findUniqueOrThrow({ where: { id } });
@@ -68,12 +70,17 @@ async function perform(
   input: z.infer<typeof actions>,
 ) {
   if (input.action === 'RETRY_MAIL') {
-    const notification = await deliverMessage(orderId, input.messageId, true);
+    const notification = await deliverMessage(
+      orderId,
+      input.messageId,
+      true,
+      operator,
+    );
     if (!notification) throw new Conflict();
     return { notification };
   }
   if (input.action === 'NOTIFY')
-    return { notification: await notify(orderId, input.shipmentId) };
+    return { notification: await notify(orderId, input.shipmentId, operator) };
   const { action, operationId, reason } = input;
   const data = await prisma.$transaction(async tx => {
     // Serialize fulfillment against a refund before locking the order (same lock order as the ledger).
@@ -147,6 +154,7 @@ async function perform(
     const status = (
       { PREPARE: 'PROCESSING', SHIP: 'SHIPPED', DELIVER: 'DELIVERED' } as const
     )[action];
+    await audit(tx, operator, 'order', orderId, operationId);
     await tx.orderAction.create({
       data: {
         id: operationId,
@@ -196,10 +204,20 @@ export async function updateOrder(
       .object({ notes: z.string().max(500) })
       .strict()
       .parse(body);
-    const saved = await prisma.order.update({
-      where: { id: orderId },
-      data: { notes },
-      include: { shippingAddress: true },
+    const saved = await prisma.$transaction(async tx => {
+      const changed = await tx.order.update({
+        where: { id: orderId },
+        data: { notes },
+        include: { shippingAddress: true },
+      });
+      await audit(
+        tx,
+        operator,
+        'order.notes',
+        orderId,
+        changed.updatedAt.toISOString(),
+      );
+      return changed;
     });
     return NextResponse.json({ success: true, data: orderShipping(saved) });
   } catch (error) {

@@ -1,3 +1,4 @@
+import { audit } from '@/lib/server/admin-audit';
 import 'server-only';
 import { Prisma, type HomeRelease } from '@prisma/client';
 import { z } from 'zod';
@@ -152,6 +153,19 @@ export async function changeRelease(input: unknown, actor: string) {
   return prisma
     .$transaction(
       async db => {
+        async function saved<T extends { id: string; revision: number }>(
+          write: Promise<T>,
+        ) {
+          const updated = await write;
+          await audit(
+            db,
+            actor,
+            `home-release.${action}`,
+            updated.id,
+            updated.revision,
+          );
+          return updated;
+        }
         const row = id
           ? await db.homeRelease.findUnique({ where: { id } })
           : null;
@@ -161,16 +175,18 @@ export async function changeRelease(input: unknown, actor: string) {
           if (action === 'restore') {
             if (!row?.publishedAt) throw conflict();
             await requireMarket(db, row.scope);
-            return db.homeRelease.create({
-              data: {
-                ...window,
-                scope: row.scope,
-                modules: row.modules as Prisma.InputJsonArray,
-                banners: row.banners as Prisma.InputJsonArray,
-                restoredFrom: row.id,
-                editedBy: actor,
-              },
-            });
+            return saved(
+              db.homeRelease.create({
+                data: {
+                  ...window,
+                  scope: row.scope,
+                  modules: row.modules as Prisma.InputJsonArray,
+                  banners: row.banners as Prisma.InputJsonArray,
+                  restoredFrom: row.id,
+                  editedBy: actor,
+                },
+              }),
+            );
           }
           if (!scope || row?.publishedAt) throw conflict();
           await requireMarket(db, scope);
@@ -183,21 +199,25 @@ export async function changeRelease(input: unknown, actor: string) {
             banners: await snapshot(db),
             editedBy: actor,
           };
-          if (!row) return db.homeRelease.create({ data });
-          return db.homeRelease.update({
-            where: { id: row.id, revision, publishedAt: null },
-            data: { ...data, revision: { increment: 1 } },
-          });
+          if (!row) return saved(db.homeRelease.create({ data }));
+          return saved(
+            db.homeRelease.update({
+              where: { id: row.id, revision, publishedAt: null },
+              data: { ...data, revision: { increment: 1 } },
+            }),
+          );
         }
         if (!row) throw conflict();
         const now = new Date();
         if (action === 'withdraw') {
           if (!row.publishedAt) throw conflict();
           if (row.withdrawnAt) return row;
-          return db.homeRelease.update({
-            where: { id: row.id, revision, withdrawnAt: null },
-            data: { withdrawnBy: actor, withdrawnAt: now },
-          });
+          return saved(
+            db.homeRelease.update({
+              where: { id: row.id, revision, withdrawnAt: null },
+              data: { withdrawnBy: actor, withdrawnAt: now },
+            }),
+          );
         }
         if (row.withdrawnAt) throw conflict();
         if (row.publishedAt) return row;
@@ -221,10 +241,12 @@ export async function changeRelease(input: unknown, actor: string) {
           },
         });
         if (overlap) throw conflict();
-        return db.homeRelease.update({
-          where: { id: row.id, revision, publishedAt: null },
-          data: { publishedBy: actor, publishedAt: now },
-        });
+        return saved(
+          db.homeRelease.update({
+            where: { id: row.id, revision, publishedAt: null },
+            data: { publishedBy: actor, publishedAt: now },
+          }),
+        );
       },
       { isolationLevel: 'Serializable' },
     )

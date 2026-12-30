@@ -1,3 +1,4 @@
+import { tracked } from '@/lib/server/audit-route';
 import { z } from 'zod';
 import { requireAdmin } from '@/lib/authz';
 import { prisma } from '@/lib/prisma';
@@ -36,7 +37,7 @@ export async function GET() {
     return failure(e);
   }
 }
-export async function POST(request: Request) {
+async function handlePOST(request: Request) {
   try {
     const session = await requireAdmin();
     const result = await writePage(await request.json(), session.user.id);
@@ -46,3 +47,4 @@ export async function POST(request: Request) {
     return failure(e);
   }
 }
+export const POST = tracked(handlePOST);

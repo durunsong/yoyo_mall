@@ -95,13 +95,11 @@ module.exports = async (db, base) =>
       assert.equal(row.prices[0].unit, unit);
       assert.doesNotMatch(raw, /reservedQuantity|orderItems|reviews/);
       const upload = () =>
-        a
-          .getByLabel('读取目录文件')
-          .setInputFiles({
-            name: 'catalog.json',
-            mimeType: 'application/json',
-            buffer: Buffer.from(JSON.stringify(file)),
-          });
+        a.getByLabel('读取目录文件').setInputFiles({
+          name: 'catalog.json',
+          mimeType: 'application/json',
+          buffer: Buffer.from(JSON.stringify(file)),
+        });
       const wait = async name => {
         const [r] = await Promise.all([
           a.waitForResponse(r => r.url() === base + endpoint),
@@ -166,6 +164,25 @@ module.exports = async (db, base) =>
         data: { action: 'confirm', file: copy },
       });
       assert.equal((await again.json()).results[0].productId, clone);
+      const audit = async objectId =>
+        (
+          await (
+            await ctx.request.get('/api/admin/audit', { params: { objectId } })
+          ).json()
+        ).events;
+      const history = await audit(id);
+      for (const action of ['export', 'import.update'])
+        assert(
+          history.some(
+            e => e.action === action && e.result === 'SUCCEEDED' && e.version,
+          ),
+        );
+      assert(history.some(e => e.action === 'export' && e.result === 'DENIED'));
+      assert(!JSON.stringify(history).match(/jar|example.invalid|罐子/i));
+      assert.equal(
+        (await audit(clone)).filter(e => e.action === 'import.create').length,
+        1,
+      );
       const path = '/api/products/' + clone;
       const publish = async data =>
         ctx.request.patch(path, { data: { status: 'PUBLISHED', ...data } });

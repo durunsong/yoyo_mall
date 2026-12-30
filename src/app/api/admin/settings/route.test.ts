@@ -5,7 +5,7 @@ jest.mock('@/lib/auth', () => ({
 }));
 
 jest.mock('@/lib/authz', () => ({
-  requireAdmin: jest.fn().mockResolvedValue(undefined),
+  requireAdmin: jest.fn().mockResolvedValue({ user: { id: 'staff' } }),
 }));
 
 jest.mock('@/lib/server/storefront-fields', () => ({
@@ -16,10 +16,14 @@ jest.mock('@/lib/server/storefront-fields', () => ({
 
 jest.mock('@/lib/prisma', () => ({
   prisma: {
+    $transaction: (fn: (tx: unknown) => unknown) => fn(prisma),
+    $queryRaw: async () => [{ role: 'ADMIN' }],
+    adminAudit: { create: jest.fn() },
     systemSettings: {
       findUnique: jest.fn(),
       upsert: jest.fn().mockResolvedValue({
         id: 'global',
+        updatedAt: new Date(),
         productDetailConfig: {},
       }),
     },

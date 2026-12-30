@@ -1,3 +1,4 @@
+import { audit } from '@/lib/server/admin-audit';
 import type { Prisma } from '@prisma/client';
 import { orderMessageTemplate } from '@/lib/email-templates';
 import { directory } from '@/lib/i18n/publication';
@@ -85,16 +86,22 @@ export async function deliverMessage(
   orderId: string,
   id: string,
   retry = false,
+  operator?: string,
 ) {
   const where = {
     id,
     link: `/account/orders/${orderId}`,
     emailState: { in: retry ? ['PENDING', 'FAILED'] : ['PENDING'] },
   };
-  const claim = await prisma.userNotification.updateMany({
-    where,
-    data: { emailState: 'SENDING' },
-  });
+  const take = (db: Prisma.TransactionClient) =>
+    db.userNotification.updateMany({ where, data: { emailState: 'SENDING' } });
+  const claim = operator
+    ? await prisma.$transaction(async db => {
+        const result = await take(db);
+        if (result.count) await audit(db, operator, 'mail.retry', orderId, id);
+        return result;
+      })
+    : await take(prisma);
   if (!claim.count) return null;
   const emailState = await sendMessage(id);
   await prisma.userNotification.update({ where: { id }, data: { emailState } });

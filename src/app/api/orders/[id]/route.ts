@@ -1,3 +1,4 @@
+import { tracked } from '@/lib/server/audit-route';
 import { updateOrder } from '@/lib/server/fulfillment';
 import { historicalItem } from '@/lib/server/order-item';
 import { orderShipping } from '@/lib/server/order-shipping';
@@ -110,7 +111,7 @@ export async function GET(
 }
 
 // 更新订单状态（仅管理员）
-export async function PUT(
+async function handlePUT(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> },
 ) {
@@ -134,3 +135,4 @@ export async function PUT(
     );
   }
 }
+export const PUT = tracked(handlePUT);

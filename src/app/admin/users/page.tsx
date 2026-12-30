@@ -5,6 +5,8 @@
 
 'use client';
 
+import { AuditPanel } from './audit-panel';
+
 import { useSearchParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { UserManagementSkeleton } from '@/components/admin/admin-skeleton';
@@ -327,6 +329,8 @@ function UserList({ id }: { id: string }) {
               <h1 className="text-3xl font-bold text-gray-900">用户管理</h1>
               <p className="text-gray-600 mt-1">管理所有用户账户</p>
             </div>
+
+            <AuditPanel />
 
             {/* 统计卡片 */}
             <div className="grid gap-4 md:grid-cols-4">

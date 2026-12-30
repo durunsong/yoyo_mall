@@ -1,3 +1,4 @@
+import { audit } from '@/lib/server/admin-audit';
 import { randomUUID } from 'node:crypto';
 import type { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
@@ -93,7 +94,7 @@ async function snapshot(db: DB, id: string): Promise<TransferRow> {
     ),
   };
 }
-export async function exportRows(ids: string[]) {
+export async function exportRows(ids: string[], operator: string) {
   const rows: TransferRow[] = [];
   for (const id of ids)
     rows.push(
@@ -101,7 +102,11 @@ export async function exportRows(ids: string[]) {
         isolationLevel: 'RepeatableRead',
       }),
     );
-  return { version: 1 as const, batch: randomUUID(), rows };
+  const batch = randomUUID();
+  await prisma.$transaction(async db => {
+    for (const row of rows) await audit(db, operator, 'export', row.key, batch);
+  });
+  return { version: 1 as const, batch, rows };
 }
 
 async function validate(db: DB, r: TransferRow) {
@@ -360,7 +365,19 @@ export async function transfer(
   const result: Result[] = [];
   for (const [i, { data, error }] of readRows(file.rows).entries()) {
     const row = i + 1;
+    const failed = (reason: string) =>
+      prisma.adminAudit.create({
+        data: {
+          operator,
+          action: confirm ? 'import' : 'preview',
+          objectId: file.batch,
+          version: `row:${row}`,
+          result: 'FAILED',
+          reason,
+        },
+      });
     if (!data || error) {
+      await failed('INVALID_INPUT');
       result.push({ row, status: 'error', error });
       continue;
     }
@@ -384,9 +401,17 @@ export async function transfer(
               create: { ...identity, ...values },
               update: values,
             });
+            await audit(db, operator, 'preview', file.batch, `row:${row}`);
             return { row, status: data.operation };
           }
           const productId = await apply(db, data, old, operator);
+          await audit(
+            db,
+            operator,
+            `import.${data.operation}`,
+            productId,
+            `${file.batch}:${row}`,
+          );
           await db.catalogTransfer.update({
             where: { ...where, digest, productId: null },
             data: { productId },
@@ -397,6 +422,8 @@ export async function transfer(
       );
       result.push(outcome);
     } catch (e) {
+      if (e instanceof Error && 'status' in e && e.status === 403) throw e;
+      await failed(e instanceof FieldError ? 'INVALID_INPUT' : 'CONFLICT');
       result.push({
         row,
         status: 'error',

@@ -1,3 +1,4 @@
+import { currentRole, rejected } from '@/lib/server/admin-audit';
 import { preferenceKeys } from '@/lib/shopping-preferences';
 import { prisma } from '@/lib/prisma';
 import { getSystemSettings } from '@/lib/server/system-settings';
@@ -11,7 +12,9 @@ import { isAdmin } from '@/lib/admin-access';
 export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
   const detail = pathname.startsWith('/products/');
-  const home = detail ? request.nextUrl.searchParams.get('lang') : pathname.slice(1);
+  const home = detail
+    ? request.nextUrl.searchParams.get('lang')
+    : pathname.slice(1);
   let settings;
   if (detail || isLocale(home)) {
     try {
@@ -19,17 +22,31 @@ export async function proxy(request: NextRequest) {
     } catch {
       return new NextResponse('Service temporarily unavailable', {
         status: 503,
-        headers: { 'Cache-Control': 'no-store', 'Retry-After': '30', 'X-Robots-Tag': 'noindex' },
+        headers: {
+          'Cache-Control': 'no-store',
+          'Retry-After': '30',
+          'X-Robots-Tag': 'noindex',
+        },
       });
     }
   }
   const secret = process.env.AUTH_SECRET || process.env.NEXTAUTH_SECRET;
-  const user = secret && (detail || isLocale(home))
-    ? await getToken({ req: request, secret, secureCookie: request.cookies.has('__Secure-authjs.session-token') }) : null;
-  const key = preferenceKeys(typeof user?.id === 'string' ? user.id : null).locale;
+  const user =
+    secret && (detail || isLocale(home))
+      ? await getToken({
+          req: request,
+          secret,
+          secureCookie: request.cookies.has('__Secure-authjs.session-token'),
+        })
+      : null;
+  const key = preferenceKeys(
+    typeof user?.id === 'string' ? user.id : null,
+  ).locale;
   const effective = resolveLocale(
     home ?? undefined,
-    legacyLocale(request.cookies.get(key)?.value ?? request.cookies.get('locale')?.value),
+    legacyLocale(
+      request.cookies.get(key)?.value ?? request.cookies.get('locale')?.value,
+    ),
     settings?.defaultLanguage,
     settings?.availableLanguages,
   );
@@ -37,16 +54,35 @@ export async function proxy(request: NextRequest) {
   // Check document status before streaming; metadata and content share a request-scoped read.
   if (detail && !request.headers.has('rsc')) {
     const zh = effective === 'zh-CN';
-    const headers = { 'Cache-Control': 'no-store', 'Content-Type': 'text/html; charset=utf-8', 'X-Robots-Tag': 'noindex' };
+    const headers = {
+      'Cache-Control': 'no-store',
+      'Content-Type': 'text/html; charset=utf-8',
+      'X-Robots-Tag': 'noindex',
+    };
     let id: string;
-    try { id = decodeURIComponent(pathname.slice('/products/'.length)); }
-    catch { return new NextResponse(null, { status: 404, headers }); }
     try {
-      const product = await prisma.product.findUnique({ where: { id, status: 'PUBLISHED' }, select: { id: true } });
-      if (!product) return new NextResponse(zh ? '商品不存在或已下架' : 'Product unavailable', { status: 404, headers });
+      id = decodeURIComponent(pathname.slice('/products/'.length));
     } catch {
-      const label = zh ? '暂时无法加载商品，请重试' : 'Product temporarily unavailable. Retry';
-      return new NextResponse(`<!doctype html><html lang="${zh ? 'zh-CN' : 'en-US'}"><title>${label}</title><main><a href="">${label}</a></main></html>`, { status: 503, headers });
+      return new NextResponse(null, { status: 404, headers });
+    }
+    try {
+      const product = await prisma.product.findUnique({
+        where: { id, status: 'PUBLISHED' },
+        select: { id: true },
+      });
+      if (!product)
+        return new NextResponse(
+          zh ? '商品不存在或已下架' : 'Product unavailable',
+          { status: 404, headers },
+        );
+    } catch {
+      const label = zh
+        ? '暂时无法加载商品，请重试'
+        : 'Product temporarily unavailable. Retry';
+      return new NextResponse(
+        `<!doctype html><html lang="${zh ? 'zh-CN' : 'en-US'}"><title>${label}</title><main><a href="">${label}</a></main></html>`,
+        { status: 503, headers },
+      );
     }
   }
   if (isLocale(home)) {
@@ -58,19 +94,33 @@ export async function proxy(request: NextRequest) {
     }
     const requestHeaders = new Headers(request.headers);
     requestHeaders.set('x-storefront-home', home);
-    const response = NextResponse.next({ request: { headers: requestHeaders } });
-    if (!request.headers.has('next-router-prefetch') && request.headers.get('purpose') !== 'prefetch') {
-      response.cookies.set(key, home, { path: '/', sameSite: 'lax', maxAge: 31536000 });
+    const response = NextResponse.next({
+      request: { headers: requestHeaders },
+    });
+    if (
+      !request.headers.has('next-router-prefetch') &&
+      request.headers.get('purpose') !== 'prefetch'
+    ) {
+      response.cookies.set(key, home, {
+        path: '/',
+        sameSite: 'lax',
+        maxAge: 31536000,
+      });
     }
     return response;
   }
   const isAdminPage = pathname.startsWith('/admin');
-  const privateAnnouncement = pathname.startsWith('/api/announcements') &&
-    (request.method !== 'GET' || request.nextUrl.searchParams.has('manage') ||
+  const privateAnnouncement =
+    pathname.startsWith('/api/announcements') &&
+    (request.method !== 'GET' ||
+      request.nextUrl.searchParams.has('manage') ||
       !['/api/announcements', '/api/announcements/config'].includes(pathname));
   const isAdminApi = pathname.startsWith('/api/admin') || privateAnnouncement;
 
-  if (process.env.NODE_ENV === 'development' && pathname === '/api/admin/create-admin') {
+  if (
+    process.env.NODE_ENV === 'development' &&
+    pathname === '/api/admin/create-admin'
+  ) {
     return NextResponse.next();
   }
 
@@ -78,7 +128,11 @@ export async function proxy(request: NextRequest) {
     return NextResponse.next();
   }
 
-  const token = await getToken({ req: request, secret: process.env.NEXTAUTH_SECRET });
+  const token = await getToken({
+    req: request,
+    secret,
+    secureCookie: request.cookies.has('__Secure-authjs.session-token'),
+  });
 
   if (!token) {
     if (isAdminApi) {
@@ -90,7 +144,9 @@ export async function proxy(request: NextRequest) {
   }
 
   const role = (token as unknown as { role?: string }).role;
-  if (!isAdmin(role)) {
+  const actor = typeof token.id === 'string' ? token.id : null;
+  if (!actor || !role || !isAdmin(await currentRole(actor, role))) {
+    if (actor && isAdminApi) await rejected(request, actor, 403);
     if (isAdminApi) {
       return NextResponse.json({ error: 'FORBIDDEN' }, { status: 403 });
     }
@@ -103,5 +159,12 @@ export async function proxy(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ['/products/:id', '/en-US', '/zh-CN', '/admin/:path*', '/api/admin/:path*', '/api/announcements/:path*'],
+  matcher: [
+    '/products/:id',
+    '/en-US',
+    '/zh-CN',
+    '/admin/:path*',
+    '/api/admin/:path*',
+    '/api/announcements/:path*',
+  ],
 };

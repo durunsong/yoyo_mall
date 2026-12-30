@@ -11,10 +11,13 @@ jest.mock('@/lib/resend', () => ({ sendEmail: jest.fn() }));
 const suite =
   process.env.YOYO_FULFILLMENT_TEST === '1' ? describe : describe.skip;
 suite('fulfillment actions', () => {
-  beforeAll(() => {
+  beforeAll(async () => {
     const db = new URL(process.env.DATABASE_URL!);
     if (db.hostname !== '127.0.0.1' || db.pathname !== '/yoyo_fulfillment_test')
       throw Error('test only');
+    await prisma.user.create({
+      data: { id: 'staff', email: 'staff@example.invalid', role: 'ADMIN' },
+    });
   });
   afterAll(() => prisma.$disconnect());
   async function seed(paid = true) {

@@ -1,3 +1,5 @@
+import { tracked } from '@/lib/server/audit-route';
+import { audit } from '@/lib/server/admin-audit';
 import { availableSource, refreshRate } from '@/lib/server/rate-refresh';
 import { Prisma } from '@prisma/client';
 import { z } from 'zod';
@@ -90,7 +92,7 @@ export async function POST(request: Request) {
     return failure(e);
   }
 }
-export async function PUT(request: Request) {
+async function handlePUT(request: Request) {
   try {
     const { user } = await requireAdmin();
     const parsed = edit.safeParse(await request.json().catch(() => null));
@@ -167,6 +169,7 @@ export async function PUT(request: Request) {
         )
           return error('DIRECTION_CONFLICT');
         const version = await db.rateVersion.create({ data: next });
+        await audit(db, user.id, 'exchange-rates', pair, version.id);
         await db.rateRefresh.updateMany({
           where: { pair },
           data: { locked: true, operator: user.id, revision: { increment: 1 } },
@@ -208,7 +211,7 @@ const refreshEdit = z.discriminatedUnion('action', [
     })
     .strict(),
 ]);
-export async function PATCH(request: Request) {
+async function handlePATCH(request: Request) {
   try {
     const { user } = await requireAdmin();
     const parsed = refreshEdit.safeParse(
@@ -238,6 +241,7 @@ export async function PATCH(request: Request) {
         },
         true,
         revision,
+        user.id,
       );
       return Response.json(
         { result },
@@ -294,6 +298,7 @@ export async function PATCH(request: Request) {
             },
           });
         }
+        await audit(db, user.id, `refresh.${action}`, pair, revision + 1);
         return Response.json({ result: 'SAVED' });
       },
       { isolationLevel: 'Serializable' },
@@ -302,3 +307,5 @@ export async function PATCH(request: Request) {
     return failure(e);
   }
 }
+export const PUT = tracked(handlePUT);
+export const PATCH = tracked(handlePATCH);

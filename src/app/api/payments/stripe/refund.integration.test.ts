@@ -39,10 +39,13 @@ suite('refund ledger via admin and webhook', () => {
     status: 'succeeded',
     created: 1700000000,
   });
-  beforeAll(() => {
+  beforeAll(async () => {
     const db = new URL(process.env.DATABASE_URL!);
     if (db.hostname !== '127.0.0.1' || db.pathname !== '/yoyo_refund_test')
       throw Error('local only');
+    await prisma.user.create({
+      data: { id: 'staff', email: 'staff@example.invalid', role: 'ADMIN' },
+    });
   });
   afterAll(() => prisma.$disconnect());
   async function seed() {
@@ -91,6 +94,40 @@ suite('refund ledger via admin and webhook', () => {
       });
     return { pi, id, send, notify, read };
   }
+  it('requires durable audit before contacting the provider, then reconciles once after a timeout', async () => {
+    const { send, read, notify } = await seed();
+    const orderId = (await read()).order.id;
+    const op = randomUUID();
+    await prisma.$executeRaw`ALTER TABLE admin_audit RENAME TO offline_audit`;
+    try {
+      expect((await send(10, op)).ok).toBe(false);
+      expect(create).not.toHaveBeenCalled();
+      expect((await read()).refunds).toHaveLength(0);
+    } finally {
+      await prisma.$executeRaw`ALTER TABLE offline_audit RENAME TO admin_audit`;
+    }
+    create.mockRejectedValueOnce(Error('timeout'));
+    expect((await send(10, op)).status).toBe(202);
+    const { history } = await import('@/lib/server/admin-audit');
+    const events = () => history(orderId, 'staff');
+    expect(await events()).toContainEqual(
+      expect.objectContaining({ version: op, result: 'PENDING' }),
+    );
+    await prisma.$executeRaw`ALTER TABLE admin_audit RENAME TO offline_audit`;
+    try {
+      expect((await notify(result(create.mock.calls[0][0]))).ok).toBe(true);
+    } finally {
+      await prisma.$executeRaw`ALTER TABLE offline_audit RENAME TO admin_audit`;
+    }
+    expect((await send(10, op)).ok).toBe(true);
+    expect(create).toHaveBeenCalledTimes(1);
+    expect((await events()).filter(event => event.version === op)).toEqual([
+      expect.objectContaining({ action: 'refund', result: 'SUCCEEDED' }),
+    ]);
+    expect(JSON.stringify(await events())).not.toMatch(
+      /amount|currency|payment|customer|provider|@/i,
+    );
+  });
   it('separates identical amounts, rejects changed replay, converges on early full refund and ignores older events', async () => {
     const { send, notify, read } = await seed();
     const op = randomUUID();

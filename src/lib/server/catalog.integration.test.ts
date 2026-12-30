@@ -602,10 +602,18 @@ suite('managed SKU operations', () => {
 });
 
 suite('catalog transfer on a disposable catalog', () => {
-  beforeAll(() => {
+  beforeAll(async () => {
     const u = new URL(process.env.DATABASE_URL!);
     if (u.hostname !== '127.0.0.1' || u.pathname !== '/yoyo_catalog_test')
       throw Error('Test DB only');
+    await prisma.user.createMany({
+      skipDuplicates: true,
+      data: ['op'].map(id => ({
+        id,
+        email: `${id}@example.invalid`,
+        role: 'ADMIN' as const,
+      })),
+    });
   });
   afterAll(() => prisma.$disconnect());
   it('round-trips localized SKU prices, rolls back one failed product and replays only unfinished work', async () => {
@@ -669,7 +677,7 @@ suite('catalog transfer on a disposable catalog', () => {
         operator: 'seed',
       },
     });
-    const file = await exportRows([p.id]);
+    const file = await exportRows([p.id], 'op');
     const r = file.rows[0];
     r.description = '';
     r.prices[0].price = '11';
@@ -692,7 +700,7 @@ suite('catalog transfer on a disposable catalog', () => {
     expect(
       (await prisma.marketPrice.findFirstOrThrow({ where: { unit } })).revision,
     ).toBe(1);
-    const fresh = (await exportRows([p.id])).rows[0];
+    const fresh = (await exportRows([p.id], 'op')).rows[0];
     fresh.prices[0].price = '11';
     fresh.description = '';
     file.rows[0] = fresh;
@@ -707,7 +715,9 @@ suite('catalog transfer on a disposable catalog', () => {
         'error',
         'replayed',
       ]);
-      expect((await exportRows([p.id])).rows[0].revision).toBe(fresh.revision);
+      expect((await exportRows([p.id], 'op')).rows[0].revision).toBe(
+        fresh.revision,
+      );
     } finally {
       await prisma.$executeRaw`ALTER TABLE catalog_transfers DROP CONSTRAINT simulated_outage`;
     }
@@ -716,7 +726,7 @@ suite('catalog transfer on a disposable catalog', () => {
       'replayed',
       'replayed',
     ]);
-    const result = (await exportRows([p.id])).rows[0];
+    const result = (await exportRows([p.id], 'op')).rows[0];
     expect(result).toMatchObject({
       description: 'keep',
       name: 'changed',
@@ -737,7 +747,7 @@ suite('catalog transfer on a disposable catalog', () => {
     expect(clone.variants.find(a => a.imageId)?.imageId).toBe(
       clone.images[0].id,
     );
-    const bad = await exportRows([p.id]);
+    const bad = await exportRows([p.id], 'op');
     bad.rows[0].name = 'partial';
     bad.rows[0].prices[0].marketId = 'missing';
     expect((await transfer(bad, 'op', false))[0].error).toBe(
@@ -750,10 +760,18 @@ suite('catalog transfer on a disposable catalog', () => {
 });
 
 suite('scheduled home overrides', () => {
-  beforeAll(() => {
+  beforeAll(async () => {
     const db = new URL(process.env.DATABASE_URL!);
     if (db.hostname !== '127.0.0.1' || db.pathname !== '/yoyo_catalog_test')
       throw Error('Test DB only');
+    await prisma.user.createMany({
+      skipDuplicates: true,
+      data: ['editor', 'editor2', 'publisher', 'admin'].map(id => ({
+        id,
+        email: `${id}@example.invalid`,
+        role: 'ADMIN' as const,
+      })),
+    });
   });
   afterAll(() => prisma.$disconnect());
   it('keeps the legacy baseline intact; serializes publication, replays and restores snapshots', async () => {
@@ -827,10 +845,18 @@ suite('scheduled home overrides', () => {
 });
 
 suite('published custom pages', () => {
-  beforeAll(() => {
+  beforeAll(async () => {
     const db = new URL(process.env.DATABASE_URL!);
     if (db.hostname !== '127.0.0.1' || db.pathname !== '/yoyo_catalog_test')
       throw Error('Test DB only');
+    await prisma.user.createMany({
+      skipDuplicates: true,
+      data: ['editor', 'admin'].map(id => ({
+        id,
+        email: `${id}@example.invalid`,
+        role: 'ADMIN' as const,
+      })),
+    });
   });
   afterAll(() => prisma.$disconnect());
   it('keeps legacy links and frozen images across new drafts, conflicts, rollback and withdrawal', async () => {
