@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { activeHomeConfig } from '@/lib/server/storefront-home';
+import { campaignLanguages } from '@/lib/server/campaign';
+import { activeHomeConfig, publishedModules } from '@/lib/server/storefront-home';
 
 /**
  * GET /api/home-config
@@ -20,10 +21,11 @@ export async function GET(request: NextRequest) {
       });
     }
 
+    const { locale, fallback }=await campaignLanguages();
     return NextResponse.json({
       success: true,
       data: {
-        modules: activeConfig.modules,
+        modules: publishedModules(activeConfig.modules, locale, fallback),
       },
     });
   } catch (error) {

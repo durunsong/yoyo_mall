@@ -1,5 +1,8 @@
 'use client';
 
+import { CampaignFields } from '@/components/admin/campaign-editor';
+import { fields, type Translations } from '@/lib/i18n/campaign';
+import type { Locale } from '@/lib/i18n/locale';
 import { useEffect, useState } from 'react';
 import { useSession } from 'next-auth/react';
 import { useRouter } from 'next/navigation';
@@ -102,6 +105,7 @@ function SortableModuleItem({
       <button
         {...attributes}
         {...listeners}
+        aria-label={`移动${moduleInfo.name}`}
         className="cursor-grab text-gray-400 hover:text-gray-600 active:cursor-grabbing"
       >
         <GripVertical className="h-5 w-5" />
@@ -125,7 +129,7 @@ function SortableModuleItem({
         </div>
         <div className="text-xs text-gray-400">
           {module.type === 'product-section' &&
-            `${(module.config as ProductSectionConfig).limit} 个商品 · ${(module.config as ProductSectionConfig).layout} 布局`}
+            `${(module.config as ProductSectionConfig).limit} 个商品 · ${(module.config as ProductSectionConfig).layout || 'grid'} 布局`}
           {module.type === 'promo-banner' && `${(module.config as PromoBannerConfig).type} 类型`}
         </div>
       </div>
@@ -156,12 +160,16 @@ type EditorFields = Partial<Omit<ProductSectionConfig, 'type'> & CategoryNavOpti
 function ModuleEditDialog({
   module,
   onClose,
-  onSave,
+  onSave: submit,
+  fallback,
 }: {
+  fallback: Locale;
   module: HomePageModule;
   onClose: () => void;
-  onSave: (config: HomePageModule['config']) => void;
+  onSave: (config: HomePageModule['config'], translations: Translations) => void;
 }) {
+  const [translations, setTranslations] = useState(module.translations ?? {});
+  const onSave = (data: HomePageModule['config']) => submit(data, translations);
   const [config, setConfig] = useState<EditorFields>(() => {
     if (module.type === 'banner') return { autoplay: false, interval: 5, ...(!Array.isArray(module.config) && module.config) };
     if (module.type === 'category-nav') return { limit: 8, ...(!Array.isArray(module.config) && module.config) };
@@ -183,14 +191,14 @@ function ModuleEditDialog({
         toast.error('轮播间隔应为 3 至 10 秒');
         return;
       }
-      onSave({ autoplay, interval });
+      onSave({ ...config, autoplay, interval });
     } else if (module.type === 'category-nav') {
       const { title = '', displayType = 'grid', limit, showIcon = true } = config;
       if (!limit || !Number.isInteger(limit) || limit < 4 || limit > 20) {
         toast.error('分类数量应为 4 至 20 的整数');
         return;
       }
-      onSave({ title, displayType, limit, showIcon });
+      onSave({ ...config, title, displayType, limit, showIcon });
     } else {
       onSave(module.type === 'promo-banner' ? { ...module.config, ...config } as PromoBannerConfig : module.config);
     }
@@ -517,6 +525,10 @@ function ModuleEditDialog({
           <DialogDescription>配置 {module.type} 模块的显示内容和样式</DialogDescription>
         </DialogHeader>
         <div className="py-4">{renderConfigForm()}</div>
+        {module.type !== 'banner' && module.type !== 'content-cards' && Object.hasOwn(fields, module.type) && (
+          <CampaignFields keys={fields[module.type]} original={config} translations={translations}
+            onChange={setTranslations} fallback={fallback} />
+        )}
         <DialogFooter>
           <Button variant="outline" onClick={onClose}>
             取消
@@ -534,6 +546,9 @@ export default function HomeConfigPage() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [modules, setModules] = useState<HomePageModule[]>([]);
+  const [fallback, setFallback] = useState<Locale>('en-US');
+  const [version, setVersion] = useState('');
+  const [failed, setFailed] = useState(false);
   const [configId, setConfigId] = useState<string>('');
   const [editingModule, setEditingModule] = useState<HomePageModule | null>(null);
 
@@ -556,11 +571,14 @@ export default function HomeConfigPage() {
         const result = await response.json();
         if (signal.aborted) return;
         if (!response.ok || !result.success) throw new Error('加载配置失败');
+        setFallback(result.fallback);
+        setVersion(result.data.updatedAt);
         setConfigId(result.data?.id || '');
         setModules(result.data?.modules || []);
       } catch (error) {
         if (signal.aborted) return;
         console.error('加载配置失败:', error);
+        setFailed(true);
         toast.error('加载配置失败');
       } finally {
         if (!signal.aborted) setLoading(false);
@@ -684,17 +702,17 @@ export default function HomeConfigPage() {
   };
 
   // 保存模块配置
-  const saveModuleConfig = (config: HomePageModule['config']) => {
+  const saveModuleConfig = (config: HomePageModule['config'], translations: Translations) => {
     if (!editingModule) return;
 
     setModules(
       modules.map((m) =>
         m.id === editingModule.id
-          ? { ...m, config }
+          ? { ...m, config, translations }
           : m
       )
     );
-    toast.success('模块配置已更新');
+    toast.success('模块已更新，请保存首页配置后发布');
   };
 
   // 保存整体配置
@@ -703,7 +721,7 @@ export default function HomeConfigPage() {
       setSaving(true);
 
       const method = configId ? 'PUT' : 'POST';
-      const body = configId ? { id: configId, modules } : { modules };
+      const body = configId ? { id: configId, modules, updatedAt: version } : { modules };
 
       const response = await fetch('/api/admin/home-config', {
         method,
@@ -717,6 +735,8 @@ export default function HomeConfigPage() {
         toast.success('保存成功！首页配置已更新');
         if (result.data?.id) {
           setConfigId(result.data.id);
+          setVersion(result.data.updatedAt);
+          setModules(result.data.modules);
         }
       } else {
         toast.error(result.error || '保存失败');
@@ -729,6 +749,11 @@ export default function HomeConfigPage() {
     }
   };
 
+  if (failed) return <Button onClick={() => window.location.reload()}>重新加载首页配置</Button>;
+  if (!loading && modules.some(module => !module.id?.trim())) return <div className="space-y-4">
+    <p>旧版模块需要先保存唯一标识，才能调整顺序和编辑翻译。此操作保留现有文案、图片和商品。</p>
+    <Button disabled={saving} onClick={saveConfig}>为旧模块补充标识</Button>
+  </div>;
   if (loading) {
     return (
       <>
@@ -926,6 +951,7 @@ export default function HomeConfigPage() {
         {editingModule && (
           <ModuleEditDialog
             key={editingModule.id}
+            fallback={fallback}
             module={editingModule}
             onClose={() => setEditingModule(null)}
             onSave={saveModuleConfig}

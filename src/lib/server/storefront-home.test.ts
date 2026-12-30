@@ -1,3 +1,4 @@
+import { copyFor, translationsSchema } from '@/lib/i18n/campaign';
 import { homePlan, shelves, safeHomeUrl } from './storefront-home';
 import type { HomepageProduct } from '@/types/product';
 const section = (ids: string[], order = 1) => ({
@@ -100,4 +101,44 @@ test('reads enabled category and banner options, ignoring invalid intervals and 
       },
     ]).autoplaySeconds,
   ).toBe(5);
+});
+
+test('operational titles follow the module across reorder, never the legacy title or position', () => {
+  const weekly = {
+    ...section(['one'], 2),
+    id: 'a',
+    translations: {
+      'zh-CN': { title: '本周精选' },
+      'en-US': { title: 'Weekly Picks' },
+    },
+  };
+  const original = {
+    ...section(['two']),
+    id: 'b',
+    config: { ...section(['two']).config, title: '精选商品' },
+  };
+  expect(
+    homePlan([weekly, original], 'en-US').sections.map(s => s.title),
+  ).toEqual(['精选商品', 'Weekly Picks']);
+  expect(
+    homePlan([original, { ...weekly, order: 0 }], 'zh-CN').sections.map(
+      s => s.title,
+    ),
+  ).toEqual(['本周精选', '精选商品']);
+});
+
+test('a missing English image uses the original asset, not the Chinese promotion', () => {
+  const banner = { imageUrl: '/original.png', altText: 'Original' };
+  const translations = {
+    'zh-CN': { imageUrl: '/zh.png', altText: '大促' },
+    'en-US': { altText: 'Sale' },
+  };
+  expect({ ...banner, ...copyFor(translations, 'en-US', 'zh-CN') }).toEqual({
+    imageUrl: '/original.png',
+    altText: 'Sale',
+  });
+  expect(
+    translationsSchema.safeParse({ 'en-US': { imageUrl: 'javascript:bad' } })
+      .success,
+  ).toBe(false);
 });

@@ -18,7 +18,7 @@ import type { HomepageProduct } from '@/types/product';
 interface SpotlightProps {
   products: HomepageProduct[];
   autoplaySeconds?: number;
-  heroes?: { title?: string; image: string; href?: string }[];
+  heroes?: { title?: string; image: string; href?: string; buttonText?: string }[];
 }
 
 export function StorefrontSpotlight({
@@ -122,7 +122,7 @@ export function StorefrontSpotlight({
               href={href}
               className="group inline-flex min-h-12 items-center gap-3 rounded-full bg-[#d5fc94] px-5 py-3 text-sm font-semibold text-emerald-950 transition-colors hover:bg-white lg:gap-5 lg:px-6"
             >
-              {t('explore')}
+              {hero?.buttonText || t('explore')}
               <ArrowRight
                 aria-hidden
                 className="size-4 transition-transform group-hover:translate-x-1"

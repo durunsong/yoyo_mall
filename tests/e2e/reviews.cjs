@@ -147,16 +147,18 @@ async function toggle(enabled) {
         1,
       );
       await go('/products?search=' + sample.sku);
-      await page
-        .locator('main')
-        .getByText('4.2 (25)', { exact: true })
-        .waitFor();
+      const score = page.locator('main').getByText('4.2', { exact: true });
+      await score.waitFor();
+      await score.locator('..').getByText('(25)', { exact: true }).waitFor();
       await page
         .locator(`main a[href="/products/${sample.id}"]`)
         .first()
         .press('Enter');
       await page.waitForURL(base + '/products/' + sample.id);
-      await page.getByRole('main').getByText(/4\.2 \/ 5（25/).waitFor();
+      await page
+        .getByRole('main')
+        .getByText(/4\.2 \/ 5（25/)
+        .waitFor();
       await page.getByRole('tab', { name: /25/ }).press('Enter');
       const reviews = page.locator('#reviews');
       await reviews.getByText('4.2', { exact: true }).waitFor();

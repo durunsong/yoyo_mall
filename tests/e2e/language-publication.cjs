@@ -5,6 +5,16 @@ module.exports = async (prisma, base, member) => {
   const endpoint = '/api/admin/settings';
   assert.equal(
     (
+      await member.request.put('/api/admin/campaign-copy', { data: {} })
+    ).status(),
+    403,
+  );
+  assert.equal(
+    (await member.request.post('/api/announcements', { data: {} })).status(),
+    403,
+  );
+  assert.equal(
+    (
       await member.request.put(endpoint, {
         data: { defaultLanguage: 'en-US' },
       })

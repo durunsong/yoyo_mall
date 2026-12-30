@@ -114,6 +114,7 @@ export interface CategoryNavOptions {
 
 // 首页模块（支持所有类型）
 export interface HomePageModule {
+  translations?: import('@/lib/i18n/campaign').Translations;
   id: string;
   type: 'banner' | 'category-nav' | 'product-section' | 'promo-banner' | 'brand-showcase' | 'content-cards';
   order: number;
