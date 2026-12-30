@@ -6,7 +6,6 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { AdminLayout } from '@/components/admin/admin-layout';
 import { UserManagementSkeleton } from '@/components/admin/admin-skeleton';
 import {
   Card,
@@ -310,7 +309,7 @@ export default function UsersPage() {
   };
 
   return (
-    <AdminLayout>
+    <>
       {loading ? (
         <UserManagementSkeleton />
       ) : (
@@ -721,6 +720,6 @@ export default function UsersPage() {
           </Dialog>
         </>
       )}
-    </AdminLayout>
+    </>
   );
 }

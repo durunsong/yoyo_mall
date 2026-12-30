@@ -1,25 +1,52 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { ArrowLeft, ArrowRight, Asterisk, ShoppingBag } from 'lucide-react';
+import { StorefrontImage } from '@/components/ui/storefront-image';
+import {
+  ArrowLeft,
+  ArrowRight,
+  Asterisk,
+  ShoppingBag,
+  Pause,
+  Play,
+} from 'lucide-react';
 import { useStaticTranslations } from '@/hooks/use-i18n';
 import { formatCurrency } from '@/lib/currency';
 import type { HomepageProduct } from '@/types/product';
 
 interface SpotlightProps {
   products: HomepageProduct[];
-  hero?: { title?: string; image?: string; href?: string };
+  autoplaySeconds?: number;
+  heroes?: { title?: string; image: string; href?: string }[];
 }
 
-export function StorefrontSpotlight({ products, hero }: SpotlightProps) {
+export function StorefrontSpotlight({
+  products,
+  heroes,
+  autoplaySeconds = 0,
+}: SpotlightProps) {
   const { t } = useStaticTranslations('home');
   const [selected, setSelected] = useState(0);
   const [broken, setBroken] = useState<string>();
-  const index = !hero && products[selected] ? selected : 0;
-  const canSwitch = !hero && products.length > 1;
-  const product = products[index];
-  const title = hero?.title || product?.name || t('browse');
+  const slideCount = heroes?.length || products.length;
+  const index = selected < slideCount ? selected : 0;
+  const hero = heroes?.[index];
+  const canSwitch = slideCount > 1;
+  const autoplay = !!hero && canSwitch && autoplaySeconds > 0;
+  const [paused, setPaused] = useState(false);
+  const [hovered, setHovered] = useState(false);
+  useEffect(() => {
+    if (!autoplay || paused || hovered) return;
+    const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const timer = setInterval(() => {
+      if (!document.hidden && !motion.matches)
+        setSelected(i => (i + 1) % slideCount);
+    }, autoplaySeconds * 1000);
+    return () => clearInterval(timer);
+  }, [autoplay, autoplaySeconds, paused, hovered, slideCount]);
+  const product = products[hero ? 0 : index];
+  const title = (hero ? hero.title : product?.name) || t('browse');
   const image = hero?.image ?? product?.image ?? product?.images?.[0]?.url;
   const href =
     hero?.href ?? (!hero && product ? `/products/${product.id}` : '/products');
@@ -27,20 +54,29 @@ export function StorefrontSpotlight({ products, hero }: SpotlightProps) {
     'grid size-10 place-items-center rounded-full border border-white/35 transition-colors hover:bg-white/15 active:bg-white/25';
 
   return (
-    <section className="isolate grid overflow-hidden rounded-3xl bg-[#103b34] text-white md:grid-cols-[46%_54%]">
-      <div className="relative grid min-h-44 place-items-center overflow-hidden bg-[#e8eeea] text-emerald-950 md:order-last md:min-h-[clamp(20rem,32vw,30rem)]">
+    <section
+      onMouseEnter={() => setHovered(true)}
+      onMouseLeave={() => setHovered(false)}
+      onFocus={event => {
+        if (autoplay && event.target.matches(':focus-visible')) setPaused(true);
+      }}
+      className="isolate grid overflow-hidden rounded-3xl bg-[#103b34] text-white md:grid-cols-[46%_54%]"
+    >
+      <div className="relative grid aspect-[16/10] min-h-44 place-items-center overflow-hidden bg-[#e8eeea] text-emerald-950 md:order-last md:aspect-auto md:min-h-[clamp(20rem,32vw,30rem)]">
         {image && image !== broken ? (
-          <img
+          <StorefrontImage
             key={image}
             src={image}
             alt={title}
             fetchPriority="high"
+            loading="eager"
+            sizes="(min-width: 1440px) 674px, (min-width: 768px) 52vw, 100vw"
             ref={node => {
               // A failed SSR request may finish before React attaches onError.
               if (node?.complete && !node.naturalWidth) setBroken(image);
             }}
             onError={() => setBroken(image)}
-            className={`motion-safe:animate-in motion-safe:fade-in relative aspect-[16/10] w-full motion-safe:duration-500 md:absolute md:inset-0 md:h-full ${hero ? 'object-contain' : 'object-cover'}`}
+            className={`motion-safe:animate-in motion-safe:fade-in motion-safe:duration-500 ${hero ? 'object-contain' : 'object-cover'}`}
           />
         ) : (
           <div
@@ -66,7 +102,7 @@ export function StorefrontSpotlight({ products, hero }: SpotlightProps) {
           {t('spotlight')}
         </div>
         <div
-          aria-live="polite"
+          aria-live={autoplay && !paused ? 'off' : 'polite'}
           aria-atomic="true"
           className="my-auto pt-5 pb-6 lg:py-8"
         >
@@ -101,21 +137,33 @@ export function StorefrontSpotlight({ products, hero }: SpotlightProps) {
         </div>
         {canSwitch && (
           <div className="flex items-center gap-2">
+            {autoplay && (
+              <button
+                type="button"
+                className={`${buttonClass} motion-reduce:hidden`}
+                aria-label={t(paused ? 'playBanner' : 'pauseBanner')}
+                onClick={() => setPaused(!paused)}
+              >
+                {paused ? (
+                  <Play className="size-4" />
+                ) : (
+                  <Pause className="size-4" />
+                )}
+              </button>
+            )}
             <button
               type="button"
-              aria-label={t('previousProduct')}
+              aria-label={t(hero ? 'previousBanner' : 'previousProduct')}
               className={buttonClass}
-              onClick={() =>
-                setSelected((index + products.length - 1) % products.length)
-              }
+              onClick={() => setSelected((index + slideCount - 1) % slideCount)}
             >
               <ArrowLeft className="size-4" />
             </button>
             <button
               type="button"
-              aria-label={t('nextProduct')}
+              aria-label={t(hero ? 'nextBanner' : 'nextProduct')}
               className={buttonClass}
-              onClick={() => setSelected((index + 1) % products.length)}
+              onClick={() => setSelected((index + 1) % slideCount)}
             >
               <ArrowRight className="size-4" />
             </button>
@@ -127,11 +175,11 @@ export function StorefrontSpotlight({ products, hero }: SpotlightProps) {
               <span className="h-px max-w-28 flex-1 bg-white/25">
                 <span
                   className="block h-full bg-[#d5fc94] transition-[width]"
-                  style={{ width: `${(100 * (index + 1)) / products.length}%` }}
+                  style={{ width: `${(100 * (index + 1)) / slideCount}%` }}
                 />
               </span>
               <span className="text-white/70">
-                {String(products.length).padStart(2, '0')}
+                {String(slideCount).padStart(2, '0')}
               </span>
             </div>
           </div>

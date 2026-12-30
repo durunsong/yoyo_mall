@@ -25,8 +25,9 @@ export default function ShoppingCartBadge({
       className="relative h-10 w-10"
       onClick={onClick}
     >
-      <ShoppingCart className="h-5 w-5" />
-      <CountBadge count={count} />
+      <CountBadge count={count}>
+        <ShoppingCart className="h-5 w-5" />
+      </CountBadge>
     </Button>
   );
 }

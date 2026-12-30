@@ -27,6 +27,7 @@ import { Label } from '@/components/ui/label';
 import { Separator } from '@/components/ui/separator';
 import { useStaticTranslations } from '@/hooks/use-i18n';
 import type { CartItem } from '@/types';
+
 import { QuoteBreakdown } from '@/components/cart/delivery-estimate';
 import { CartStatus } from '@/components/cart/cart-sync';
 import { verifyCheckoutCart, withCartLock } from '@/lib/cart/sync';
@@ -36,6 +37,15 @@ import { toast } from 'sonner';
 import { loadStripe } from '@stripe/stripe-js';
 import { Elements, PaymentElement, useStripe, useElements } from '@stripe/react-stripe-js';
 import { calculateCheckoutTotals } from '@/lib/pricing';
+
+type PendingOrderItem = Pick<CartItem, 'id' | 'productId' | 'quantity'> & {
+  unitPrice: string | number;
+  variantId?: string | null;
+  displayName?: string | null;
+  productSnapshot?: { image?: string; variant?: { name?: string; sku?: string } } | null;
+  product?: { images?: { url: string }[] } | null;
+  variant?: { attributes?: CartItem['attributes'] } | null;
+};
 
 type Quote = ReturnType<typeof calculateCheckoutTotals> & {
   currency: string; delivery: string; id: string; expiresAt: string;
@@ -185,7 +195,7 @@ function Checkout({ resumeOrderId }: { resumeOrderId: string | null }) {
         setPendingOrderId(pendingOrder.id);
         setSource(pendingOrder.shippingAddressSource);
         setShippingAddress(toForm(pendingOrder.shippingAddress, ''));
-        setOrderItems(pendingOrder.items.map((item: any) => ({
+        setOrderItems(pendingOrder.items.map((item: PendingOrderItem) => ({
             id: item.id,
             productId: item.productId,
             quantity: Number(item.quantity),

@@ -65,6 +65,100 @@ async function login(page, context) {
   await page.locator('#login-password').fill(password);
   await submitLogin(page, base);
 }
+async function checkBadge(page, id, count) {
+  const badge = page.locator(`#${id}:visible`);
+  await badge.waitFor();
+  assert.equal(await badge.getAttribute('aria-label'), String(count));
+  assert.equal(await badge.innerText(), count > 99 ? '99+' : String(count));
+  const [right, bottom] = await badge.evaluate(node => {
+    const icon = node.parentElement
+      .querySelector('svg')
+      .getBoundingClientRect();
+    const box = node.getBoundingClientRect();
+    return [box.right - icon.right, box.bottom - icon.top];
+  });
+  assert.ok(right >= 9 && right <= 14, `${id}: horizontal offset ${right}`);
+  assert.ok(bottom >= 1 && bottom <= 6, `${id}: vertical overlap ${bottom}`);
+}
+
+async function checkHeader(admin) {
+  const page = await admin.newPage();
+  let count = 4;
+  await page.route('**/api/wishlist', r =>
+    r.fulfill({
+      json: {
+        success: true,
+        data: [
+          { id: 'one', product: { id: 'sample', name: 'Test', price: 120 } },
+        ],
+      },
+    }),
+  );
+  await page.route('**/api/cart', r =>
+    r.fulfill({
+      json: {
+        success: true,
+        data: {
+          items: [
+            {
+              id: 'line',
+              productId: 'test',
+              quantity: count,
+              price: 120,
+              currency: 'USD',
+              product: { name: 'Test' },
+            },
+          ],
+        },
+      },
+    }),
+  );
+  await page.route('**/api/user/notifications', r =>
+    r.fulfill({
+      json: {
+        success: true,
+        data: [],
+        unreadCount: 2,
+      },
+    }),
+  );
+  for (const width of [1440, 390, 320]) {
+    await page.setViewportSize({ width, height: 844 });
+    await page.goto('/en-US');
+    await checkBadge(page, 'header-cart-count', count);
+    await checkBadge(page, 'header-notifications-count', 2);
+    if (width > 768) await checkBadge(page, 'toolbar-cart-count', count);
+    await checkBadge(
+      page,
+      width > 768 ? 'toolbar-wishlist-count' : 'header-wishlist-count',
+      1,
+    );
+    assert.ok(
+      await page
+        .locator('header:visible')
+        .first()
+        .evaluate(el => el.scrollWidth <= el.clientWidth),
+    );
+    if (process.env.YOYO_UI_PREVIEW) {
+      await page
+        .locator('header')
+        .first()
+        .screenshot({ path: `${process.env.YOYO_UI_PREVIEW}-${width}.png` });
+    }
+    await page
+      .locator('button[aria-describedby="header-notifications-count"]:visible')
+      .click();
+    const panel = page.locator(
+      '[data-radix-popper-content-wrapper] [role="dialog"]:visible',
+    );
+    await panel.waitFor();
+    await page.keyboard.press('Escape');
+    await panel.waitFor({ state: 'hidden' });
+    count = 123;
+  }
+  await page.close();
+}
+
 (async () => {
   const browser = await chromium.launch({ channel: 'chrome' });
   let image,
@@ -92,6 +186,18 @@ async function login(page, context) {
     const a = await admin.newPage();
     const page = await (await context()).newPage();
     await login(a, admin);
+    await checkHeader(admin);
+    await a.route('**/api/admin/notifications', r =>
+      r.fulfill({
+        json: {
+          success: true,
+          notifications: Array.from({ length: 12 }, (_, id) => ({
+            id,
+            read: false,
+          })),
+        },
+      }),
+    );
     const save = async (name, method, path) => {
       const saved = a.waitForResponse(
         r =>
@@ -111,6 +217,15 @@ async function login(page, context) {
       });
     for (const [i, title] of texts.entries()) {
       await a.goto('/admin/home-config/banners');
+      await checkBadge(a, 'admin-notifications-count', 12);
+      assert.equal(
+        await a
+          .locator(
+            'nav [aria-current="page"][href="/admin/home-config"]:visible',
+          )
+          .count(),
+        1,
+      );
       const edit = Boolean(existing || i);
       await button(a, edit ? '编辑' : '添加轮播图').click();
       image = `/home-test-${i}.png`;
@@ -132,6 +247,23 @@ async function login(page, context) {
       if (update) await button(a, '编辑商品模块').click();
       else await button(a, '商品模块').click();
       const dialog = a.getByRole('dialog');
+      for (const field of ['#home-product-ids', '[role="combobox"]']) {
+        const style = await dialog
+          .locator(field)
+          .first()
+          .evaluate(el => {
+            const css = getComputedStyle(el);
+            return [
+              css.borderTopWidth,
+              css.borderTopColor,
+              css.backgroundColor,
+              css.boxShadow,
+            ];
+          });
+        assert.equal(style[0], '1px');
+        assert.notEqual(style[1], style[2]);
+        assert.notEqual(style[3], 'none');
+      }
       await dialog
         .locator('#home-product-ids')
         .fill([ids[i], ids[3], ids[i]].join(','));

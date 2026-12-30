@@ -5,7 +5,7 @@
 
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useNotificationFeed } from '@/hooks/use-notification-feed';
 import { useStaticTranslations } from '@/hooks/use-i18n';
 import { useRouter } from 'next/navigation';
 import { useSession } from 'next-auth/react';
@@ -14,11 +14,10 @@ import { Button } from '@/components/ui/button';
 import { CountBadge } from '@/components/ui/count-badge';
 import { Badge } from '@/components/ui/badge';
 import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu';
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from '@/components/ui/popover';
 import { cn } from '@/lib/utils';
 import type { LucideIcon } from 'lucide-react';
 
@@ -33,7 +32,7 @@ interface Notification {
   message: string;
   read: boolean;
   link?: string;
-  createdAt: Date;
+  createdAt: string;
 }
 
 // 通知图标映射
@@ -47,66 +46,21 @@ const notificationIcons: Record<NotificationType, LucideIcon> = {
 // 通知颜色映射
 const notificationColors: Record<NotificationType, string> = {
   order: 'text-blue-600',
-  system: 'text-gray-600',
+  system: 'text-muted-foreground',
   promotion: 'text-pink-600',
   wishlist: 'text-red-600',
 };
 
 export function UserNotifications() {
-  const { t, locale } = useStaticTranslations('navigation');
-  const router = useRouter();
   const { data: session } = useSession();
-  const [open, setOpen] = useState(false);
-  const [mounted, setMounted] = useState(false);
-  const [loading, setLoading] = useState(false);
+  return session?.user?.id ? <NotificationMenu key={session.user.id} /> : null;
+}
 
-  // 通知状态
-  const [notifications, setNotifications] = useState<Notification[]>([]);
-  const [unreadCount, setUnreadCount] = useState(0);
-
-  // 确保客户端挂载
-  useEffect(() => {
-    setMounted(true);
-  }, []);
-
-  // 加载通知数据 - 从API获取
-  useEffect(() => {
-    if (session?.user && mounted) {
-      loadNotifications();
-    }
-  }, [session, mounted]);
-
-  // 当下拉菜单打开时刷新通知
-  useEffect(() => {
-    if (open && session?.user) {
-      loadNotifications();
-    }
-  }, [open, session]);
-
-  // 加载通知列表
-  const loadNotifications = async () => {
-    try {
-      setLoading(true);
-      const response = await fetch('/api/user/notifications');
-      const data = await response.json();
-
-      if (data.success) {
-        // 将API返回的数据转换为Notification格式，确保createdAt是Date对象
-        const formattedNotifications: Notification[] = (data.data || []).map(
-          (n: Notification & { createdAt: string }) => ({
-            ...n,
-            createdAt: new Date(n.createdAt),
-          }),
-        );
-        setNotifications(formattedNotifications);
-        setUnreadCount(data.unreadCount || 0);
-      }
-    } catch (error) {
-      console.error('加载通知失败:', error);
-    } finally {
-      setLoading(false);
-    }
-  };
+function NotificationMenu() {
+  const { t, locale } = useStaticTranslations('navigation');
+  const { t: common } = useStaticTranslations('common');
+  const router = useRouter();
+  const { notifications, updateNotifications, unreadCount, setUnreadCount, loading, open, onOpenChange } = useNotificationFeed<Notification>('user');
 
   // 标记为已读
   const markAsRead = async (id: string) => {
@@ -117,7 +71,7 @@ export function UserNotifications() {
       const data = await response.json();
 
       if (data.success) {
-        setNotifications(prev =>
+        updateNotifications(prev =>
           prev.map(n => (n.id === id ? { ...n, read: true } : n)),
         );
         setUnreadCount(prev => Math.max(0, prev - 1));
@@ -136,7 +90,7 @@ export function UserNotifications() {
       const data = await response.json();
 
       if (data.success) {
-        setNotifications(prev => prev.map(n => ({ ...n, read: true })));
+        updateNotifications(prev => prev.map(n => ({ ...n, read: true })));
         setUnreadCount(0);
       }
     } catch (error) {
@@ -155,7 +109,7 @@ export function UserNotifications() {
 
       if (data.success) {
         const deletedNotification = notifications.find(n => n.id === id);
-        setNotifications(prev => prev.filter(n => n.id !== id));
+        updateNotifications(prev => prev.filter(n => n.id !== id));
         // 如果删除的是未读通知，更新未读数量
         if (deletedNotification && !deletedNotification.read) {
           setUnreadCount(prev => Math.max(0, prev - 1));
@@ -174,7 +128,7 @@ export function UserNotifications() {
     }
     if (notification.link) {
       router.push(notification.link);
-      setOpen(false);
+      onOpenChange(false);
     }
   };
 
@@ -195,33 +149,27 @@ export function UserNotifications() {
     return dateObj.toLocaleDateString(locale);
   };
 
-  // 未登录时不显示
-  if (!session?.user) {
-    return null;
-  }
-
-  // 未读数量（从状态获取，不再从notifications计算）
-
   return (
-    <DropdownMenu open={open} onOpenChange={setOpen}>
-      <DropdownMenuTrigger asChild>
-        <Button 
-          variant="ghost" 
-          size="icon" 
+    <Popover open={open} onOpenChange={onOpenChange}>
+      <PopoverTrigger asChild>
+        <Button
+          variant="ghost"
+          size="icon"
           className="relative h-10 w-10"
           aria-describedby={unreadCount ? 'header-notifications-count' : undefined}
           aria-label={t('notifications')}
         >
-          <Bell className="h-4 w-4" />
-          <CountBadge id="header-notifications-count" count={unreadCount} />
+          <CountBadge id="header-notifications-count" count={unreadCount}>
+            <Bell className="size-4" />
+          </CountBadge>
         </Button>
-      </DropdownMenuTrigger>
+      </PopoverTrigger>
 
-      <DropdownMenuContent align="end" className="w-96 max-w-[calc(100vw-1rem)] p-0">
+      <PopoverContent aria-label={t('notifications')} align="end" className="w-96 max-w-[calc(100vw-1rem)] max-h-[var(--radix-popover-content-available-height)] overflow-y-auto p-0">
         {/* 头部 */}
         <div className="flex items-center justify-between px-4 py-3 shadow-sm">
           <div className="flex items-center gap-2">
-            <Bell className="h-4 w-4 text-gray-600" />
+            <Bell className="h-4 w-4 text-muted-foreground" />
             <h3 className="font-semibold text-sm">{t('notifications')}</h3>
             {unreadCount > 0 && (
               <Badge variant="secondary" className="text-xs">
@@ -230,11 +178,11 @@ export function UserNotifications() {
             )}
           </div>
           {unreadCount > 0 && (
-            <Button 
-              variant="ghost" 
-              size="sm" 
-              onClick={markAllAsRead} 
-              className="h-7 text-xs hover:bg-gray-200"
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={markAllAsRead}
+              className="h-7 text-xs hover:bg-muted"
             >
               {t('markAll')}
             </Button>
@@ -246,26 +194,25 @@ export function UserNotifications() {
           {loading ? (
             <div className="py-12 text-center">
               <Loader2 className="mx-auto h-8 w-8 animate-spin text-foreground" aria-label={t('loading')} />
-              <p className="text-sm text-gray-500 mt-2">{t('loading')}</p>
+              <p className="text-sm text-muted-foreground mt-2">{t('loading')}</p>
             </div>
           ) : notifications.length === 0 ? (
             <div className="py-12 text-center">
-              <Bell className="h-12 w-12 text-gray-300 mx-auto mb-2" />
-              <p className="text-sm text-gray-500">{t('emptyNotifications')}</p>
+              <Bell className="h-12 w-12 text-muted-foreground mx-auto mb-2" />
+              <p className="text-sm text-muted-foreground">{t('emptyNotifications')}</p>
             </div>
           ) : (
             notifications.map(notification => {
-              const Icon = notificationIcons[notification.type];
+              const Icon = notificationIcons[notification.type] ?? Bell;
               const colorClass = notificationColors[notification.type];
 
               return (
                 <div
                   key={notification.id}
                   className={cn(
-                    'px-4 py-3 cursor-pointer transition-all hover:bg-gray-50 relative group shadow-sm',
-                    !notification.read && 'bg-blue-50/50',
+                    'px-4 py-3 cursor-pointer transition-all hover:bg-muted/60 relative group shadow-sm',
+                    !notification.read && 'bg-emerald-500/5',
                   )}
-                  onClick={() => handleNotificationClick(notification)}
                 >
                   {/* 未读标记 */}
                   {!notification.read && (
@@ -281,30 +228,31 @@ export function UserNotifications() {
                     {/* 内容 */}
                     <div className="flex-1 min-w-0">
                       <div className="flex items-start justify-between gap-2">
-                        <p className={cn(
-                          'text-sm font-medium',
-                          !notification.read && 'text-gray-900',
-                          notification.read && 'text-gray-600',
+                        <button type="button" onClick={() => handleNotificationClick(notification)} className={cn(
+                          'text-left text-sm font-medium [overflow-wrap:anywhere] after:absolute after:inset-0',
+                          !notification.read && 'text-foreground',
+                          notification.read && 'text-muted-foreground',
                         )}>
                           {notification.title}
-                        </p>
-                        
+                        </button>
+
                         {/* 删除按钮 */}
                         <Button
                           variant="ghost"
                           size="icon"
-                          className="h-6 w-6 opacity-0 group-hover:opacity-100 transition-opacity flex-shrink-0"
+                          aria-label={`${common('delete')}: ${notification.title}`}
+                          className="relative size-7 shrink-0 text-muted-foreground hover:text-foreground"
                           onClick={(e) => removeNotification(notification.id, e)}
                         >
                           <X className="h-3 w-3" />
                         </Button>
                       </div>
-                      
-                      <p className="text-xs text-gray-500 mt-1 line-clamp-2">
+
+                      <p className="text-xs text-muted-foreground mt-1 line-clamp-2">
                         {notification.message}
                       </p>
-                      
-                      <p className="text-xs text-gray-400 mt-1">
+
+                      <p className="text-xs text-muted-foreground mt-1">
                         {formatTime(notification.createdAt)}
                       </p>
                     </div>
@@ -318,14 +266,14 @@ export function UserNotifications() {
         {/* 底部 */}
         {notifications.length > 0 && (
           <>
-            <DropdownMenuSeparator className="m-0" />
+            <hr />
             <div className="p-2">
               <Button
                 variant="ghost"
-                className="w-full justify-center text-xs hover:bg-gray-100"
+                className="w-full justify-center text-xs hover:bg-muted"
                 onClick={() => {
                   router.push('/account/notifications');
-                  setOpen(false);
+                  onOpenChange(false);
                 }}
               >
                 {t('showAll')}
@@ -333,7 +281,7 @@ export function UserNotifications() {
             </div>
           </>
         )}
-      </DropdownMenuContent>
-    </DropdownMenu>
+      </PopoverContent>
+    </Popover>
   );
 }

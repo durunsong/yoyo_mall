@@ -11,36 +11,44 @@ import {
 
 async function loadHome() {
   try {
-    const [config, banners, categories] = await Promise.all([
+    const [config, banners] = await Promise.all([
       activeHomeConfig(),
       activeHomeBanners(),
-      getTopCategories(8),
     ]);
     const plan = homePlan(config?.modules);
     const ids = [
       ...new Set(plan.sections.flatMap(section => section.productIds)),
     ];
-    const [selected, available] = await Promise.all([
+    const [categories, selected, available] = await Promise.all([
+      plan.categories ? getTopCategories(plan.categoryOptions.limit) : [],
       ids.length ? getHomepageProducts(ids.length, ids) : [],
       getHomepageProducts(10),
     ]);
-    const banner = plan.banner
-      ? banners.find(row => safeHomeUrl(row.imageUrl))
-      : undefined;
-    const hero = banner
-      ? {
-          image: safeHomeUrl(banner.imageUrl),
-          title: banner.altText?.trim(),
-          href: safeHomeUrl(banner.linkUrl),
-        }
-      : undefined;
+    const heroes = plan.banner
+      ? banners.flatMap(banner => {
+          const image = safeHomeUrl(banner.imageUrl);
+          return image
+            ? [
+                {
+                  image,
+                  title: banner.altText?.trim(),
+                  href: safeHomeUrl(banner.linkUrl),
+                },
+              ]
+            : [];
+        })
+      : [];
+    const { sections, catalog } = shelves(plan, selected, available);
     return {
-      ...shelves(plan, selected, available),
-      hero,
-      categories: plan.categories ? categories : [],
+      sections,
+      catalog,
+      heroes,
+      categories,
+      categoryOptions: plan.categoryOptions,
+      autoplaySeconds: plan.autoplaySeconds,
     };
   } catch {
-    return { failed: true, featured: [], catalog: [], categories: [] };
+    return { failed: true, sections: [], catalog: [], categories: [] };
   }
 }
 

@@ -1,15 +1,15 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useNotificationFeed } from '@/hooks/use-notification-feed';
 import { Bell, Package, ShoppingCart, Users, AlertCircle, CheckCircle, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { CountBadge } from '@/components/ui/count-badge';
 import { Badge } from '@/components/ui/badge';
 import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu';
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from '@/components/ui/popover';
 import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
 
@@ -38,36 +38,7 @@ interface Notification {
  */
 export function AdminNotifications() {
   const router = useRouter();
-  const [notifications, setNotifications] = useState<Notification[]>([]);
-  const [open, setOpen] = useState(false);
-
-  // 加载通知
-  useEffect(() => {
-    if (open) {
-      loadNotifications();
-    }
-  }, [open]);
-
-  // 定期刷新通知
-  useEffect(() => {
-    loadNotifications();
-    const interval = setInterval(loadNotifications, 60000); // 每分钟刷新一次
-    return () => clearInterval(interval);
-  }, []);
-
-  // 加载通知列表
-  const loadNotifications = async () => {
-    try {
-      const response = await fetch('/api/admin/notifications');
-      const data = await response.json();
-
-      if (data.success) {
-        setNotifications(data.notifications || []);
-      }
-    } catch (error) {
-      console.error('加载通知失败:', error);
-    }
-  };
+  const { notifications, updateNotifications, open, onOpenChange } = useNotificationFeed<Notification>('admin');
 
   // 标记为已读
   const markAsRead = async (notificationId: string) => {
@@ -77,7 +48,7 @@ export function AdminNotifications() {
       });
 
       if (response.ok) {
-        setNotifications((prev) =>
+        updateNotifications((prev) =>
           prev.map((n) => (n.id === notificationId ? { ...n, read: true } : n)),
         );
       }
@@ -94,7 +65,7 @@ export function AdminNotifications() {
       });
 
       if (response.ok) {
-        setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
+        updateNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
         toast.success('已全部标记为已读');
       }
     } catch (error) {
@@ -111,7 +82,7 @@ export function AdminNotifications() {
       });
 
       if (response.ok) {
-        setNotifications((prev) => prev.filter((n) => n.id !== notificationId));
+        updateNotifications((prev) => prev.filter((n) => n.id !== notificationId));
         toast.success('已删除通知');
       }
     } catch (error) {
@@ -125,7 +96,7 @@ export function AdminNotifications() {
     markAsRead(notification.id);
     if (notification.url) {
       router.push(notification.url);
-      setOpen(false);
+      onOpenChange(false);
     }
   };
 
@@ -141,7 +112,7 @@ export function AdminNotifications() {
       case 'system':
         return <AlertCircle className="h-4 w-4 text-orange-500" />;
       default:
-        return <Bell className="h-4 w-4 text-gray-500" />;
+        return <Bell className="h-4 w-4 text-muted-foreground" />;
     }
   };
 
@@ -165,19 +136,20 @@ export function AdminNotifications() {
   const unreadCount = notifications.filter((n) => !n.read).length;
 
   return (
-    <DropdownMenu open={open} onOpenChange={setOpen}>
-      <DropdownMenuTrigger asChild>
+    <Popover open={open} onOpenChange={onOpenChange}>
+      <PopoverTrigger asChild>
         <Button variant="ghost" size="icon" aria-label="通知中心" aria-describedby={unreadCount ? 'admin-notifications-count' : undefined} className="relative h-10 w-10">
-          <Bell className="h-4 w-4" />
-          <CountBadge id="admin-notifications-count" count={unreadCount} />
+          <CountBadge id="admin-notifications-count" count={unreadCount}>
+            <Bell className="size-4" />
+          </CountBadge>
         </Button>
-      </DropdownMenuTrigger>
+      </PopoverTrigger>
 
-      <DropdownMenuContent align="end" sideOffset={6} className="w-96 max-w-[calc(100vw-1rem)] p-0">
+      <PopoverContent aria-label="通知中心" align="end" sideOffset={6} className="w-96 max-w-[calc(100vw-1rem)] max-h-[var(--radix-popover-content-available-height)] overflow-y-auto p-0">
         {/* 头部 */}
         <div className="flex items-center justify-between px-4 py-3 border-b">
           <div className="flex items-center gap-2">
-            <Bell className="h-4 w-4 text-gray-600" />
+            <Bell className="h-4 w-4 text-muted-foreground" />
             <h3 className="font-semibold text-sm">通知中心</h3>
             {unreadCount > 0 && (
               <Badge variant="secondary" className="text-xs">
@@ -199,8 +171,8 @@ export function AdminNotifications() {
               {notifications.map((notification) => (
                 <div
                   key={notification.id}
-                  className={`px-4 py-3 hover:bg-gray-50 transition-colors ${
-                    !notification.read ? 'bg-blue-50/50' : ''
+                  className={`relative px-4 py-3 hover:bg-muted/60 transition-colors ${
+                    !notification.read ? 'bg-emerald-500/5' : ''
                   }`}
                 >
                   <div className="flex items-start gap-3">
@@ -209,26 +181,26 @@ export function AdminNotifications() {
 
                     {/* 内容 */}
                     <div
-                      className="flex-1 cursor-pointer"
-                      onClick={() => handleNotificationClick(notification)}
+                      className="min-w-0 flex-1 [overflow-wrap:anywhere]"
                     >
                       <div className="flex items-start justify-between gap-2">
-                        <h4 className="text-sm font-medium text-gray-900">
+                        <button type="button" onClick={() => handleNotificationClick(notification)} className="text-left text-sm font-medium text-foreground after:absolute after:inset-0">
                           {notification.title}
-                        </h4>
+                        </button>
                         {!notification.read && (
                           <div className="h-2 w-2 rounded-full bg-blue-500 mt-1.5 flex-shrink-0" />
                         )}
                       </div>
-                      <p className="text-xs text-gray-600 mt-1">{notification.message}</p>
-                      <p className="text-xs text-gray-400 mt-1">{formatTime(notification.createdAt)}</p>
+                      <p className="text-xs text-muted-foreground mt-1">{notification.message}</p>
+                      <p className="text-xs text-muted-foreground mt-1">{formatTime(notification.createdAt)}</p>
                     </div>
 
                     {/* 删除按钮 */}
                     <Button
                       variant="ghost"
                       size="icon"
-                      className="h-6 w-6 flex-shrink-0"
+                      aria-label={`删除通知：${notification.title}`}
+                      className="relative h-7 w-7 flex-shrink-0"
                       onClick={(e) => {
                         e.stopPropagation();
                         deleteNotification(notification.id);
@@ -242,30 +214,30 @@ export function AdminNotifications() {
             </div>
           ) : (
             <div className="px-4 py-12 text-center">
-              <CheckCircle className="h-12 w-12 text-gray-300 mx-auto mb-3" />
-              <p className="text-sm text-gray-500">暂无通知</p>
+              <CheckCircle className="h-12 w-12 text-muted-foreground mx-auto mb-3" />
+              <p className="text-sm text-muted-foreground">暂无通知</p>
             </div>
           )}
         </div>
 
         {/* 底部 */}
         {notifications.length > 0 && (
-          <div className="px-4 py-3 border-t bg-gray-50">
+          <div className="px-4 py-3 border-t bg-muted/60">
             <Button
               variant="ghost"
               size="sm"
               className="w-full text-xs"
               onClick={() => {
                 router.push('/admin/notifications');
-                setOpen(false);
+                onOpenChange(false);
               }}
             >
               查看全部通知
             </Button>
           </div>
         )}
-      </DropdownMenuContent>
-    </DropdownMenu>
+      </PopoverContent>
+    </Popover>
   );
 }
 

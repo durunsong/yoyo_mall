@@ -8,7 +8,6 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
-import { AdminLayout } from '@/components/admin/admin-layout';
 import {
   Card,
   CardContent,
@@ -1312,14 +1311,14 @@ export default function ProductsPage() {
 
   if (loading) {
     return (
-      <AdminLayout>
+      <>
         <ProductsPageSkeleton />
-      </AdminLayout>
+      </>
     );
   }
 
   return (
-    <AdminLayout>
+    <>
       {/* 商品管理主容器，左侧分类面板在大屏保持窄列，移动端自动换行 */}
       <div className="grid gap-4 lg:grid-cols-[minmax(200px,240px)_1fr] xl:grid-cols-[minmax(220px,280px)_1fr]">
         <div className="space-y-4">
@@ -1328,7 +1327,7 @@ export default function ProductsPage() {
             <CardHeader className="pb-3">
               <div className="flex items-center justify-between">
                 <div>
-                  <CardTitle className="text-base">分类管理</CardTitle>
+                  <CardTitle id="categories" className="text-base">分类管理</CardTitle>
                   <CardDescription className="text-xs">管理并组织商品分类</CardDescription>
                 </div>
                 <Button size="sm" onClick={handleOpenCreateCategory} className="h-8">
@@ -1972,6 +1971,6 @@ export default function ProductsPage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
-    </AdminLayout>
+    </>
   );
 }

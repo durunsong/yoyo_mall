@@ -35,14 +35,15 @@ export interface ProductSectionConfig {
   id: string;
   title: string;
   subtitle?: string;
-  type: 'featured' | 'new' | 'bestseller' | 'deals' | 'category' | 'custom';
+  type: 'featured' | 'new' | 'bestseller' | 'deals' | 'category' | 'custom' | 'manual';
   categoryId?: string; // 如果type是category
   productIds?: string[]; // 如果type是custom
   limit: number;
-  layout: 'grid' | 'slider' | 'list';
+  layout: 'grid' | 'slider' | 'carousel' | 'list';
   columns: 2 | 3 | 4 | 5 | 6; // 网格列数
   showPrice: boolean;
   showRating: boolean;
+  showDiscount?: boolean;
   order: number;
   enabled: boolean;
   backgroundColor?: string;
@@ -99,13 +100,25 @@ export interface HomePageConfig {
   updatedAt: Date;
 }
 
+export interface BannerOptions {
+  autoplay: boolean;
+  interval: number;
+}
+
+export interface CategoryNavOptions {
+  title: string;
+  limit: number;
+  displayType: 'grid' | 'carousel' | 'list';
+  showIcon: boolean;
+}
+
 // 首页模块（支持所有类型）
 export interface HomePageModule {
   id: string;
   type: 'banner' | 'category-nav' | 'product-section' | 'promo-banner' | 'brand-showcase' | 'content-cards';
   order: number;
   enabled: boolean;
-  config: BannerConfig[] | CategoryNavConfig[] | ProductSectionConfig | PromoBannerConfig | BrandShowcaseConfig | ContentCardConfig[];
+  config: BannerOptions | CategoryNavOptions | BannerConfig[] | CategoryNavConfig[] | ProductSectionConfig | PromoBannerConfig | BrandShowcaseConfig | ContentCardConfig[];
 }
 
 // API响应类型

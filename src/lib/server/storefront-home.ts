@@ -10,11 +10,30 @@ const moduleSchema = z.object({
   config: z.unknown(),
 });
 const selection = z.object({
+  title: z.string().trim().catch(''),
+  subtitle: z.string().trim().catch(''),
+  layout: z.enum(['grid', 'carousel', 'slider', 'list']).catch('grid'),
+  columns: z.number().int().min(2).max(6).catch(4),
+  showPrice: z.boolean().catch(true),
+  showRating: z.boolean().catch(true),
+  showDiscount: z.boolean().catch(true),
   type: z.enum(['featured', 'manual', 'custom']),
   enabled: z.boolean().optional(),
   productIds: z.array(z.string().trim().min(1)),
   limit: z.number().int().positive().max(50).default(10),
 });
+const bannerOptions = z.object({
+  autoplay: z.boolean().catch(false),
+  interval: z.number().int().min(3).max(10).catch(5),
+});
+const categoryOptions = z.object({
+  title: z.string().trim().catch(''),
+  displayType: z.enum(['grid', 'carousel', 'list']).catch('grid'),
+  showIcon: z.boolean().catch(true),
+  limit: z.number().int().min(4).max(20).catch(8),
+});
+export type CategoryOptions = z.infer<typeof categoryOptions>;
+
 export function homePlan(raw: unknown) {
   const modules = (Array.isArray(raw) ? raw : [])
     .flatMap(item => {
@@ -25,6 +44,14 @@ export function homePlan(raw: unknown) {
   const enabled = (type: string) =>
     !modules.some(m => m.type === type) ||
     modules.some(m => m.type === type && m.enabled);
+  const settings = (type: string) => {
+    const config = modules.find(m => m.enabled && m.type === type)?.config;
+    // Older configurations contain arrays of sample entries, not display options.
+    return config && typeof config === 'object' && !Array.isArray(config)
+      ? config
+      : {};
+  };
+  const banner = bannerOptions.parse(settings('banner'));
   const sections = modules.flatMap(m => {
     if (!m.enabled || m.type !== 'product-section') return [];
     const parsed = selection.safeParse(m.config);
@@ -34,6 +61,8 @@ export function homePlan(raw: unknown) {
     sections,
     banner: enabled('banner'),
     categories: enabled('category-nav'),
+    categoryOptions: categoryOptions.parse(settings('category-nav')),
+    autoplaySeconds: banner.autoplay ? banner.interval : 0,
   };
 }
 
@@ -43,20 +72,25 @@ export function shelves(
   available: HomepageProduct[],
 ) {
   const products = new Map(selected.map(product => [product.id, product]));
-  const featured: HomepageProduct[] = [];
-  for (const section of plan.sections) {
-    let count = 0;
-    for (const id of section.productIds) {
-      const product = products.get(id);
-      if (!product) continue;
-      featured.push(product);
-      products.delete(id);
-      if (++count === section.limit) break;
-    }
-  }
+  const sections = plan.sections.flatMap(
+    ({ productIds, limit, ...options }) => {
+      const items: HomepageProduct[] = [];
+      for (const id of productIds) {
+        const product = products.get(id);
+        if (!product) continue;
+        items.push(product);
+        products.delete(id);
+        if (items.length === limit) break;
+      }
+      return items.length ? [{ ...options, products: items }] : [];
+    },
+  );
+  const featured = sections.flatMap(section => section.products);
   const ids = new Set(featured.map(p => p.id));
-  return { featured, catalog: available.filter(p => !ids.has(p.id)) };
+  return { sections, featured, catalog: available.filter(p => !ids.has(p.id)) };
 }
+
+export type HomeShelf = ReturnType<typeof shelves>['sections'][number];
 
 export function safeHomeUrl(value?: string | null) {
   const url = value?.trim();

@@ -9,8 +9,7 @@ export async function requireAdmin() {
   if (!session?.user) {
     throw Object.assign(new Error('UNAUTHORIZED'), { status: 401 });
   }
-  const role = (session.user as any)?.role as string | undefined;
-  if (!isAdmin(role)) {
+  if (!isAdmin(session.user.role)) {
     throw Object.assign(new Error('FORBIDDEN'), { status: 403 });
   }
   return session;

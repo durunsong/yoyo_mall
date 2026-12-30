@@ -1,7 +1,6 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { AdminLayout } from '@/components/admin/admin-layout';
 import {
   Card,
   CardContent,
@@ -190,14 +189,14 @@ export default function NotificationsPage() {
 
   if (loading) {
     return (
-      <AdminLayout>
+      <>
         <TableSkeleton rows={8} cols={4} />
-      </AdminLayout>
+      </>
     );
   }
 
   return (
-    <AdminLayout>
+    <>
       <div className="space-y-6">
         {/* 页面标题 */}
         <div className="flex items-center justify-between">
@@ -309,7 +308,7 @@ export default function NotificationsPage() {
           </CardContent>
         </Card>
       </div>
-    </AdminLayout>
+    </>
   );
 }
 

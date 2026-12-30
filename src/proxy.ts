@@ -39,7 +39,7 @@ export async function proxy(request: NextRequest) {
   const isAdminPage = pathname.startsWith('/admin');
   const isAdminApi = pathname.startsWith('/api/admin');
 
-  if (pathname === '/api/admin/create-admin') {
+  if (process.env.NODE_ENV === 'development' && pathname === '/api/admin/create-admin') {
     return NextResponse.next();
   }
 

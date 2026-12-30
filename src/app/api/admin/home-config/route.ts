@@ -1,6 +1,7 @@
 import { revalidateHome } from '@/lib/server/revalidate';
 import { NextRequest, NextResponse } from 'next/server';
 import { auth } from '@/lib/auth';
+import { isAdmin } from '@/lib/authz';
 import prisma from '@/lib/prisma';
 import type { HomePageConfig, HomePageModule } from '@/types/home-config';
 
@@ -15,17 +16,11 @@ const parseModules = (data: unknown): HomePageModule[] => {
  * GET /api/admin/home-config
  * 获取首页配置
  */
-export async function GET(request: NextRequest) {
+export async function GET() {
   try {
     // 验证管理员权限
     const session = await auth();
-    const userRole = (session?.user as any)?.role;
-    
-    // 支持 ADMIN 和 SUPER_ADMIN
-    const isAdmin = userRole === 'ADMIN' || userRole === 'SUPER_ADMIN';
-    
-    if (!session?.user || !isAdmin) {
-      console.log('权限验证失败 - Role:', userRole);
+    if (!session?.user?.id || !isAdmin(session.user.role)) {
       return NextResponse.json(
         { success: false, error: '无权限访问' },
         { status: 403 }
@@ -84,10 +79,7 @@ export async function POST(request: NextRequest) {
   try {
     // 验证管理员权限
     const session = await auth();
-    const userRole = (session?.user as any)?.role;
-    const isAdmin = userRole === 'ADMIN' || userRole === 'SUPER_ADMIN';
-    
-    if (!session?.user || !isAdmin) {
+    if (!session?.user?.id || !isAdmin(session.user.role)) {
       return NextResponse.json(
         { success: false, error: '无权限访问' },
         { status: 403 }
@@ -138,10 +130,7 @@ export async function PUT(request: NextRequest) {
   try {
     // 验证管理员权限
     const session = await auth();
-    const userRole = (session?.user as any)?.role;
-    const isAdmin = userRole === 'ADMIN' || userRole === 'SUPER_ADMIN';
-    
-    if (!session?.user || !isAdmin) {
+    if (!session?.user?.id || !isAdmin(session.user.role)) {
       return NextResponse.json(
         { success: false, error: '无权限访问' },
         { status: 403 }
@@ -169,7 +158,7 @@ export async function PUT(request: NextRequest) {
     const updatedConfig = await prisma.homeConfig.update({
       where: { id },
       data: {
-        modules: modules as any,
+        modules,
         updatedAt: new Date(),
       },
     });

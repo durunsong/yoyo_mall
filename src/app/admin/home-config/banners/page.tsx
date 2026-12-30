@@ -3,8 +3,6 @@
 import { useEffect, useState } from 'react';
 import { useSession } from 'next-auth/react';
 import { useRouter } from 'next/navigation';
-import { AdminLayout } from '@/components/admin/admin-layout';
-import { TableSkeleton } from '@/components/admin/admin-skeleton';
 import {
   DndContext,
   closestCenter,
@@ -36,9 +34,9 @@ import {
   DialogTrigger,
   DialogFooter,
 } from '@/components/ui/dialog';
-import { Loader2, Plus, GripVertical, Trash2, Save, Upload, ArrowLeft } from 'lucide-react';
+import { Loader2, Plus, GripVertical, Trash2, Save, ArrowLeft } from 'lucide-react';
 import { toast } from 'sonner';
-import Image from 'next/image';
+import { StorefrontImage } from '@/components/ui/storefront-image';
 import { getBannerMutation } from '@/lib/admin/home-banners';
 
 interface Banner {
@@ -76,7 +74,7 @@ function SortableBannerItem({
     <div
       ref={setNodeRef}
       style={style}
-      className="flex items-center gap-3 rounded-lg border bg-white p-4"
+      className="flex flex-wrap items-center gap-2 rounded-lg border bg-card p-3 sm:flex-nowrap sm:gap-3 sm:p-4"
     >
       <button
         {...attributes}
@@ -86,16 +84,16 @@ function SortableBannerItem({
         <GripVertical className="h-5 w-5" />
       </button>
 
-      <div className="relative h-20 w-32 overflow-hidden rounded">
-        <Image
+      <div className="relative h-12 w-20 overflow-hidden rounded sm:h-20 sm:w-32">
+        <StorefrontImage
           src={banner.imageUrl}
           alt={banner.altText || '轮播图'}
-          fill
+          sizes="128px"
           className="object-cover"
         />
       </div>
 
-      <div className="flex-1">
+      <div className="min-w-0 flex-1 basis-1/3 [overflow-wrap:anywhere] sm:basis-0">
         <p className="font-medium">{banner.altText || '未命名'}</p>
         {banner.linkUrl && (
           <p className="text-sm text-gray-500">链接: {banner.linkUrl}</p>
@@ -105,7 +103,7 @@ function SortableBannerItem({
       <Button variant="outline" size="sm" onClick={onEdit}>编辑</Button>
       <Switch aria-label={`启用 ${banner.altText || '轮播图'}`} checked={banner.isActive} onCheckedChange={onToggle} />
 
-      <Button variant="outline" size="sm" onClick={onDelete}>
+      <Button variant="outline" size="sm" aria-label={`删除 ${banner.altText || '轮播图'}`} onClick={onDelete}>
         <Trash2 className="h-4 w-4 text-red-500" />
       </Button>
     </div>
@@ -119,6 +117,7 @@ export default function HomeBannersPage() {
   const [saving, setSaving] = useState(false);
   const [banners, setBanners] = useState<Banner[]>([]);
   const [dialogOpen, setDialogOpen] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [editingBannerId, setEditingBannerId] = useState<string | null>(null);
 
@@ -161,7 +160,7 @@ export default function HomeBannersPage() {
   useEffect(() => {
     if (status === 'loading') return;
     
-    const userRole = (session?.user as any)?.role;
+    const userRole = session?.user?.role;
     const isAdmin = userRole === 'ADMIN' || userRole === 'SUPER_ADMIN';
     
     if (!session || !isAdmin) {
@@ -169,28 +168,29 @@ export default function HomeBannersPage() {
     }
   }, [session, status, router]);
 
-  // 加载轮播图
+  const [revision, setRevision] = useState(0);
+  const fetchBanners = () => setRevision(n => n + 1);
   useEffect(() => {
     if (status !== 'authenticated') return;
-    fetchBanners();
-  }, [status]);
-
-  const fetchBanners = async () => {
-    try {
-      setLoading(true);
-      const response = await fetch('/api/admin/home-banners');
-      const result = await response.json();
-
-      if (result.success && result.data) {
-        setBanners(result.data);
+    const controller = new AbortController();
+    const { signal } = controller;
+    async function load() {
+      try {
+        const response = await fetch('/api/admin/home-banners', { signal });
+        const result = await response.json();
+        if (!response.ok || !result.success) throw new Error('加载轮播图失败');
+        if (!signal.aborted) setBanners(result.data);
+      } catch (error) {
+        if (signal.aborted) return;
+        console.error('加载轮播图失败:', error);
+        toast.error('加载轮播图失败');
+      } finally {
+        if (!signal.aborted) setLoading(false);
       }
-    } catch (error) {
-      console.error('加载轮播图失败:', error);
-      toast.error('加载轮播图失败');
-    } finally {
-      setLoading(false);
     }
-  };
+    void load();
+    return () => controller.abort();
+  }, [status, revision]);
 
   // 拖拽结束处理
   const handleDragEnd = (event: DragEndEvent) => {
@@ -220,6 +220,7 @@ export default function HomeBannersPage() {
       setUploading(true);
       const formData = new FormData();
       formData.append('file', file);
+      formData.append('folder', 'banners');
 
       const response = await fetch('/api/upload', {
         method: 'POST',
@@ -229,7 +230,7 @@ export default function HomeBannersPage() {
       const result = await response.json();
 
       if (result.success && result.url) {
-        setNewBanner({ ...newBanner, imageUrl: result.url });
+        setNewBanner(current => ({ ...current, imageUrl: result.url }));
         toast.success('图片上传成功');
       } else {
         toast.error(result.error || '上传失败');
@@ -250,6 +251,7 @@ export default function HomeBannersPage() {
     }
 
     try {
+      setSubmitting(true);
       const mutation = getBannerMutation(editingBannerId, {
         imageUrl: newBanner.imageUrl,
         linkUrl: newBanner.linkUrl || '',
@@ -278,6 +280,8 @@ export default function HomeBannersPage() {
     } catch (error) {
       console.error(editingBannerId ? '更新轮播图失败:' : '创建轮播图失败:', error);
       toast.error(editingBannerId ? '更新失败' : '创建失败');
+    } finally {
+      setSubmitting(false);
     }
   };
 
@@ -335,8 +339,8 @@ export default function HomeBannersPage() {
 
   if (loading) {
     return (
-      <AdminLayout>
-        <div className="container mx-auto space-y-6 p-6">
+      <>
+        <div className="container mx-auto space-y-5 sm:space-y-6">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-3">
               <div className="skeleton-wave h-10 w-10 rounded" />
@@ -354,7 +358,7 @@ export default function HomeBannersPage() {
             <CardHeader>
               <div className="skeleton-wave h-6 w-32 rounded" />
             </CardHeader>
-            <CardContent className="space-y-3">
+            <CardContent className="space-y-3 px-3 sm:px-6">
               {Array.from({ length: 3 }).map((_, i) => (
                 <div key={i} className="flex items-center gap-3 rounded-lg bg-white p-4">
                   <div className="skeleton-wave h-5 w-5 rounded" />
@@ -370,26 +374,26 @@ export default function HomeBannersPage() {
             </CardContent>
           </Card>
         </div>
-      </AdminLayout>
+      </>
     );
   }
 
   return (
-    <AdminLayout>
-      <div className="container mx-auto space-y-6 p-6">
+    <>
+      <div className="container mx-auto space-y-5 sm:space-y-6">
       {/* 页面头部 */}
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
-          <Button variant="outline" size="sm" onClick={() => router.back()}>
+          <Button variant="outline" size="sm" aria-label="返回" onClick={() => router.back()}>
             <ArrowLeft className="h-4 w-4" />
           </Button>
           <div>
-            <h1 className="text-3xl font-bold">轮播图管理</h1>
+            <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">轮播图管理</h1>
             <p className="mt-1 text-gray-500">管理首页轮播图，拖拽调整顺序</p>
           </div>
         </div>
         <div className="flex gap-2">
-          <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
+          <Dialog open={dialogOpen} onOpenChange={open => { if (!uploading && !submitting) setDialogOpen(open); }}>
             <DialogTrigger asChild>
               <Button onClick={openCreateBanner}>
                 <Plus className="mr-2 h-4 w-4" />
@@ -410,19 +414,19 @@ export default function HomeBannersPage() {
                     <Input
                       id="image"
                       type="file"
-                      accept="image/*"
+                      accept="image/jpeg,image/png,image/webp,image/gif"
                       onChange={handleImageUpload}
-                      disabled={uploading}
+                      disabled={uploading || submitting}
                     />
                     {uploading && <Loader2 className="h-5 w-5 animate-spin" />}
                   </div>
                   {newBanner.imageUrl && (
                     <div className="relative h-40 w-full overflow-hidden rounded">
-                      <Image
+                      <StorefrontImage
                         src={newBanner.imageUrl}
                         alt="预览"
-                        fill
-                        className="object-cover"
+                        sizes="(min-width: 512px) 464px, 90vw"
+                        className="object-contain"
                       />
                     </div>
                   )}
@@ -447,10 +451,10 @@ export default function HomeBannersPage() {
                 </div>
               </div>
               <DialogFooter>
-                <Button variant="outline" onClick={() => setDialogOpen(false)}>
+                <Button variant="outline" disabled={uploading || submitting} onClick={() => setDialogOpen(false)}>
                   取消
                 </Button>
-                <Button onClick={saveBanner} disabled={!newBanner.imageUrl}>
+                <Button onClick={saveBanner} disabled={submitting || uploading || !newBanner.imageUrl}>
                   {editingBannerId ? '保存修改' : '创建'}
                 </Button>
               </DialogFooter>
@@ -477,7 +481,7 @@ export default function HomeBannersPage() {
         <CardHeader>
           <CardTitle>轮播图列表 ({banners.length})</CardTitle>
         </CardHeader>
-        <CardContent className="space-y-3">
+        <CardContent className="space-y-3 px-3 sm:px-6">
           {banners.length === 0 ? (
             <div className="py-12 text-center text-gray-500">
               <p>暂无轮播图，点击右上角添加</p>
@@ -504,6 +508,6 @@ export default function HomeBannersPage() {
         </CardContent>
       </Card>
       </div>
-    </AdminLayout>
+    </>
   );
 }

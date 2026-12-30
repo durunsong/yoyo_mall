@@ -12,7 +12,6 @@ import { formatCurrency } from '@/lib/currency';
 
 import { use, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { AdminLayout } from '@/components/admin/admin-layout';
 import {
   Card,
   CardContent,
@@ -242,24 +241,24 @@ export default function OrderDetailPage({
 
   if (loading) {
     return (
-      <AdminLayout>
+      <>
         <OrderDetailSkeleton />
-      </AdminLayout>
+      </>
     );
   }
 
   if (!order) {
     return (
-      <AdminLayout>
+      <>
         <div className="py-12 text-center">
           <p className="text-gray-500">订单不存在</p>
         </div>
-      </AdminLayout>
+      </>
     );
   }
 
   return (
-    <AdminLayout>
+    <>
       <div className="space-y-6">
         {/* 页面头部 */}
         <div className="flex items-center justify-between">
@@ -597,6 +596,6 @@ export default function OrderDetailPage({
           </div>
         </div>
       </div>
-    </AdminLayout>
+    </>
   );
 }

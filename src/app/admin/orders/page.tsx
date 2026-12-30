@@ -9,7 +9,6 @@
 import { formatCurrency } from '@/lib/currency';
 
 import { useEffect, useState } from 'react';
-import { AdminLayout } from '@/components/admin/admin-layout';
 import {
   Card,
   CardContent,
@@ -248,14 +247,14 @@ useEffect(() => {
 
   if (loading) {
     return (
-      <AdminLayout>
+      <>
         <OrdersPageSkeleton />
-      </AdminLayout>
+      </>
     );
   }
 
   return (
-    <AdminLayout>
+    <>
       <div className="space-y-6">
         {/* 页头 */}
         <div>
@@ -599,6 +598,6 @@ useEffect(() => {
         </DialogContent>
       </Dialog>
 
-    </AdminLayout>
+    </>
   );
 }

@@ -452,7 +452,8 @@ class OSSService {
       console.log('批量删除成功:', keys.length);
     } catch (error) {
       console.warn('OSS 批量删除失败，尝试逐个删除:', error);
-      await Promise.all(keys.map((key) => this.delete(key)));
+      const deleted = await Promise.all(keys.map((key) => this.delete(key)));
+      if (deleted.includes(false)) throw new Error('部分文件删除失败');
     }
   }
 

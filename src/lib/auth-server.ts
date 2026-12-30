@@ -1,4 +1,4 @@
-import NextAuth from 'next-auth';
+import NextAuth, { type NextAuthConfig } from 'next-auth';
 import Credentials from 'next-auth/providers/credentials';
 import Google from 'next-auth/providers/google';
 import { PrismaAdapter } from '@next-auth/prisma-adapter';
@@ -50,9 +50,9 @@ export const authConfig = {
   session: { strategy: 'jwt' as const, maxAge: 30 * 24 * 60 * 60, updateAge: 24 * 60 * 60 },
   jwt: { maxAge: 30 * 24 * 60 * 60 },
   callbacks: {
-    async jwt({ token, user, account, trigger, session }: any) {
+    async jwt({ token, user, account, trigger, session }) {
       if (user) {
-        token.id = user.id;
+        if (user.id) token.id = user.id;
         token.role = user.role;
         token.name = user.name;
         token.avatar = user.image || user.avatar;
@@ -68,7 +68,7 @@ export const authConfig = {
       if (account?.provider === 'google') token.provider = 'google';
       return token;
     },
-    async session({ session, token }: any) {
+    async session({ session, token }) {
       if (token) {
         session.user.id = token.id;
         session.user.role = token.role;
@@ -81,7 +81,7 @@ export const authConfig = {
       }
       return session;
     },
-    async signIn({ account, profile }: any) {
+    async signIn({ account, profile }) {
       try {
         if (account?.provider === 'google' && profile?.email) {
           const existingUser = await prisma.user.findUnique({ where: { email: profile.email } });
@@ -111,16 +111,8 @@ export const authConfig = {
       }
     },
   },
-  events: {
-    async signIn({ user, account, isNewUser }: any) {
-      console.log('用户登录:', { userId: user.id, email: user.email, provider: account?.provider, isNewUser });
-    },
-    async signOut({ token }: any) {
-      console.log('用户登出:', token.email);
-    },
-  },
   debug: process.env.NODE_ENV === 'development',
-};
+} satisfies NextAuthConfig;
 
 const nextAuth = NextAuth(authConfig);
 

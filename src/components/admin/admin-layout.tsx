@@ -32,7 +32,6 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { useStaticTranslations } from '@/hooks/use-i18n';
 import { AdminSearch } from '@/components/admin/admin-search';
 import { AdminNotifications } from '@/components/admin/admin-notifications';
 
@@ -45,7 +44,7 @@ const adminNavItems = [
   {
     key: 'dashboard',
     label: '仪表板',
-    href: '/admin',
+    href: '/admin/dashboard',
     icon: LayoutDashboard,
   },
   {
@@ -102,7 +101,6 @@ export function AdminLayout({ children }: AdminLayoutProps) {
   const { data: session } = useSession();
   const pathname = usePathname();
   const currentPath = pathname ?? '/';
-  const { t } = useStaticTranslations('admin');
   const [sidebarOpen, setSidebarOpen] = useState(false);
 
   const handleLogout = async () => {
@@ -120,13 +118,13 @@ export function AdminLayout({ children }: AdminLayoutProps) {
   };
 
   return (
-    <div className="min-h-screen bg-slate-100/80">
+    <div className="min-h-screen bg-muted/60">
       {/* 侧边栏 */}
-      <div className={`fixed inset-y-0 left-0 z-50 w-64 border-r border-slate-200/90 bg-white shadow-[8px_0_28px_rgba(15,23,42,0.06)] transform transition-transform duration-300 ease-in-out ${
-        sidebarOpen ? 'translate-x-0' : '-translate-x-full'
+      <div className={`fixed inset-y-0 left-0 z-50 flex w-64 flex-col border-r border-border bg-card shadow-[8px_0_28px_rgba(15,23,42,0.06)] transform transition-transform duration-300 ease-in-out ${
+        sidebarOpen ? 'translate-x-0' : '-translate-x-full invisible lg:visible'
       } lg:translate-x-0`}>
         {/* 侧边栏头部 */}
-        <div className="flex h-16 items-center justify-between border-b border-slate-200/80 px-6 shadow-sm">
+        <div className="flex h-16 shrink-0 items-center justify-between border-b border-border px-6 shadow-sm">
           <div className="flex items-center space-x-2">
             <Image
               src="/icons/web-logo.svg"
@@ -135,11 +133,12 @@ export function AdminLayout({ children }: AdminLayoutProps) {
               height={44}
               className="h-8 w-auto"
             />
-            <span className="text-lg font-semibold text-gray-900">管理后台</span>
+            <span className="text-lg font-semibold text-foreground">管理后台</span>
           </div>
           <Button
             variant="ghost"
             size="icon"
+            aria-label="关闭导航"
             onClick={() => setSidebarOpen(false)}
             className="lg:hidden"
           >
@@ -148,25 +147,22 @@ export function AdminLayout({ children }: AdminLayoutProps) {
         </div>
 
         {/* 导航菜单 */}
-        <nav className="mt-6 px-3">
+        <nav className="flex-1 overflow-y-auto py-6 px-3">
           <ul className="space-y-1">
             {adminNavItems.map((item) => {
               const Icon = item.icon;
-              // 修复高亮逻辑：精确匹配首页，其他页面使用startsWith
-              const isActive = 
-                item.href === '/admin' 
-                  ? currentPath === '/admin' 
-                  : currentPath.startsWith(item.href);
-              
+              const isActive = currentPath === item.href || currentPath.startsWith(`${item.href}/`);
+
               return (
                 <li key={item.key}>
                   <Link
                     href={item.href}
+                    aria-current={isActive ? 'page' : undefined}
                     onClick={() => setSidebarOpen(false)}
                     className={`flex items-center px-3 py-2 text-sm font-medium rounded-md transition-colors ${
                       isActive
-                        ? 'bg-blue-100 text-blue-700'
-                        : 'text-gray-600 hover:bg-gray-100 hover:text-gray-900'
+                        ? 'bg-emerald-600/10 text-emerald-800 dark:text-emerald-300'
+                        : 'text-muted-foreground hover:bg-muted hover:text-foreground'
                     }`}
                   >
                     <Icon className="mr-3 h-4 w-4" />
@@ -179,7 +175,7 @@ export function AdminLayout({ children }: AdminLayoutProps) {
         </nav>
 
         {/* 侧边栏底部 */}
-        <div className="absolute bottom-0 left-0 right-0 border-t border-slate-200/80 bg-white p-4 shadow-[0_-6px_20px_rgba(15,23,42,0.04)]">
+        <div className="shrink-0 border-t border-border bg-card p-4 shadow-[0_-6px_20px_rgba(15,23,42,0.04)]">
           <Button
             variant="outline"
             onClick={handleBackToFrontend}
@@ -194,13 +190,15 @@ export function AdminLayout({ children }: AdminLayoutProps) {
       {/* 主内容区域 */}
       <div className="lg:pl-64">
         {/* 顶部导航栏 */}
-        <header className="border-b border-slate-200/80 bg-white shadow-[0_4px_20px_rgba(15,23,42,0.08)]">
-          <div className="flex h-16 items-center justify-between px-6">
+        <header className="border-b border-border bg-card shadow-[0_4px_20px_rgba(15,23,42,0.08)]">
+          <div className="flex h-16 shrink-0 items-center justify-between px-6">
             {/* 左侧：移动端菜单按钮 */}
             <div className="flex items-center">
               <Button
                 variant="ghost"
                 size="icon"
+                aria-label="打开导航"
+                aria-expanded={sidebarOpen}
                 onClick={() => setSidebarOpen(true)}
                 className="lg:hidden"
               >
@@ -216,7 +214,7 @@ export function AdminLayout({ children }: AdminLayoutProps) {
             {/* 右侧：通知和用户菜单 */}
             <div className="flex items-center space-x-2">
               {/* 通知中心 */}
-              <AdminNotifications />
+              <AdminNotifications key={session?.user?.id} />
 
               {/* 用户菜单 */}
               {session?.user && (
@@ -225,7 +223,7 @@ export function AdminLayout({ children }: AdminLayoutProps) {
                     <Button variant="ghost" className="relative h-8 w-8 rounded-full">
                       <Avatar className="h-8 w-8">
                         <AvatarImage 
-                          src={(session.user as any).image || '/avatars/default-avatar.svg'} 
+                          src={session.user.image || '/avatars/default-avatar.svg'}
                           alt={session.user.name || 'Admin'} 
                         />
                         <AvatarFallback>
@@ -268,7 +266,7 @@ export function AdminLayout({ children }: AdminLayoutProps) {
         </header>
 
         {/* 页面内容 */}
-        <main className="p-6">
+        <main className="min-w-0 p-3 sm:p-6">
           {children}
         </main>
       </div>
@@ -276,7 +274,7 @@ export function AdminLayout({ children }: AdminLayoutProps) {
       {/* 移动端遮罩层 */}
       {sidebarOpen && (
         <div
-          className="fixed inset-0 bg-black bg-opacity-50 z-40 lg:hidden"
+          className="fixed inset-0 bg-black/50 z-40 lg:hidden"
           onClick={() => setSidebarOpen(false)}
         />
       )}

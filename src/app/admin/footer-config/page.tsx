@@ -41,7 +41,6 @@ import {
 } from '@/components/ui/table';
 import { toast } from 'sonner';
 import { Badge } from '@/components/ui/badge';
-import { AdminLayout } from '@/components/admin/admin-layout';
 import { FooterConfigSkeleton } from '@/components/admin/admin-skeleton';
 
 // 类型定义
@@ -382,14 +381,14 @@ export default function FooterConfigPage() {
 
   if (loading) {
     return (
-      <AdminLayout>
+      <>
         <FooterConfigSkeleton />
-      </AdminLayout>
+      </>
     );
   }
 
   return (
-    <AdminLayout>
+    <>
       <div className="container mx-auto p-6 space-y-6">
       {/* 页面标题卡片 */}
       <Card>
@@ -1299,7 +1298,7 @@ export default function FooterConfigPage() {
         </DialogContent>
       </Dialog>
       </div>
-    </AdminLayout>
+    </>
   );
 }
 

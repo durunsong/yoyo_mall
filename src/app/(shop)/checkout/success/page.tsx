@@ -38,15 +38,7 @@ function ResultPanel({ id, status }: { id: string; status: string }) {
     url.search = '';
     if (id) url.searchParams.set('orderId', id);
     history.replaceState(history.state, '', url.pathname + url.search);
-    if (!id) {
-      setResult({ state: 'MISSING' });
-      return;
-    }
-    if (status === 'loading') return;
-    if (status !== 'authenticated') {
-      setResult({ state: 'LOGIN' });
-      return;
-    }
+    if (!id || status !== 'authenticated') return;
     let active = true;
     let timer: ReturnType<typeof setTimeout>;
     const controller = new AbortController();
@@ -91,7 +83,8 @@ function ResultPanel({ id, status }: { id: string; status: string }) {
     CANCELLED: t('result.cancelled'),
     REFUNDED: t('result.refunded'),
   };
-  const { state, cleanup } = result;
+  const { cleanup } = result;
+  const state = !id ? 'MISSING' : status === 'unauthenticated' ? 'LOGIN' : result.state;
   return (
     <section
       className="mx-auto max-w-xl space-y-5 px-6 py-16"

@@ -3,7 +3,6 @@
 import { useEffect, useState } from 'react';
 import { useSession } from 'next-auth/react';
 import { useRouter } from 'next/navigation';
-import { AdminLayout } from '@/components/admin/admin-layout';
 import { HomeConfigSkeleton } from '@/components/admin/admin-skeleton';
 import {
   DndContext,
@@ -43,14 +42,14 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
-import { Loader2, Plus, GripVertical, Trash2, Save, Eye, Settings, Package, Grid3x3, Image, Tag, Lightbulb } from 'lucide-react';
+import { Loader2, GripVertical, Trash2, Save, Eye, Settings, Package, Grid3x3, Image as ImageIcon, Tag, Lightbulb } from 'lucide-react';
 import { toast } from 'sonner';
 import {
   HomePageModule,
   ProductSectionConfig,
   PromoBannerConfig,
-  CategoryNavConfig,
-  BannerConfig,
+  CategoryNavOptions,
+  BannerOptions,
   BrandShowcaseConfig,
   ContentCardConfig,
 } from '@/types/home-config';
@@ -80,7 +79,7 @@ function SortableModuleItem({
   // 获取模块类型的中文名称和图标
   const getModuleInfo = (type: string) => {
     const infoMap: Record<string, { name: string; icon: React.ReactNode; color: string }> = {
-      banner: { name: '轮播图', icon: <Image className="h-4 w-4" />, color: 'text-blue-500' },
+      banner: { name: '轮播图', icon: <ImageIcon aria-hidden className="h-4 w-4" />, color: 'text-blue-500' },
       'category-nav': { name: '分类导航', icon: <Grid3x3 className="h-4 w-4" />, color: 'text-purple-500' },
       'product-section': { name: '商品模块', icon: <Package className="h-4 w-4" />, color: 'text-green-500' },
       'promo-banner': { name: '促销横幅', icon: <Tag className="h-4 w-4" />, color: 'text-orange-500' },
@@ -96,7 +95,7 @@ function SortableModuleItem({
     <div
       ref={setNodeRef}
       style={style}
-      className={`flex items-center gap-3 rounded-lg border bg-white p-4 transition-shadow hover:shadow-md ${
+      className={`flex items-center gap-1.5 rounded-lg border bg-card p-2 sm:gap-3 sm:p-4 transition-shadow hover:shadow-md ${
         !module.enabled ? 'opacity-50' : ''
       }`}
     >
@@ -110,12 +109,12 @@ function SortableModuleItem({
 
       <div className={`${moduleInfo.color}`}>{moduleInfo.icon}</div>
 
-      <div className="flex-1">
-        <div className="flex items-center gap-2">
+      <div className="min-w-0 flex-1 [overflow-wrap:anywhere]">
+        <div className="flex flex-wrap items-center gap-2">
           <span className="font-medium">{moduleInfo.name}</span>
           {module.type === 'product-section' && (
             <span className="text-sm text-gray-500">
-              · {(module.config as ProductSectionConfig).title}
+              · {(module.config as ProductSectionConfig).title || '精选商品'}
             </span>
           )}
           {module.type === 'promo-banner' && (
@@ -131,43 +130,70 @@ function SortableModuleItem({
         </div>
       </div>
 
-      <Switch checked={module.enabled} onCheckedChange={onToggle} />
+      <Switch aria-label={`启用${moduleInfo.name}`} checked={module.enabled} onCheckedChange={onToggle} />
 
       <Button aria-label={`编辑${moduleInfo.name}`} variant="outline" size="sm" onClick={onEdit}>
         <Settings className="h-4 w-4" />
       </Button>
 
-      <Button variant="outline" size="sm" onClick={onDelete} className="hover:bg-red-50">
+      <Button aria-label={`删除${moduleInfo.name}`} variant="outline" size="sm" onClick={onDelete} className="hover:bg-red-50">
         <Trash2 className="h-4 w-4 text-red-500" />
       </Button>
     </div>
   );
 }
 
+type EditorFields = Partial<Omit<ProductSectionConfig, 'type'> & CategoryNavOptions & BannerOptions> & {
+  type?: string;
+  description?: string;
+  imageUrl?: string;
+  linkUrl?: string;
+  bgColor?: string;
+  textColor?: string;
+};
+
 // 模块编辑对话框
 function ModuleEditDialog({
-  open,
   module,
   onClose,
   onSave,
 }: {
-  open: boolean;
-  module: HomePageModule | null;
+  module: HomePageModule;
   onClose: () => void;
-  onSave: (config: any) => void;
+  onSave: (config: HomePageModule['config']) => void;
 }) {
-  const [config, setConfig] = useState<any>(module?.config || {});
-
-  useEffect(() => {
-    if (module) {
-      setConfig(module.config);
-    }
-  }, [module]);
-
-  if (!module) return null;
+  const [config, setConfig] = useState<EditorFields>(() => {
+    if (module.type === 'banner') return { autoplay: false, interval: 5, ...(!Array.isArray(module.config) && module.config) };
+    if (module.type === 'category-nav') return { limit: 8, ...(!Array.isArray(module.config) && module.config) };
+    if (Array.isArray(module.config)) return {};
+    return module.type === 'product-section' ? { limit: 10, ...module.config } : module.config;
+  });
 
   const handleSave = () => {
-    onSave(Array.isArray(config.productIds) ? { ...config, productIds: config.productIds.map((id: string) => id.trim()).filter(Boolean) } : config);
+    if (module.type === 'product-section') {
+      if (!Number.isInteger(config.limit) || !config.limit || config.limit < 1 || config.limit > 50) {
+        toast.error('商品数量应为 1 至 50 的整数');
+        return;
+      }
+      const productIds = config.productIds?.map(id => id.trim()).filter(Boolean) ?? [];
+      onSave({ ...(module.config as ProductSectionConfig), ...config, productIds } as ProductSectionConfig);
+    } else if (module.type === 'banner') {
+      const { autoplay = false, interval } = config;
+      if (!interval || !Number.isInteger(interval) || interval < 3 || interval > 10) {
+        toast.error('轮播间隔应为 3 至 10 秒');
+        return;
+      }
+      onSave({ autoplay, interval });
+    } else if (module.type === 'category-nav') {
+      const { title = '', displayType = 'grid', limit, showIcon = true } = config;
+      if (!limit || !Number.isInteger(limit) || limit < 4 || limit > 20) {
+        toast.error('分类数量应为 4 至 20 的整数');
+        return;
+      }
+      onSave({ title, displayType, limit, showIcon });
+    } else {
+      onSave(module.type === 'promo-banner' ? { ...module.config, ...config } as PromoBannerConfig : module.config);
+    }
     onClose();
   };
 
@@ -183,7 +209,7 @@ function ModuleEditDialog({
                 id="title"
                 value={config.title || ''}
                 onChange={(e) => setConfig({ ...config, title: e.target.value })}
-                placeholder="如：热卖商品、新品推荐"
+                placeholder="留空时按站点语言显示精选商品"
               />
             </div>
             <div>
@@ -203,15 +229,16 @@ function ModuleEditDialog({
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="featured">精选商品</SelectItem>
-                  <SelectItem value="new">新品</SelectItem>
-                  <SelectItem value="bestseller">畅销商品</SelectItem>
-                  <SelectItem value="deals">特惠商品</SelectItem>
-                  <SelectItem value="category">按分类</SelectItem>
+                  <SelectItem disabled value="new">新品（暂不支持）</SelectItem>
+                  <SelectItem disabled value="bestseller">畅销商品（暂不支持）</SelectItem>
+                  <SelectItem disabled value="deals">特惠商品（暂不支持）</SelectItem>
+                  <SelectItem disabled value="category">按分类（暂不支持）</SelectItem>
+                  {config.type === 'custom' && <SelectItem value="custom">自定义商品</SelectItem>}
                   <SelectItem value="manual">手动选择</SelectItem>
                 </SelectContent>
               </Select>
             </div>
-            {['featured', 'custom', 'manual'].includes(config.type) && (
+            {['featured', 'custom', 'manual'].includes(config.type ?? 'featured') && (
               <div>
                 <Label htmlFor="home-product-ids">精选商品 ID（按展示顺序，用英文逗号分隔）</Label>
                 <Input id="home-product-ids" value={config.productIds?.join(',') ?? ''}
@@ -236,8 +263,8 @@ function ModuleEditDialog({
                 <Input
                   id="limit"
                   type="number"
-                  value={config.limit || 10}
-                  onChange={(e) => setConfig({ ...config, limit: parseInt(e.target.value) })}
+                  value={config.limit ?? ''}
+                  onChange={(e) => setConfig({ ...config, limit: e.target.value ? e.target.valueAsNumber : undefined })}
                   min={1}
                   max={50}
                 />
@@ -246,12 +273,13 @@ function ModuleEditDialog({
                 <Label htmlFor="columns">列数</Label>
                 <Select
                   value={String(config.columns || 5)}
-                  onValueChange={(v) => setConfig({ ...config, columns: parseInt(v) })}
+                  onValueChange={(v) => setConfig({ ...config, columns: Number(v) as ProductSectionConfig['columns'] })}
                 >
                   <SelectTrigger>
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
+                    <SelectItem value="2">2列</SelectItem>
                     <SelectItem value="3">3列</SelectItem>
                     <SelectItem value="4">4列</SelectItem>
                     <SelectItem value="5">5列</SelectItem>
@@ -262,7 +290,7 @@ function ModuleEditDialog({
             </div>
             <div>
               <Label htmlFor="layout">布局样式</Label>
-              <Select value={config.layout || 'grid'} onValueChange={(v) => setConfig({ ...config, layout: v })}>
+              <Select value={config.layout === 'slider' ? 'carousel' : config.layout || 'grid'} onValueChange={(v) => setConfig({ ...config, layout: v as ProductSectionConfig['layout'] })}>
                 <SelectTrigger>
                   <SelectValue />
                 </SelectTrigger>
@@ -390,7 +418,8 @@ function ModuleEditDialog({
               <Label htmlFor="title">模块标题</Label>
               <Input
                 id="title"
-                value={config.title || '热门分类'}
+                value={config.title ?? ''}
+                placeholder="留空时使用站点语言"
                 onChange={(e) => setConfig({ ...config, title: e.target.value })}
               />
             </div>
@@ -398,7 +427,7 @@ function ModuleEditDialog({
               <Label htmlFor="displayType">显示方式</Label>
               <Select
                 value={config.displayType || 'grid'}
-                onValueChange={(v) => setConfig({ ...config, displayType: v })}
+                onValueChange={(v) => setConfig({ ...config, displayType: v as CategoryNavOptions['displayType'] })}
               >
                 <SelectTrigger>
                   <SelectValue />
@@ -415,15 +444,15 @@ function ModuleEditDialog({
               <Input
                 id="limit"
                 type="number"
-                value={config.limit || 8}
-                onChange={(e) => setConfig({ ...config, limit: parseInt(e.target.value) })}
+                value={config.limit ?? ''}
+                onChange={(e) => setConfig({ ...config, limit: e.target.value ? e.target.valueAsNumber : undefined })}
                 min={4}
                 max={20}
               />
             </div>
             <div className="flex items-center justify-between">
               <Label htmlFor="showIcon" className="font-normal">
-                显示分类图标
+                显示分类标题图标
               </Label>
               <Switch
                 id="showIcon"
@@ -453,7 +482,7 @@ function ModuleEditDialog({
               <Label htmlFor="autoplay">自动播放</Label>
               <Switch
                 id="autoplay"
-                checked={config.autoplay !== false}
+                checked={config.autoplay === true}
                 onCheckedChange={(checked) => setConfig({ ...config, autoplay: checked })}
               />
             </div>
@@ -462,8 +491,8 @@ function ModuleEditDialog({
               <Input
                 id="interval"
                 type="number"
-                value={config.interval || 5}
-                onChange={(e) => setConfig({ ...config, interval: parseInt(e.target.value) })}
+                value={config.interval ?? ''}
+                onChange={(e) => setConfig({ ...config, interval: e.target.value ? e.target.valueAsNumber : undefined })}
                 min={3}
                 max={10}
               />
@@ -481,7 +510,7 @@ function ModuleEditDialog({
   };
 
   return (
-    <Dialog open={open} onOpenChange={onClose}>
+    <Dialog open onOpenChange={onClose}>
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-[600px]">
         <DialogHeader>
           <DialogTitle>编辑模块配置</DialogTitle>
@@ -500,14 +529,13 @@ function ModuleEditDialog({
 }
 
 export default function HomeConfigPage() {
-  const { data: session, status } = useSession();
+  const { status } = useSession();
   const router = useRouter();
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [modules, setModules] = useState<HomePageModule[]>([]);
   const [configId, setConfigId] = useState<string>('');
   const [editingModule, setEditingModule] = useState<HomePageModule | null>(null);
-  const [dialogOpen, setDialogOpen] = useState(false);
 
   // 拖拽传感器
   const sensors = useSensors(
@@ -520,26 +548,27 @@ export default function HomeConfigPage() {
   // 加载配置
   useEffect(() => {
     if (status !== 'authenticated') return;
-    fetchConfig();
-  }, [status]);
-
-  const fetchConfig = async () => {
-    try {
-      setLoading(true);
-      const response = await fetch('/api/admin/home-config');
-      const result = await response.json();
-
-      if (result.success && result.data) {
-        setConfigId(result.data.id || '');
-        setModules(result.data.modules || []);
+    const controller = new AbortController();
+    const { signal } = controller;
+    async function fetchConfig() {
+      try {
+        const response = await fetch('/api/admin/home-config', { signal });
+        const result = await response.json();
+        if (signal.aborted) return;
+        if (!response.ok || !result.success) throw new Error('加载配置失败');
+        setConfigId(result.data?.id || '');
+        setModules(result.data?.modules || []);
+      } catch (error) {
+        if (signal.aborted) return;
+        console.error('加载配置失败:', error);
+        toast.error('加载配置失败');
+      } finally {
+        if (!signal.aborted) setLoading(false);
       }
-    } catch (error) {
-      console.error('加载配置失败:', error);
-      toast.error('加载配置失败');
-    } finally {
-      setLoading(false);
     }
-  };
+    void fetchConfig();
+    return () => controller.abort();
+  }, [status]);
 
   // 拖拽结束处理
   const handleDragEnd = (event: DragEndEvent) => {
@@ -564,9 +593,9 @@ export default function HomeConfigPage() {
   // 添加新模块
   const addModule = (type: HomePageModule['type']) => {
     const newModule: HomePageModule = {
-      id: `module-${Date.now()}`,
+      id: `module-${crypto.randomUUID()}`,
       type,
-      order: modules.length + 1,
+      order: Math.max(0, ...modules.map(m => m.order)) + 1,
       enabled: true,
       config: getDefaultConfig(type),
     };
@@ -576,7 +605,6 @@ export default function HomeConfigPage() {
     
     // 自动打开编辑对话框
     setEditingModule(newModule);
-    setDialogOpen(true);
   };
 
   // 获取默认配置
@@ -584,8 +612,8 @@ export default function HomeConfigPage() {
     switch (type) {
       case 'product-section':
         return {
-          id: `config-${Date.now()}`,
-          title: '精选商品',
+          id: `config-${crypto.randomUUID()}`,
+          title: '',
           subtitle: '',
           type: 'featured',
           limit: 10,
@@ -599,7 +627,7 @@ export default function HomeConfigPage() {
         } as ProductSectionConfig;
       case 'promo-banner':
         return {
-          id: `config-${Date.now()}`,
+          id: `config-${crypto.randomUUID()}`,
           title: '限时促销',
           description: '全场低至5折，限时抢购',
           type: 'full',
@@ -609,29 +637,12 @@ export default function HomeConfigPage() {
           enabled: true,
         } as PromoBannerConfig;
       case 'banner':
-        return [
-          {
-            id: `banner-${Date.now()}`,
-            image: '/images/banner-placeholder-1.jpg',
-            title: '示例Banner',
-            subtitle: '上传图片后即可替换',
-            order: 1,
-            enabled: true,
-          },
-        ] as BannerConfig[];
+        return { autoplay: false, interval: 5 };
       case 'category-nav':
-        return [
-          {
-            id: `category-${Date.now()}`,
-            categoryId: '',
-            categoryName: '示例分类',
-            order: 1,
-            enabled: true,
-          },
-        ] as CategoryNavConfig[];
+        return { title: '', displayType: 'grid', showIcon: true, limit: 8 };
       case 'brand-showcase':
         return {
-          id: `brand-${Date.now()}`,
+          id: `brand-${crypto.randomUUID()}`,
           title: '合作品牌',
           brandIds: [],
           layout: 'grid',
@@ -642,7 +653,7 @@ export default function HomeConfigPage() {
       case 'content-cards':
         return [
           {
-            id: `card-${Date.now()}`,
+            id: `card-${crypto.randomUUID()}`,
             title: '服务保障',
             description: '支持自定义内容、图标、链接等信息',
             type: 'info',
@@ -651,13 +662,13 @@ export default function HomeConfigPage() {
           },
         ] as ContentCardConfig[];
       default:
-        return [] as BannerConfig[];
+        return [];
     }
   };
 
   // 删除模块
   const deleteModule = (id: string) => {
-    setModules(modules.filter((m) => m.id !== id));
+    setModules(items => items.filter(m => m.id !== id).map((m, index) => ({ ...m, order: index + 1 })));
     toast.success('模块已删除');
   };
 
@@ -670,11 +681,10 @@ export default function HomeConfigPage() {
   // 编辑模块
   const editModule = (module: HomePageModule) => {
     setEditingModule(module);
-    setDialogOpen(true);
   };
 
   // 保存模块配置
-  const saveModuleConfig = (config: any) => {
+  const saveModuleConfig = (config: HomePageModule['config']) => {
     if (!editingModule) return;
 
     setModules(
@@ -721,19 +731,19 @@ export default function HomeConfigPage() {
 
   if (loading) {
     return (
-      <AdminLayout>
+      <>
         <HomeConfigSkeleton />
-      </AdminLayout>
+      </>
     );
   }
 
   return (
-    <AdminLayout>
-      <div className="container mx-auto space-y-6 p-6">
+    <>
+      <div className="container mx-auto space-y-5 sm:space-y-6">
         {/* 页面头部 */}
-        <div className="flex items-center justify-between">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h1 className="text-3xl font-bold">首页配置</h1>
+            <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">首页配置</h1>
             <p className="mt-1 text-gray-500">拖拽调整模块顺序，自由配置首页布局 · 当前共 {modules.length} 个模块</p>
           </div>
           <div className="flex gap-2">
@@ -777,7 +787,7 @@ export default function HomeConfigPage() {
                   拖拽 <GripVertical className="inline h-4 w-4" /> 图标调整模块顺序
                 </CardDescription>
               </CardHeader>
-              <CardContent className="space-y-3">
+              <CardContent className="space-y-3 px-3 sm:px-6">
                 {modules.length === 0 ? (
                   <div className="py-16 text-center text-gray-400">
                     <Package className="mx-auto mb-4 h-12 w-12" />
@@ -814,14 +824,16 @@ export default function HomeConfigPage() {
                 <Button
                   variant="outline"
                   className="w-full justify-start text-blue-600 hover:bg-blue-50"
+                  disabled={modules.some(m => m.type === 'banner')}
                   onClick={() => addModule('banner')}
                 >
-                  <Image className="mr-2 h-4 w-4" />
+                  <ImageIcon aria-hidden className="mr-2 h-4 w-4" />
                   轮播图
                 </Button>
                 <Button
                   variant="outline"
                   className="w-full justify-start text-purple-600 hover:bg-purple-50"
+                  disabled={modules.some(m => m.type === 'category-nav')}
                   onClick={() => addModule('category-nav')}
                 >
                   <Grid3x3 className="mr-2 h-4 w-4" />
@@ -878,7 +890,7 @@ export default function HomeConfigPage() {
                 <Button
                   variant="outline"
                   className="w-full justify-start"
-                  onClick={() => router.push('/admin/categories')}
+                  onClick={() => router.push('/admin/products#categories')}
                 >
                   管理分类
                 </Button>
@@ -901,9 +913,9 @@ export default function HomeConfigPage() {
                 </CardTitle>
               </CardHeader>
               <CardContent className="space-y-2 text-xs text-green-700">
-                <p>• 商品模块支持多种数据源和布局</p>
-                <p>• 促销横幅可配置颜色和样式</p>
-                <p>• 拖拽模块调整显示顺序</p>
+                <p>• 商品按手选 ID 顺序展示，跨模块自动去重</p>
+                <p>• 促销横幅、品牌和内容卡片暂不在前台展示</p>
+                <p>• 拖拽调整各商品模块的显示顺序</p>
                 <p>• 禁用模块不会删除配置</p>
               </CardContent>
             </Card>
@@ -911,16 +923,15 @@ export default function HomeConfigPage() {
         </div>
 
         {/* 模块编辑对话框 */}
-        <ModuleEditDialog
-          open={dialogOpen}
-          module={editingModule}
-          onClose={() => {
-            setDialogOpen(false);
-            setEditingModule(null);
-          }}
-          onSave={saveModuleConfig}
-        />
+        {editingModule && (
+          <ModuleEditDialog
+            key={editingModule.id}
+            module={editingModule}
+            onClose={() => setEditingModule(null)}
+            onSave={saveModuleConfig}
+          />
+        )}
       </div>
-    </AdminLayout>
+    </>
   );
 }

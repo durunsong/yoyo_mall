@@ -4,7 +4,6 @@ import { useEffect, useState } from 'react';
 import { ShieldCheck, Send } from 'lucide-react';
 import { toast } from 'sonner';
 
-import { AdminLayout } from '@/components/admin/admin-layout';
 import {
   EmailRecipientSelector,
   EmailRecipient,
@@ -126,7 +125,7 @@ export default function AdminEmailPage() {
   };
 
   return (
-    <AdminLayout>
+    <>
       <div className="space-y-6">
         <div>
           <h1 className="text-3xl font-bold text-slate-900">邮件管理</h1>
@@ -217,7 +216,7 @@ export default function AdminEmailPage() {
 
         <SendHistoryTable data={logs} loading={logsLoading} onRefresh={fetchLogs} />
       </div>
-    </AdminLayout>
+    </>
   );
 }
 

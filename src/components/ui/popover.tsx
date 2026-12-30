@@ -38,7 +38,7 @@ const PopoverArrow = React.forwardRef<
 >(({ className, ...props }, ref) => (
   <PopoverPrimitive.Arrow
     ref={ref}
-    className={cn('fill-white stroke-gray-200', className)}
+    className={cn('fill-popover stroke-border', className)}
     {...props}
   />
 ));

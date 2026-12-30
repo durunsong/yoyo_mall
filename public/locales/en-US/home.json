@@ -1,4 +1,8 @@
 {
+  "playBanner": "Play banners",
+  "pauseBanner": "Pause banners",
+  "previousBanner": "Previous banner",
+  "nextBanner": "Next banner",
   "previousProduct": "Previous product",
   "nextProduct": "Next product",
   "spotlight": "Spotlight",

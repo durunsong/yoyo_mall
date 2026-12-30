@@ -1,5 +1,6 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { StorefrontContext } from '@/hooks/use-i18n';
+import { StorefrontSpotlight } from './storefront-spotlight';
 import { HomePageClient } from './home-page-client';
 import home from '../../../public/locales/en-US/home.json';
 import common from '../../../public/locales/en-US/common.json';
@@ -23,15 +24,27 @@ const products = ['Headphones', 'Shoes'].map((name, index) => ({
   tags: [],
 }));
 
-function mount(hero?: { title: string; image: string; href: string }) {
+function mount(...heroes: { title: string; image: string; href: string }[]) {
   render(
     <StorefrontContext.Provider
       value={{ locale: 'en-US', dictionaries: { home, common } }}
     >
       <HomePageClient
-        featured={products}
+        sections={[
+          {
+            type: 'featured',
+            title: '',
+            subtitle: '',
+            layout: 'grid',
+            columns: 4,
+            showRating: true,
+            showPrice: false,
+            showDiscount: true,
+            products,
+          },
+        ]}
         catalog={[]}
-        hero={hero}
+        heroes={heroes}
         categories={[
           { name: 'Sport', id: 'a&b', slug: 'sport', productCount: 1 },
         ]}
@@ -46,7 +59,7 @@ it('keeps manual previews in sync and puts category links ahead of the shelf', (
   const heading = screen.getByRole('heading', { level: 1 });
   expect(heading.textContent).toBe('Shoes');
   expect(
-    heading.closest('section')?.querySelector('img')?.getAttribute('src'),
+    new URL(heading.closest('section')!.querySelector('img')!.src).pathname,
   ).toBe('/Shoes.jpg');
   expect(
     screen.getByRole('link', { name: home.explore }).getAttribute('href'),
@@ -68,4 +81,57 @@ it('does not rotate or replace a published banner when its image fails', () => {
   expect(
     screen.getByRole('link', { name: home.explore }).getAttribute('href'),
   ).toBe('/deals');
+});
+
+it('switches configured banners without exposing hidden shelf prices', () => {
+  mount(
+    { title: 'Winter', image: '/winter.jpg', href: '/winter' },
+    { title: 'Spring', image: '/spring.jpg', href: '/spring' },
+  );
+  fireEvent.click(screen.getByRole('button', { name: 'Next banner' }));
+  expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Spring');
+  expect(
+    screen.getByRole('link', { name: home.explore }).getAttribute('href'),
+  ).toBe('/spring');
+  expect(
+    screen.getByRole('region', { name: home.curated }).textContent,
+  ).not.toContain('120');
+});
+
+it('pauses timed banner changes on request and respects reduced motion', () => {
+  jest.useFakeTimers();
+  const matchMedia = window.matchMedia;
+  const motion = { matches: true };
+  window.matchMedia = jest.fn().mockReturnValue(motion);
+  try {
+    render(
+      <StorefrontContext.Provider
+        value={{ locale: 'en-US', dictionaries: { home } }}
+      >
+        <StorefrontSpotlight
+          products={[]}
+          autoplaySeconds={3}
+          heroes={[
+            { image: '/winter.jpg', title: 'Winter' },
+            { image: '/spring.jpg', title: 'Spring' },
+          ]}
+        />
+      </StorefrontContext.Provider>,
+    );
+    const step = () =>
+      act(() => {
+        jest.advanceTimersByTime(3000);
+      });
+    step();
+    expect(screen.getByRole('heading').textContent).toBe('Winter');
+    motion.matches = false;
+    step();
+    expect(screen.getByRole('heading').textContent).toBe('Spring');
+    fireEvent.click(screen.getByRole('button', { name: home.pauseBanner }));
+    step();
+    expect(screen.getByRole('heading').textContent).toBe('Spring');
+  } finally {
+    window.matchMedia = matchMedia;
+    jest.useRealTimers();
+  }
 });

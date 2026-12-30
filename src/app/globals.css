@@ -21,7 +21,7 @@
   --destructive: oklch(0.577 0.245 27.325);
   --destructive-foreground: white;
   --border: oklch(0.922 0 0);
-  --input: oklch(0.922 0 0);
+  --input: oklch(0.78 0.014 250);
   --ring: oklch(0.708 0 0);
   --radius: 0.625rem;
   --background: oklch(1 0 0);
@@ -65,7 +65,7 @@
   --destructive: oklch(0.704 0.191 22.216);
   --destructive-foreground: white;
   --border: oklch(1 0 0 / 10%);
-  --input: oklch(1 0 0 / 15%);
+  --input: oklch(1 0 0 / 36%);
   --ring: oklch(0.556 0 0);
   --chart-1: oklch(0.488 0.243 264.376);
   --chart-2: oklch(0.696 0.17 162.48);
@@ -138,6 +138,7 @@ textarea:focus-visible {
 @layer components {
   .shop-field,
   select:not([aria-hidden="true"]) {
+    font-family: inherit;
     border: 1px solid var(--input);
     border-radius: 0.625rem;
     background-color: color-mix(in srgb, var(--background) 97%, var(--muted));
@@ -155,9 +156,7 @@ textarea:focus-visible {
   select.calendar-part {
     min-height: 2rem;
     padding-inline: 0.5rem;
-    border-color: transparent;
-    background: var(--muted);
-    box-shadow: none;
+    font-weight: 500;
   }
 
   .shop-panel {
@@ -176,6 +175,11 @@ textarea:focus-visible {
   border-color: #059669;
   box-shadow: 0 0 0 3px rgb(16 185 129 / 14%);
   outline: none;
+}
+
+:is(.shop-field, select):disabled {
+  cursor: not-allowed;
+  background-color: var(--muted);
 }
 
 :is(.shop-field, select)[aria-invalid="true"] {

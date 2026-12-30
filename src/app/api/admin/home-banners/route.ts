@@ -1,25 +1,18 @@
 import { revalidateHome } from '@/lib/server/revalidate';
 import { NextRequest, NextResponse } from 'next/server';
 import { auth } from '@/lib/auth';
+import { isAdmin } from '@/lib/authz';
 import prisma from '@/lib/prisma';
-
-// 权限检查辅助函数
-const checkAdminPermission = async () => {
-  const session = await auth();
-  const userRole = (session?.user as any)?.role;
-  const isAdmin = userRole === 'ADMIN' || userRole === 'SUPER_ADMIN';
-  return { session, isAdmin };
-};
 
 /**
  * GET /api/admin/home-banners
  * 获取所有轮播图
  */
-export async function GET(request: NextRequest) {
+export async function GET() {
   try {
     // 验证管理员权限
-    const { session, isAdmin } = await checkAdminPermission();
-    if (!session?.user || !isAdmin) {
+    const session = await auth();
+    if (!session?.user?.id || !isAdmin(session.user.role)) {
       return NextResponse.json(
         { success: false, error: '无权限访问' },
         { status: 403 }
@@ -50,8 +43,8 @@ export async function GET(request: NextRequest) {
 export async function POST(request: NextRequest) {
   try {
     // 验证管理员权限
-    const { session, isAdmin } = await checkAdminPermission();
-    if (!session?.user || !isAdmin) {
+    const session = await auth();
+    if (!session?.user?.id || !isAdmin(session.user.role)) {
       return NextResponse.json(
         { success: false, error: '无权限访问' },
         { status: 403 }
@@ -98,8 +91,8 @@ export async function POST(request: NextRequest) {
  */
 export async function PATCH(request: NextRequest) {
   try {
-    const { session, isAdmin } = await checkAdminPermission();
-    if (!session?.user || !isAdmin) {
+    const session = await auth();
+    if (!session?.user?.id || !isAdmin(session.user.role)) {
       return NextResponse.json(
         { success: false, error: '无权限访问' },
         { status: 403 },
@@ -167,8 +160,8 @@ export async function PATCH(request: NextRequest) {
 export async function PUT(request: NextRequest) {
   try {
     // 验证管理员权限
-    const { session, isAdmin } = await checkAdminPermission();
-    if (!session?.user || !isAdmin) {
+    const session = await auth();
+    if (!session?.user?.id || !isAdmin(session.user.role)) {
       return NextResponse.json(
         { success: false, error: '无权限访问' },
         { status: 403 }
@@ -219,8 +212,8 @@ export async function PUT(request: NextRequest) {
 export async function DELETE(request: NextRequest) {
   try {
     // 验证管理员权限
-    const { session, isAdmin } = await checkAdminPermission();
-    if (!session?.user || !isAdmin) {
+    const session = await auth();
+    if (!session?.user?.id || !isAdmin(session.user.role)) {
       return NextResponse.json(
         { success: false, error: '无权限访问' },
         { status: 403 }

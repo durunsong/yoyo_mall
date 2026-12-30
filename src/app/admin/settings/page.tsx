@@ -6,7 +6,6 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
-import { AdminLayout } from '@/components/admin/admin-layout';
 import { SettingsSkeleton } from '@/components/admin/admin-skeleton';
 import {
   Card,
@@ -725,7 +724,7 @@ export default function SettingsPage() {
   };
 
   return (
-    <AdminLayout>
+    <>
       {settingsLoading ? (
         <SettingsSkeleton />
       ) : (
@@ -1935,6 +1934,6 @@ export default function SettingsPage() {
         </Tabs>
       </div>
       )}
-    </AdminLayout>
+    </>
   );
 }

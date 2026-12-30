@@ -126,6 +126,8 @@ pnpm prisma db seed
 ```
 
 ### Q2: 如何创建新的管理员账号？
+
+下列 HTTP 入口仅限本地开发，必须配置 `SEED_ADMIN_SECRET` 并通过 `x-seed-secret` 请求头提供。生产环境不开放此入口。
 **方法1**: 通过API创建
 ```bash
 POST /api/admin/create-admin

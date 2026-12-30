@@ -9,7 +9,6 @@ import { useEffect, useState } from 'react';
 import { CommercePanel } from '@/components/admin/commerce-panel';
 import type { CommerceReport } from '@/lib/server/commerce-report';
 import { formatCurrency } from '@/lib/currency';
-import { AdminLayout } from '@/components/admin/admin-layout';
 import {
   Card,
   CardContent,
@@ -148,17 +147,17 @@ export default function DashboardPage() {
     );
   };
 
-  if (!loading && !data) return <AdminLayout><div role="alert">统计加载失败，<button className="underline" onClick={() => window.location.reload()}>重新加载</button></div></AdminLayout>;
+  if (!loading && !data) return <><div role="alert">统计加载失败，<button className="underline" onClick={() => window.location.reload()}>重新加载</button></div></>;
   if (loading || !data) {
     return (
-      <AdminLayout>
+      <>
         <DashboardSkeleton />
-      </AdminLayout>
+      </>
     );
   }
 
   return (
-    <AdminLayout>
+    <>
       <div className="space-y-6">
         {/* 页面标题 */}
         <div className="flex items-center justify-between">
@@ -391,7 +390,7 @@ export default function DashboardPage() {
           </Card>
         </div>
       </div>
-    </AdminLayout>
+    </>
   );
 }
 

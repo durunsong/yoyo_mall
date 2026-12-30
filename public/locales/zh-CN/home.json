@@ -1,4 +1,8 @@
 {
+  "playBanner": "播放轮播图",
+  "pauseBanner": "暂停轮播图",
+  "previousBanner": "上一张轮播图",
+  "nextBanner": "下一张轮播图",
   "previousProduct": "上一件商品",
   "nextProduct": "下一件商品",
   "spotlight": "本期精选",

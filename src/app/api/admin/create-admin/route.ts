@@ -4,9 +4,11 @@ import { prisma } from '@/lib/prisma';
 
 export async function POST(request: NextRequest) {
   try {
-    // 可选安全措施：仅开发环境或提供管理员种子密钥
-    const allowInProd = process.env.SEED_ADMIN_SECRET && request.headers.get('x-seed-secret') === process.env.SEED_ADMIN_SECRET;
-    if (process.env.NODE_ENV !== 'development' && !allowInProd) {
+    if (process.env.NODE_ENV !== 'development') {
+      return new NextResponse(null, { status: 404 });
+    }
+    const secret = process.env.SEED_ADMIN_SECRET;
+    if (!secret || request.headers.get('x-seed-secret') !== secret) {
       return NextResponse.json({ success: false, message: 'Not allowed' }, { status: 403 });
     }
 

@@ -11,7 +11,6 @@ import { useSession } from 'next-auth/react';
 import {
   Card,
   CardContent,
-  CardDescription,
   CardHeader,
   CardTitle,
 } from '@/components/ui/card';
@@ -90,29 +89,29 @@ export default function AddressesPage() {
   });
   const [submitting, setSubmitting] = useState(false);
 
-  // 加载地址列表
+  const [revision, setRevision] = useState(0);
+  const fetchAddresses = () => setRevision(n => n + 1);
   useEffect(() => {
-    if (session?.user) {
-      fetchAddresses();
-    }
-  }, [session]);
-
-  // 获取地址列表
-  const fetchAddresses = async () => {
-    try {
-      setLoading(true);
-      const response = await fetch('/api/user/addresses');
-      const data = await response.json();
-      if (data.success) {
-        setAddresses(data.data);
+    if (!session?.user?.id) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    async function load() {
+      try {
+        const response = await fetch('/api/user/addresses', { signal });
+        const data = await response.json();
+        if (!response.ok || !data.success) throw new Error('Address lookup failed');
+        if (!signal.aborted) setAddresses(data.data);
+      } catch (error) {
+        if (signal.aborted) return;
+        console.error('Failed to fetch addresses:', error);
+        toast.error(t('addresses.toasts.loadFailed'));
+      } finally {
+        if (!signal.aborted) setLoading(false);
       }
-    } catch (error) {
-      console.error('Failed to fetch addresses:', error);
-      toast.error(t('addresses.toasts.loadFailed'));
-    } finally {
-      setLoading(false);
     }
-  };
+    void load();
+    return () => controller.abort();
+  }, [session?.user?.id, revision, t]);
 
   // 重置表单
   const resetForm = () => {

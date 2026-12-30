@@ -131,7 +131,7 @@ export function ShadcnHeader() {
               <NavigationMenuList>
                     {navItems
                       .filter((item) => {
-                        const role = (session?.user as { role?: string } | undefined)?.role;
+                        const role = session?.user?.role;
                         return item.href !== '/admin' ? true : role === 'ADMIN' || role === 'SUPER_ADMIN';
                       })
                       .map((item) => (
@@ -190,8 +190,9 @@ export function ShadcnHeader() {
                 aria-label={tNav('openCart')}
                 aria-describedby={cartCount ? 'header-cart-count' : undefined}
               >
-                <ShoppingCart className="h-4 w-4" />
-                <CountBadge id="header-cart-count" count={cartCount} />
+                <CountBadge id="header-cart-count" count={cartCount}>
+                  <ShoppingCart className="size-4" />
+                </CountBadge>
               </Button>
 
               {/* 心愿单按钮 - 在移动端显示 */}
@@ -203,10 +204,11 @@ export function ShadcnHeader() {
                 aria-label={tNav('wishlist')}
                 aria-describedby={wishlistCount ? 'header-wishlist-count' : undefined}
               >
-                <Heart 
-                  className={`h-4 w-4 ${wishlistCount > 0 ? 'fill-red-500 text-red-500' : ''}`} 
-                />
-                <CountBadge id="header-wishlist-count" count={wishlistCount} />
+                <CountBadge id="header-wishlist-count" count={wishlistCount}>
+                  <Heart
+                    className={`size-4 ${wishlistCount > 0 ? 'fill-red-500 text-red-500' : ''}`}
+                  />
+                </CountBadge>
               </Button>
 
               {/* 语言切换 - 仅桌面端显示 */}
@@ -228,7 +230,7 @@ export function ShadcnHeader() {
                     >
                       <Avatar className="h-6 w-6">
                         <AvatarImage
-                          src={(session.user as any).avatar || (session.user as any).image || '/avatars/default-avatar.svg'}
+                          src={session.user.avatar || session.user.image || '/avatars/default-avatar.svg'}
                           alt={session.user.name || 'User Avatar'}
                         />
                         <AvatarFallback>{(session.user?.name || 'U').slice(0, 1)}</AvatarFallback>
@@ -299,7 +301,7 @@ export function ShadcnHeader() {
                     <nav className="space-y-2">
                       {navItems
                         .filter((item) => {
-                          const role = (session?.user as { role?: string } | undefined)?.role;
+                          const role = session?.user?.role;
                           return item.href !== '/admin' ? true : role === 'ADMIN' || role === 'SUPER_ADMIN';
                         })
                         .map((item) => 
@@ -377,7 +379,7 @@ export function ShadcnHeader() {
                           <div className="flex items-center gap-3 px-3">
                             <Avatar className="h-8 w-8">
                               <AvatarImage 
-                                src={(session.user as any).avatar || (session.user as any).image || '/avatars/default-avatar.svg'} 
+                                src={session.user.avatar || session.user.image || '/avatars/default-avatar.svg'}
                               />
                               <AvatarFallback>{(session.user?.name || 'U').slice(0, 1)}</AvatarFallback>
                             </Avatar>

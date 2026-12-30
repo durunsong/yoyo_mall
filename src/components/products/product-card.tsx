@@ -3,6 +3,7 @@
 import { reportShopping } from '@/lib/performance';
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
+import { StorefrontImage } from '@/components/ui/storefront-image';
 import { Heart, Loader2, ShoppingCart, Star } from 'lucide-react';
 
 import { useStaticTranslations } from '@/hooks/use-i18n';
@@ -37,6 +38,10 @@ interface ProductCardProps {
   isWishlisted?: boolean;
   wishlistLoading?: boolean;
   addToCartLoading?: boolean;
+  list?: boolean;
+  showPrice?: boolean;
+  showDiscount?: boolean;
+  showRating?: boolean;
   className?: string;
 }
 
@@ -47,6 +52,10 @@ export default function ProductCard({
   isWishlisted = false,
   wishlistLoading = false,
   addToCartLoading = false,
+  list = false,
+  showPrice = true,
+  showDiscount = true,
+  showRating = true,
   className = '',
 }: ProductCardProps) {
   const { t } = useStaticTranslations('common');
@@ -69,23 +78,27 @@ export default function ProductCard({
     : (product.reviews ?? 0);
   const inStock = product.inStock ?? true;
   const onSale =
-    product.originalPrice != null && product.originalPrice > product.price;
+    showDiscount &&
+    product.originalPrice != null &&
+    product.originalPrice > product.price;
 
   return (
     <Card
       ref={card}
-      className={`group relative min-w-0 rounded-none shadow-none transition-transform duration-200 hover:-translate-y-0.5 ${className}`}
+      className={`group relative min-w-0 overflow-hidden rounded-2xl transition-[transform,box-shadow] duration-200 hover:shadow-md motion-safe:hover:-translate-y-0.5 ${className}`}
     >
-      <CardContent className="flex h-full flex-col p-0">
-        <div className="relative">
+      <CardContent
+        className={`flex h-full p-0 ${list ? 'items-center' : 'flex-col'}`}
+      >
+        <div className={list ? 'relative w-2/5 max-w-52 shrink-0' : 'relative'}>
           <Link
             href={`/products/${product.id}`}
             className="block"
             aria-label={product.name}
           >
-            <div className="bg-muted relative aspect-square overflow-hidden rounded-2xl">
+            <div className="bg-muted relative aspect-square overflow-hidden">
               {primaryImage && primaryImage !== brokenImage ? (
-                <img
+                <StorefrontImage
                   src={primaryImage}
                   ref={node => {
                     // A failed SSR request may finish before React attaches onError.
@@ -96,6 +109,11 @@ export default function ProductCard({
                   alt={product.name}
                   className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
                   loading="lazy"
+                  sizes={
+                    list
+                      ? '(min-width: 640px) 208px, 40vw'
+                      : '(min-width: 1024px) 320px, (min-width: 360px) 48vw, 100vw'
+                  }
                 />
               ) : (
                 <div className="text-muted-foreground flex h-full items-center justify-center text-sm">
@@ -144,7 +162,7 @@ export default function ProductCard({
           </Button>
         </div>
 
-        <div className="flex flex-1 flex-col gap-1.5 pt-3">
+        <div className="flex min-w-0 flex-1 flex-col gap-1.5 p-3 sm:p-4">
           <Link
             href={`/products/${product.id}`}
             className="text-foreground line-clamp-2 text-sm font-medium [overflow-wrap:anywhere] hover:underline sm:text-base"
@@ -152,7 +170,7 @@ export default function ProductCard({
             {product.name}
           </Link>
 
-          {product.rating != null && product.rating > 0 && (
+          {showRating && product.rating != null && product.rating > 0 && (
             <div className="text-muted-foreground flex items-center gap-1 text-xs">
               <Star
                 aria-hidden
@@ -165,25 +183,27 @@ export default function ProductCard({
             </div>
           )}
           <div className="mt-auto flex flex-wrap items-center justify-between gap-1 pt-1">
-            <div className="min-w-0 [overflow-wrap:anywhere]">
-              <span className="text-lg font-semibold tabular-nums sm:text-xl">
-                {formatCurrency(product.price, product.currency)}
-              </span>
-              {onSale && product.originalPrice != null && (
-                <div className="flex flex-wrap gap-x-2 text-xs">
-                  <span className="text-muted-foreground tabular-nums line-through">
-                    {formatCurrency(product.originalPrice, product.currency)}
-                  </span>
-                  <span className="font-medium text-rose-600">
-                    -
-                    {Math.round(
-                      (1 - product.price / product.originalPrice) * 100,
-                    )}
-                    %
-                  </span>
-                </div>
-              )}
-            </div>
+            {showPrice && (
+              <div className="min-w-0 [overflow-wrap:anywhere]">
+                <span className="text-lg font-semibold tabular-nums sm:text-xl">
+                  {formatCurrency(product.price, product.currency)}
+                </span>
+                {onSale && product.originalPrice != null && (
+                  <div className="flex flex-wrap gap-x-2 text-xs">
+                    <span className="text-muted-foreground tabular-nums line-through">
+                      {formatCurrency(product.originalPrice, product.currency)}
+                    </span>
+                    <span className="font-medium text-rose-600">
+                      -
+                      {Math.round(
+                        (1 - product.price / product.originalPrice) * 100,
+                      )}
+                      %
+                    </span>
+                  </div>
+                )}
+              </div>
+            )}
             {product.requiresVariant ? (
               <Button
                 asChild

@@ -1,6 +1,7 @@
+'use client';
+
 import * as React from 'react';
 import { X } from 'lucide-react';
-
 import { cn } from '@/lib/utils';
 
 export interface InputProps extends React.ComponentProps<'input'> {
@@ -10,78 +11,70 @@ export interface InputProps extends React.ComponentProps<'input'> {
 }
 
 const Input = React.forwardRef<HTMLInputElement, InputProps>(
-  ({ className, type, clearable = false, clearLabel, onClear, value, onChange, ...props }, ref) => {
-    const [internalValue, setInternalValue] = React.useState(value || '');
-    
-    // 同步外部 value 到内部状态
-    React.useEffect(() => {
-      setInternalValue(value || '');
-    }, [value]);
+  (
+    {
+      className,
+      clearable = false,
+      clearLabel,
+      onClear,
+      value,
+      onChange,
+      ...props
+    },
+    ref,
+  ) => {
+    const [hasText, setHasText] = React.useState(
+      () => String(props.defaultValue ?? '') !== '',
+    );
+    const canClear =
+      clearable &&
+      !props.disabled &&
+      !props.readOnly &&
+      (value == null ? hasText : String(value) !== '');
+    const field = (
+      <input
+        {...props}
+        ref={ref}
+        className={cn(
+          'shop-field file:text-foreground placeholder:text-muted-foreground flex h-10 w-full min-w-0 px-3 py-1 text-base file:border-0 file:bg-transparent file:text-sm file:font-medium disabled:cursor-not-allowed disabled:opacity-50 md:text-sm',
+          canClear && 'pr-9',
+          className,
+        )}
+        value={value}
+        onChange={
+          clearable
+            ? event => {
+                if (value == null) setHasText(event.currentTarget.value !== '');
+                onChange?.(event);
+              }
+            : onChange
+        }
+      />
+    );
+    if (!clearable) return field;
 
-    const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-      setInternalValue(e.target.value);
-      onChange?.(e);
-    };
-
-    const handleClear = () => {
-      setInternalValue('');
-      
-      // 调用 onClear 回调
-      onClear?.();
-      
-      // 触发 onChange 事件，模拟用户清空输入
-      if (onChange) {
-        const syntheticEvent = {
-          target: { value: '' },
-          currentTarget: { value: '' },
-        } as React.ChangeEvent<HTMLInputElement>;
-        onChange(syntheticEvent);
-      }
-    };
-
-    // 如果不需要清空功能，返回普通 input
-    if (!clearable) {
-      return (
-        <input
-          type={type}
-          className={cn(
-            'shop-field flex h-10 w-full min-w-0 px-3 py-1 text-base file:border-0 file:bg-transparent file:text-sm file:font-medium file:text-foreground placeholder:text-muted-foreground disabled:cursor-not-allowed disabled:opacity-50 md:text-sm',
-            className,
-          )}
-          ref={ref}
-          value={value}
-          onChange={onChange}
-          {...props}
-        />
-      );
-    }
-
-    // 可清空的 input（带清空按钮）
     return (
       <div className="relative w-full">
-        <input
-          type={type}
-          className={cn(
-            'shop-field flex h-10 w-full min-w-0 px-3 py-1 text-base file:border-0 file:bg-transparent file:text-sm file:font-medium file:text-foreground placeholder:text-muted-foreground disabled:cursor-not-allowed disabled:opacity-50 md:text-sm',
-            // 如果有清空按钮，右侧留出空间
-            internalValue && 'pr-9',
-            className,
-          )}
-          ref={ref}
-          value={internalValue}
-          onChange={handleChange}
-          {...props}
-        />
-        
-        {/* 清空按钮 - 只在有内容且未禁用时显示 */}
-        {internalValue && !props.disabled && (
+        {field}
+        {canClear && (
           <button
             type="button"
-            onClick={handleClear}
-            className="absolute right-2 top-1/2 -translate-y-1/2 p-1 rounded-full hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors text-gray-400 hover:text-gray-600 dark:hover:text-gray-300"
+            onClick={event => {
+              const input = event.currentTarget
+                .previousElementSibling as HTMLInputElement;
+              // Use the browser setter so React receives a normal input event with the real target.
+              Object.getOwnPropertyDescriptor(
+                HTMLInputElement.prototype,
+                'value',
+              )?.set?.call(input, '');
+              input.dispatchEvent(new Event('input', { bubbles: true }));
+              input.focus();
+              onClear?.();
+            }}
+            className="text-muted-foreground hover:bg-muted hover:text-foreground absolute top-1/2 right-2 -translate-y-1/2 rounded-full p-1 transition-colors"
             aria-label={clearLabel ?? '清空输入'}
           >
-            <X className="h-3.5 w-3.5" />
+            <X className="size-3.5" />
           </button>
         )}
       </div>

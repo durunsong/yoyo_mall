@@ -2,10 +2,6 @@ import React from 'react';
 import { act } from 'react';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 
-jest.mock('@/components/admin/admin-layout', () => ({
-  AdminLayout: ({ children }: { children: React.ReactNode }) => <>{children}</>,
-}));
-
 jest.mock('next-auth/react', () => ({
   useSession: () => ({ data: null }),
 }));

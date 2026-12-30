@@ -51,12 +51,47 @@ const toolbarShellClass =
 const toolbarButtonClass =
   'relative mx-auto flex size-12 items-center justify-center rounded-xl transition-colors';
 
+// Only the clock needs to re-render every second, not the cart preview.
+function ToolbarClock() {
+  const { locale } = useStaticTranslations('layout');
+  const [currentTime, setCurrentTime] = useState<Date | null>(null);
+  useEffect(() => {
+    const tick = () => setCurrentTime(new Date());
+    const frame = requestAnimationFrame(tick);
+    const timer = setInterval(tick, 1000);
+    return () => {
+      cancelAnimationFrame(frame);
+      clearInterval(timer);
+    };
+  }, []);
+  return (
+    <div className="bg-muted/60 text-muted-foreground mx-1 mb-1 w-16 rounded-xl py-2 text-center text-[10px] leading-snug tabular-nums">
+      <div>UTC+8</div>
+      <div>
+        {currentTime?.toLocaleDateString(locale, {
+          timeZone: 'Asia/Shanghai',
+          month: 'short',
+          day: 'numeric',
+        }) ?? '—'}
+      </div>
+      <div className="text-foreground mt-1 text-[11px] font-semibold">
+        {currentTime?.toLocaleTimeString(locale, {
+          timeZone: 'Asia/Shanghai',
+          hourCycle: 'h23',
+          hour: '2-digit',
+          minute: '2-digit',
+          second: '2-digit',
+        }) ?? '--:--:--'}
+      </div>
+    </div>
+  );
+}
+
 export function FloatingToolbar() {
   const router = useRouter();
   const { data: session } = useSession();
   const { openModal } = useAuthModal();
-  const { t, locale } = useStaticTranslations('layout');
-  const [currentTime, setCurrentTime] = useState<Date | null>(null); // 初始为 null
+  const { t } = useStaticTranslations('layout');
   const [showScrollTop, setShowScrollTop] = useState(false); // 是否显示返回顶部
 
   // 使用Zustand store - 确保在客户端正确读取
@@ -70,22 +105,11 @@ export function FloatingToolbar() {
   // 购物车数量 - 只在客户端水合完成后计算
   const syncStatus = useCartStatus();
   const cartCount =
-    currentTime && syncStatus === 'ready'
+    syncStatus === 'ready'
       ? items.reduce((total, item) => total + item.quantity, 0)
       : 0;
 
-  // 心愿单数量 - 只在客户端渲染后计算
-  const wishlistCount = currentTime ? wishlistItems.length : 0;
-
-  useEffect(() => {
-    setCurrentTime(new Date());
-
-    const timer = setInterval(() => {
-      setCurrentTime(new Date());
-    }, 1000);
-
-    return () => clearInterval(timer);
-  }, []);
+  const wishlistCount = wishlistItems.length;
 
   // 监听滚动显示返回顶部按钮
   useEffect(() => {
@@ -131,25 +155,7 @@ export function FloatingToolbar() {
 
   return (
     <div className={toolbarShellClass}>
-      <div className="bg-muted/60 text-muted-foreground mx-1 mb-1 w-16 rounded-xl py-2 text-center text-[10px] leading-snug tabular-nums">
-        <div>UTC+8</div>
-        <div>
-          {currentTime?.toLocaleDateString(locale, {
-            timeZone: 'Asia/Shanghai',
-            month: 'short',
-            day: 'numeric',
-          }) ?? '—'}
-        </div>
-        <div className="text-foreground mt-1 text-[11px] font-semibold">
-          {currentTime?.toLocaleTimeString(locale, {
-            timeZone: 'Asia/Shanghai',
-            hourCycle: 'h23',
-            hour: '2-digit',
-            minute: '2-digit',
-            second: '2-digit',
-          }) ?? '--:--:--'}
-        </div>
-      </div>
+      <ToolbarClock />
 
       {/* 购物车按钮 - 带悬停卡片 */}
       <HoverCard openDelay={200}>
@@ -161,8 +167,9 @@ export function FloatingToolbar() {
               aria-describedby={cartCount ? 'toolbar-cart-count' : undefined}
               aria-label={t('toolbar.viewCart')}
             >
-              <ShoppingCart className="size-5" />
-              <CountBadge id="toolbar-cart-count" count={cartCount} />
+              <CountBadge id="toolbar-cart-count" count={cartCount}>
+                <ShoppingCart className="size-5" />
+              </CountBadge>
             </button>
           </div>
         </HoverCardTrigger>
@@ -336,13 +343,14 @@ export function FloatingToolbar() {
             wishlistCount ? 'toolbar-wishlist-count' : undefined
           }
         >
-          <Heart
-            className={cn(
-              'size-5',
-              wishlistCount > 0 && 'fill-rose-600 text-rose-600',
-            )}
-          />
-          <CountBadge id="toolbar-wishlist-count" count={wishlistCount} />
+          <CountBadge id="toolbar-wishlist-count" count={wishlistCount}>
+            <Heart
+              className={cn(
+                'size-5',
+                wishlistCount > 0 && 'fill-rose-600 text-rose-600',
+              )}
+            />
+          </CountBadge>
         </button>
       </div>
 

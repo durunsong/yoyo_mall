@@ -25,7 +25,6 @@ export function ProductImageUpload({
   folder = 'products',
 }: ProductImageUploadProps) {
   const [uploading, setUploading] = useState(false);
-  const [uploadProgress, setUploadProgress] = useState<Record<string, number>>({});
 
   // 处理文件选择
   const handleFileSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -93,25 +92,9 @@ export function ProductImageUpload({
     }
   };
 
-  // 删除图片
-  const handleRemove = async (url: string, index: number) => {
-    try {
-      // 调用删除 API
-      await fetch('/api/upload/delete', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ url }),
-      });
-
-      // 更新列表
-      const newUrls = value.filter((_, i) => i !== index);
-      onChange(newUrls);
-      
-      toast.success('图片删除成功');
-    } catch (error) {
-      console.error('删除图片失败:', error);
-      toast.error('删除图片失败');
-    }
+  // Only remove the form reference. Other products may still use this file.
+  const handleRemove = (index: number) => {
+    onChange(value.filter((_, i) => i !== index));
   };
 
   return (
@@ -177,7 +160,7 @@ export function ProductImageUpload({
                   <Button
                     variant="destructive"
                     size="icon"
-                    onClick={() => handleRemove(url, index)}
+                    onClick={() => handleRemove(index)}
                   >
                     <X className="h-4 w-4" />
                   </Button>

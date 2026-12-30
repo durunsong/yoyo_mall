@@ -16,23 +16,37 @@ import { useWishlistStore } from '@/store/wishlist-store';
 import { useAuthModal } from '@/hooks/use-auth-modal';
 import type { HomepageProduct } from '@/types/product';
 import type { CategorySummary } from '@/types/category';
+import type { HomeShelf, CategoryOptions } from '@/lib/server/storefront-home';
+
+const gridColumns: Record<number, string> = {
+  2: '',
+  3: 'md:grid-cols-3',
+  4: 'md:grid-cols-3 lg:grid-cols-4',
+  5: 'md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5',
+  6: 'md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6',
+};
 
 interface HomePageClientProps {
-  featured: HomepageProduct[];
+  sections: HomeShelf[];
   catalog: HomepageProduct[];
   categories: CategorySummary[];
-  hero?: { title?: string; image?: string; href?: string };
+  categoryOptions?: CategoryOptions;
+  autoplaySeconds?: number;
+  heroes?: { title?: string; image: string; href?: string }[];
   failed?: boolean;
 }
 
 export function HomePageClient({
-  featured,
+  sections,
   catalog,
   categories,
-  hero,
+  categoryOptions,
+  autoplaySeconds,
+  heroes,
   failed,
 }: HomePageClientProps) {
   const { t: tHome } = useStaticTranslations('home');
+  const categoryTitle = categoryOptions?.title || tHome('selectedCategories');
   const router = useRouter();
   const { openCart } = useCartStore();
   const wishlistStore = useWishlistStore();
@@ -45,10 +59,16 @@ export function HomePageClient({
 
   const combinedProductMap = useMemo(() => {
     const map = new Map<string, HomepageProduct>();
-    featured.forEach(product => map.set(product.id, product));
+    for (const section of sections) {
+      section.products.forEach(product => map.set(product.id, product));
+    }
     catalog.forEach(product => map.set(product.id, product));
     return map;
-  }, [featured, catalog]);
+  }, [sections, catalog]);
+  const wishlisted = useMemo(
+    () => new Set(wishlistStore.items.map(item => item.productId)),
+    [wishlistStore.items],
+  );
 
   const handleAddToCart = async (product: {
     id: string;
@@ -142,13 +162,33 @@ export function HomePageClient({
     }
   };
 
-  const shelf = (items: HomepageProduct[], heading: string) =>
-    items.length > 0 && (
-      <section className="mt-9 sm:mt-12" aria-label={heading}>
+  const shelf = (
+    items: HomepageProduct[],
+    heading: string,
+    options?: HomeShelf,
+  ) => {
+    if (!items.length) return null;
+    const carousel =
+      options?.layout === 'carousel' || options?.layout === 'slider';
+    const list = options?.layout === 'list';
+    const layout = carousel
+      ? 'grid-flow-col auto-cols-[min(72vw,17rem)] snap-x snap-mandatory overflow-x-auto py-2 [&>*]:snap-start'
+      : list
+        ? 'grid-cols-1'
+        : `min-[360px]:grid-cols-2 ${gridColumns[options?.columns ?? 4]}`;
+    return (
+      <section key={items[0].id} className="mt-9 sm:mt-12" aria-label={heading}>
         <div className="mb-5 flex items-center justify-between gap-3">
-          <h2 className="text-2xl font-semibold tracking-tight sm:text-3xl">
-            {heading}
-          </h2>
+          <div className="min-w-0 [overflow-wrap:anywhere]">
+            <h2 className="text-2xl font-semibold tracking-tight sm:text-3xl">
+              {heading}
+            </h2>
+            {options?.subtitle && (
+              <p className="text-muted-foreground mt-1 text-sm">
+                {options.subtitle}
+              </p>
+            )}
+          </div>
           <Link
             href="/products"
             className="group flex shrink-0 items-center gap-2 py-2 text-sm font-medium text-emerald-800 hover:underline dark:text-emerald-300"
@@ -160,16 +200,21 @@ export function HomePageClient({
             />
           </Link>
         </div>
-        <div className="grid gap-x-3 gap-y-7 min-[360px]:grid-cols-2 sm:gap-x-5 md:grid-cols-3 lg:grid-cols-4">
+        <div
+          className={`grid gap-x-3 gap-y-6 sm:gap-x-5 ${layout}`}
+          tabIndex={carousel ? 0 : undefined}
+        >
           {items.map(product => (
             <ProductCard
               key={product.id}
               product={product}
+              list={list}
+              showPrice={options?.showPrice}
+              showRating={options?.showRating}
+              showDiscount={options?.showDiscount}
               onAddToCart={handleAddToCart}
               onAddToWishlist={handleToggleWishlist}
-              isWishlisted={wishlistStore.items.some(
-                item => item.productId === product.id,
-              )}
+              isWishlisted={wishlisted.has(product.id)}
               wishlistLoading={wishlistLoadingId === product.id}
               addToCartLoading={cartLoadingId === product.id}
             />
@@ -177,6 +222,7 @@ export function HomePageClient({
         </div>
       </section>
     );
+  };
   return (
     <div className="mx-auto max-w-[1440px] px-4 pt-4 pb-16 sm:px-6 sm:pt-6 md:pr-24 xl:pl-24">
       {failed ? (
@@ -189,19 +235,29 @@ export function HomePageClient({
       ) : (
         <>
           <StorefrontSpotlight
-            hero={hero}
+            heroes={heroes}
+            autoplaySeconds={autoplaySeconds}
             products={Array.from(combinedProductMap.values()).slice(0, 5)}
           />
           {categories.length > 0 && (
             <nav
-              aria-label={tHome('selectedCategories')}
-              className="flex items-center gap-3 border-b py-4 sm:gap-6 sm:py-5"
+              aria-label={categoryTitle}
+              className="flex flex-wrap items-center gap-3 border-b py-4 sm:gap-6 sm:py-5 lg:flex-nowrap"
             >
-              <span className="hidden shrink-0 items-center gap-2 border-r pr-6 font-semibold lg:flex">
-                <LayoutGrid aria-hidden className="size-4 text-emerald-700" />
-                {tHome('selectedCategories')}
+              <span
+                className={`max-w-full items-center gap-2 font-semibold [overflow-wrap:anywhere] lg:flex lg:max-w-56 lg:shrink-0 lg:border-r lg:pr-6 ${categoryOptions?.title ? 'flex' : 'hidden'}`}
+              >
+                {categoryOptions?.showIcon !== false && (
+                  <LayoutGrid
+                    aria-hidden
+                    className="size-4 shrink-0 text-emerald-700"
+                  />
+                )}
+                {categoryTitle}
               </span>
-              <div className="flex w-full min-w-0 flex-wrap gap-2 py-1">
+              <div
+                className={`flex w-full min-w-0 gap-2 py-1 ${categoryOptions?.displayType === 'carousel' ? 'overflow-x-auto [&>a]:shrink-0' : categoryOptions?.displayType === 'list' ? 'flex-col' : 'flex-wrap'}`}
+              >
                 {categories.map(category => (
                   <Link
                     key={category.id}
@@ -214,7 +270,15 @@ export function HomePageClient({
               </div>
             </nav>
           )}
-          {shelf(featured, tHome('curated'))}
+          {sections.map(section =>
+            shelf(
+              section.products,
+              section.type === 'featured' && section.title === '精选商品'
+                ? tHome('curated')
+                : section.title || tHome('curated'),
+              section,
+            ),
+          )}
           {shelf(catalog, tHome('browse'))}
         </>
       )}
