@@ -1,3 +1,4 @@
+import { priceBooks, restricted } from './market-prices';
 import { optionImage } from './variants';
 import { createHash, randomUUID } from 'node:crypto';
 import { marketOptions, pricePolicy, pricedZone, eligibleCurrency, eligibleZone } from './sales-market';
@@ -88,18 +89,14 @@ export async function priceBasket(
       },
     },
   });
+  const { books } = await priceBooks(db, market, currency, products);
   let value = new Prisma.Decimal(0);
   let weight = new Prisma.Decimal(0);
   let missingWeight = false;
   const lines = items.map(item => {
     const product = products.find(p => p.id === item.productId);
     if (!product) throw new StockUnavailable('PRODUCT_NOT_AVAILABLE');
-    if (
-      market.restrictedProducts.includes(product.id) ||
-      [product.categoryId, product.category.slug, product.category.name].some(
-        v => market.restrictedCategories.includes(v),
-      )
-    )
+    if (restricted(market, product))
       throw new InvalidShipping('country');
     if (!item.variantId && product._count.variants) throw new PricingError('VARIANT_REQUIRED');
     const variant = product.variants.find(v => v.id === item.variantId);
@@ -110,12 +107,13 @@ export async function priceBasket(
       (!stock || stock.quantity - stock.reservedQuantity < item.quantity)
     )
       throw new StockUnavailable('INSUFFICIENT_STOCK');
-    const price = variant?.price ?? product.price;
-    if (
-      product.currency.toUpperCase() !== currency ||
-      !isCheckoutAmount(price.toNumber(), currency)
-    )
-      throw new PricingError('INVALID_CURRENCY');
+    const unit = variant ? `variant:${variant.id}` : `product:${product.id}`;
+    const quote = books.get(product.id)?.[unit];
+    if (!quote?.sellable)
+      throw new PricingError(quote?.reason === 'NOT_FOR_SALE' ? 'NOT_FOR_SALE' : 'INVALID_CURRENCY');
+    // Keep foreign previews out of checkout until B7 records the rate and locks the quote.
+    if (product.currency.toUpperCase() !== currency) throw new PricingError('INVALID_CURRENCY');
+    const price = new Prisma.Decimal(quote.amount);
     const totalPrice = price.mul(item.quantity);
     value = value.add(totalPrice);
     const unitWeight = variant?.weight ?? product.weight;

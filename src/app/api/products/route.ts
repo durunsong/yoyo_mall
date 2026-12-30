@@ -1,3 +1,4 @@
+import { requestPrices } from '@/lib/server/market-prices';
 import { localizeCatalog } from '@/lib/server/localize-catalog';
 import { storefrontFields } from '@/lib/server/storefront-fields';
 import { published, reviewStats } from '@/lib/server/reviews';
@@ -145,11 +146,16 @@ export async function GET(request: NextRequest) {
 
     // 执行查询
     const { product } = await storefrontFields();
+    const priced = !management && (searchParams.has('marketId') || searchParams.has('currency'));
     const [products, total] = await Promise.all([
       prisma.product.findMany({
         where,
         select: {
           ...product,
+          ...(priced && { variants: {
+            where: { isActive: true },
+            select: { id: true, sku: true, price: true, comparePrice: true },
+          } }),
           category: {
             select: { id: true, name: true, slug: true },
           },
@@ -176,11 +182,13 @@ export async function GET(request: NextRequest) {
       prisma.product.count({ where }),
     ]);
 
+    const prices = priced ? await requestPrices(prisma, searchParams, products) : undefined;
     if (!management) await localizeCatalog('product', products);
     // 处理商品数据
     const stats = await reviewStats(products.map(p => p.id));
     const formattedProducts = products.map(product => ({
       ...product,
+      marketPrices: prices?.get(product.id),
       averageRating: stats.get(product.id)!.averageRating,
       reviewCount: product._count.reviews,
       availableQuantity: product.inventory

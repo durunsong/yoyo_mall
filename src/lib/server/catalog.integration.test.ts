@@ -1,4 +1,6 @@
 /** @jest-environment node */
+import { priceBooks } from './market-prices';
+import { priceBasket } from './checkout-quote';
 import { randomUUID } from 'node:crypto';
 import { prisma } from '@/lib/prisma';
 import { getProductList } from './products';
@@ -136,5 +138,134 @@ suite('catalog filters on disposable PostgreSQL', () => {
         },
       ],
     });
+  });
+  it('quotes the actual unit and blocks forbidden or expired prices in checkout', async () => {
+    const sku = randomUUID();
+    const p = await prisma.product.create({
+      data: {
+        name: sku,
+        sku,
+        slug: sku,
+        price: 100,
+        status: 'PUBLISHED',
+        category: { create: { name: sku, slug: sku } },
+        inventory: { create: { quantity: 3 } },
+      },
+    });
+    const market = await prisma.marketConfig.create({
+      data: {
+        countryCode: 'CN',
+        countryName: 'China',
+        currency: 'CNY',
+        allowedCurrencies: ['CNY', 'USD'],
+        taxRate: 0,
+        dutyRate: 0,
+        insuranceRate: 0,
+        quoteTtlSeconds: 60,
+        shippingZones: { create: { name: sku, code: sku, baseFee: 0 } },
+      },
+      include: { shippingZones: true },
+    });
+    const basket = (currency = 'CNY', variantId?: string) =>
+      priceBasket(
+        prisma,
+        market,
+        [{ productId: p.id, variantId, quantity: 1 }],
+        undefined,
+        currency,
+      );
+    const preview = async (unit = `product:${p.id}`) => {
+      const item = await prisma.product.findUniqueOrThrow({
+        where: { id: p.id },
+        include: { category: true, variants: true },
+      });
+      return (await priceBooks(prisma, market, 'CNY', [item])).books.get(
+        p.id,
+      )?.[unit];
+    };
+    expect((await basket('USD')).totals.subtotal).toBe(100);
+    await expect(basket()).rejects.toThrow('INVALID_CURRENCY');
+    const rate = await prisma.rateVersion.create({
+      data: {
+        base: 'USD',
+        target: 'CNY',
+        pair: 'CNY/USD',
+        revision: 1,
+        source: 'test',
+        rate: '7.20',
+        startsAt: new Date(0),
+        endsAt: new Date('2100-01-01'),
+        adjustment: 0,
+        precision: 2,
+        rounding: 'HALF_UP',
+        reversible: false,
+        operator: 'test',
+      },
+    });
+    expect(await preview()).toMatchObject({
+      amount: '720.00',
+      versionId: rate.id,
+    });
+    const key = {
+      marketId: market.id,
+      currency: 'CNY',
+      unit: `product:${p.id}`,
+    };
+    const data = {
+      ...key,
+      price: 699,
+      enabled: true,
+      operator: 'test',
+      revision: 1,
+    };
+    await prisma.marketPrice.create({ data });
+    await expect(prisma.marketPrice.create({ data })).rejects.toMatchObject({
+      code: 'P2002',
+    });
+    expect(await preview()).toMatchObject({
+      amount: '699.00',
+      source: 'override',
+    });
+    // B7 owns foreign order locks and payment. A preview is not authorization to buy.
+    await expect(basket()).rejects.toThrow('INVALID_CURRENCY');
+    await prisma.marketPrice.create({
+      data: { ...data, currency: 'USD', price: 95 },
+    });
+    expect((await basket('USD')).totals.subtotal).toBe(95);
+    await prisma.marketPrice.updateMany({
+      where: key,
+      data: { enabled: false },
+    });
+    await expect(basket()).rejects.toThrow('NOT_FOR_SALE');
+    await prisma.marketPrice.updateMany({
+      where: key,
+      data: { enabled: true, price: null },
+    });
+    expect(await preview()).toMatchObject({
+      amount: '720.00',
+      versionId: rate.id,
+    });
+    await prisma.marketPrice.updateMany({ where: key, data: { price: 699 } });
+    const v = await prisma.productVariant.create({
+      data: {
+        productId: p.id,
+        name: 'oak',
+        price: 110,
+        sku: sku + '-v',
+        inventory: { create: { quantity: 2 } },
+      },
+    });
+    expect(await preview(`variant:${v.id}`)).toMatchObject({
+      amount: '792.00',
+    });
+    expect((await basket('USD', v.id)).totals.subtotal).toBe(110);
+    await prisma.rateVersion.update({
+      where: { id: rate.id },
+      data: { endsAt: new Date(1) },
+    });
+    expect(await preview(`variant:${v.id}`)).toMatchObject({
+      reason: 'EXPIRED',
+    });
+    await expect(basket('CNY', v.id)).rejects.toThrow('INVALID_CURRENCY');
   });
 });

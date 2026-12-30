@@ -1,3 +1,4 @@
+import { requestPrices } from '@/lib/server/market-prices';
 import { localizeCatalog } from '@/lib/server/localize-catalog';
 import { storefrontFields } from '@/lib/server/storefront-fields';
 import { published, reviewStats } from '@/lib/server/reviews';
@@ -98,6 +99,7 @@ export async function GET(
     // 计算平均评分
     const { averageRating } = (await reviewStats([id])).get(id)!;
 
+    const prices = await requestPrices(prisma, new URL(request.url).searchParams, [product]);
     await localizeCatalog('product', [product]);
     // 计算库存信息
     const availableQuantity = product.inventory
@@ -106,6 +108,7 @@ export async function GET(
 
     const formattedProduct = {
       ...product,
+      marketPrices: prices?.get(id),
       averageRating,
       reviewCount: product._count.reviews,
       availableQuantity,

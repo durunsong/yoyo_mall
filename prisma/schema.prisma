@@ -1114,3 +1114,19 @@ model CatalogTranslation {
   @@id([resource, field, locale])
   @@map("catalog_translations")
 }
+
+// A cleared price retains its revision to reject stale edits.
+model MarketPrice {
+  marketId     String
+  currency     String
+  unit         String
+  price        Decimal? @db.Decimal(10, 2)
+  comparePrice Decimal? @db.Decimal(10, 2)
+  enabled      Boolean
+  revision     Int
+  operator     String
+  updatedAt    DateTime @updatedAt
+
+  @@id([marketId, currency, unit])
+  @@map("market_prices")
+}
