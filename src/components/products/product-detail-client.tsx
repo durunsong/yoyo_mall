@@ -37,7 +37,7 @@ import { ProductReviews } from '@/components/products/product-reviews';
 import { ShareMenu } from '@/components/common/share-menu';
 import { defaultProductDetailConfig } from '@/lib/config/product-detail';
 import { useStaticTranslations } from '@/hooks/use-i18n';
-import { formatCurrency } from '@/lib/currency';
+import { formatCatalogPrice } from '@/lib/currency';
 import { createTranslator, type TranslationDictionary } from '@/lib/i18n/dictionary';
 import type { HomepageProduct, ProductDetailData } from '@/types/product';
 import type { SystemSettings } from '@/lib/settings/system-settings';
@@ -50,7 +50,8 @@ const PLACEHOLDER_IMAGE =
 interface RealtimeProductSnapshot {
   variants: ProductDetailData['variants'];
   requiresVariant: boolean;
-  price: number;
+  price: number | null;
+  priceUnavailable?: boolean;
   comparePrice: number | null;
   availableQuantity: number;
   inStock: boolean;
@@ -74,6 +75,7 @@ const ShareButtonIcon = ({ className }: { className?: string }) => (
 interface ProductDetailClientProps {
   product: ProductDetailData;
   relatedProducts: HomepageProduct[];
+  campaign?: import('@/lib/i18n/campaign').Copy;
   settings: SystemSettings;
   translations: {
     product: TranslationDictionary;
@@ -89,6 +91,7 @@ export function ProductDetailClient({
   settings,
   translations,
   shareUrl,
+  campaign,
   sessionUser,
 }: ProductDetailClientProps) {
   const { t: fallback, locale } = useStaticTranslations('common');
@@ -102,7 +105,10 @@ export function ProductDetailClient({
   const removeWishlistItem = useWishlistStore((state) => state.removeItem);
   const { openModal } = useAuthModal();
 
-  const [selectedImage, setSelectedImage] = useState(0);
+  const requestedOption = useSearchParams()?.get('variant');
+  const initialOption = product.variants.find(v => v.id === requestedOption && v.inStock);
+  const [selectedImage, setSelectedImage] = useState(() => initialOption?.imageId
+    ? Math.max(0, product.images.findIndex(image => image.id === initialOption.imageId)) : 0);
   const [quantity, setQuantity] = useState(1);
   const [wishlistLoading, setWishlistLoading] = useState(false);
   const [previewOpen, setPreviewOpen] = useState(false);
@@ -115,7 +121,8 @@ export function ProductDetailClient({
   const [wishlistLoadingId, setWishlistLoadingId] = useState<string | null>(null);
   const [cartLoadingId, setCartLoadingId] = useState<string | null>(null);
   const [addingToCart, setAddingToCart] = useState(false);
-  const [realtimeData, setRealtimeData] = useState<RealtimeProductSnapshot | null>(null);
+  const [snapshot, setRealtimeData] = useState<(RealtimeProductSnapshot & { locale: string }) | null>(null);
+  const realtimeData = snapshot?.locale === locale ? snapshot : null;
   const [realtimeError, setRealtimeError] = useState<string | null>(null);
 
   const thumbnailRefs = useRef<Array<HTMLButtonElement | null>>([]);
@@ -127,7 +134,7 @@ export function ProductDetailClient({
   }, [product.id]);
 
   useEffect(() => { reportShopping('detail', product.currency, product.id); }, [product.currency, product.id]);
-  const [optionId, setOptionId] = useState('');
+  const [optionId, setOptionId] = useState(initialOption?.id ?? '');
   const [mustReselect, setMustReselect] = useState(false);
   const [showBar, setShowBar] = useState(false);
   const [brokenImage, setBrokenImage] = useState('');
@@ -159,7 +166,8 @@ export function ProductDetailClient({
         const response = await fetch(`/api/products/${product.id}/realtime`, { cache: 'no-store', signal });
         if (!response.ok) throw Error('Unavailable');
         const { data } = await response.json();
-        if (!signal.aborted) { setRealtimeData(data); setRealtimeError(null); }
+        if (data.marketKey !== product.marketKey || (data.currency && data.currency !== product.currency)) throw Error('Stale market');
+        if (!signal.aborted) { setRealtimeData({ ...data, locale }); setRealtimeError(null); }
       } catch {
         if (!signal.aborted) setRealtimeError('REFRESH_FAILED');
       }
@@ -174,7 +182,7 @@ export function ProductDetailClient({
     resume();
     document.addEventListener('visibilitychange', resume);
     return () => { stop(); document.removeEventListener('visibilitychange', resume); };
-  }, [product.id]);
+  }, [product.id, product.marketKey, product.currency, locale]);
   useEffect(() => {
     if (optionId && (!selected?.inStock || (product.trackInventory && !product.allowOutOfStock && selected.availableQuantity < quantity))) {
       setOptionId(''); setQuantity(1); setMustReselect(true); setSelectedImage(0);
@@ -304,14 +312,19 @@ export function ProductDetailClient({
 
   const recommendationLimit = settings.productDetailConfig.recommendations.limit;
   const recommendationsEnabled = settings.productDetailConfig.recommendations.enabled;
-  const shareConfig = settings.productDetailConfig.share;
+  const share = settings.productDetailConfig.share;
+  const shareConfig = { ...share, title: campaign?.shareTitle || share.title, subtitle: campaign?.shareSubtitle || share.subtitle };
   const reviewTab = useSearchParams()?.get('tab') === 'reviews';
   const reviewsConfig = settings.productDetailConfig.reviews;
   const fallbackAvailableQuantity = product.availableQuantity ?? product.inventory?.quantity ?? 0;
   const derivedPrice = selected?.price ?? realtimeData?.price ?? Number(product.price);
   const derivedComparePrice = selected ? selected.comparePrice : (realtimeData ?? product).comparePrice;
   const derivedAvailableQuantity = selected?.availableQuantity ?? (requiresOption ? 0 : realtimeData?.availableQuantity ?? fallbackAvailableQuantity);
-  const derivedInStock = !realtimeError && (requiresOption ? !!selected?.inStock : (realtimeData?.inStock ?? product.inStock));
+  const unavailable = realtimeData?.priceUnavailable ?? product.priceUnavailable;
+  const displayPrice = unavailable
+    ? (locale === 'zh-CN' ? '当前地区暂无报价' : 'No price available for this market')
+    : formatCatalogPrice(derivedPrice, product.currency, locale);
+  const derivedInStock = !unavailable && !realtimeError && (requiresOption ? !!selected?.inStock : (realtimeData?.inStock ?? product.inStock));
   const derivedLowStock = selected?.isLowStock ?? (!requiresOption && (realtimeData?.isLowStock ?? product.isLowStock));
   const unlimited = product.allowOutOfStock || !product.trackInventory;
   const derivedDiscountPercent =
@@ -491,7 +504,7 @@ export function ProductDetailClient({
   return (
     <div className="min-h-screen bg-gray-50">
       {showBar && <div className="fixed inset-x-0 bottom-0 z-30 flex items-center justify-between gap-2 border-t bg-white p-3 pb-[max(12px,env(safe-area-inset-bottom))] shadow-lg md:hidden">
-        <span className="truncate text-sm">{selected?.name ?? product.name} · {formatCurrency(derivedPrice, product.currency)}</span>
+        <span className="truncate text-sm">{selected?.name ?? product.name} · {displayPrice}</span>
         {requiresOption && !selected ? <Button asChild><a href="#options">{tProduct('chooseVariant')}</a></Button> :
           <Button type="button" onClick={handleAddToCart} disabled={!derivedInStock || addingToCart || (!unlimited && quantity > derivedAvailableQuantity)}>{tProduct('addToCart')}</Button>}
       </div>}
@@ -825,11 +838,11 @@ export function ProductDetailClient({
             <div className="space-y-2">
               <div className="flex items-baseline gap-3">
                 <span className="text-4xl font-bold text-blue-600">
-                  {formatCurrency(derivedPrice, product.currency)}
+                  {displayPrice}
                 </span>
                 {derivedComparePrice && (
                   <span className="text-xl text-gray-400 line-through">
-                    {formatCurrency(derivedComparePrice, product.currency)}
+                    {formatCatalogPrice(derivedComparePrice, product.currency, locale)}
                   </span>
                 )}
               </div>
@@ -848,10 +861,13 @@ export function ProductDetailClient({
                   type="button" className="h-auto min-h-11 max-w-full whitespace-normal" aria-pressed={option.id === optionId}
                   disabled={!option.inStock} onClick={() => {
                     reportShopping('variant', product.currency, product.id, option.id);
+                    const url = new URL(window.location.href);
+                    url.searchParams.set('variant', option.id);
+                    window.history.replaceState(null, '', url);
                     setOptionId(option.id); setQuantity(1); setMustReselect(false);
                     setSelectedImage(Math.max(0, product.images.findIndex(image => image.id === option.imageId)));
                   }}>
-                  {option.name} · {formatCurrency(option.price, product.currency)} {!option.inStock && tProduct('outOfStock')}
+                  {option.name} · {formatCatalogPrice(option.price, product.currency, locale)} {!option.inStock && tProduct('outOfStock')}
                 </Button>)}
               </div>
               {selected && <p className="text-sm">{selected.sku} · {selected.attributes.map(a => `${a.name}: ${a.value}`).join(' / ')}</p>}
@@ -1017,7 +1033,7 @@ export function ProductDetailClient({
                   </TabsTrigger>
                   {reviewsConfig.enabled && (
                     <TabsTrigger value="reviews">
-                      {tProduct('reviews') || 'Reviews'}（{product.reviewCount}）
+                      {campaign?.reviewsTitle || tProduct('reviews') || 'Reviews'}（{product.reviewCount}）
                     </TabsTrigger>
                   )}
                 </TabsList>
@@ -1054,6 +1070,7 @@ export function ProductDetailClient({
                 {reviewsConfig.enabled && (
                   <TabsContent value="reviews" className="mt-6">
                     <div id="reviews" className="scroll-mt-24">
+                      {campaign?.reviewsSubtitle && <p className="mb-3 text-muted-foreground">{campaign.reviewsSubtitle}</p>}
                       <ProductReviews productId={product.id} />
                     </div>
                   </TabsContent>
@@ -1067,10 +1084,10 @@ export function ProductDetailClient({
           <div className="mt-16">
             <div className="mb-6">
               <h2 className="text-2xl font-bold text-gray-900">
-                {(recommendationsConfig.title !== defaultProductDetailConfig.recommendations.title && recommendationsConfig.title) || tProduct('relatedProducts') || 'Related Products'}
+                {campaign?.recommendationsTitle || (recommendationsConfig.title !== defaultProductDetailConfig.recommendations.title && recommendationsConfig.title) || tProduct('relatedProducts') || 'Related Products'}
               </h2>
               <p className="text-gray-600">
-                {(recommendationsConfig.subtitle !== defaultProductDetailConfig.recommendations.subtitle && recommendationsConfig.subtitle) ||
+                {campaign?.recommendationsSubtitle || (recommendationsConfig.subtitle !== defaultProductDetailConfig.recommendations.subtitle && recommendationsConfig.subtitle) ||
                   tProduct('relatedProductsDesc') ||
                   'You may also like these products'}
               </p>

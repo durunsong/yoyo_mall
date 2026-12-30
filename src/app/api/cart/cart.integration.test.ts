@@ -47,6 +47,14 @@ integration('cart routes on disposable PostgreSQL', () => {
     const updated = await (await sync(request({ ...input, confirmation: preview.version }))).json();
     expect(updated.state).toBe('review');
     expect(updated.items[0].price).toBe(13);
+    await prisma.catalogTranslation.create({ data: {
+      resource: `variant:${a.id}`, field: 'name', locale: 'zh-CN', text: '红色', published: true, sourceVersion: 'fixture',
+    } });
+    const translated = request(input);
+    translated.cookies.set('locale', 'zh-CN');
+    const changed = await (await sync(translated)).json();
+    expect(changed.items[0].name).toContain('红色');
+    expect(changed.version).toBe(updated.version);
     const send = async () => (await sync(request({ ...input, confirmation: updated.version }))).json();
     const results = await Promise.all([send(), send()]);
     expect(results[0].state).toBe('merged');

@@ -5,7 +5,11 @@
 
 'use client';
 
+import { ExchangeRates } from './exchange-rates';
+import { SearchPrompts } from './search-prompts';
 import { SalesMarkets } from './sales-markets';
+import { CampaignEditor } from '@/components/admin/campaign-editor';
+
 import { Languages } from './languages';
 import { directory } from '@/lib/i18n/publication';
 import { useEffect, useMemo, useState } from 'react';
@@ -223,7 +227,7 @@ export default function SettingsPage() {
   const fetchAnnouncements = async () => {
     try {
       setAnnouncementLoading(true);
-      const response = await fetch('/api/announcements?includeConfig=true');
+      const response = await fetch('/api/announcements?manage=1&includeConfig=true');
       const data = await response.json();
 
       if (!response.ok || !data.success) {
@@ -805,6 +809,7 @@ export default function SettingsPage() {
 
           {/* 网站设置 */}
           <TabsContent value="site">
+            <div className="mb-4"><CampaignEditor resource="brand" title="页脚品牌介绍" /></div>
             <Card>
               <CardHeader>
                 <CardTitle>网站基本信息</CardTitle>
@@ -929,8 +934,10 @@ export default function SettingsPage() {
                   </Button>
                 </div>
                 <SalesMarkets />
+                <ExchangeRates />
               </CardContent>
             </Card>
+            <SearchPrompts />
           </TabsContent>
 
           {/* 支付设置 */}
@@ -1273,6 +1280,11 @@ export default function SettingsPage() {
 
           <TabsContent value="product-detail">
             <div className="space-y-6">
+              <CampaignEditor resource="detail" title="商详" original={{
+                shareTitle:productDetailConfig.share.title, shareSubtitle:productDetailConfig.share.subtitle,
+                reviewsTitle:productDetailConfig.reviews.title, reviewsSubtitle:productDetailConfig.reviews.subtitle,
+                recommendationsTitle:productDetailConfig.recommendations.title, recommendationsSubtitle:productDetailConfig.recommendations.subtitle,
+              }}/>
               <Card>
                 <CardHeader>
                   <CardTitle className="flex items-center gap-2">
@@ -1690,6 +1702,7 @@ export default function SettingsPage() {
                                   </div>
                                 </div>
                                 <div className="flex items-center gap-2">
+                                  <CampaignEditor resource={`announcement:${item.id}`} title="公告" original={item}/>
                                   <Button variant="outline" size="sm" onClick={() => openEditAnnouncement(item)}>
                                     <Edit className="mr-1 h-4 w-4" />
                                     编辑

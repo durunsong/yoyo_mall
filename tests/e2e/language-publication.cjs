@@ -9,6 +9,19 @@ module.exports = async (prisma, base, member) => {
     403,
   );
   const endpoint = '/api/admin/settings';
+  const prompts = '/api/admin/search-prompts';
+  assert.equal((await member.request.get(prompts)).status(), 403);
+  assert.equal((await member.request.put(prompts, { data: {} })).status(), 403);
+  assert.equal(
+    (
+      await member.request.put('/api/admin/campaign-copy', { data: {} })
+    ).status(),
+    403,
+  );
+  assert.equal(
+    (await member.request.post('/api/announcements', { data: {} })).status(),
+    403,
+  );
   assert.equal(
     (
       await member.request.put(endpoint, {
@@ -21,7 +34,7 @@ module.exports = async (prisma, base, member) => {
     const customer = await member
       .context()
       .browser()
-      .newPage({ baseURL: base });
+      .newPage({ baseURL: base, locale: 'fr-FR' });
     customer.setDefaultTimeout(10000);
     await customer.route('**/*', r =>
       new URL(r.request().url()).origin === base ? r.continue() : r.abort(),

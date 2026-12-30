@@ -1,5 +1,8 @@
+import { catalogScope, project, projectRows, rankedRows, type CatalogView, type Projected, type Scope } from './catalog-prices';
 import { localizeCatalog } from '@/lib/server/localize-catalog';
 import 'server-only';
+import { matchingAlias } from '@/lib/products/prompts';
+import { storefrontPrompts } from './search-prompts';
 import { published, reviewStats } from './reviews';
 
 import { optionQuery, productOptions } from './variants';
@@ -12,6 +15,7 @@ async function homepageSelect() {
   const { product, variant } = await storefrontFields();
   return {
     ...product,
+    category: { select: { id:true, name:true, slug:true } },
     variants: optionQuery(variant.imageId), _count: { select: { variants: true } },
     images: {
       orderBy: { sortOrder: 'asc' },
@@ -96,8 +100,8 @@ export interface ProductListResult {
   };
 }
 
-async function mapCards(products: RawHomepageProduct[]) {
-  await localizeCatalog('product', products);
+async function mapCards(products: RawHomepageProduct[], view?: CatalogView) {
+  await localizeCatalog('product', products, prisma, view?.language);
   const stats = await reviewStats(products.map(product => product.id));
   return products.map(product => mapHomepageProduct(product, stats.get(product.id)!));
 }
@@ -149,7 +153,41 @@ function availableProducts(): Prisma.ProductWhereInput {
   };
 }
 
-export async function getHomepageProducts(limit = 10, ids?: string[]): Promise<HomepageProduct[]> {
+async function marketCards(
+  scope: NonNullable<Scope>,
+  limit: number,
+  filter: Prisma.ProductWhereInput,
+  deals = false,
+  view?: CatalogView,
+) {
+  const rows = await rankedRows(
+    scope,
+    { status: 'PUBLISHED', category: { isActive: true }, ...filter },
+    [{ createdAt: 'desc' }, { id: 'asc' }],
+  );
+  const selected = rows
+    .filter(
+      row => row.marketStock && (!deals || row.comparePrice?.gt(row.price)),
+    )
+    .slice(0, limit);
+  const products = await prisma.product.findMany({
+    where: { id: { in: selected.map(row => row.id) }, status: 'PUBLISHED' },
+    select: await homepageSelect(),
+  });
+  const byId = new Map(products.map(row => [row.id, row]));
+  return mapCards(
+    selected.flatMap(row => {
+      const product = byId.get(row.id);
+      if (!product) return [];
+      const projected = project(product, scope, row.marketPrices);
+      return projected.marketStock ? [projected] : [];
+    }), view,
+  );
+}
+
+export async function getHomepageProducts(limit = 10, ids?: string[], view?: CatalogView): Promise<HomepageProduct[]> {
+  const scope = view ? view.scope : await catalogScope();
+  if (scope) return marketCards(scope, limit, ids ? { id: { in: ids } } : {}, false, view);
   const products = await prisma.product.findMany({
     where: {
       status: 'PUBLISHED', category: { isActive: true },
@@ -160,11 +198,13 @@ export async function getHomepageProducts(limit = 10, ids?: string[]): Promise<H
     orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
     take: limit,
   });
-  return await mapCards(products);
+  return await mapCards(products, view);
 }
 
 export async function getDiscountedProducts(limit = 20): Promise<HomepageProduct[]> {
   try {
+    const scope = await catalogScope();
+    if (scope) return marketCards(scope, limit, {}, true);
     const products = await prisma.product.findMany({
       where: {
         status: 'PUBLISHED',
@@ -197,7 +237,7 @@ export async function getDiscountedProducts(limit = 20): Promise<HomepageProduct
   }
 }
 
-async function mapProductDetail(product: RawProductDetail): Promise<ProductDetailData> {
+async function mapProductDetail(product: Projected<RawProductDetail>): Promise<ProductDetailData> {
   const availableQuantity = product.inventory
     ? Math.max(0, product.inventory.quantity - product.inventory.reservedQuantity)
     : 0;
@@ -214,9 +254,14 @@ async function mapProductDetail(product: RawProductDetail): Promise<ProductDetai
     metaDesc: product.metaDesc,
     description: product.description ?? null,
     shortDesc: product.shortDesc ?? null,
+    priceUnavailable: product.priceUnavailable,
+    marketKey: product.marketKey,
+    // A fresh SSR quote invalidates mounted state without preventing same-market live updates.
+    priceVersion: product.marketPrices && JSON.stringify(Object.entries(product.marketPrices).map(([unit, q]) =>
+      q.sellable ? [unit, q.revision, q.versionId, q.amount, q.compareAmount] : [unit, q.reason])),
     ...options, trackInventory: product.trackInventory,
     sku: product.sku,
-    price: Number(product.price),
+    price: product.priceUnavailable ? null : Number(product.price),
     comparePrice: product.comparePrice ? Number(product.comparePrice) : null,
     currency: product.currency,
     tags: product.tags,
@@ -241,7 +286,7 @@ async function mapProductDetail(product: RawProductDetail): Promise<ProductDetai
       : null,
     availableQuantity,
     allowOutOfStock: product.allowOutOfStock,
-    inStock,
+    inStock: product.marketStock ?? inStock,
     isLowStock,
     averageRating: stats.averageRating,
     reviewCount: stats.totalReviews,
@@ -266,8 +311,9 @@ export async function getProductDetail(productId: string): Promise<ProductDetail
     select: await detailSelect(),
   });
   if (!product) return null;
-  await localizeCatalog('product', [product]);
-  return mapProductDetail(product);
+  const [priced] = await projectRows([product], await catalogScope());
+  await localizeCatalog('product', [priced]);
+  return mapProductDetail(priced);
 }
 
 export async function getRelatedProducts(options: {
@@ -276,6 +322,12 @@ export async function getRelatedProducts(options: {
   limit: number;
 }): Promise<HomepageProduct[]> {
   try {
+    const scope = await catalogScope();
+    if (scope)
+      return marketCards(scope, options.limit, {
+        categoryId: options.categoryId,
+        NOT: { id: options.excludeProductId },
+      });
     const products = await prisma.product.findMany({
       where: {
         status: 'PUBLISHED',
@@ -325,51 +377,127 @@ async function resolveCategoryIds(categoryIdentifier: string) {
   return ids;
 }
 
-export async function getProductList(query: ProductListQuery): Promise<ProductListResult> {
+// Match translation rows before pagination, not as a one-to-many join on product cards.
+async function translatedIds(contains: string) {
+  if (!(await storefrontFields()).catalogTranslations) return [];
+  const prefix = 'product:';
+  const rows = await prisma.catalogTranslation.findMany({
+    where: {
+      resource: { startsWith: prefix }, published: true, source: false,
+      locale: { in: ['zh-CN', 'en-US'] },
+      field: { in: ['name', 'description', 'shortDesc', 'aliases'] },
+      text: { contains, mode: 'insensitive' },
+    },
+    distinct: ['resource'], select: { resource: true },
+  });
+  return rows.map(row => row.resource.slice(prefix.length));
+}
+
+async function textMatches(term: string): Promise<Prisma.ProductWhereInput[]> {
+  // Prisma contains uses LIKE: keep user-supplied wildcards literal.
+  const contains = term.replace(/[\\%_]/g, '\\$&');
+  const match = { contains, mode: 'insensitive' as const };
+  return [
+    { name: match }, { shortDesc: match }, { description: match }, { tags: { has: term } },
+    { sku: match }, { variants: { some: { isActive: true, sku: match } } },
+    { id: { in: await translatedIds(contains) } },
+  ];
+}
+
+export async function queryPublishedProducts<T extends Parameters<typeof project>[0]>(
+  query: ProductListQuery & { status?: string },
+  read: (args: Pick<Prisma.ProductFindManyArgs, 'where' | 'orderBy' | 'skip' | 'take'>) => Promise<T[]>,
+  params?: URLSearchParams,
+) {
+  const scope = await catalogScope(params);
   const page = Math.max(1, query.page ?? 1);
   const limit = Math.max(1, Math.min(100, query.limit ?? 10));
   const skip = (page - 1) * limit;
+  const filters: Prisma.ProductWhereInput[] = [{ status: 'PUBLISHED', category: { isActive: true } }];
+  let invalid = false;
+  if (query.category && query.category !== 'all') {
+    const ids = await resolveCategoryIds(query.category);
+    invalid = ids.length === 0;
+    filters.push({ categoryId: { in: ids } });
+  }
+  if (query.inStock) filters.push(availableProducts());
+  if (!scope && (query.minPrice != null || query.maxPrice != null)) {
+    filters.push({ price: { gte: query.minPrice ?? undefined, lte: query.maxPrice ?? undefined } });
+  }
+  const sortBy = query.sortBy ?? 'createdAt';
+  const sortOrder = query.sortOrder ?? (sortBy === 'createdAt' ? 'desc' : 'asc');
+  const orderBy: Prisma.ProductOrderByWithRelationInput[] = [{ [sortBy]: sortOrder }, { id: 'asc' }];
+  if (query.status && query.status !== 'PUBLISHED') filters.push({ id: { in: [] } });
+  const term = query.search?.trim();
+  const exact: Prisma.ProductWhereInput = { OR: [
+    { sku: { equals: term, mode: 'insensitive' } },
+    { variants: { some: { isActive: true, sku: { equals: term, mode: 'insensitive' } } } },
+  ] };
+  if (term) {
+    const alias = matchingAlias(await storefrontPrompts(), term);
+    const conditions = await textMatches(term);
+    // One explicit expansion only; a keyword is never interpreted as another alias.
+    if (alias?.kind === 'product') conditions.push({ id: alias.target });
+    if (alias?.kind === 'category') conditions.push({ categoryId: { in: await resolveCategoryIds(alias.target) } });
+    if (alias?.kind === 'keyword') conditions.push(...await textMatches(alias.target));
+    filters.push({ OR: conditions });
+  }
+  const where = { AND: filters };
+  // Rank exact matches before slicing. Exclude them on every subsequent page.
+  const ids = term ? (await prisma.product.findMany({ where: { AND: [where, exact] }, select: { id: true }, orderBy })).map(p => p.id) : [];
+  if (scope) {
+    const candidates = await rankedRows(
+      scope,
+      where,
+      sortBy === 'price' ? [{ id: 'asc' }] : orderBy,
+    );
+    const exactIds = new Set(ids);
+    const ranked = candidates.filter(
+      row =>
+        (!query.inStock || row.marketStock) &&
+        (query.minPrice == null || row.price.gte(query.minPrice)) &&
+        (query.maxPrice == null || row.price.lte(query.maxPrice)),
+    );
+    ranked.sort(
+      (a, b) =>
+        Number(exactIds.has(b.id)) - Number(exactIds.has(a.id)) ||
+        (sortBy === 'price'
+          ? a.price.cmp(b.price) * (sortOrder === 'asc' ? 1 : -1)
+          : 0),
+    );
+    const selected = ranked.slice(skip, skip + limit);
+    const rows = await read({
+      where: { ...where, id: { in: selected.map(row => row.id) } },
+    });
+    const byId = new Map(rows.map(row => [row.id, row]));
+    const products = selected.flatMap(row => {
+      const item = byId.get(row.id);
+      if (!item) return [];
+      const projected = project(item, scope, row.marketPrices);
+      return projected.priceUnavailable ? [] : [projected];
+    });
+    return { products, total: ranked.length, invalid, sortBy, sortOrder };
+  }
+  const pinned = ids.slice(skip, skip + limit);
+  const [matches, rest, total] = await Promise.all([
+    pinned.length ? read({ where: { ...where, id: { in: pinned } }, orderBy }) : [],
+    pinned.length === limit ? [] : read({
+      where: ids.length ? { ...where, id: { notIn: ids } } : where,
+      orderBy, skip: Math.max(0, skip - ids.length), take: limit - pinned.length,
+    }),
+    prisma.product.count({ where }),
+  ]);
+  return { products: [...matches, ...rest], total, invalid, sortBy, sortOrder };
+}
+
+export async function getProductList(query: ProductListQuery): Promise<ProductListResult> {
+  const page = Math.max(1, query.page ?? 1);
+  const limit = Math.max(1, Math.min(100, query.limit ?? 10));
 
   try {
-    const filters: Prisma.ProductWhereInput[] = [{ status: 'PUBLISHED', category: { isActive: true } }];
-    let invalid = false;
-    if (query.category && query.category !== 'all') {
-      const ids = await resolveCategoryIds(query.category);
-      invalid = ids.length === 0;
-      filters.push({ categoryId: { in: ids } });
-    }
-    if (query.inStock) filters.push(availableProducts());
-    if (query.minPrice != null || query.maxPrice != null) {
-      filters.push({ price: { gte: query.minPrice ?? undefined, lte: query.maxPrice ?? undefined } });
-    }
-    const sortBy = query.sortBy ?? 'createdAt';
-    const sortOrder = query.sortOrder ?? (sortBy === 'createdAt' ? 'desc' : 'asc');
-    const orderBy: Prisma.ProductOrderByWithRelationInput[] = [{ [sortBy]: sortOrder }, { id: 'asc' }];
-    const term = query.search?.trim();
-    const exact: Prisma.ProductWhereInput = { OR: [
-      { sku: { equals: term, mode: 'insensitive' } },
-      { variants: { some: { isActive: true, sku: { equals: term, mode: 'insensitive' } } } },
-    ] };
-    if (term) filters.push({ OR: [exact,
-      { name: { contains: term, mode: 'insensitive' } },
-      { description: { contains: term, mode: 'insensitive' } },
-      { sku: { contains: term, mode: 'insensitive' } }, { tags: { has: term } },
-    ] });
-    const where = { AND: filters };
-    // Rank exact matches before slicing. Exclude them on every subsequent page.
-    const ids = term ? (await prisma.product.findMany({ where: { AND: [where, exact] }, select: { id: true }, orderBy })).map(p => p.id) : [];
-    const pinned = ids.slice(skip, skip + limit);
     const select = await homepageSelect();
-    const [matches, rest, total] = await Promise.all([
-      pinned.length ? prisma.product.findMany({ where: { ...where, id: { in: pinned } }, select, orderBy }) : [],
-      pinned.length === limit ? [] : prisma.product.findMany({
-        where: ids.length ? { ...where, id: { notIn: ids } } : where,
-        select, orderBy, skip: Math.max(0, skip - ids.length), take: limit - pinned.length,
-      }),
-      prisma.product.count({ where }),
-    ]);
-    const products = [...matches, ...rest];
-
+    const { products, total, invalid, sortBy, sortOrder } = await queryPublishedProducts(query,
+      args => prisma.product.findMany({ ...args, select }));
     const pagination: ProductListPagination = {
       page,
       limit,

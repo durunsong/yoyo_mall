@@ -1,8 +1,13 @@
 import 'server-only';
 
 import { prisma } from '@/lib/prisma';
-import { convertCurrency, normalizeCurrency } from '@/lib/currency';
+import { normalizeCurrency } from '@/lib/currency';
 
+import { Prisma } from '@prisma/client';
+import { createConverter } from './rate-policy';
+export { ratePair, validPolicy } from './rate-policy';
+
+// Historical reporting only; these rates have no approved trading window.
 type CurrencyRateResult = {
   baseCurrency: string;
   targetCurrency: string;
@@ -59,20 +64,11 @@ export async function getCurrencyRate(
 }
 
 export async function convertCurrencyAmount(
-  value: number,
+  value: string | number,
   baseCurrency: string,
   targetCurrency: string,
+  db: Prisma.TransactionClient = prisma,
+  at = new Date(),
 ) {
-  if (baseCurrency === targetCurrency) {
-    return value;
-  }
-
-  const rate = await getCurrencyRate(baseCurrency, targetCurrency);
-  if (!rate) {
-    return value;
-  }
-
-  return convertCurrency(value, rate.rate);
+  return createConverter(db, at)(value, baseCurrency, targetCurrency);
 }
-
-

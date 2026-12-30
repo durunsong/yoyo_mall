@@ -107,7 +107,7 @@ export async function refreshAfterPurchase() {
 
 export async function refreshCart() {
   const session = generation;
-  if (pending) return false;
+  if (pending) { invalidated = true; return false; }
   set({ syncStatus: state().items.length ? 'syncing' : 'loading' });
   return withCartLock(() => session === generation && !pending ? readCart(session) : Promise.resolve(false));
 }

@@ -88,7 +88,7 @@ def check_preflight(container, env):
 
 def browser(db, env):
     port, script = CASES[db]
-    url = f"http://{'localhost' if db == 'guest' else LOCAL}:{port}"
+    url = f"http://{'localhost' if db in ('guest', 'locale') else LOCAL}:{port}"
     secret = secrets.token_hex(32)
     env = dict(env, AUTH_URL=url, AUTH_SECRET=secret, NEXTAUTH_SECRET=secret)
     with socket.socket() as sock:

@@ -1,3 +1,8 @@
+import { campaignCopies } from '@/lib/server/campaign';
+import { shoppingPreferences } from '@/lib/server/shopping-preferences';
+import { PromptProvider } from '@/components/products/search-prompts';
+import { storefrontPrompts } from '@/lib/server/search-prompts';
+import { emptyPrompts, presentPrompts } from '@/lib/products/prompts';
 import { siteOrigin } from '@/lib/site-url';
 // React 19 兼容性已通过shadcn/ui处理
 
@@ -68,8 +73,13 @@ export default async function RootLayout({
   children: React.ReactNode;
 }>) {
   const locale = await storefrontLocale();
-  const settings = await storefrontSettings();
-  const dictionaries = await getDictionaries(locale, namespaces);
+  const [settings, copy, dictionaries, prompts, preferences] = await Promise.all([
+    storefrontSettings(),
+    campaignCopies(['brand'], locale),
+    getDictionaries(locale, namespaces),
+    storefrontPrompts().catch(() => emptyPrompts),
+    shoppingPreferences().catch(() => undefined),
+  ]);
   const authEnabled = Boolean(
     process.env.AUTH_SECRET || process.env.NEXTAUTH_SECRET,
   );
@@ -78,12 +88,15 @@ export default async function RootLayout({
     <html lang={locale} suppressHydrationWarning>
       <body className="font-sans antialiased">
         <RootProviders
+          preferences={preferences}
           authEnabled={authEnabled}
           locale={locale}
-          available={(await storefrontSettings()).availableLanguages}
+          available={settings.availableLanguages}
           dictionaries={dictionaries}
         >
-          <ConditionalLayout brand={settings.names?.[locale] || settings.siteName}>{children}</ConditionalLayout>
+          <PromptProvider value={presentPrompts(prompts, locale)}>
+            <ConditionalLayout brand={settings.names?.[locale] || settings.siteName} introduction={copy.get('brand')?.description}>{children}</ConditionalLayout>
+          </PromptProvider>
         </RootProviders>
       </body>
     </html>

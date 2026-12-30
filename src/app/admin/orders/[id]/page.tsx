@@ -78,7 +78,7 @@ interface Order {
     quantity: number;
     unitPrice: number;
     totalPrice: number;
-    productSnapshot?: { sku?: string; image?: string; variant?: { name: string; sku: string } };
+    productSnapshot?: { name?: string; sku?: string; image?: string; variant?: { name: string; sku: string } };
     product: {
       id: string;
       name: string;
@@ -321,7 +321,7 @@ export default function OrderDetailPage({
                               {item.productSnapshot?.image || item.product.images?.[0]?.url ? (
                                 <Image
                                   src={item.productSnapshot?.image || item.product.images?.[0]?.url || ''}
-                                  alt={item.product.name}
+                                  alt={item.productSnapshot?.name || item.product.name}
                                   fill
                                   className="object-cover"
                                 />
@@ -333,7 +333,7 @@ export default function OrderDetailPage({
                             </div>
                             <div>
                               <div className="font-medium">
-                                {item.product.name}
+                                {item.productSnapshot?.name || item.product.name}
                               </div>
                               <span>{item.productSnapshot?.variant?.name} {item.productSnapshot?.variant?.sku ?? item.productSnapshot?.sku}</span>
                             </div>

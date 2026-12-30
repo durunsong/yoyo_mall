@@ -70,6 +70,13 @@ async function checkBadge(page, id, count) {
   await badge.waitFor();
   assert.equal(await badge.getAttribute('aria-label'), String(count));
   assert.equal(await badge.innerText(), count > 99 ? '99+' : String(count));
+  // Wait for layout after the admin route's stylesheet and fonts have loaded.
+  await badge.evaluate(async () => {
+    await document.fonts.ready;
+    await new Promise(resolve =>
+      requestAnimationFrame(() => requestAnimationFrame(resolve)),
+    );
+  });
   const [right, bottom] = await badge.evaluate(node => {
     const icon = node.parentElement
       .querySelector('svg')
@@ -401,6 +408,9 @@ async function checkHeader(admin) {
     console.log(
       'broken image, unpublished banner, empty catalog, read timeout, retry OK',
     );
+    await require('./campaign-copy.cjs')(prisma, a, page, ids);
+    await require('./home-features.cjs')(prisma, a, page, ids);
+    await require('./home-releases.cjs')(prisma, a, page, ids);
   } finally {
     await browser.close();
     await prisma.$disconnect();

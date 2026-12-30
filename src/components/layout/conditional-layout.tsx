@@ -9,10 +9,11 @@ import { CartDrawer } from '@/components/cart/cart-drawer';
 
 interface ConditionalLayoutProps {
   brand?: string;
+  introduction?: string;
   children: React.ReactNode;
 }
 
-export function ConditionalLayout({ children, brand }: ConditionalLayoutProps) {
+export function ConditionalLayout({ children, brand, introduction }: ConditionalLayoutProps) {
   const pathname = usePathname();
   const currentPath = pathname ?? '/';
   
@@ -30,7 +31,7 @@ export function ConditionalLayout({ children, brand }: ConditionalLayoutProps) {
       <FooterConfigProvider path={currentPath}>
         <ShadcnHeader brand={brand} />
         <main className="flex-1 w-full overflow-x-hidden">{children}</main>
-        <Footer brand={brand} />
+        <Footer brand={brand} introduction={introduction} />
       </FooterConfigProvider>
       {/* 浮动工具栏 */}
       {!currentPath.startsWith('/checkout') && <FloatingToolbar />}

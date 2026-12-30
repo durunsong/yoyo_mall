@@ -5,6 +5,7 @@ import { productUrl, siteOrigin } from '@/lib/site-url';
 import { notFound } from 'next/navigation';
 import { ProductDetailClient } from '@/components/products/product-detail-client';
 import { getProductDetail, getRelatedProducts } from '@/lib/server/products';
+import { campaignCopies } from '@/lib/server/campaign';
 import { getSystemSettings } from '@/lib/server/system-settings';
 import { getDictionaries } from '@/lib/server/translations';
 import { auth } from '@/lib/auth';
@@ -39,7 +40,7 @@ export default async function ProductDetailPage({
     notFound();
   }
 
-  const [settings, session] = await Promise.all([getSystemSettings(), auth()]);
+  const [settings, session, copy] = await Promise.all([getSystemSettings(), auth(), campaignCopies(['detail'])]);
   const locale = await storefrontLocale();
   const translations = await getDictionaries(locale, ['product', 'common']);
 
@@ -69,9 +70,9 @@ export default async function ProductDetailPage({
     sku: product.sku,
     description: product.shortDesc || product.description || undefined,
     image: product.images.map(image => new URL(image.url, siteOrigin()).href),
-    offers: product.requiresVariant
+    offers: product.price === null ? undefined : product.requiresVariant
       ? product.variants.map(offer)
-      : offer(product),
+      : offer({ sku: product.sku, price: product.price, inStock: product.inStock }),
   };
   return (
     <>
@@ -82,9 +83,11 @@ export default async function ProductDetailPage({
         }}
       />
       <ProductDetailClient
+        key={`${id}:${product.marketKey}:${product.priceVersion}`}
         product={product}
         relatedProducts={relatedProducts}
         settings={settings}
+        campaign={copy.get('detail')}
         translations={{
           product: translations.product,
           common: translations.common,

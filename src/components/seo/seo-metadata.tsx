@@ -104,7 +104,7 @@ export function generateProductSEO(product: {
   id: string;
   name: string;
   description: string;
-  price: number;
+  price: number | null;
   currency: string;
   images: string[];
   locale: Locale;
@@ -115,7 +115,7 @@ export function generateProductSEO(product: {
   const canonical = productUrl(id, locale);
   const base = generateSEOMetadata({
     title, canonicalUrl: canonical, ogImage: product.images[0],
-    description: product.metaDesc || product.description || `${title} · ${currency} ${price}`,
+    description: product.metaDesc || product.description || (price === null ? title : `${title} · ${currency} ${price}`),
   });
   return {
     ...base,
@@ -125,8 +125,10 @@ export function generateProductSEO(product: {
       'zh-CN': productUrl(id, 'zh-CN'), 'en-US': productUrl(id, 'en-US'),
     } },
     other: {
-      'product:price:amount': price.toString(),
-      'product:price:currency': currency,
+      ...(price !== null && {
+        'product:price:amount': price.toString(),
+        'product:price:currency': currency,
+      }),
       'product:availability': product.inStock ? 'in stock' : 'out of stock',
     },
   };

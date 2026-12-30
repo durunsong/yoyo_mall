@@ -44,6 +44,7 @@ import { useAuthModal } from '@/hooks/use-auth-modal';
 import { useSession, signOut } from 'next-auth/react';
 import { useStaticTranslations } from '@/hooks/use-i18n';
 import ProductSearch from '@/components/products/product-search';
+import { ShoppingPreferenceButton } from '@/components/layout/shopping-preference-button';
 import LanguageSwitcher from '@/components/ui/language-switcher';
 import { UserNotifications } from '@/components/layout/user-notifications';
 import { AnnouncementBar } from '@/components/layout/announcement-bar';
@@ -216,7 +217,8 @@ export function ShadcnHeader({ brand = 'Yobuy' }: { brand?: string }) {
               </Button>
 
               {/* 语言切换 - 仅桌面端显示 */}
-              <div className="hidden md:block">
+              <div className="hidden items-center md:flex">
+                <ShoppingPreferenceButton />
                 <LanguageSwitcher mode="select" />
               </div>
 
@@ -366,6 +368,7 @@ export function ShadcnHeader({ brand = 'Yobuy' }: { brand?: string }) {
                         </Link>
                       </Button>
 
+                      <ShoppingPreferenceButton />
                       {/* 语言切换 */}
                       <div className="flex items-center justify-between rounded-lg border p-3">
                         <span className="text-sm font-medium">{tNav('language')}</span>

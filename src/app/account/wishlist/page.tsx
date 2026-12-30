@@ -26,7 +26,7 @@ import {
 import { toast } from 'sonner';
 import { useCartStore } from '@/store/cart-store';
 import { useStaticTranslations } from '@/hooks/use-i18n';
-import { formatCurrency } from '@/lib/currency';
+import { formatCatalogPrice } from '@/lib/currency';
 import { addToCart } from '@/lib/cart/sync';
 import Image from 'next/image';
 import Link from 'next/link';
@@ -41,6 +41,9 @@ interface WishlistItem {
     slug: string;
     price: number;
     currency: string;
+    marketStock?: boolean;
+    priceUnavailable?: boolean;
+    requiresVariant?: boolean;
     comparePrice: number | null;
     images: Array<{
       url: string;
@@ -56,10 +59,16 @@ interface WishlistItem {
 }
 
 export default function WishlistPage() {
+  const { status, data } = useSession();
+  const { locale, preferences } = useStaticTranslations('account');
+  return <WishlistContent key={`${data?.user?.id ?? status}:${locale}:${preferences?.previous}`} />;
+}
+
+function WishlistContent() {
   const router = useRouter();
   const { status } = useSession();
   const { openCart } = useCartStore();
-  const { t } = useStaticTranslations('account');
+  const { t, locale } = useStaticTranslations('account');
   const { t: tCommon } = useStaticTranslations('common');
 
 
@@ -135,13 +144,14 @@ export default function WishlistPage() {
   const handleAddToCart = async (item: WishlistItem) => {
     if (addingIds.has(item.id)) return;
     try {
-      const inStock = item.product.inventory && item.product.inventory.quantity > 0;
+      const inStock = item.product.marketStock ?? (item.product.inventory && item.product.inventory.quantity > 0);
       
       if (!inStock) {
         toast.error(t('wishlist.toasts.outOfStock'));
         return;
       }
 
+      if (item.product.requiresVariant) return router.push(`/products/${item.product.id}`);
       setAddingIds((prev) => new Set(prev).add(item.id));
       await addToCart(item.product.id);
       toast.success(t('wishlist.toasts.addedToCart'));
@@ -213,7 +223,7 @@ export default function WishlistPage() {
       ) : (
         <div className="grid gap-6 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
           {wishlistItems.map((item) => {
-            const inStock = item.product.inventory && item.product.inventory.quantity > 0;
+            const inStock = item.product.marketStock ?? (item.product.inventory && item.product.inventory.quantity > 0);
             const discount = getDiscount(item.product.price, item.product.comparePrice);
 
             return (
@@ -280,11 +290,11 @@ export default function WishlistPage() {
                   {/* 价格 */}
                   <div className="mt-2 flex items-center gap-2">
                     <span className="text-lg font-bold text-gray-900">
-                      {formatCurrency(item.product.price, item.product.currency)}
+                      {item.product.priceUnavailable ? (locale === 'zh-CN' ? '当前地区暂无报价' : 'No price available for this market') : formatCatalogPrice(item.product.price, item.product.currency, locale)}
                     </span>
                     {item.product.comparePrice && (
                       <span className="text-sm text-gray-500 line-through">
-                        {formatCurrency(item.product.comparePrice, item.product.currency)}
+                        {formatCatalogPrice(item.product.comparePrice, item.product.currency, locale)}
                       </span>
                     )}
                   </div>
@@ -313,7 +323,7 @@ export default function WishlistPage() {
                     ) : (
                       <ShoppingCart className="mr-2 h-4 w-4" />
                     )}
-                    {addingIds.has(item.id) ? t('wishlist.addingToCart') : t('wishlist.addToCart')}
+                    {addingIds.has(item.id) ? t('wishlist.addingToCart') : item.product.requiresVariant ? (locale === 'zh-CN' ? '选择规格' : 'Choose options') : t('wishlist.addToCart')}
                   </Button>
                 </CardContent>
               </Card>

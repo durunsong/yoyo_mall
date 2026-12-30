@@ -7,7 +7,7 @@ import { StorefrontImage } from '@/components/ui/storefront-image';
 import { Heart, Loader2, ShoppingCart, Star } from 'lucide-react';
 
 import { useStaticTranslations } from '@/hooks/use-i18n';
-import { formatCurrency } from '@/lib/currency';
+import { formatCatalogPrice } from '@/lib/currency';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -58,7 +58,7 @@ export default function ProductCard({
   showRating = true,
   className = '',
 }: ProductCardProps) {
-  const { t } = useStaticTranslations('common');
+  const { t, locale } = useStaticTranslations('common');
   const [brokenImage, setBrokenImage] = useState<string>();
   const card = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -186,12 +186,12 @@ export default function ProductCard({
             {showPrice && (
               <div className="min-w-0 [overflow-wrap:anywhere]">
                 <span className="text-lg font-semibold tabular-nums sm:text-xl">
-                  {formatCurrency(product.price, product.currency)}
+                  {formatCatalogPrice(product.price, product.currency, locale)}
                 </span>
                 {onSale && product.originalPrice != null && (
                   <div className="flex flex-wrap gap-x-2 text-xs">
                     <span className="text-muted-foreground tabular-nums line-through">
-                      {formatCurrency(product.originalPrice, product.currency)}
+                      {formatCatalogPrice(product.originalPrice, product.currency, locale)}
                     </span>
                     <span className="font-medium text-rose-600">
                       -

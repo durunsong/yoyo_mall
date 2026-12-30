@@ -37,6 +37,7 @@ model User {
 
 // 用户档案
 model UserProfile {
+  notificationLocale String?
   id          String    @id @default(cuid())
   userId      String    @unique
   firstName   String?
@@ -464,6 +465,8 @@ enum NotificationCategory {
 }
 
 model UserNotification {
+  messageLocale String?
+  emailState    String?
   id          String               @id
   userId      String
   type        NotificationType
@@ -559,6 +562,7 @@ model Inventory {
 
 // 订单模型
 model Order {
+  transactionLocale String?
   actions OrderAction[]
   cancelAfter DateTime?
   cancellationStartedAt DateTime?
@@ -956,6 +960,15 @@ model LoginRecord {
   @@map("login_records")
 }
 
+// 文案与原始图片、运营开关分开保存，旧客户端写入不会清除翻译。
+model CampaignCopy {
+  resource     String @id
+  revision     Int    @default(1)
+  translations Json
+
+  @@map("campaign_copy")
+}
+
 // 首页配置模型
 model HomeConfig {
   id        String   @id @default(cuid())
@@ -1076,6 +1089,30 @@ model ShoppingEvent {
   @@map("shopping_events")
 }
 
+// Append-only trading policies, independent of historical reporting rates.
+model RateVersion {
+  id         String   @id @default(cuid())
+  pair       String
+  revision   Int
+  base       String
+  target     String
+  rate       Decimal  @db.Decimal(24, 12)
+  source     String
+  startsAt   DateTime
+  endsAt     DateTime
+  adjustment Decimal  @db.Decimal(9, 4)
+  precision  Int
+  rounding   String
+  ending     String?
+  reversible Boolean
+  operator   String
+  restoredFrom String?
+  createdAt  DateTime @default(now())
+
+  @@unique([pair, revision])
+  @@map("rate_versions")
+}
+
 // Namespaced immutable IDs (product:<id>, category:<id>, variant:<id>, attribute:<id>, image:<id>).
 model CatalogTranslation {
   resource      String
@@ -1103,4 +1140,51 @@ model ServiceRelease {
 
   @@id([scope, locale, slug])
   @@map("service_releases")
+}
+
+// A cleared price retains its revision to reject stale edits.
+model MarketPrice {
+  marketId     String
+  currency     String
+  unit         String
+  price        Decimal? @db.Decimal(10, 2)
+  comparePrice Decimal? @db.Decimal(10, 2)
+  enabled      Boolean
+  revision     Int
+  operator     String
+  updatedAt    DateTime @updatedAt
+
+  @@id([marketId, currency, unit])
+  @@map("market_prices")
+}
+
+model SearchPromptConfig {
+  id       String @id
+  revision Int
+  config   Json
+
+  @@map("search_prompt_configs")
+}
+
+// Scheduled overrides. The live HomeConfig remains the permanent store baseline.
+model HomeRelease {
+  id          String    @id @default(cuid())
+  scope       String
+  timezone    String    @default("UTC")
+  startsAt    DateTime
+  endsAt      DateTime
+  modules     Json
+  banners     Json
+  revision    Int       @default(1)
+  restoredFrom String?
+  editedBy    String
+  publishedBy String?
+  publishedAt DateTime?
+  withdrawnBy String?
+  withdrawnAt DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@index([scope, startsAt, endsAt])
+  @@map("home_releases")
 }

@@ -1,3 +1,5 @@
+import { campaignCopies, campaignLanguages } from '@/lib/server/campaign';
+import { safeHomeUrl } from '@/lib/i18n/campaign';
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { prisma } from '@/lib/prisma';
@@ -83,7 +85,8 @@ export async function GET(request: NextRequest) {
       includeConfig: searchParams.get('includeConfig') ?? undefined,
     });
 
-    const where = query.active === 'true' ? { isActive: true } : {};
+    const manage = searchParams.has('manage');
+    const where = !manage || query.active === 'true' ? { isActive: true } : {};
 
     let announcements;
     try {
@@ -101,6 +104,18 @@ export async function GET(request: NextRequest) {
       });
     }
 
+    if (!manage && announcements.length) {
+      const { locale } = await campaignLanguages(searchParams.get('locale') ?? undefined);
+      const copies = await campaignCopies(announcements.map(row => 'announcement:' + row.id), locale);
+      announcements = announcements.map(row => {
+        const copy = copies.get('announcement:' + row.id);
+        return {
+          ...row, title: copy?.title || row.title, content: copy?.content || row.content,
+          imageUrl: copy?.imageUrl || safeHomeUrl(row.imageUrl) || null,
+          linkUrl: safeHomeUrl(row.linkUrl) || null,
+        };
+      });
+    }
     let config = null;
 
     if (query.includeConfig === 'true') {
@@ -143,6 +158,9 @@ export async function GET(request: NextRequest) {
 export async function POST(request: NextRequest) {
   try {
     const body = await request.json();
+    if ((body.imageUrl && !safeHomeUrl(body.imageUrl)) || (body.linkUrl && !safeHomeUrl(body.linkUrl))) {
+      return NextResponse.json({ success: false, message: '图片或跳转地址无效' }, { status: 400 });
+    }
     const payload = announcementSchema.parse(body);
     validateActionPayload(payload);
 

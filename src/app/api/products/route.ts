@@ -1,3 +1,6 @@
+import { priceFields } from '@/lib/server/catalog-prices';
+import { queryPublishedProducts } from '@/lib/server/products';
+import type { Prisma } from '@prisma/client';
 import { localizeCatalog } from '@/lib/server/localize-catalog';
 import { storefrontFields } from '@/lib/server/storefront-fields';
 import { published, reviewStats } from '@/lib/server/reviews';
@@ -19,8 +22,8 @@ function slugify(value: string): string {
 
 // 商品查询参数验证
 const productQuerySchema = z.object({
-  page: z.coerce.number().min(1).default(1),
-  limit: z.coerce.number().min(1).max(100).default(20),
+  page: z.coerce.number().int().min(1).max(21474836).default(1),
+  limit: z.coerce.number().int().min(1).max(100).default(20),
   search: z.string().optional(),
   category: z.string().optional(),
   sortBy: z.enum(['name', 'price', 'createdAt']).optional().default('createdAt'),
@@ -65,22 +68,13 @@ const createProductSchema = z.object({
 export async function GET(request: NextRequest) {
   try {
     const { searchParams } = new URL(request.url);
-    
-    // 构建查询对象，只包含存在的参数
-    const rawQuery: any = {};
-    
-    if (searchParams.has('page')) rawQuery.page = searchParams.get('page');
-    if (searchParams.has('limit')) rawQuery.limit = searchParams.get('limit');
-    if (searchParams.has('search')) rawQuery.search = searchParams.get('search');
-    if (searchParams.has('category')) rawQuery.category = searchParams.get('category');
-    if (searchParams.has('sortBy')) rawQuery.sortBy = searchParams.get('sortBy');
-    if (searchParams.has('sortOrder')) rawQuery.sortOrder = searchParams.get('sortOrder');
-    if (searchParams.has('status')) rawQuery.status = searchParams.get('status');
-    if (searchParams.has('minPrice')) rawQuery.minPrice = searchParams.get('minPrice');
-    if (searchParams.has('maxPrice')) rawQuery.maxPrice = searchParams.get('maxPrice');
-    
-    const query = productQuerySchema.parse(rawQuery);
     const management = searchParams.get('scope') === 'admin';
+    const query = productQuerySchema.parse({
+      ...Object.fromEntries(searchParams),
+      limit: searchParams.get('limit') ?? (management ? 20 : 10),
+      sortOrder: searchParams.get('sortOrder') ??
+        (management || !['name', 'price'].includes(searchParams.get('sortBy') ?? '') ? 'desc' : 'asc'),
+    });
     if (management) {
       const session = await auth();
       if (!session?.user?.id) {
@@ -91,103 +85,103 @@ export async function GET(request: NextRequest) {
       }
     }
 
-    // 如果指定了分类，获取该分类及其所有子分类的ID列表
-    let categoryIds: string[] = [];
-    if (query.category) {
-      // 递归获取所有子分类ID
-      const getAllChildCategoryIds = async (categoryId: string): Promise<string[]> => {
-        const childCategories = await prisma.category.findMany({
-          where: { parentId: categoryId },
-          select: { id: true },
-        });
-        
-        let ids = [categoryId];
-        for (const child of childCategories) {
-          const childIds = await getAllChildCategoryIds(child.id);
-          ids = [...ids, ...childIds];
-        }
-        
-        return ids;
-      };
-      
-      categoryIds = await getAllChildCategoryIds(query.category);
-    }
-
-    // 构建查询条件
-    const where: any = {
-      ...(management && searchParams.get('id') ? { id: searchParams.get('id') } : {}),
-      AND: [
-        // 搜索条件
-        query.search ? {
-          OR: [
-            { name: { contains: query.search, mode: 'insensitive' } },
-            { description: { contains: query.search, mode: 'insensitive' } },
-            { sku: { contains: query.search, mode: 'insensitive' } },
-            { tags: { has: query.search } },
-          ],
-        } : {},
-        // 分类筛选（包含该分类及其所有子分类）
-        categoryIds.length > 0 ? { categoryId: { in: categoryIds } } : {},
-        // 显式筛选与公开范围求交，列表和计数使用同一条件。
-        management ? {} : { status: 'PUBLISHED' },
-        query.status ? { status: query.status } : {},
-        // 价格范围筛选
-        query.minPrice !== undefined || query.maxPrice !== undefined ? {
-          price: {
-            ...(query.minPrice !== undefined && { gte: query.minPrice }),
-            ...(query.maxPrice !== undefined && { lte: query.maxPrice }),
-          },
-        } : {},
-      ],
-    };
-
-    // 分页计算
-    const skip = (query.page - 1) * query.limit;
-
-    // 执行查询
     const { product } = await storefrontFields();
-    const [products, total] = await Promise.all([
-      prisma.product.findMany({
-        where,
-        select: {
-          ...product,
-          category: {
-            select: { id: true, name: true, slug: true },
-          },
-          images: {
-            select: { id: true, url: true, alt: true, sortOrder: true },
-            orderBy: { sortOrder: 'asc' },
-            ...(management ? {} : { take: 3 }),
-          },
-          inventory: {
-            select: { quantity: true, reservedQuantity: true },
-          },
-          reviews: {
-            where: published,
-            select: { rating: true },
-          },
-          _count: {
-            select: { reviews: { where: published } },
-          },
-        },
-        orderBy: { [query.sortBy]: query.sortOrder },
-        skip,
-        take: query.limit,
-      }),
-      prisma.product.count({ where }),
-    ]);
+    const select = {
+      ...product,
+      variants: priceFields.variants,
+      category: {
+        select: { id: true, name: true, slug: true },
+      },
+      images: {
+        select: { id: true, url: true, alt: true, sortOrder: true },
+        orderBy: { sortOrder: 'asc' },
+        ...(management ? {} : { take: 3 }),
+      },
+      inventory: {
+        select: { quantity: true, reservedQuantity: true },
+      },
+      reviews: {
+        where: published,
+        select: { rating: true },
+      },
+      _count: {
+        select: { variants:true, reviews: { where: published } },
+      },
+    } satisfies Prisma.ProductSelect;
+    const read = (args: Pick<Prisma.ProductFindManyArgs, 'where' | 'orderBy' | 'skip' | 'take'>) =>
+      prisma.product.findMany({ ...args, select });
+    const adminList = async () => {
+      // 如果指定了分类，获取该分类及其所有子分类的ID列表
+      let categoryIds: string[] = [];
+      if (query.category) {
+        // 递归获取所有子分类ID
+        const getAllChildCategoryIds = async (categoryId: string): Promise<string[]> => {
+          const childCategories = await prisma.category.findMany({
+            where: { parentId: categoryId },
+            select: { id: true },
+          });
+
+          let ids = [categoryId];
+          for (const child of childCategories) {
+            const childIds = await getAllChildCategoryIds(child.id);
+            ids = [...ids, ...childIds];
+          }
+
+          return ids;
+        };
+
+        categoryIds = await getAllChildCategoryIds(query.category);
+      }
+
+      // 构建查询条件
+      const where: Prisma.ProductWhereInput = {
+        ...(searchParams.get('id') ? { id: searchParams.get('id')! } : {}),
+        AND: [
+          // 搜索条件
+          query.search ? {
+            OR: [
+              { name: { contains: query.search, mode: 'insensitive' } },
+              { description: { contains: query.search, mode: 'insensitive' } },
+              { sku: { contains: query.search, mode: 'insensitive' } },
+              { tags: { has: query.search } },
+            ],
+          } : {},
+          // 分类筛选（包含该分类及其所有子分类）
+          categoryIds.length > 0 ? { categoryId: { in: categoryIds } } : {},
+          query.status ? { status: query.status } : {},
+          // 价格范围筛选
+          query.minPrice !== undefined || query.maxPrice !== undefined ? {
+            price: {
+              ...(query.minPrice !== undefined && { gte: query.minPrice }),
+              ...(query.maxPrice !== undefined && { lte: query.maxPrice }),
+            },
+          } : {},
+        ],
+      };
+
+      const [products, total] = await Promise.all([
+        read({ where, orderBy: { [query.sortBy]: query.sortOrder },
+          skip: (query.page - 1) * query.limit, take: query.limit }),
+        prisma.product.count({ where }),
+      ]);
+      return { products, total };
+    };
+    const { products, total } = management ? await adminList() : await queryPublishedProducts(
+      { ...query, inStock: searchParams.get('inStock') === '1' }, read, searchParams,
+    );
 
     if (!management) await localizeCatalog('product', products);
     // 处理商品数据
     const stats = await reviewStats(products.map(p => p.id));
     const formattedProducts = products.map(product => ({
       ...product,
+      variants: undefined,
       averageRating: stats.get(product.id)!.averageRating,
       reviewCount: product._count.reviews,
       availableQuantity: product.inventory
         ? product.inventory.quantity - product.inventory.reservedQuantity
         : 0,
-      inStock: product.inventory
+      inStock: 'marketStock' in product ? product.marketStock : product.inventory
         ? (product.inventory.quantity - product.inventory.reservedQuantity) > 0
         : false,
     }));
@@ -197,7 +191,7 @@ export async function GET(request: NextRequest) {
       page: query.page,
       limit: query.limit,
       total,
-      totalPages: Math.ceil(total / query.limit),
+      totalPages: Math.max(management ? 0 : 1, Math.ceil(total / query.limit)),
       hasNext: query.page < Math.ceil(total / query.limit),
       hasPrev: query.page > 1,
     };
@@ -215,9 +209,9 @@ export async function GET(request: NextRequest) {
           max: query.maxPrice,
         },
       },
-    }, management ? { headers: { 'Cache-Control': 'private, no-store' } } : undefined);
+    }, { headers: { 'Cache-Control': 'private, no-store' } });
   } catch (error) {
-    console.error('获取商品列表失败:', error);
+    console.error('获取商品列表失败:', error instanceof Error ? error.name : 'Unknown');
 
     if (error instanceof z.ZodError) {
       return NextResponse.json(

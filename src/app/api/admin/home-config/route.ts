@@ -1,9 +1,16 @@
+import type { Prisma } from '@prisma/client';
+import { prepareModules } from '@/lib/admin/campaign-modules';
+import { campaignLanguages } from '@/lib/server/campaign';
 import { revalidateHome } from '@/lib/server/revalidate';
 import { NextRequest, NextResponse } from 'next/server';
 import { auth } from '@/lib/auth';
 import { isAdmin } from '@/lib/authz';
 import prisma from '@/lib/prisma';
 import type { HomePageConfig, HomePageModule } from '@/types/home-config';
+
+const conflict = () => NextResponse.json(
+  { success: false, error: '配置已变更，请刷新后重试' }, { status: 409 },
+);
 
 const parseModules = (data: unknown): HomePageModule[] => {
   if (Array.isArray(data)) {
@@ -27,6 +34,7 @@ export async function GET() {
       );
     }
 
+    const { fallback } = await campaignLanguages();
     // 获取当前激活的配置
     const activeConfig = await prisma.homeConfig.findFirst({
       where: { isActive: true },
@@ -37,6 +45,7 @@ export async function GET() {
       // 如果没有配置，返回默认配置结构
       return NextResponse.json({
         success: true,
+        fallback,
         data: {
           id: '',
           name: '默认首页配置',
@@ -60,6 +69,7 @@ export async function GET() {
 
     return NextResponse.json({
       success: true,
+      fallback,
       data: config,
     });
   } catch (error) {
@@ -87,9 +97,9 @@ export async function POST(request: NextRequest) {
     }
 
     const body = await request.json();
-    const { modules } = body;
+    const modules = prepareModules(body.modules);
 
-    if (!modules || !Array.isArray(modules)) {
+    if (!modules) {
       return NextResponse.json(
         { success: false, error: '模块配置格式错误' },
         { status: 400 }
@@ -98,7 +108,7 @@ export async function POST(request: NextRequest) {
 
     const [, newConfig] = await prisma.$transaction([
       prisma.homeConfig.updateMany({ where: { isActive: true }, data: { isActive: false } }),
-      prisma.homeConfig.create({ data: { isActive: true, modules } }),
+      prisma.homeConfig.create({ data: { isActive: true, modules: modules as unknown as Prisma.InputJsonArray } }),
     ]);
 
     await revalidateHome();
@@ -138,7 +148,7 @@ export async function PUT(request: NextRequest) {
     }
 
     const body = await request.json();
-    const { id, modules } = body;
+    const { id } = body;
 
     if (!id) {
       return NextResponse.json(
@@ -147,18 +157,20 @@ export async function PUT(request: NextRequest) {
       );
     }
 
-    if (!modules || !Array.isArray(modules)) {
-      return NextResponse.json(
-        { success: false, error: '模块配置格式错误' },
-        { status: 400 }
-      );
+    const current = await prisma.homeConfig.findUnique({ where: { id, isActive: true } });
+    if (!current || (body.updatedAt && current.updatedAt.toISOString() !== body.updatedAt)) {
+      return conflict();
     }
+    const modules = prepareModules(body.modules, parseModules(current.modules));
+    if (!modules) return NextResponse.json(
+      { success: false, error: '请检查模块标识、图片或跳转地址' }, { status: 400 },
+    );
 
     // 更新配置
     const updatedConfig = await prisma.homeConfig.update({
-      where: { id },
+      where: { id, updatedAt: current.updatedAt, isActive: true },
       data: {
-        modules,
+        modules: modules as unknown as Prisma.InputJsonArray,
         updatedAt: new Date(),
       },
     });
@@ -176,6 +188,7 @@ export async function PUT(request: NextRequest) {
       } satisfies HomePageConfig,
     });
   } catch (error) {
+    if (error && typeof error === 'object' && 'code' in error && error.code === 'P2025') return conflict();
     console.error('更新首页配置失败:', error);
     return NextResponse.json(
       { success: false, error: '更新配置失败' },
