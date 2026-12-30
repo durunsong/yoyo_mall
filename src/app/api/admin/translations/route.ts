@@ -1,3 +1,7 @@
+import {
+  publishTranslation,
+  recordDecision,
+} from '@/lib/server/translation-publish';
 import { z } from 'zod';
 import { requireAdmin } from '@/lib/authz';
 import { prisma } from '@/lib/prisma';
@@ -61,20 +65,8 @@ async function handle(req: Request) {
             row.review !== 'draft'
           )
             fail(409);
-          const values = {
-            text: row.candidate,
-            sourceVersion,
-            source: false,
-            published: true,
-          };
-          await db.catalogTranslation.upsert({
-            where: { resource_field_locale: id },
-            create: { ...id, ...values },
-            update: values,
-          });
-          await db.translationWork.delete({
-            where: { resource_field_locale: id },
-          });
+          await recordDecision(db, row, user.id, 'approve', row.candidate);
+          await publishTranslation(db, row, user.id, row.candidate);
         } else {
           if (
             cmd.action === 'verify' &&

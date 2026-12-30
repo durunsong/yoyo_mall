@@ -1,0 +1,238 @@
+import type { Prisma } from '@prisma/client';
+import { translationsSchema } from '../i18n/campaign';
+import { languageEntries } from '../i18n/publication';
+import { pageInput } from '../navigation/store-pages';
+import { configSchema } from '../products/prompts';
+import { identifyPrompts } from './prompt-identity';
+import { version } from './catalog-content';
+import type { inventory } from './translation-inventory';
+
+type DB = Prisma.TransactionClient;
+export type ReviewRow = Awaited<ReturnType<typeof inventory>>['rows'][number];
+export class FieldError extends Error {}
+
+async function publishPage(
+  db: DB,
+  id: string,
+  row: ReviewRow,
+  text: string,
+  author: string,
+) {
+  const source = await db.storePage.findUniqueOrThrow({ where: { id } });
+  const { scope, slug } = source;
+  const locale = row.locale;
+  const target = await db.storePage.findUnique({
+    where: { scope_locale_slug: { scope, locale, slug } },
+    include: { versions: true },
+  });
+  const live = target?.versions.find(v => v.version === target.published);
+  // A translation is not authorization to enable navigation, publish a new page or release its draft.
+  if (!target || !live || target.revision !== target.published)
+    throw new FieldError('PAGE');
+  const { title, body, image, alt, header, footer, order } = live;
+  const content = {
+    title,
+    body,
+    image,
+    alt,
+    header,
+    footer,
+    order,
+    [row.field]: text,
+  };
+  pageInput.parse({ slug, locale, scope, ...content });
+  const next = target.revision + 1;
+  await db.storePage.update({
+    where: {
+      id: target.id,
+      revision: target.revision,
+      published: target.published,
+    },
+    data: {
+      revision: next,
+      published: next,
+      versions: { create: { ...content, author, version: next } },
+    },
+  });
+}
+async function writeField(
+  db: DB,
+  row: ReviewRow,
+  text: string,
+  operator: string,
+) {
+  const { resource, field, locale, sourceVersion } = row;
+  const [kind, id] = resource.split(':');
+  const en = locale === 'en-US';
+  if (row.catalog) {
+    const ref = { resource, field, locale };
+    const data = { text, sourceVersion, published: true, source: false };
+    await db.catalogTranslation.upsert({
+      where: { resource_field_locale: ref },
+      create: { ...ref, ...data },
+      update: data,
+    });
+  } else if (kind === 'policy') {
+    if (!row.published || row.text !== text) throw new FieldError('POLICY');
+  } else if (kind === 'page') await publishPage(db, id, row, text, operator);
+  else if (kind === 'prompt' || kind === 'search') {
+    const saved = await db.searchPromptConfig.findUniqueOrThrow({
+      where: { id: 'global' },
+    });
+    const config = identifyPrompts(configSchema.parse(saved.config));
+    if (kind === 'search') config[en ? 'en' : 'zh'] = text;
+    else {
+      const item = config.items.find(i => i.id === id);
+      if (!item) throw new FieldError('STALE');
+      item[
+        field === 'label' ? (en ? 'en' : 'zh') : en ? 'enAliases' : 'zhAliases'
+      ] = text;
+    }
+    await db.searchPromptConfig.update({
+      where: { id: 'global', revision: saved.revision },
+      data: { config: configSchema.parse(config), revision: { increment: 1 } },
+    });
+  } else if (kind === 'settings') {
+    const s = await db.systemSettings.findUniqueOrThrow({
+      where: { id: 'global' },
+    });
+    const entries = languageEntries.parse(s.languageDirectory);
+    const entry = entries.find(
+      e => e.code === locale && e.state === 'published',
+    );
+    if (!entry) throw new FieldError('LANGUAGE');
+    entry[field === 'siteName' ? 'siteName' : 'description'] = text;
+    await db.systemSettings.update({
+      where: { id: 'global' },
+      data: { languageDirectory: languageEntries.parse(entries) },
+    });
+  } else if (kind === 'link' || kind === 'section') {
+    if (text.length > 200) throw new FieldError('FORMAT');
+    if (kind === 'section')
+      await db.footerSection.update({
+        where: { id },
+        data: en ? { titleEn: text } : { titleZh: text },
+      });
+    else
+      await db.footerLink.update({
+        where: { id },
+        data: en ? { nameEn: text } : { nameZh: text },
+      });
+  } else {
+    const patch = (values: unknown) => {
+      const old = translationsSchema.parse(values ?? {});
+      return translationsSchema.parse({
+        ...old,
+        [locale]: { ...old[locale], [field]: text },
+      });
+    };
+    if (kind === 'module') {
+      const saved = await db.homeConfig.findFirstOrThrow({
+        where: { isActive: true },
+        orderBy: { updatedAt: 'desc' },
+      });
+      const modules = saved.modules;
+      if (!Array.isArray(modules)) throw new FieldError('STALE');
+      const selected = modules.filter(
+        m =>
+          m &&
+          typeof m === 'object' &&
+          !Array.isArray(m) &&
+          `module:${m.id}` === resource,
+      );
+      const m = selected[0];
+      if (
+        selected.length !== 1 ||
+        !m ||
+        typeof m !== 'object' ||
+        Array.isArray(m)
+      )
+        throw new FieldError('STALE');
+      m.translations = patch(m.translations);
+      await db.homeConfig.update({
+        where: { id: saved.id, updatedAt: saved.updatedAt },
+        data: { modules },
+      });
+    } else if (kind === 'hero' || kind === 'release') {
+      // The decision itself is the pointer for immutable releases.
+      patch({});
+    } else if (['banner', 'announcement', 'brand', 'detail'].includes(kind)) {
+      const old = await db.campaignCopy.findUnique({ where: { resource } });
+      const translations = patch(old?.translations);
+      await db.campaignCopy.upsert({
+        where: { resource },
+        create: { resource, translations },
+        update: { translations, revision: { increment: 1 } },
+      });
+    } else throw new FieldError('UNSUPPORTED');
+  }
+}
+export async function recordDecision(
+  db: DB,
+  row: ReviewRow,
+  operator: string,
+  action: string,
+  text: string,
+  restoredFrom?: number,
+) {
+  const { key, resource, field, locale, sourceVersion } = row;
+  return db.translationDecision.create({
+    data: {
+      key,
+      resource,
+      field,
+      locale,
+      sourceVersion,
+      operator,
+      action,
+      text,
+      restoredFrom,
+    },
+  });
+}
+export async function publishTranslation(
+  db: DB,
+  row: ReviewRow,
+  operator: string,
+  text: string,
+  restoredFrom?: number,
+) {
+  const { resource, field, locale, sourceVersion } = row;
+  if (row.status === 'published' && row.text !== text) {
+    const last = await db.translationDecision.findFirst({
+      where: { key: row.key, action: { in: ['publish', 'restore', 'prior'] } },
+      orderBy: { id: 'desc' },
+    });
+    if (last?.text !== row.text || last.sourceVersion !== sourceVersion)
+      await recordDecision(db, row, operator, 'prior', row.text);
+  }
+  await writeField(db, row, text, operator);
+  const decision = await recordDecision(
+    db,
+    row,
+    operator,
+    restoredFrom ? 'restore' : 'publish',
+    text,
+    restoredFrom,
+  );
+  const ref = { resource, field, locale };
+  const liveVersion = version([
+    text,
+    true,
+    row.catalog ? sourceVersion : undefined,
+  ]);
+  await db.translationWork.update({
+    where: { resource_field_locale: ref },
+    data: {
+      operator,
+      liveVersion,
+      sourceVersion,
+      verifiedSource: sourceVersion,
+      verifiedLive: liveVersion,
+      draft: null,
+      state: 'verified',
+      revision: { increment: 1 },
+    },
+  });
+  return decision;
+}

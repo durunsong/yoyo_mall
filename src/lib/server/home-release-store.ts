@@ -1,3 +1,4 @@
+import { reviewedRelease } from '@/lib/server/release-copy';
 import { audit } from '@/lib/server/admin-audit';
 import 'server-only';
 import { Prisma, type HomeRelease } from '@prisma/client';
@@ -30,7 +31,8 @@ export async function liveRelease(country: string, now = new Date()) {
         endsAt: { gt: now },
       },
     });
-    return chooseHomeRelease(rows, country, now);
+    const release = chooseHomeRelease(rows, country, now);
+    return release ? await reviewedRelease(prisma, release) : undefined;
   } catch (error) {
     // Rolling deployment: the legacy store is still authoritative before migration.
     if (

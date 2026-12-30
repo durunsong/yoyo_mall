@@ -1,3 +1,4 @@
+import { reviewedRelease } from '@/lib/server/release-copy';
 import { identifyPrompts } from './prompt-identity';
 import type { Prisma } from '@prisma/client';
 import { z } from 'zod';
@@ -199,15 +200,36 @@ export async function inventory(db: Prisma.TransactionClient, locale: Locale) {
     }
   };
   modules(active?.modules, 'module');
-  for (const release of await db.homeRelease.findMany({
+  for (const snapshot of await db.homeRelease.findMany({
     where: {
       publishedAt: { not: null },
       withdrawnAt: null,
       endsAt: { gt: now },
     },
-    select: { id: true, modules: true },
-  }))
+    select: { id: true, modules: true, banners: true },
+  })) {
+    const release = await reviewedRelease(db, snapshot);
     modules(release.modules, `release:${release.id}`);
+    for (const entry of Array.isArray(release.banners) ? release.banners : []) {
+      const banner = z
+        .object({
+          id: z.string(),
+          altText: z.string().nullable(),
+          translations: translationsSchema,
+        })
+        .safeParse(entry);
+      if (!banner.success) continue;
+      const { id, altText, translations } = banner.data;
+      for (const field of ['altText', 'buttonText'] as const)
+        add(
+          home,
+          `hero:${release.id}:${id}`,
+          field,
+          (field === 'altText' && altText) || translations[other]?.[field],
+          translations[locale]?.[field],
+        );
+    }
+  }
   const copies = new Map(
     (await db.campaignCopy.findMany()).map(r => [
       r.resource,
@@ -326,11 +348,7 @@ export async function inventory(db: Prisma.TransactionClient, locale: Locale) {
       const candidate = task?.draft ?? '';
       const stale =
         !!task && (!current || task.sourceVersion !== f.sourceVersion);
-      const review = candidate
-        ? task?.state === 'pending'
-          ? 'pending'
-          : 'draft'
-        : undefined;
+      const review = candidate ? task?.state : undefined;
       const translatedFrom = confirmed
         ? (task.verifiedSource ?? undefined)
         : f.translatedFrom;

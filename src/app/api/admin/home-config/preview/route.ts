@@ -1,3 +1,4 @@
+import { reviewedRelease } from '@/lib/server/release-copy';
 import { NextResponse } from 'next/server';
 import { auth } from '@/lib/auth';
 import { isAdmin } from '@/lib/admin-access';
@@ -21,12 +22,15 @@ export async function POST(request: Request) {
     (typeof body.id !== 'string' || !Number.isSafeInteger(body.revision))
   )
     return bad();
-  const release =
+  const snapshot =
     typeof body?.id === 'string'
       ? await prisma.homeRelease.findUnique({
           where: { id: body.id, revision: body.revision },
         })
       : undefined;
+  const release = snapshot
+    ? await reviewedRelease(prisma, snapshot)
+    : undefined;
   if (body?.id && !release) return bad();
   const modules = prepareModules(release?.modules ?? body?.modules);
   if (!modules || (body.locale && !isLocale(body.locale))) return bad();

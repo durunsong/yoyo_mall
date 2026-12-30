@@ -1311,3 +1311,21 @@ model TranslationTask {
   @@index([operator, locale, updatedAt])
   @@map("translation_tasks")
 }
+
+model TranslationDecision {
+  id            Int      @id @default(autoincrement())
+  key           String
+  resource      String
+  field         String
+  locale        String
+  sourceVersion String
+  text          String
+  action        String
+  operator      String
+  restoredFrom  Int?
+  createdAt     DateTime @default(now())
+
+  @@index([key, id])
+  @@index([resource, action])
+  @@map("translation_decisions")
+}

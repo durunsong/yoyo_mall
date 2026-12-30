@@ -1,4 +1,5 @@
 'use client';
+import { ReviewPanel } from './review-panel';
 import { DraftActions } from '../translations/draft-actions';
 import { useState } from 'react';
 import { useI18n } from '@/hooks/use-i18n';
@@ -71,6 +72,13 @@ export default function Translations() {
         rows={filtered}
         refresh={reload}
         center
+      />
+      <ReviewPanel
+        key={locale}
+        zh={zh}
+        locale={locale}
+        rows={filtered}
+        reload={reload}
       />
       {error ? (
         <p role="alert">

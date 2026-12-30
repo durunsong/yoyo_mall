@@ -211,6 +211,18 @@ module.exports = async (db, base) =>
           /IKEA|BILLY|Acme|case-oak|count|<|>|Live|Human|@/,
         );
       }
+      for (const action of ['approve', 'publish']) {
+        const { key, revision } = (await list()).find(r => r.field === 'name');
+        const response = await ctx.request.post(
+          '/api/admin/translations/review',
+          { data: { locale: 'en-US', action, fields: [{ key, revision }] } },
+        );
+        assert.deepEqual((await response.json()).results, [{ key }]);
+      }
+      assert.equal(
+        (await list()).find(r => r.field === 'name').text,
+        first.candidate,
+      );
       await a.goto('/en-US/products');
       await a.goto('/zh-CN/products/' + id);
       assert.equal(captured.length, 8);

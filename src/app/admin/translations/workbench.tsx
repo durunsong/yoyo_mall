@@ -8,6 +8,8 @@ import type { inventory } from '@/lib/server/translation-inventory';
 export const labels: Record<string, [string, string]> = {
   missing: ['缺译', 'Missing'],
   draft: ['草稿', 'Draft'],
+  approved: ['已通过', 'Approved'],
+  rejected: ['已驳回', 'Rejected'],
   pending: ['待审', 'Pending review'],
   stale: ['已过期', 'Outdated'],
   unverified: ['待确认', 'Unverified'],
