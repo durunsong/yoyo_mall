@@ -155,6 +155,7 @@ const base = 'http://127.0.0.1:35014';
     }
     await require('./rates.cjs')(prisma, base);
     await require('./catalog-transfer.cjs')(prisma, base);
+    await require('./translation-drafts.cjs')(prisma, base);
   } finally {
     await browser.close();
   }

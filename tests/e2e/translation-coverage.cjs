@@ -63,6 +63,11 @@ module.exports = async function coverage(db, a, visitor) {
   };
   await a.setViewportSize({ width: 1280, height: 820 });
   await open();
+  await a.getByText(/AI disabled|AI 未启用/).waitFor();
+  assert.equal(
+    (await api.post('/api/admin/translations/tasks', { data: {} })).status(),
+    503,
+  );
   await a.getByText('2 / 4', { exact: true }).waitFor();
   await db.product.update({
     where: { id: product.id },

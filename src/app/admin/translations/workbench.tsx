@@ -1,4 +1,5 @@
 'use client';
+import { DraftActions } from '../translations/draft-actions';
 import { useEffect, useState } from 'react';
 import { useI18n } from '@/hooks/use-i18n';
 import { Button } from '@/components/ui/button';
@@ -122,6 +123,13 @@ export function Workbench({ id, locale }: { id: string; locale: Locale }) {
               {zh ? '当前译文' : 'Current translation'}: {row.text || '—'}
             </p>
           </div>
+          <DraftActions
+            key={row.key}
+            locale={locale}
+            rows={[row]}
+            refresh={reload}
+            disabled={busy || draft !== undefined}
+          />
           <label className="block">
             {zh ? '人工译文' : 'Manual translation'}
             <textarea
@@ -139,14 +147,17 @@ export function Workbench({ id, locale }: { id: string; locale: Locale }) {
             >
               {zh ? '保存候选' : 'Save candidate'}
             </Button>
-            {row.catalog && row.candidate && !row.stale && (
-              <Button
-                disabled={busy || draft !== undefined}
-                onClick={() => submit('publish')}
-              >
-                {zh ? '核对并发布' : 'Review and publish'}
-              </Button>
-            )}
+            {row.catalog &&
+              row.candidate &&
+              row.review === 'draft' &&
+              !row.stale && (
+                <Button
+                  disabled={busy || draft !== undefined}
+                  onClick={() => submit('publish')}
+                >
+                  {zh ? '核对并发布' : 'Review and publish'}
+                </Button>
+              )}
             {!row.catalog &&
               row.published &&
               row.original &&

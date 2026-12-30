@@ -1292,3 +1292,22 @@ model TranslationWork {
   @@id([resource, field, locale])
   @@map("translation_work")
 }
+
+model TranslationTask {
+  batch         String
+  key           String
+  operator      String
+  locale        String
+  resource      String
+  field         String
+  sourceVersion String
+  revision      String
+  attempts      Int      @default(0)
+  state         String   @default("queued")
+  error         String?
+  updatedAt     DateTime @updatedAt
+
+  @@id([batch, key])
+  @@index([operator, locale, updatedAt])
+  @@map("translation_tasks")
+}

@@ -1,8 +1,30 @@
 'use client';
+import { DraftActions } from '../translations/draft-actions';
+import { useInventory } from '../translations/workbench';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import type { Locale } from '@/lib/i18n/locale';
+
+function SavedDrafts({
+  locale,
+  resource,
+  disabled,
+}: {
+  locale: Locale;
+  resource: string;
+  disabled: boolean;
+}) {
+  const { result, reload } = useInventory(locale);
+  return (
+    <DraftActions
+      locale={locale}
+      rows={result?.rows.filter(r => r.resource === resource) ?? []}
+      refresh={reload}
+      disabled={disabled || !result}
+    />
+  );
+}
 
 type Field = {
   resource: string;
@@ -99,6 +121,12 @@ export function CatalogEditor({
           <p className="text-muted-foreground text-sm">
             基于已保存的原文。仅提交改动字段；清空后恢复回退内容，保存草稿将撤下该字段的已发布译文。切换语言前请保存或放弃修改。
           </p>
+          <SavedDrafts
+            key={snapshot.revision + locale}
+            locale={locale}
+            resource={`${kind}:${id}`}
+            disabled={dirty || busy}
+          />
           {snapshot.fields.map((f, i) => {
             const text = changes[i] ?? f.text;
             return (

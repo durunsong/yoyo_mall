@@ -1,4 +1,5 @@
 'use client';
+import { DraftActions } from '../translations/draft-actions';
 import { useState } from 'react';
 import { useI18n } from '@/hooks/use-i18n';
 import { useInventory, labels } from './workbench';
@@ -64,6 +65,13 @@ export default function Translations() {
           {zh ? '重新扫描' : 'Rescan'}
         </button>
       </div>
+      <DraftActions
+        key={locale}
+        locale={locale}
+        rows={filtered}
+        refresh={reload}
+        center
+      />
       {error ? (
         <p role="alert">
           {zh ? '读取失败，请重新扫描' : 'Could not load. Rescan to retry.'}
