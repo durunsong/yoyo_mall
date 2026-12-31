@@ -10,6 +10,7 @@ jest.mock('next/navigation', () => ({
 it('keeps audit inputs and search focus, ignoring late user results', async () => {
   const original = global.fetch;
   const result = (total: number) => ({
+    ok: true,
     json: async () => ({
       success: true,
       data: { users: [], pagination: { page: 1, limit: 20, total } },

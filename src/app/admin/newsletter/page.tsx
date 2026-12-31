@@ -3,6 +3,7 @@
  */
 
 'use client';
+import { AdminReadError } from '@/components/admin/read-error';
 import { AudienceEditor } from '@/components/admin/audiences';
 
 import { TableRowsSkeleton } from '@/components/admin/admin-skeleton';
@@ -37,27 +38,34 @@ interface Stats {
 export default function NewsletterAdminPage() {
   const [subscribers, setSubscribers] = useState<Subscriber[]>([]);
   const [stats, setStats] = useState<Stats>({ total: 0, active: 0, pending: 0, unsubscribed: 0 });
+  const [failed, setFailed] = useState(false);
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('ALL');
 
   useEffect(() => {
-    loadSubscribers();
+    const controller = new AbortController();
+    void loadSubscribers(controller.signal);
+    return () => controller.abort();
   }, []);
 
-  const loadSubscribers = async () => {
+  const loadSubscribers = async (signal?: AbortSignal) => {
+    setLoading(true);
     try {
-      const response = await fetch('/api/admin/newsletter/subscribers');
+      const response = await fetch('/api/admin/newsletter/subscribers', { signal });
       const data = await response.json();
-      
-      if (data.success) {
-        setSubscribers(data.data.subscribers);
-        setStats(data.data.stats);
+      if (signal?.aborted) return;
+      if (!response.ok || !data.success || !Array.isArray(data.data?.subscribers) || !data.data.stats) {
+        setFailed(true);
+        return;
       }
-    } catch (error) {
-      console.error('加载订阅者失败:', error);
+      setSubscribers(data.data.subscribers);
+      setStats(data.data.stats);
+      setFailed(false);
+    } catch {
+      if (!signal?.aborted) setFailed(true);
     } finally {
-      setLoading(false);
+      if (!signal?.aborted) setLoading(false);
     }
   };
 
@@ -111,7 +119,7 @@ export default function NewsletterAdminPage() {
 
         <AudienceEditor />
         {/* Stats Cards */}
-        <div className="grid gap-4 md:grid-cols-4">
+        {!failed && <div className="grid gap-4 md:grid-cols-4">
           <Card>
             <CardHeader className="flex flex-row items-center justify-between pb-2">
               <CardTitle className="text-sm font-medium">总订阅数</CardTitle>
@@ -151,7 +159,7 @@ export default function NewsletterAdminPage() {
               <div className="text-2xl font-bold">{loading ? <Skeleton className="h-8 w-12" /> : stats.unsubscribed}</div>
             </CardContent>
           </Card>
-        </div>
+        </div>}
 
         {/* Main Content */}
         <Tabs defaultValue="subscribers" className="space-y-4">
@@ -169,7 +177,7 @@ export default function NewsletterAdminPage() {
                     <CardTitle>订阅者列表</CardTitle>
                     <CardDescription>管理所有 Newsletter 订阅者</CardDescription>
                   </div>
-                  <Button onClick={exportSubscribers}>
+                  <Button disabled={failed || loading} onClick={exportSubscribers}>
                     <Download className="mr-2 h-4 w-4" />
                     导出 CSV
                   </Button>
@@ -199,6 +207,8 @@ export default function NewsletterAdminPage() {
                 {/* 订阅者表格 */}
                 {loading ? (
                   <LoadingRegion><TableRowsSkeleton cols={5} /></LoadingRegion>
+                ) : failed ? (
+                  <AdminReadError title={['订阅者加载失败', 'Could not load subscribers']} retry={loadSubscribers} />
                 ) : (
                   <div className="overflow-x-auto rounded-md border">
                     <table className="w-full">
@@ -215,7 +225,7 @@ export default function NewsletterAdminPage() {
                         {filteredSubscribers.length === 0 ? (
                           <tr>
                             <td colSpan={5} className="p-8 text-center text-muted-foreground">
-                              暂无订阅者
+                              {searchQuery || statusFilter !== 'ALL' ? '没有符合当前条件的订阅者' : '暂无订阅者'}
                             </td>
                           </tr>
                         ) : (

@@ -4,6 +4,7 @@
  */
 
 'use client';
+import { AdminReadError } from '@/components/admin/read-error';
 import { CustomerTags } from '@/components/admin/audiences';
 
 import { AuditPanel } from './audit-panel';
@@ -97,6 +98,7 @@ export default function UsersPage() {
 function UserList({ id }: { id: string }) {
   const [users, setUsers] = useState<User[]>();
   const latestRequest = useRef(0);
+  const [failed, setFailed] = useState(false);
   const [loading, setLoading] = useState(true);
   const [pagination, setPagination] = useState<Pagination>({
     page: 1,
@@ -160,7 +162,8 @@ function UserList({ id }: { id: string }) {
       const data = await response.json();
       if (request !== latestRequest.current) return;
 
-      if (data.success) {
+      if (response.ok && data.success && Array.isArray(data.data?.users) && data.data.pagination) {
+        setFailed(false);
         setUsers(data.data.users);
         setPagination(data.data.pagination);
 
@@ -177,13 +180,13 @@ function UserList({ id }: { id: string }) {
         });
       } else {
         setUsers([]);
-        toast.error(data.error || '加载用户列表失败');
+        setFailed(true);
       }
     } catch (error) {
       if (request !== latestRequest.current) return;
       setUsers([]);
       console.error('Failed to fetch users:', error);
-      toast.error('加载用户列表失败');
+      setFailed(true);
     } finally {
       if (request === latestRequest.current) setLoading(false);
     }
@@ -340,7 +343,7 @@ function UserList({ id }: { id: string }) {
             <AuditPanel />
 
             {/* 统计卡片 */}
-            <div className="grid gap-4 md:grid-cols-4">
+            {!failed && <div className="grid gap-4 md:grid-cols-4">
               <Card>
                 <CardHeader className="flex flex-row items-center justify-between pb-2">
                   <CardTitle className="text-sm font-medium">总用户数</CardTitle>
@@ -380,7 +383,7 @@ function UserList({ id }: { id: string }) {
                   <div className="text-2xl font-bold">{stats.activeUsers}</div>
                 </CardContent>
               </Card>
-            </div>
+            </div>}
 
             {/* 用户列表 */}
             <Card>
@@ -432,10 +435,12 @@ function UserList({ id }: { id: string }) {
                   <LoadingRegion>
                     <TableRowsSkeleton cols={5} />
                   </LoadingRegion>
+                ) : failed ? (
+                  <AdminReadError title={['用户列表加载失败', 'Could not load users']} retry={fetchUsers} />
                 ) : users.length === 0 ? (
                   <div className="text-center py-12 text-gray-500">
                     <Users className="mx-auto h-12 w-12 text-gray-400" />
-                    <p className="mt-4">暂无用户数据</p>
+                    <p className="mt-4">{search || roleFilter !== 'all' || statusFilter !== 'all' || id ? '没有符合当前条件的用户' : '暂无用户数据'}</p>
                   </div>
                 ) : (
                   <>

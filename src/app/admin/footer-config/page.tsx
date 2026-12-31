@@ -4,6 +4,7 @@
  */
 
 'use client';
+import { AdminReadError } from '@/components/admin/read-error';
 
 import { StorePageEditor } from './store-page-editor';
 import { ServiceEditor, VerifyContact } from './service-editor';
@@ -124,39 +125,30 @@ export default function FooterConfigPage() {
     } catch { setBlockers(null); }
   }
 
-  const loadData = async () => {
-    try {
-      setPhase(current => current === 'initial' ? current : 'refreshing');
-      setBlockers(null);
-      
-      // 并行加载所有数据
-      const [sectionsRes, contactsRes, socialsRes] = await Promise.all([
-        fetch('/api/admin/footer-sections'),
-        fetch('/api/admin/footer-contacts'),
-        fetch('/api/admin/footer-socials'),
-      ]);
-      
-      if (sectionsRes.ok) {
-        const data = await sectionsRes.json();
-        setSections(data.sections || data.data || []);
-      }
-      
-      if (contactsRes.ok) {
-        const data = await contactsRes.json();
+  type FooterList = 'sections' | 'contacts' | 'socials';
+  const [failed, setFailed] = useState<FooterList[]>([]);
+  const loadData = async (only?: FooterList) => {
+    setPhase(current => current === 'initial' ? current : 'refreshing');
+    const lists: FooterList[] = only ? [only] : ['sections', 'contacts', 'socials'];
+    if (lists.includes('contacts')) setBlockers(null);
+    const results = await Promise.allSettled(lists.map(async key => {
+      const response = await fetch(`/api/admin/footer-${key}`);
+      if (!response.ok) throw Error();
+      const data = await response.json();
+      const rows = data[key] ?? data.data;
+      if (data.success === false || !Array.isArray(rows)) throw Error();
+      if (key === 'sections') setSections(rows);
+      if (key === 'socials') setSocials(rows);
+      if (key === 'contacts') {
+        setContacts(rows);
         setBlockers(data.blockers ?? null);
-        setContacts(data.contacts || data.data || []);
       }
-      
-      if (socialsRes.ok) {
-        const data = await socialsRes.json();
-        setSocials(data.socials || data.data || []);
-      }
-    } catch (error) {
-      console.error('加载Footer配置失败:', error);
-      toast.error('加载Footer配置失败');
-    } finally {
-      setPhase('ready');
-    }
+    }));
+    setFailed(previous => [
+      ...previous.filter(key => !lists.includes(key)),
+      ...lists.filter((_, i) => results[i].status === 'rejected'),
+    ]);
+    setPhase('ready');
   };
 
   // 切换区块展开/折叠
@@ -404,7 +396,7 @@ export default function FooterConfigPage() {
           </p>
         </div>
         <Button
-          disabled={refreshing}
+          disabled={refreshing || failed.includes('sections')}
           onClick={() => {
             setCurrentSection({
               id: '',
@@ -426,7 +418,7 @@ export default function FooterConfigPage() {
 
       <section className="rounded-lg border p-4" aria-label="服务资料发布核对">
         <h2 className="font-semibold">服务资料发布核对</h2>
-        {refreshing ? <QuerySkeleton /> : !blockers ? <Button onClick={loadData}>资料读取失败，重新核对</Button> : blockers.length ? (
+        {refreshing ? <QuerySkeleton /> : !blockers ? <Button onClick={() => loadData('contacts')}>资料读取失败，重新核对</Button> : blockers.length ? (
           <>
             <p className="my-2">发布验收阻断：请核对中英文政策及有效联系方式，联系信息更新后需重新确认。</p>
             <ul className="list-disc pl-6">{blockers.map(reason => <li key={reason}>{reason}</li>)}</ul>
@@ -447,6 +439,9 @@ export default function FooterConfigPage() {
 
         {/* Footer区块标签页 */}
         <TabsContent value="sections" className="space-y-4">
+          {failed.includes('sections') ? (
+            <AdminReadError title={['页脚区块加载失败', 'Could not load footer sections']} retry={() => loadData('sections')} />
+          ) : (
           <Card>
             <CardHeader>
               <CardTitle>Footer区块列表</CardTitle>
@@ -606,10 +601,14 @@ export default function FooterConfigPage() {
               </div>
             </CardContent>
           </Card>
+          )}
         </TabsContent>
 
         {/* 联系信息标签页 */}
         <TabsContent value="contacts" className="space-y-4">
+          {failed.includes('contacts') ? (
+            <AdminReadError title={['联系信息加载失败', 'Could not load contact details']} retry={() => loadData('contacts')} />
+          ) : (
           <Card>
             <CardHeader>
               <div className="flex items-center justify-between">
@@ -700,10 +699,14 @@ export default function FooterConfigPage() {
               )}
             </CardContent>
           </Card>
+          )}
         </TabsContent>
 
         {/* 社交媒体标签页 */}
         <TabsContent value="socials" className="space-y-4">
+          {failed.includes('socials') ? (
+            <AdminReadError title={['社交链接加载失败', 'Could not load social links']} retry={() => loadData('socials')} />
+          ) : (
           <Card>
             <CardHeader>
               <div className="flex items-center justify-between">
@@ -806,6 +809,7 @@ export default function FooterConfigPage() {
               )}
             </CardContent>
           </Card>
+          )}
         </TabsContent>
       </Tabs>
 

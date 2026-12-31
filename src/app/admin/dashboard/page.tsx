@@ -4,6 +4,7 @@
  */
 
 'use client';
+import { AdminReadError } from '@/components/admin/read-error';
 
 import { useI18n } from '@/hooks/use-i18n';
 import { useEffect, useState } from 'react';
@@ -33,7 +34,6 @@ import {
   Clock,
 } from 'lucide-react';
 import { LineChart, PieChart } from '@/components/admin/charts';
-import { toast } from 'sonner';
 import Link from 'next/link';
 import { DashboardSkeleton } from '@/components/admin/admin-skeleton';
 
@@ -72,37 +72,39 @@ interface DashboardData {
 
 export default function DashboardPage() {
   const zh = useI18n().locale === 'zh-CN';
+  const [revision, reload] = useState(0);
   const [loading, setLoading] = useState(true);
   const [data, setData] = useState<DashboardData | null>(null);
 
   // 加载数据
   useEffect(() => {
+    const controller = new AbortController();
     const fetchData = async () => {
       try {
         setLoading(true);
-        const response = await fetch('/api/admin/analytics?period=7', { signal: AbortSignal.timeout(15000) });
+        const response = await fetch('/api/admin/analytics?period=7', { signal: AbortSignal.any([controller.signal, AbortSignal.timeout(15000)]) });
         const result = await response.json();
 
-        if (result.success) {
+        if (controller.signal.aborted) return;
+        if (response.ok && result.success) {
           setData({
             commerce: result.data.commerce,
             overview: result.data.overview,
             recentOrders: result.data.charts.orders,
             latestOrders: result.data.latestOrders,
           });
-        } else {
-          toast.error(result.error || '加载数据失败');
         }
       } catch (error) {
+        if (controller.signal.aborted) return;
         console.error('Failed to fetch dashboard data:', error);
-        toast.error('加载数据失败');
       } finally {
-        setLoading(false);
+        if (!controller.signal.aborted) setLoading(false);
       }
     };
 
-    fetchData();
-  }, []);
+    void fetchData();
+    return () => controller.abort();
+  }, [revision]);
 
   // 格式化日期
   const formatDate = (dateString: string) => {
@@ -149,7 +151,7 @@ export default function DashboardPage() {
     );
   };
 
-  if (!loading && !data) return <><div role="alert">{zh ? '统计加载失败，' : 'Unavailable. '}<button className="underline" onClick={() => window.location.reload()}>{zh ? '重新加载' : 'Retry'}</button></div></>;
+  if (!loading && !data) return <AdminReadError title={['统计数据加载失败', 'Could not load statistics']} retry={() => reload(n => n + 1)} />;
   if (loading || !data) {
     return (
       <>
@@ -282,6 +284,7 @@ export default function DashboardPage() {
           </CardHeader>
           <CardContent>
             <div className="space-y-4">
+              {!data.latestOrders.length && <p className="text-muted-foreground py-4 text-sm">暂无订单</p>}
               {data.latestOrders.slice(0, 5).map((order) => (
                 <div
                   key={order.id}

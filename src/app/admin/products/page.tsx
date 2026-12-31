@@ -5,6 +5,8 @@
  */
 
 'use client';
+import { QuerySkeleton } from '@/components/ui/skeleton';
+import { AdminReadError } from '@/components/admin/read-error';
 
 import { useSearchParams } from 'next/navigation';
 import { useI18n } from '@/hooks/use-i18n';
@@ -184,6 +186,8 @@ function ProductList({ id }: { id: string }) {
   const { locale } = useI18n();
   const [products, setProducts] = useState<Product[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
+  const [productsFailed, setProductsFailed] = useState(false);
+  const [categoryState, setCategoryState] = useState<'loading' | 'ready' | 'failed'>('loading');
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('all');
@@ -287,10 +291,13 @@ function ProductList({ id }: { id: string }) {
         { cache: 'no-store' },
         '加载商品列表失败',
       );
-      setProducts(payload.data ?? []);
+      if (!Array.isArray(payload?.data)) throw Error('加载商品列表失败');
+      setProducts(payload.data);
+      setProductsFailed(false);
     } catch (error) {
       console.error('Failed to fetch products:', error);
-      toast.error(error instanceof Error ? error.message : '加载商品列表失败');
+      setProductsFailed(true);
+      setSelectedProducts([]);
     } finally {
       if (!background) setLoading(false);
     }
@@ -298,16 +305,19 @@ function ProductList({ id }: { id: string }) {
 
   // 获取分类列表
   const fetchCategories = async () => {
+    setCategoryState('loading');
     try {
       const payload = await requestJson<ApiResponse<Category[]>>(
         '/api/categories?scope=admin',
         { cache: 'no-store' },
         '加载分类失败',
       );
-      setCategories(payload.data ?? []);
+      if (!Array.isArray(payload?.data)) throw Error('加载分类失败');
+      setCategories(payload.data);
+      setCategoryState('ready');
     } catch (error) {
       console.error('Failed to fetch categories:', error);
-      toast.error(error instanceof Error ? error.message : '加载分类失败');
+      setCategoryState('failed');
     }
   };
 
@@ -1355,6 +1365,9 @@ function ProductList({ id }: { id: string }) {
       <div className="grid gap-4 lg:grid-cols-[minmax(200px,240px)_1fr] xl:grid-cols-[minmax(220px,280px)_1fr]">
         <div className="space-y-4">
           {/* 调整高度与滚动：固定卡片高度，内部内容独立滚动，避免分类过多时被裁切 */}
+          {categoryState === 'failed' ? (
+            <AdminReadError title={['商品分类加载失败', 'Could not load categories']} retry={fetchCategories} />
+          ) : categoryState === 'loading' ? <QuerySkeleton /> : (
           <Card className="flex flex-col lg:sticky lg:h-[calc(100vh-95px)]">
             <CardHeader className="pb-3">
               <div className="flex items-center justify-between">
@@ -1386,11 +1399,12 @@ function ProductList({ id }: { id: string }) {
                 </div>
               ) : (
                 <div className="rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground">
-                  暂无分类，请先创建。
+                  {categorySearchTerm ? '没有符合当前条件的分类' : '暂无分类，请先创建。'}
                 </div>
               )}
             </CardContent>
           </Card>
+          )}
         </div>
 
         <div className="min-w-0 space-y-5">
@@ -1404,11 +1418,11 @@ function ProductList({ id }: { id: string }) {
             </div>
             <div className="flex flex-wrap items-center gap-2">
               <CatalogTransfer ids={selectedProducts} reload={() => fetchProducts(true)} />
-              <Button variant="outline" onClick={handleOpenCreateCategory}>
+              <Button disabled={categoryState !== 'ready'} variant="outline" onClick={handleOpenCreateCategory}>
                 <Plus className="mr-2 h-4 w-4" />
                 新增分类
               </Button>
-              <Button onClick={handleOpenAddDialog}>
+              <Button disabled={categoryState !== 'ready'} onClick={handleOpenAddDialog}>
                 <Plus className="mr-2 h-4 w-4" />
                 添加商品
               </Button>
@@ -1416,7 +1430,7 @@ function ProductList({ id }: { id: string }) {
           </div>
 
           {/* 统计卡片（紧凑版） */}
-          <div className="grid gap-2 md:grid-cols-3">
+          {!productsFailed && <div className="grid gap-2 md:grid-cols-3">
             <Card>
               <CardHeader className="flex flex-row items-center justify-between space-y-0 p-3 pb-1">
                 <CardTitle className="text-xs font-medium text-muted-foreground">总商品数</CardTitle>
@@ -1452,7 +1466,7 @@ function ProductList({ id }: { id: string }) {
                 </div>
               </CardContent>
             </Card>
-          </div>
+          </div>}
 
           {/* 筛选和搜索 */}
           <Card>
@@ -1472,7 +1486,7 @@ function ProductList({ id }: { id: string }) {
               />
 
               {/* 分类筛选 */}
-              <Select value={categoryFilter} onValueChange={setCategoryFilter}>
+              <Select disabled={categoryState !== 'ready'} value={categoryFilter} onValueChange={setCategoryFilter}>
                 <SelectTrigger aria-label="商品分类" className="max-w-[200px] flex-[1_1_8rem]">
                   <SelectValue placeholder="选择分类" />
                 </SelectTrigger>
@@ -1518,10 +1532,12 @@ function ProductList({ id }: { id: string }) {
             )}
 
             {/* 商品表格 */}
-            {filteredProducts.length === 0 ? (
+            {productsFailed ? (
+              <AdminReadError title={['商品列表加载失败', 'Could not load products']} retry={fetchProducts} />
+            ) : filteredProducts.length === 0 ? (
               <div className="py-12 text-center text-gray-500">
                 <Package className="mx-auto mb-3 h-12 w-12 text-gray-400" />
-                <p>暂无商品</p>
+                <p>{searchTerm || categoryFilter !== 'all' || statusFilter !== 'all' || id ? '没有符合当前条件的商品' : '暂无商品'}</p>
               </div>
             ) : (
               <div className="overflow-x-auto">
@@ -1637,6 +1653,7 @@ function ProductList({ id }: { id: string }) {
                               variant="ghost"
                               size="icon"
                               aria-label={`编辑商品 ${product.name}`}
+                              disabled={categoryState !== 'ready'}
                               onClick={() => handleOpenEditDialog(product)}
                             >
                               <Edit className="h-4 w-4" />
@@ -1660,7 +1677,7 @@ function ProductList({ id }: { id: string }) {
             )}
 
             {/* 新增：分页控件（同一行显示） */}
-            {filteredProducts.length > 0 && (
+            {!productsFailed && filteredProducts.length > 0 && (
               <div className="mt-4 flex w-full items-center justify-between gap-4">
                 <PaginationControls
                   currentPage={currentPage}
