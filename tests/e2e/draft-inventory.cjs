@@ -166,7 +166,7 @@ module.exports = async ({
   await page.goto('/admin/translations');
   await page.getByLabel(/盘点范围|Inventory scope/).selectOption('product');
   await page
-    .getByRole('link', { name: '修订说明', exact: true })
+    .getByRole('link', { name: /修订说明/ })
     .press('Enter');
   await page.waitForURL(
     u =>
