@@ -1,3 +1,4 @@
+import { translationLocales } from '@/lib/server/translation-locale';
 import { tracked } from '@/lib/server/audit-route';
 import { audit } from '@/lib/server/admin-audit';
 import { revalidatePath } from 'next/cache';
@@ -36,6 +37,11 @@ function failure(error: unknown) {
 export async function GET(request: Request) {
   try {
     await requireAdmin();
+    if (new URL(request.url).searchParams.has('languages'))
+      return Response.json(
+        (await translationLocales()).map(e => e.code),
+        { headers: { 'Cache-Control': 'private, no-store' } },
+      );
     const resource = resourceSchema.parse(
       new URL(request.url).searchParams.get('resource'),
     );

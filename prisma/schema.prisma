@@ -166,6 +166,8 @@ model ProductImage {
 }
 
 model Announcement {
+  startsAt        DateTime?
+  endsAt          DateTime?
   id              String                 @id @default(cuid())
   title           String?
   content         String?

@@ -1,4 +1,5 @@
 import { campaignCopies, campaignLanguages } from '@/lib/server/campaign';
+import { inWindow, windowInput } from '@/lib/i18n/announcement-window';
 import { safeHomeUrl } from '@/lib/i18n/campaign';
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
@@ -110,6 +111,8 @@ export async function GET(request: NextRequest) {
     }
 
     if (!manage && announcements.length) {
+      const now = new Date();
+      announcements = announcements.filter(row => inWindow(row, now));
       const { locale } = await campaignLanguages(searchParams.get('locale') ?? undefined);
       const copies = await campaignCopies(announcements.map(row => 'announcement:' + row.id), locale);
       announcements = announcements.map(row => {
@@ -172,6 +175,7 @@ export async function POST(request: NextRequest) {
 
     const announcement = await prisma.announcement.create({
       data: {
+        ...windowInput(body),
         title: payload.title?.trim() || null,
         content: payload.content?.trim() || null,
         imageUrl: payload.imageUrl?.trim() || null,

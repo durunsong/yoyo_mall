@@ -6,6 +6,7 @@ import { translationsSchema } from '../i18n/campaign';
 import { languageEntries } from '../i18n/publication';
 import { pageInput } from '../navigation/store-pages';
 import { configSchema } from '../products/prompts';
+import { merchandisingKind } from './merchandising';
 import { aliasesConflict } from './prompt-copy';
 import { identifyPrompts } from './prompt-identity';
 import { version } from './catalog-content';
@@ -68,7 +69,13 @@ async function writeField(
   const { resource, field, locale, sourceVersion } = row;
   const [kind, id] = resource.split(':');
   const en = locale === 'en-US';
-  if (row.catalog) {
+  if (row.catalog || (!isLocale(locale) && merchandisingKind.test(resource))) {
+    if (
+      merchandisingKind.test(resource) &&
+      text.length >
+        (kind === 'announcement' ? (field === 'title' ? 120 : 500) : 1000)
+    )
+      throw new FieldError('FORMAT');
     const ref = { resource, field, locale };
     const data = { text, sourceVersion, published: true, source: false };
     await db.catalogTranslation.upsert({
@@ -289,7 +296,9 @@ export async function publishTranslation(
   const liveVersion = version([
     text,
     true,
-    row.catalog || (!isLocale(locale) && /^(prompt|search):/.test(resource))
+    row.catalog ||
+    (!isLocale(locale) &&
+      (/^(prompt|search):/.test(resource) || merchandisingKind.test(resource)))
       ? sourceVersion
       : undefined,
   ]);

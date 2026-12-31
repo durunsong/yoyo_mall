@@ -1,3 +1,4 @@
+import { merchandisingKind } from './merchandising';
 import { automaticAlt } from '../i18n/review';
 import { publishTranslation, recordDecision } from './translation-publish';
 import { markSent, settle } from './translation-budget';
@@ -259,20 +260,27 @@ async function current(db: Prisma.TransactionClient, task: TranslationTask) {
     return null;
   const [kind, id] = task.resource.split(':');
   const query: Scan | undefined =
-    kind === 'prompt' || kind === 'search'
-      ? { kind: 'search', scope: 'published', id: 'global', limit: 1 }
-      : task.triggerMode === 'backfill'
-        ? {
-            kind: task.productId ? 'product' : 'category',
-            id: task.productId ?? id,
-            scope: 'published',
-            limit: 1,
-          }
-        : task.productId
-          ? preparation(task.productId)
-          : kind === 'category' || kind === 'product'
-            ? { kind, id, scope: 'published' as const, limit: 1 }
-            : undefined;
+    merchandisingKind.test(task.resource) || kind === 'settings'
+      ? {
+          kind: 'merch',
+          scope: 'published',
+          id: kind === 'hero' || kind === 'release' ? id : 'global',
+          limit: 1,
+        }
+      : kind === 'prompt' || kind === 'search'
+        ? { kind: 'search', scope: 'published', id: 'global', limit: 1 }
+        : task.triggerMode === 'backfill'
+          ? {
+              kind: task.productId ? 'product' : 'category',
+              id: task.productId ?? id,
+              scope: 'published',
+              limit: 1,
+            }
+          : task.productId
+            ? preparation(task.productId)
+            : kind === 'category' || kind === 'product'
+              ? { kind, id, scope: 'published' as const, limit: 1 }
+              : undefined;
   const snapshot = await inventory(db, task.locale as Locale, query).catch(
     e => {
       if (e instanceof Error && e.message === 'LANGUAGE') return null;

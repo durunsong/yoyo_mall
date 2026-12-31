@@ -1,4 +1,5 @@
 'use client';
+import { MerchTranslations } from '../../translations/resource-translations';
 import { AdminReadError } from '@/components/admin/read-error';
 
 import { CampaignEditor } from '@/components/admin/campaign-editor';
@@ -453,6 +454,7 @@ export default function HomeBannersPage() {
       {/* 轮播图列表 */}
       <Card>
         <CardHeader>
+          <MerchTranslations group="轮播" />
           <CardTitle>轮播图列表 ({banners.length})</CardTitle>
         </CardHeader>
         <CardContent className="space-y-3 px-3 sm:px-6">

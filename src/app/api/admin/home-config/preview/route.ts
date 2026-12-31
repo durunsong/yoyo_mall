@@ -7,6 +7,7 @@ import { prepareModules } from '@/lib/admin/campaign-modules';
 import { homeContent } from '@/lib/server/home-content';
 import { catalogScope } from '@/lib/server/catalog-prices';
 import { eligibleCurrency, marketOptions } from '@/lib/server/sales-market';
+import { storefrontSettings } from '@/lib/server/storefront-locale';
 import { isLocale } from '@/lib/i18n/locale';
 import { campaignLanguages } from '@/lib/server/campaign';
 import { getDictionaries, namespaces } from '@/lib/server/translations';
@@ -33,7 +34,24 @@ export async function POST(request: Request) {
     : undefined;
   if (body?.id && !release) return bad();
   const modules = prepareModules(release?.modules ?? body?.modules);
-  if (!modules || (body.locale && !isLocale(body.locale))) return bad();
+  if (
+    !modules ||
+    (body.locale &&
+      !isLocale(body.locale, (await storefrontSettings()).availableLanguages))
+  )
+    return bad();
+  if (body.at !== undefined) {
+    const at = typeof body.at === 'string' ? Date.parse(body.at) : NaN;
+    if (
+      !release ||
+      !Number.isFinite(at) ||
+      release.withdrawnAt ||
+      at < release.startsAt.getTime() ||
+      at >= release.endsAt.getTime() ||
+      (release.scope !== 'store' && release.scope !== body.country)
+    )
+      return bad();
+  }
   const { locale } = await campaignLanguages(body.locale);
   let scope = await catalogScope();
   if (body.country === 'store') scope = null;
@@ -59,6 +77,7 @@ export async function POST(request: Request) {
         scope,
         locale,
         release: release ?? undefined,
+        preview: true,
       }),
       locale,
       dictionaries: await getDictionaries(locale, namespaces),

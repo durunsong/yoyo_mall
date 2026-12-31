@@ -80,7 +80,7 @@ export function copyFor(
       target,
       fallback,
       version: 'current',
-      translations: { 'zh-CN': entry('zh-CN'), 'en-US': entry('en-US') },
+      translations: { [target]: entry(target), [fallback]: entry(fallback) },
     });
     if (value) copy[key] = value;
   }

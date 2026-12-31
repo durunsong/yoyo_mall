@@ -1,5 +1,5 @@
 'use client';
-import { SearchTranslations } from './search-translations';
+import { ResourceTranslations } from '../translations/resource-translations';
 import { AdminFormSkeleton } from '@/components/admin/admin-skeleton';
 
 import { useSearchParams } from 'next/navigation';
@@ -360,7 +360,7 @@ export function SearchPrompts() {
           </p>
         )}
       </fieldset>
-      <SearchTranslations
+      <ResourceTranslations
         languages={data.languages ?? []}
         dirty={dirty}
         onDirty={onDirty}

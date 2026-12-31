@@ -5,13 +5,17 @@ import { InlineCandidates } from '../translations/inline-candidates';
 import { ReviewPanel } from '../translations/review-panel';
 import type { ReviewRow } from '@/lib/server/translation-publish';
 
-export function SearchTranslations({
+export function ResourceTranslations({
+  group,
+  root = 'global',
   languages,
   disabled,
   dirty,
   onDirty,
   revision,
 }: {
+  group?: '首页' | '轮播' | '公告' | '站点' | '快照';
+  root?: string;
   languages: string[];
   disabled: boolean;
   dirty: boolean;
@@ -22,13 +26,13 @@ export function SearchTranslations({
   const [rows, setRows] = useState<ReviewRow[]>([]);
   const [result, setResult] = useState<{ request: string; message: string }>();
   const [attempt, tick] = useState(0);
-  const url = `/api/admin/translations?kind=search&scope=preparation&id=global&locale=${encodeURIComponent(locale)}`;
+  const url = `/api/admin/translations?kind=${group ? 'merch' : 'search'}&scope=preparation&id=${encodeURIComponent(root)}&locale=${encodeURIComponent(locale)}`;
   const request = JSON.stringify([url, attempt, revision]);
   const message = !locale
     ? ''
     : result?.request === request
       ? result.message
-      : '正在读取已保存的搜索配置…';
+      : '正在读取已保存的配置…';
   const refresh = () => tick(i => i + 1);
   useEffect(() => {
     if (!locale) return;
@@ -40,23 +44,36 @@ export function SearchTranslations({
         if (!r.ok) throw Error();
         const data = await r.json();
         if (!signal.aborted) {
-          setRows(data.rows);
-          notify(data.rows.length ? '' : '暂无可翻译的已启用配置。');
+          const subset: ReviewRow[] = data.rows.filter(
+            (r: ReviewRow) =>
+              !group ||
+              group === '快照' ||
+              {
+                首页: /^module:/,
+                轮播: /^banner:/,
+                公告: /^announcement:/,
+                站点: /^(settings:|brand$|detail$)/,
+              }[group].test(r.resource),
+          );
+          setRows(subset);
+          notify(subset.length ? '' : '暂无可翻译的已启用配置。');
         }
       })
       .catch(() => {
         if (!signal.aborted) notify('加载失败，请重试。');
       });
     return () => controller.abort();
-  }, [url, locale, request]);
+  }, [url, locale, request, group]);
   if (!languages.length) return null;
   return (
     <section className="mt-4 min-w-0 space-y-3 border-t pt-3 text-sm">
       <p>
-        仅翻译已保存的搜索提示、名称和别名。改稿不会更换查询词、目标或市场。自动翻译在后台运行，完成后请刷新候选。
+        {group
+          ? '仅编辑已保存的文案。请先保存原文，再刷新候选；审核与发布不会更改图片、链接或投放范围。'
+          : '仅翻译已保存的搜索提示、名称和别名。改稿不会更换查询词、目标或市场。自动翻译在后台运行，完成后请刷新候选。'}
       </p>
       <label className="block">
-        搜索译文语言
+        {group ?? '搜索'}译文语言
         <select
           className="shop-field block w-full max-w-md px-3"
           value={locale}
@@ -80,7 +97,7 @@ export function SearchTranslations({
           disabled={disabled}
           onClick={refresh}
         >
-          刷新搜索候选
+          刷新{group ?? '搜索'}候选
         </Button>
       )}
       <p role="status">{message}</p>
@@ -102,5 +119,59 @@ export function SearchTranslations({
         </>
       )}
     </section>
+  );
+}
+
+export function MerchTranslations({
+  group,
+  root,
+}: {
+  group: '首页' | '轮播' | '公告' | '站点' | '快照';
+  root?: string;
+}) {
+  const [dirty, setDirty] = useState(false);
+  const [languages, setLanguages] = useState<string[]>();
+  const [error, fail] = useState(false);
+  async function load() {
+    try {
+      fail(false);
+      const response = await fetch('/api/admin/campaign-copy?languages=1', {
+        cache: 'no-store',
+      });
+      if (!response.ok) throw Error();
+      setLanguages(await response.json());
+    } catch {
+      fail(true);
+    }
+  }
+  return (
+    <details
+      className="min-w-0 rounded-lg border bg-white p-3 text-sm"
+      data-merch={group}
+      onToggle={e => {
+        if (e.currentTarget.open && !languages) void load();
+      }}
+    >
+      <summary className="cursor-pointer font-medium">
+        {group}多语言文案{dirty ? ' · 尚未保存' : ''}
+      </summary>
+      {error ? (
+        <Button type="button" variant="outline" onClick={load}>
+          读取失败，重试
+        </Button>
+      ) : languages ? (
+        <ResourceTranslations
+          group={group}
+          root={root}
+          languages={languages}
+          dirty={dirty}
+          onDirty={setDirty}
+          disabled={false}
+          revision={0}
+        />
+      ) : (
+        <p role="status">正在加载语言…</p>
+      )}
+    </details>
   );
 }

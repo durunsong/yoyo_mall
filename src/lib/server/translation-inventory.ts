@@ -10,6 +10,7 @@ import {
 import { Prisma } from '@prisma/client';
 import { promotion } from '../promotion';
 import { reviewedRelease } from '@/lib/server/release-copy';
+import { merchFields, merchandisingKind } from './merchandising';
 import { promptFields } from './prompt-copy';
 import { z } from 'zod';
 import { coverage, type Field } from '../i18n/coverage';
@@ -66,6 +67,68 @@ export async function inventory(
       scan: { ...query, roots, next: null },
     };
   }
+  if (query?.kind === 'merch') {
+    const list = query.id
+      ? [query.id]
+      : [
+          ...(!query.after ? ['global'] : []),
+          ...(
+            await db.homeRelease.findMany({
+              where: {
+                id:
+                  query.after && query.after !== 'global'
+                    ? { gt: query.after }
+                    : undefined,
+                publishedAt: { not: null },
+                withdrawnAt: null,
+                endsAt: { gt: now },
+              },
+              orderBy: { id: 'asc' },
+              select: { id: true },
+              take: query.limit + 1,
+            })
+          ).map(r => r.id),
+        ];
+    const roots = list.slice(0, query.limit);
+    const scan = {
+      ...query,
+      roots,
+      next: list.length > roots.length ? (roots.at(-1) ?? null) : null,
+    };
+    if (isLocale(locale))
+      return { ...(await inventoryLegacyMerch(db, locale, roots)), scan };
+    const items = await merchFields(db, locale, language.source, roots);
+    if (store && roots.includes('global'))
+      for (const field of ['siteName', 'description'] as const) {
+        const original =
+            (field === 'siteName' ? store.siteName : store.siteDescription) ??
+            '',
+          text = language[field] ?? '';
+        if (original || text)
+          items.push({
+            field,
+            resource: 'settings:global',
+            locale,
+            sourceLocale: language.source,
+            original,
+            text,
+            sourceVersion: version(original),
+            published: language.state === 'published' && !!text,
+            editor: settings,
+            required: !!original,
+          });
+      }
+    const rows = items.flatMap(f => {
+      const root = /^(release|hero):/.test(f.resource)
+        ? f.resource.split(':')[1]
+        : 'global';
+      return roots.includes(root) ? [{ ...f, owner: 'merch:' + root }] : [];
+    });
+    return {
+      ...(await withWork(db, locale, rows, true)),
+      scan,
+    };
+  }
   if (query) {
     const page = await catalogPage(db, locale, language.source, query);
     return {
@@ -94,7 +157,12 @@ export async function inventory(
       locale,
       original,
       text,
-      sourceLocale: /^(search|prompt|page):/.test(resource) ? other : undefined,
+      sourceLocale:
+        resource === 'settings:global'
+          ? language?.source
+          : /^(search|prompt|page):/.test(resource)
+            ? other
+            : undefined,
       sourceVersion: version(original),
       required: !!original.trim(),
       published: published && !!text.trim(),
@@ -152,7 +220,10 @@ export async function inventory(
       owner: undefined,
     })),
   );
-  if (!isLocale(locale)) return withWork(db, locale, entries);
+  if (!isLocale(locale)) {
+    entries.push(...(await merchFields(db, locale, language.source)));
+    return withWork(db, locale, entries);
+  }
   const active = await db.homeConfig.findFirst({
     where: { isActive: true },
     orderBy: { updatedAt: 'desc' },
@@ -336,6 +407,27 @@ export async function inventory(
   return withWork(db, locale, entries);
 }
 
+async function inventoryLegacyMerch(
+  db: Prisma.TransactionClient,
+  locale: string,
+  roots: string[],
+): Promise<Awaited<ReturnType<typeof withWork>>> {
+  // The legacy inventory already includes live verification and work revisions.
+  const { rows } = await inventory(db, locale);
+  return coverage(
+    rows.flatMap(r => {
+      if (
+        !merchandisingKind.test(r.resource) &&
+        r.resource !== 'settings:global'
+      )
+        return [];
+      const root = /^(release|hero):/.test(r.resource)
+        ? r.resource.split(':')[1]
+        : 'global';
+      return roots.includes(root) ? [{ ...r, owner: 'merch:' + root }] : [];
+    }),
+  );
+}
 async function withWork(
   db: Prisma.TransactionClient,
   locale: Locale,

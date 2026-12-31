@@ -184,3 +184,15 @@ test('six ordered modules share one plan; unconfirmed samples, invalid targets a
     homePlan([{ ...tile, enabled: false }]).blocks.map(b => b.type),
   ).toEqual(['banner', 'category-nav']);
 });
+
+test('published Japanese buttons override only their module, never another locale or graphic', () => {
+  const translations = {
+    'ja-JP': { buttonText: '今すぐ見る' },
+    'en-US': { buttonText: 'View', imageUrl: '/english.webp' },
+  };
+  expect(copyFor(translations, 'ja-JP', 'en-US')).toEqual({
+    buttonText: '今すぐ見る',
+  });
+  expect(copyFor(translations, 'en-US', 'en-US').buttonText).toBe('View');
+  expect(translationsSchema.safeParse(translations).success).toBe(false);
+});

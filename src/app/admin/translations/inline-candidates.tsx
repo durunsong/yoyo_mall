@@ -66,7 +66,7 @@ export function InlineCandidates({
         return (
           <div
             key={row.key}
-            className="grid min-w-0 gap-1 border-t pt-2 text-sm break-words"
+            className="grid min-w-0 grid-cols-1 gap-1 border-t pt-2 text-sm break-all"
           >
             <strong>
               {label} · {row.origin} · {row.review ?? row.status}
@@ -92,7 +92,7 @@ export function InlineCandidates({
               <p role="alert">服务器已有新修订，未覆盖输入：{row.candidate}</p>
             )}
             <Button
-              className="justify-self-start"
+              className="h-auto min-h-10 max-w-full min-w-0 justify-self-start break-all whitespace-normal"
               type="button"
               variant="outline"
               disabled={busy || disabled || !edit?.text.trim()}
