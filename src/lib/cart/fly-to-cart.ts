@@ -47,10 +47,10 @@ export async function flyToCart(from: Element, imageUrl?: string) {
           },
           { transform: `translate(${dx}px, ${dy}px) scale(.2)`, opacity: 0.15 },
         ],
-        { duration: 680, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' },
+        { duration: 800, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' },
       ).finished;
     } else {
-      await new Promise(resolve => setTimeout(resolve, 680));
+      await new Promise(resolve => setTimeout(resolve, 800));
     }
   } finally {
     flyer.remove();

@@ -35,17 +35,30 @@ it('launches a flyer from the add button toward the cart target', async () => {
   cart.getBoundingClientRect = () => rect(300, 20);
 
   let finish: () => void = () => {};
-  HTMLElement.prototype.animate = (() => ({
-    finished: new Promise<void>(resolve => {
-      finish = resolve;
-    }),
-  })) as unknown as typeof HTMLElement.prototype.animate;
+  let duration: number | undefined;
+  HTMLElement.prototype.animate = ((
+    _keyframes: Keyframe[] | PropertyIndexedKeyframes | null,
+    options?: number | KeyframeAnimationOptions,
+  ) => {
+    duration =
+      typeof options === 'number'
+        ? options
+        : typeof options?.duration === 'number'
+          ? options.duration
+          : undefined;
+    return {
+      finished: new Promise<void>(resolve => {
+        finish = resolve;
+      }),
+    };
+  }) as unknown as typeof HTMLElement.prototype.animate;
 
   const done = flyToCart(from, 'https://example.com/p.jpg');
   const flyer = document.querySelector('[data-fly-to-cart]') as HTMLElement;
   expect(flyer).toBeTruthy();
   expect(flyer.style.left).toBe('20px');
   expect(flyer.style.top).toBe('400px');
+  expect(duration).toBe(800);
   finish();
   await done;
   expect(document.querySelector('[data-fly-to-cart]')).toBeNull();
