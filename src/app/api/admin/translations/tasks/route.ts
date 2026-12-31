@@ -5,6 +5,7 @@ import { requireAdmin } from '@/lib/authz';
 import { prisma } from '@/lib/prisma';
 import { tracked } from '@/lib/server/audit-route';
 import { draftingEnabled, startDrafts } from '@/lib/server/translation-drafts';
+import { ceiling } from '@/lib/server/translation-budget';
 import { controlTasks } from '@/lib/server/translation-jobs';
 const locale = localeCode;
 const batch = z.string().uuid();
@@ -28,7 +29,8 @@ const command = z.union([
     .strict(),
   z
     .object({
-      action: z.enum(['pause', 'resume', 'retry']),
+      action: z.enum(['pause', 'resume', 'retry', 'priority']),
+      key: key.optional(),
       batch,
     })
     .strict(),
@@ -50,6 +52,9 @@ async function items(operator: string, batch: string) {
       receipt: true,
       provider: true,
       usageUnits: true,
+      priority: true,
+      decisionId: true,
+      updatedAt: true,
     },
     orderBy: { key: 'asc' },
   });
@@ -91,6 +96,7 @@ async function handle(req: Request) {
       return Response.json(
         {
           enabled: draftingEnabled(),
+          maximum: ceiling(),
           pendingIntents: pending?._count,
           failedAttempts: pending?._sum.failures ?? 0,
           batches: await Promise.all(recent.map(r => items(id, r.batch))),
@@ -115,7 +121,7 @@ async function handle(req: Request) {
         cmd.retranslate ? 'retranslate' : 'start',
       );
       return Response.json(await items(id, actual));
-    } else await controlTasks(id, cmd.batch, cmd.action);
+    } else await controlTasks(id, cmd.batch, cmd.action, cmd.key);
     return Response.json(await items(id, cmd.batch));
   } catch (e) {
     const status =

@@ -1,3 +1,4 @@
+import { reserve, markSent, settle } from '@/lib/server/translation-budget';
 import { z } from 'zod';
 import { requireAdmin } from '@/lib/authz';
 import { prisma } from '@/lib/prisma';
@@ -87,6 +88,22 @@ async function handle(req: Request) {
         );
         const id = crypto.randomUUID();
         await prisma.$transaction(async db => {
+          await db.$executeRaw`SELECT pg_advisory_xact_lock(134,144)`;
+          const denied = await reserve(
+            db,
+            {
+              batch: id,
+              key: id,
+              lane: provider,
+              resource: 'trial:' + cmd.scope,
+              locale,
+            },
+            id,
+            new Date(),
+            new Date(Date.now() + 30000),
+          );
+          if (denied) fail(429);
+          await markSent(db, id);
           if (
             (await audit(
               db,
@@ -106,6 +123,9 @@ async function handle(req: Request) {
             context: kind + '.' + field,
             rows: [{ id, text: sample.text }],
           });
+          await prisma.$transaction(db =>
+            settle(db, id, 'accepted', result.units),
+          );
           const text = sample.restore(result.rows[0].text);
           await prisma.$transaction(db =>
             audit(
@@ -128,6 +148,15 @@ async function handle(req: Request) {
             ['FORMAT', 'DENIED', 'RATE_LIMIT', 'UNKNOWN'].includes(e.message)
               ? e.message
               : 'UNKNOWN';
+          await prisma.$transaction(db =>
+            settle(
+              db,
+              id,
+              ['DENIED', 'RATE_LIMIT'].includes(reason)
+                ? 'rejected'
+                : 'unknown',
+            ),
+          );
           await prisma.$transaction(db =>
             audit(
               db,
