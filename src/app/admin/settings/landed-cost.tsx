@@ -1,4 +1,5 @@
 'use client';
+import { AdminEmptyState } from '@/components/admin/empty-state';
 import { AdminFormSkeleton } from '@/components/admin/admin-skeleton';
 import { useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
@@ -84,6 +85,13 @@ export function LandedCost() {
         费率填小数（如
         0.05）。按券前商品小计分别计算，超过门槛才计关税。日元须为整数，其他交易币四舍五入到分。保存后须单独核准，试算请用国际配送中的已发布运费。
       </p>
+      {list?.length === 0 && (
+        <AdminEmptyState
+          compact
+          title="暂无可配置的政策市场"
+          description="请先在销售市场中配置市场和交易币种。"
+        />
+      )}
       <label>
         政策市场
         <select

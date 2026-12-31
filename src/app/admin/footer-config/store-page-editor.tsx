@@ -1,4 +1,5 @@
 'use client';
+import { AdminEmptyState } from '@/components/admin/empty-state';
 import { AdminFormSkeleton } from '@/components/admin/admin-skeleton';
 import { ArrowUpRight } from 'lucide-react';
 import { useState, useEffect } from 'react';
@@ -259,6 +260,14 @@ export function StorePageEditor() {
         </div>
         <details>
           <summary>素材库与版本引用</summary>
+          {library &&
+            !library.pages.some(p => p.versions.some(v => v.image)) && (
+              <AdminEmptyState
+                compact
+                title="暂无页面素材"
+                description="保存带图片的页面版本后，可在这里查看图片和引用它的版本。"
+              />
+            )}
           <ul className="max-h-64 divide-y overflow-auto">
             {library?.pages.flatMap(p =>
               p.versions

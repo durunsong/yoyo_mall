@@ -1,5 +1,6 @@
 'use client';
 
+import { AdminEmptyState } from '@/components/admin/empty-state';
 import { ReleasePanel } from './release-panel';
 import { featureConfig, featureType } from '@/lib/home-feature';
 import { HomePageClient, type HomePageClientProps } from '@/components/home/home-page-client';
@@ -736,15 +737,6 @@ export default function HomeConfigPage() {
         </div>
 
         <ReleasePanel modules={modules} load={setModules} scheduled={scheduled} start={() => setScheduled(true)} />
-        {/* 提示信息 */}
-        {modules.length === 0 && (
-          <div className="rounded-lg border border-blue-200 bg-blue-50 p-6 text-center">
-            <p className="text-blue-800">
-              👋 欢迎使用首页配置！从右侧添加模块开始构建您的电商首页
-            </p>
-          </div>
-        )}
-
         {/* 主要内容 */}
         <div className="grid gap-6 lg:grid-cols-3">
           {/* 左侧：模块列表 */}
@@ -758,11 +750,11 @@ export default function HomeConfigPage() {
               </CardHeader>
               <CardContent className="space-y-3 px-3 sm:px-6">
                 {modules.length === 0 ? (
-                  <div className="py-16 text-center text-gray-400">
-                    <Package className="mx-auto mb-4 h-12 w-12" />
-                    <p className="text-lg">暂无模块</p>
-                    <p className="mt-1 text-sm">请从右侧添加模块</p>
-                  </div>
+                  <AdminEmptyState
+                    icon={Package}
+                    title="暂无首页模块"
+                    description="在「添加模块」中选择轮播图、分类导航或商品模块，再拖动调整顺序。"
+                  />
                 ) : (
                   <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
                     <SortableContext items={modules} strategy={verticalListSortingStrategy}>

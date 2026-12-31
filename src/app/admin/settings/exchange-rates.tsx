@@ -1,6 +1,7 @@
 'use client';
 import { AdminFormSkeleton } from '@/components/admin/admin-skeleton';
 
+import { AdminEmptyState } from '@/components/admin/empty-state';
 import { UtcTime } from '@/components/ui/utc-time';
 import { useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
@@ -129,6 +130,7 @@ export function ExchangeRates() {
       setHistory(await history());
       setNotice(messages[body.result ?? body.error] ?? unavailable);
     } catch {
+      setLoaded(false);
       setNotice(unavailable);
     } finally {
       setBusy(false);
@@ -213,6 +215,7 @@ export function ExchangeRates() {
         );
       }
     } catch {
+      if (action !== 'direct' && action !== 'inverse') setLoaded(false);
       setNotice(unavailable);
     } finally {
       setBusy(false);
@@ -368,9 +371,18 @@ export function ExchangeRates() {
           <summary className="cursor-pointer">
             版本记录（{rows.length}）
           </summary>
-          <p className="my-3">
-            恢复将沿用所选版本的策略及方向，使用上方填写的新生效区间，生成新版本。
-          </p>
+          {loaded && !busy && rows.length === 0 && (
+            <AdminEmptyState
+              compact
+              title="该货币对暂无版本记录"
+              description="切换货币对查看其他记录，或在发布汇率后查看版本。"
+            />
+          )}
+          {rows.length > 0 && (
+            <p className="my-3">
+              恢复将沿用所选版本的策略及方向，使用上方填写的新生效区间，生成新版本。
+            </p>
+          )}
           {rows.map(v => (
             <div key={v.id} className="space-y-1 border-t py-3 break-words">
               <p className="font-semibold">

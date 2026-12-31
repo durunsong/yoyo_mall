@@ -1,4 +1,5 @@
 'use client';
+import { AdminEmptyState } from '@/components/admin/empty-state';
 import { AdminFormSkeleton } from '@/components/admin/admin-skeleton';
 import { UtcTime } from '@/components/ui/utc-time';
 import { useState, useEffect } from 'react';
@@ -88,7 +89,7 @@ export function ReleasePanel({
   scheduled: boolean;
   start: () => void;
 }) {
-  const [rows, setRows] = useState<Row[]>([]);
+  const [rows, setRows] = useState<Row[]>();
   const [markets, setMarkets] = useState<MarketOption[]>();
   const [draft, setDraft] = useState<Row>();
   const [scope, setScope] = useState('store');
@@ -162,7 +163,7 @@ export function ReleasePanel({
         setPreview(result);
         return;
       }
-      setRows(old => [result, ...old.filter(r => r.id !== result.id)]);
+      setRows(old => [result, ...(old ?? []).filter(r => r.id !== result.id)]);
       if (!result.publishedAt) edit(result);
       else if (draft?.id === result.id) setDraft(undefined);
       setMessage(
@@ -295,7 +296,14 @@ export function ReleasePanel({
       </div>
       <p>恢复将沿用原市场和内容，使用上方新时段创建草稿。</p>
       <div className="max-h-80 overflow-auto">
-        {rows.map(row => (
+        {rows?.length === 0 && (
+          <AdminEmptyState
+            compact
+            title="暂无定时版本"
+            description="选择市场和生效时段，保存草稿后即可在这里预览和管理版本。"
+          />
+        )}
+        {rows?.map(row => (
           <article
             key={row.id}
             data-release={row.id}

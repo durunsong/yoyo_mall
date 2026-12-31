@@ -1,4 +1,5 @@
 'use client';
+import { AdminEmptyState } from '@/components/admin/empty-state';
 import { AdminFormSkeleton } from '@/components/admin/admin-skeleton';
 import { DraftActions } from '../translations/draft-actions';
 import { useInventory } from '../translations/workbench';
@@ -129,6 +130,13 @@ export function CatalogEditor({
             resource={`${kind}:${id}`}
             disabled={dirty || busy}
           />
+          {!snapshot.fields.length && (
+            <AdminEmptyState
+              compact
+              title="暂无可翻译字段"
+              description="请先保存原文，再重新打开译文编辑器。"
+            />
+          )}
           {snapshot.fields.map((f, i) => {
             const text = changes[i] ?? f.text;
             return (

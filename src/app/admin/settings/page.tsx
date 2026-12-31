@@ -4,6 +4,7 @@
  */
 
 'use client';
+import { AdminEmptyState } from '@/components/admin/empty-state';
 import { LandedCost } from './landed-cost';
 import { ShippingLanes } from './shipping-lanes';
 
@@ -211,7 +212,8 @@ export default function SettingsPage() {
     [],
   );
   const [announcements, setAnnouncements] = useState<AnnouncementItem[]>([]);
-  const [announcementLoading, setAnnouncementLoading] = useState(false);
+  const [announcementLoading, setAnnouncementLoading] = useState(true);
+  const [announcementFailed, setAnnouncementFailed] = useState(false);
   const [announcementDialogOpen, setAnnouncementDialogOpen] = useState(false);
   const [announcementForm, setAnnouncementForm] = useState<AnnouncementFormState>(announcementDefaultForm);
   const [editingAnnouncementId, setEditingAnnouncementId] = useState<string | null>(null);
@@ -229,6 +231,7 @@ export default function SettingsPage() {
   const fetchAnnouncements = async () => {
     try {
       setAnnouncementLoading(true);
+      setAnnouncementFailed(false);
       const response = await fetch('/api/announcements?manage=1&includeConfig=true');
       const data = await response.json();
 
@@ -242,7 +245,7 @@ export default function SettingsPage() {
       }
     } catch (error) {
       console.error(error);
-      toast.error(error instanceof Error ? error.message : '获取公告失败');
+      setAnnouncementFailed(true);
     } finally {
       setAnnouncementLoading(false);
     }
@@ -1615,6 +1618,7 @@ export default function SettingsPage() {
                       <Label htmlFor="announcement-rotation">轮播间隔 (毫秒)</Label>
                       <Input
                         id="announcement-rotation"
+                        disabled={announcementLoading || announcementFailed}
                         type="number"
                         min={1000}
                         value={announcementConfig.rotationInterval}
@@ -1630,7 +1634,7 @@ export default function SettingsPage() {
                     </div>
                     <Button
                       onClick={handleSaveAnnouncementConfig}
-                      disabled={announcementConfigSaving || announcementConfig.rotationInterval < 1000}
+                      disabled={announcementLoading || announcementFailed || announcementConfigSaving || announcementConfig.rotationInterval < 1000}
                     >
                       {announcementConfigSaving ? (
                         <>
@@ -1652,7 +1656,7 @@ export default function SettingsPage() {
                     <p className="text-sm text-muted-foreground">
                       公告内容会在前台顶部居中展示，可配置背景色、文字色、图片及点击行为。
                     </p>
-                    <Button onClick={openCreateAnnouncement}>
+                    <Button disabled={announcementLoading || announcementFailed} onClick={openCreateAnnouncement}>
                       <Plus className="mr-2 h-4 w-4" />
                       新增公告
                     </Button>
@@ -1665,10 +1669,22 @@ export default function SettingsPage() {
                           <div key={item} className="skeleton-wave h-24 rounded-md" />
                         ))}
                       </LoadingRegion>
+                    ) : announcementFailed ? (
+                      <AdminEmptyState
+                        error
+                        title="公告加载失败"
+                        description="请重新获取公告列表。"
+                        action={{ label: '重试', onClick: fetchAnnouncements }}
+                      />
                     ) : announcements.length === 0 ? (
-                      <div className="rounded-md border border-dashed p-10 text-center text-sm text-muted-foreground">
-                        暂无公告，点击右上角「新增公告」开始配置。
-                      </div>
+                      <AdminEmptyState
+                        title="暂无公告"
+                        description="创建公告，向顾客展示店铺消息或活动信息。"
+                        action={{
+                          label: '创建首条公告',
+                          onClick: openCreateAnnouncement,
+                        }}
+                      />
                     ) : (
                       announcements
                         .slice()

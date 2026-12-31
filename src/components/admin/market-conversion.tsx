@@ -1,4 +1,5 @@
 'use client';
+import { AdminEmptyState } from '@/components/admin/empty-state';
 import { QuerySkeleton } from '@/components/ui/skeleton';
 import { useState } from 'react';
 import { ArrowUpRight, ChartNoAxesColumn } from 'lucide-react';
@@ -159,8 +160,15 @@ export function MarketConversion({ from, to }: { from: string; to: string }) {
                   {t('搜索 / 零结果', 'Searches / misses')} {report.searches} /{' '}
                   {report.zero}
                 </p>
-                {!report.groups.length && (
-                  <p>{t('暂无漏斗样本', 'No funnel sample')} —</p>
+                {!busy && !error && !report.groups.length && (
+                  <AdminEmptyState
+                    compact
+                    title={t('暂无漏斗样本', 'No funnel sample')}
+                    description={t(
+                      '请检查分析筛选条件和 UTC 时间范围。',
+                      'Check your filters and the UTC time range.',
+                    )}
+                  />
                 )}
                 {report.groups.map(g => (
                   <div className="border-t pt-2" key={g.market + g.currency}>

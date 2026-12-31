@@ -6,6 +6,7 @@
 
 'use client';
 
+import { AdminEmptyState } from '@/components/admin/empty-state';
 import { formatCurrency } from '@/lib/currency';
 
 import { useEffect, useState } from 'react';
@@ -51,6 +52,7 @@ import {
   Clock,
   DollarSign,
   FileText,
+  SearchX,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { formatDate } from '@/lib/utils';
@@ -399,10 +401,37 @@ export default function OrdersPage() {
 
             {/* 订单表格 */}
             {filteredOrders.length === 0 ? (
-              <div className="py-12 text-center text-gray-500">
-                <FileText className="mx-auto mb-3 h-12 w-12 text-gray-400" />
-                <p>暂无订单</p>
-              </div>
+              searchTerm || statusFilter !== 'all' || page > 1 ? (
+                <AdminEmptyState
+                  icon={SearchX}
+                  title={
+                    searchTerm
+                      ? '本页没有匹配的订单'
+                      : page > 1
+                        ? '本页没有订单'
+                        : '该状态下没有订单'
+                  }
+                  description={
+                    searchTerm
+                      ? '搜索仅匹配当前页的订单号、客户姓名或邮箱。'
+                      : '返回订单首页查看所有状态的订单。'
+                  }
+                  action={{
+                    label:
+                      !searchTerm && statusFilter === 'all' ? '返回第一页' : '清空筛选',
+                    onClick: () => {
+                      setSearchTerm('');
+                      if (statusFilter !== 'all' || page > 1) navigate('all');
+                    },
+                  }}
+                />
+              ) : (
+                <AdminEmptyState
+                  icon={FileText}
+                  title="暂无订单"
+                  description="顾客下单后，可在这里核对订单并安排发货。"
+                />
+              )
             ) : (
               <div className="overflow-x-auto">
                 <Table>
@@ -567,6 +596,13 @@ export default function OrdersPage() {
               <div>
                 <h4 className="mb-2 font-semibold">订单商品</h4>
                 <div className="space-y-2">
+                  {!selectedOrder.items?.length && (
+                    <AdminEmptyState
+                      compact
+                      title="暂无商品明细"
+                      description="请打开订单详情核对商品信息。"
+                    />
+                  )}
                   {selectedOrder.items?.map((item) => (
                     <div
                       key={item.id}

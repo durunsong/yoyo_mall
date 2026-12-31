@@ -5,6 +5,7 @@
 
 'use client';
 
+import { AdminEmptyState } from '@/components/admin/empty-state';
 import { useI18n } from '@/hooks/use-i18n';
 import { useEffect, useState } from 'react';
 import { CommercePanel } from '@/components/admin/commerce-panel';
@@ -229,22 +230,29 @@ export default function DashboardPage() {
               <CardDescription>订单数量变化</CardDescription>
             </CardHeader>
             <CardContent>
-              <LineChart
-                data={{
-                  xAxis: data.recentOrders.map(item => {
-                    const date = new Date(item.date);
-                    return `${date.getMonth() + 1}/${date.getDate()}`;
-                  }),
-                  series: [
-                    {
-                      name: '订单数量',
-                      data: data.recentOrders.map(item => item.count),
-                      color: '#3b82f6',
-                    },
-                  ],
-                }}
-                height={250}
-              />
+              {data.recentOrders.some(item => item.count > 0) ? (
+                <LineChart
+                  data={{
+                    xAxis: data.recentOrders.map(item => {
+                      const date = new Date(item.date);
+                      return `${date.getMonth() + 1}/${date.getDate()}`;
+                    }),
+                    series: [
+                      {
+                        name: '订单数量',
+                        data: data.recentOrders.map(item => item.count),
+                        color: '#3b82f6',
+                      },
+                    ],
+                  }}
+                  height={250}
+                />
+              ) : (
+                <AdminEmptyState
+                  title="这段时间暂无订单"
+                  description="有新订单后，这里会按天展示订单数量。"
+                />
+              )}
             </CardContent>
           </Card>
 
@@ -255,14 +263,21 @@ export default function DashboardPage() {
               <CardDescription>当前订单状态占比</CardDescription>
             </CardHeader>
             <CardContent>
-              <PieChart
-                data={[
-                  { name: '待处理', value: data.overview.pendingOrders },
-                  { name: '处理中', value: data.overview.processingOrders },
-                  { name: '已完成', value: data.overview.completedOrders },
-                ]}
-                height={250}
-              />
+              {data.overview.pendingOrders || data.overview.processingOrders || data.overview.completedOrders ? (
+                <PieChart
+                  data={[
+                    { name: '待处理', value: data.overview.pendingOrders },
+                    { name: '处理中', value: data.overview.processingOrders },
+                    { name: '已完成', value: data.overview.completedOrders },
+                  ]}
+                  height={250}
+                />
+              ) : (
+                <AdminEmptyState
+                  title="暂无可展示的订单分布"
+                  description="这里只统计待处理、处理中和已完成的订单。"
+                />
+              )}
             </CardContent>
           </Card>
         </div>
@@ -282,6 +297,13 @@ export default function DashboardPage() {
           </CardHeader>
           <CardContent>
             <div className="space-y-4">
+              {!data.latestOrders.length && (
+                <AdminEmptyState
+                  compact
+                  title="暂无最近订单"
+                  description="顾客下单后，可在这里查看最新订单和处理状态。"
+                />
+              )}
               {data.latestOrders.slice(0, 5).map((order) => (
                 <div
                   key={order.id}

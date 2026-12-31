@@ -31,3 +31,37 @@ it('ignores older responses after reopening and after a successful deletion', as
   expect(result.current.notifications).toEqual([]);
   unmount();
 });
+
+it('distinguishes a failed admin feed from an empty refresh', async () => {
+  global.fetch = jest
+    .fn()
+    .mockResolvedValueOnce({
+      ok: false,
+      json: async () => ({ success: false }),
+    })
+    .mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({ success: true, notifications: [] }),
+    });
+  const { result } = renderHook(() => useNotificationFeed('admin'));
+  await waitFor(() => expect(result.current.failed).toBe(true));
+  act(() => result.current.onOpenChange(true));
+  await waitFor(() => expect(result.current.failed).toBe(false));
+  expect(result.current.notifications).toEqual([]);
+});
+
+it('keeps the last admin notifications when a refresh omits the list', async () => {
+  global.fetch = jest
+    .fn()
+    .mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({ success: true, notifications: ['pending'] }),
+    })
+    .mockResolvedValueOnce({ ok: true, json: async () => ({ success: true }) });
+  const { result } = renderHook(() => useNotificationFeed<string>('admin'));
+  await waitFor(() => expect(result.current.loading).toBe(false));
+  act(() => result.current.onOpenChange(true));
+  await waitFor(() => expect(result.current.loading).toBe(false));
+  expect(result.current.failed).toBe(true);
+  expect(result.current.notifications).toEqual(['pending']);
+});

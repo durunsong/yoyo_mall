@@ -1,4 +1,5 @@
 'use client';
+import { AdminEmptyState } from '@/components/admin/empty-state';
 import { AdminFormSkeleton } from '@/components/admin/admin-skeleton';
 import { useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
@@ -126,6 +127,13 @@ export function ShippingLanes() {
       <p className="text-muted-foreground text-sm">
         按基础费从低到高匹配可用线路。试算只使用已保存配置，保存后请重新审批双语配送说明。
       </p>
+      {data && !market && (
+        <AdminEmptyState
+          compact
+          title="暂无目的市场"
+          description="请先在销售市场中创建市场，再配置配送线路。"
+        />
+      )}
       <form
         key={`${market?.id}:${id}:${version}:${lane?.laneRevision}`}
         onChange={() => {

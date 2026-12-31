@@ -1,4 +1,5 @@
-import { CalendarDays, CircleAlert, Inbox } from 'lucide-react';
+import { AdminEmptyState } from '@/components/admin/empty-state';
+import { CalendarDays, CircleAlert } from 'lucide-react';
 import { MarketConversion } from './market-conversion';
 import { ReportingCurrency } from './reporting-currency';
 import { LedgerRow } from './ledger-row';
@@ -66,10 +67,11 @@ export function CommercePanel({ report }: { report: CommerceReport }) {
         </details>
       )}
       {!report.groups.length ? (
-        <p className="text-muted-foreground flex items-center justify-center gap-2 py-4 text-sm">
-          <Inbox aria-hidden="true" className="size-4 shrink-0" />
-          区间内暂无已核实资金流水
-        </p>
+        <AdminEmptyState
+          compact
+          title="区间内暂无已核实资金流水"
+          description="核实后的收款和退款会按原币种分组显示。"
+        />
       ) : (
         <div className="grid gap-4 xl:grid-cols-2 [&>article:only-child]:col-span-full">
           {report.groups.map(g => {

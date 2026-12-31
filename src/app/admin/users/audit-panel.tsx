@@ -1,6 +1,7 @@
 'use client';
 import { QuerySkeleton } from '@/components/ui/skeleton';
 
+import { AdminEmptyState } from '@/components/admin/empty-state';
 import { useState } from 'react';
 import { useI18n } from '@/hooks/use-i18n';
 import { Button } from '@/components/ui/button';
@@ -66,12 +67,24 @@ export function AuditPanel() {
           {zh ? '查询失败，请检查权限或重试。' : 'Check access and retry.'}
         </p>
       )}
-      {events && (
-        <p role="status" className="text-sm text-gray-600">
-          {zh
-            ? `最近 100 条内匹配 ${events.length} 条`
-            : `${events.length} matching events (latest 100)`}
-        </p>
+      {events?.length === 0 ? (
+        <AdminEmptyState
+          compact
+          title={zh ? '没有匹配的操作记录' : 'No matching events'}
+          description={
+            zh
+              ? '请检查对象和操作人 ID，或留空后重新查询。'
+              : 'Check the object and operator IDs or leave them blank and search again.'
+          }
+        />
+      ) : (
+        events && (
+          <p role="status" className="text-sm text-gray-600">
+            {zh
+              ? `最近 100 条内匹配 ${events.length} 条`
+              : `${events.length} matching events (latest 100)`}
+          </p>
+        )
       )}
       <ol className="max-h-96 divide-y overflow-y-auto text-sm">
         {events?.map((e, i) => (

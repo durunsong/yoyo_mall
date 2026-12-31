@@ -1,5 +1,6 @@
 'use client';
 
+import { AdminEmptyState } from '@/components/admin/empty-state';
 import { useMemo } from 'react';
 import { RefreshCw } from 'lucide-react';
 
@@ -82,6 +83,7 @@ export function SendHistoryTable({
         <Button
           variant="ghost"
           size="icon"
+          aria-label="刷新发送记录"
           onClick={onRefresh}
           disabled={loading}
         >
@@ -89,6 +91,15 @@ export function SendHistoryTable({
         </Button>
       </CardHeader>
       <CardContent className="overflow-x-auto">
+        {loading ? (
+          <LoadingRegion><TableRowsSkeleton cols={7} /></LoadingRegion>
+        ) : !data.length ? (
+          <AdminEmptyState
+            compact
+            title="暂无发送记录"
+            description="后台发送邮件后，可在这里查看最近的发送结果。"
+          />
+        ) : (
         <Table>
           <TableHeader>
             <TableRow>
@@ -102,23 +113,7 @@ export function SendHistoryTable({
             </TableRow>
           </TableHeader>
           <TableBody>
-            {loading ? (
-              <TableRow>
-                <TableCell colSpan={7} className="p-0">
-                  <LoadingRegion><TableRowsSkeleton cols={7} header={false} /></LoadingRegion>
-                </TableCell>
-              </TableRow>
-            ) : data.length === 0 ? (
-              <TableRow>
-                <TableCell
-                  colSpan={7}
-                  className="py-6 text-center text-slate-500"
-                >
-                  暂无发送记录
-                </TableCell>
-              </TableRow>
-            ) : (
-              data.map(log => (
+            {data.map(log => (
                 <TableRow key={log.id}>
                   <TableCell>
                     <div className="flex flex-col">
@@ -160,10 +155,10 @@ export function SendHistoryTable({
                   </TableCell>
                   <TableCell>{formatDate(log.createdAt)}</TableCell>
                 </TableRow>
-              ))
-            )}
+              ))}
           </TableBody>
         </Table>
+        )}
       </CardContent>
     </Card>
   );

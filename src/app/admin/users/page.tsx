@@ -4,11 +4,12 @@
  */
 
 'use client';
+import { AdminEmptyState } from '@/components/admin/empty-state';
 import { CustomerTags } from '@/components/admin/audiences';
 
 import { AuditPanel } from './audit-panel';
 
-import { useSearchParams } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import { LoadingRegion } from '@/components/ui/skeleton';
 import { TableRowsSkeleton, UserManagementSkeleton } from '@/components/admin/admin-skeleton';
@@ -57,6 +58,7 @@ import {
   Users,
   Shield,
   UserCheck,
+  SearchX,
 } from 'lucide-react';
 import { toast } from 'sonner';
 
@@ -95,6 +97,8 @@ export default function UsersPage() {
 }
 
 function UserList({ id }: { id: string }) {
+  const router = useRouter();
+  const [failed, setFailed] = useState(false);
   const [users, setUsers] = useState<User[]>();
   const latestRequest = useRef(0);
   const [loading, setLoading] = useState(true);
@@ -110,6 +114,10 @@ function UserList({ id }: { id: string }) {
   const [search, setSearch] = useState('');
   const [roleFilter, setRoleFilter] = useState<string>('all');
   const [statusFilter, setStatusFilter] = useState<string>('all');
+
+  function firstPage() {
+    setPagination(prev => prev.page === 1 ? prev : { ...prev, page: 1 });
+  }
 
   // 对话框状态
   const [selectedUser, setSelectedUser] = useState<User | null>(null);
@@ -145,6 +153,7 @@ function UserList({ id }: { id: string }) {
     const request = ++latestRequest.current;
     try {
       setLoading(true);
+      setFailed(false);
 
       const params = new URLSearchParams({
         page: pagination.page.toString(),
@@ -177,13 +186,13 @@ function UserList({ id }: { id: string }) {
         });
       } else {
         setUsers([]);
-        toast.error(data.error || '加载用户列表失败');
+        setFailed(true);
       }
     } catch (error) {
       if (request !== latestRequest.current) return;
       setUsers([]);
       console.error('Failed to fetch users:', error);
-      toast.error('加载用户列表失败');
+      setFailed(true);
     } finally {
       if (request === latestRequest.current) setLoading(false);
     }
@@ -347,7 +356,7 @@ function UserList({ id }: { id: string }) {
                   <Users className="h-4 w-4 text-gray-500" />
                 </CardHeader>
                 <CardContent>
-                  <div className="text-2xl font-bold">{stats.totalUsers}</div>
+                  <div className="text-2xl font-bold">{failed ? '—' : stats.totalUsers}</div>
                 </CardContent>
               </Card>
 
@@ -357,7 +366,7 @@ function UserList({ id }: { id: string }) {
                   <Shield className="h-4 w-4 text-red-500" />
                 </CardHeader>
                 <CardContent>
-                  <div className="text-2xl font-bold">{stats.admins}</div>
+                  <div className="text-2xl font-bold">{failed ? '—' : stats.admins}</div>
                 </CardContent>
               </Card>
 
@@ -367,7 +376,7 @@ function UserList({ id }: { id: string }) {
                   <UserCheck className="h-4 w-4 text-blue-500" />
                 </CardHeader>
                 <CardContent>
-                  <div className="text-2xl font-bold">{stats.customers}</div>
+                  <div className="text-2xl font-bold">{failed ? '—' : stats.customers}</div>
                 </CardContent>
               </Card>
 
@@ -377,7 +386,7 @@ function UserList({ id }: { id: string }) {
                   <Users className="h-4 w-4 text-green-500" />
                 </CardHeader>
                 <CardContent>
-                  <div className="text-2xl font-bold">{stats.activeUsers}</div>
+                  <div className="text-2xl font-bold">{failed ? '—' : stats.activeUsers}</div>
                 </CardContent>
               </Card>
             </div>
@@ -402,9 +411,9 @@ function UserList({ id }: { id: string }) {
                   <ListSearch
                     placeholder="搜索用户（邮箱、姓名）"
                     value={search}
-                    onChange={(e) => setSearch(e.target.value)}
+                    onChange={e => { firstPage(); setSearch(e.target.value); }}
                   />
-                  <Select value={roleFilter} onValueChange={setRoleFilter}>
+                  <Select value={roleFilter} onValueChange={value => { firstPage(); setRoleFilter(value); }}>
                     <SelectTrigger aria-label="角色筛选" className="max-w-40 flex-[1_1_7rem]">
                       <SelectValue placeholder="角色筛选" />
                     </SelectTrigger>
@@ -415,7 +424,7 @@ function UserList({ id }: { id: string }) {
                       <SelectItem value="GUEST">访客</SelectItem>
                     </SelectContent>
                   </Select>
-                  <Select value={statusFilter} onValueChange={setStatusFilter}>
+                  <Select value={statusFilter} onValueChange={value => { firstPage(); setStatusFilter(value); }}>
                     <SelectTrigger aria-label="状态筛选" className="max-w-40 flex-[1_1_7rem]">
                       <SelectValue placeholder="状态筛选" />
                     </SelectTrigger>
@@ -432,11 +441,45 @@ function UserList({ id }: { id: string }) {
                   <LoadingRegion>
                     <TableRowsSkeleton cols={5} />
                   </LoadingRegion>
+                ) : failed ? (
+                  <AdminEmptyState
+                    error
+                    title="用户列表加载失败"
+                    description="请重新获取用户和统计数据。"
+                    action={{ label: '重试', onClick: fetchUsers }}
+                  />
                 ) : users.length === 0 ? (
-                  <div className="text-center py-12 text-gray-500">
-                    <Users className="mx-auto h-12 w-12 text-gray-400" />
-                    <p className="mt-4">暂无用户数据</p>
-                  </div>
+                  id || search || roleFilter !== 'all' || statusFilter !== 'all' || pagination.page > 1 ? (
+                    <AdminEmptyState
+                      icon={SearchX}
+                      title="没有符合条件的用户"
+                      description={
+                        id
+                          ? '当前链接限定了用户范围。'
+                          : '试试其他邮箱、姓名、角色或状态。'
+                      }
+                      action={{
+                        label: '清空筛选',
+                        onClick: () => {
+                          if (id) return router.push('/admin/users');
+                          setSearch('');
+                          setRoleFilter('all');
+                          setStatusFilter('all');
+                          firstPage();
+                        },
+                      }}
+                    />
+                  ) : (
+                    <AdminEmptyState
+                      icon={Users}
+                      title="暂无用户"
+                      description="新注册和手动创建的账户会显示在这里。"
+                      action={{
+                        label: '创建首个用户',
+                        onClick: () => setShowCreateDialog(true),
+                      }}
+                    />
+                  )
                 ) : (
                   <>
                     <div className="rounded-md border">

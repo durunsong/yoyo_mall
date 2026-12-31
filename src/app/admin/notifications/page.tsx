@@ -1,6 +1,7 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { AdminEmptyState } from '@/components/admin/empty-state';
+import { useEffect, useRef, useState } from 'react';
 import {
   Card,
   CardContent,
@@ -45,6 +46,8 @@ export default function NotificationsPage() {
   const router = useRouter();
   const [notifications, setNotifications] = useState<Notification[]>([]);
   const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
+  const allTab = useRef<HTMLButtonElement>(null);
   const [filter, setFilter] = useState<'all' | 'unread'>('all');
 
   // 加载通知
@@ -56,17 +59,18 @@ export default function NotificationsPage() {
   const loadNotifications = async () => {
     try {
       setLoading(true);
+      setFailed(false);
       const response = await fetch('/api/admin/notifications');
       const data = await response.json();
 
-      if (data.success) {
-        setNotifications(data.notifications || []);
+      if (response.ok && data.success && Array.isArray(data.notifications)) {
+        setNotifications(data.notifications);
       } else {
-        toast.error('加载通知失败');
+        setFailed(true);
       }
     } catch (error) {
       console.error('加载通知失败:', error);
-      toast.error('加载通知失败');
+      setFailed(true);
     } finally {
       setLoading(false);
     }
@@ -187,6 +191,14 @@ export default function NotificationsPage() {
   // 未读数量
   const unreadCount = notifications.filter((n) => !n.read).length;
 
+  if (failed) return (
+    <AdminEmptyState
+      error
+      title="通知加载失败"
+      description="请重新获取通知列表。"
+      action={{ label: '重试', onClick: loadNotifications }}
+    />
+  );
   if (loading) {
     return (
       <>
@@ -223,7 +235,7 @@ export default function NotificationsPage() {
         </CardHeader>
         <CardContent>
           <TabsList aria-label="通知列表">
-            <TabsTrigger value="all">全部</TabsTrigger>
+            <TabsTrigger ref={allTab} value="all">全部</TabsTrigger>
             <TabsTrigger value="unread">未读</TabsTrigger>
           </TabsList>
           <TabsContent value={filter} className="mt-4">
@@ -297,13 +309,25 @@ export default function NotificationsPage() {
                   </div>
                 ))}
               </div>
+            ) : filter === 'unread' ? (
+              <AdminEmptyState
+                icon={CheckCircle}
+                title="没有未读通知"
+                description="新通知会显示在这里。"
+                action={{
+                  label: '查看全部通知',
+                  onClick: () => {
+                    setFilter('all');
+                    allTab.current?.focus();
+                  },
+                }}
+              />
             ) : (
-              <div className="py-12 text-center">
-                <CheckCircle className="h-16 w-16 text-gray-300 mx-auto mb-4" />
-                <p className="text-gray-500">
-                  {filter === 'unread' ? '没有未读通知' : '暂无通知'}
-                </p>
-              </div>
+              <AdminEmptyState
+                icon={Bell}
+                title="暂无通知"
+                description="收到订单提醒、库存预警或系统消息后，可在这里查看。"
+              />
             )}
           </TabsContent>
         </CardContent>

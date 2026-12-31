@@ -1,5 +1,6 @@
 'use client';
 
+import { AdminEmptyState } from '@/components/admin/empty-state';
 import { CampaignEditor } from '@/components/admin/campaign-editor';
 
 import { BannersSkeleton } from '@/components/admin/admin-skeleton';
@@ -173,6 +174,7 @@ export default function HomeBannersPage() {
     }
   }, [session, status, router]);
 
+  const [failed, setFailed] = useState(false);
   const [revision, setRevision] = useState(0);
   const fetchBanners = () => setRevision(n => n + 1);
   useEffect(() => {
@@ -184,11 +186,13 @@ export default function HomeBannersPage() {
         const response = await fetch('/api/admin/home-banners', { signal });
         const result = await response.json();
         if (!response.ok || !result.success) throw new Error('加载轮播图失败');
-        if (!signal.aborted) setBanners(result.data);
+        if (signal.aborted) return;
+        setFailed(false);
+        setBanners(result.data);
       } catch (error) {
         if (signal.aborted) return;
         console.error('加载轮播图失败:', error);
-        toast.error('加载轮播图失败');
+        setFailed(true);
       } finally {
         if (!signal.aborted) setLoading(false);
       }
@@ -426,7 +430,7 @@ export default function HomeBannersPage() {
               </DialogFooter>
             </DialogContent>
           </Dialog>
-          <Button onClick={saveOrder} disabled={saving}>
+          <Button onClick={saveOrder} disabled={saving || failed || !banners.length}>
             {saving ? (
               <>
                 <Loader2 className="mr-2 h-4 w-4 animate-spin" />
@@ -445,13 +449,28 @@ export default function HomeBannersPage() {
       {/* 轮播图列表 */}
       <Card>
         <CardHeader>
-          <CardTitle>轮播图列表 ({banners.length})</CardTitle>
+          <CardTitle>轮播图列表{!failed && ` (${banners.length})`}</CardTitle>
         </CardHeader>
         <CardContent className="space-y-3 px-3 sm:px-6">
-          {banners.length === 0 ? (
-            <div className="py-12 text-center text-gray-500">
-              <p>暂无轮播图，点击右上角添加</p>
-            </div>
+          {failed ? (
+            <AdminEmptyState
+              error
+              title="轮播图加载失败"
+              description="请重新获取首页轮播图。"
+              action={{
+                label: '重试',
+                onClick: () => {
+                  setLoading(true);
+                  fetchBanners();
+                },
+              }}
+            />
+          ) : banners.length === 0 ? (
+            <AdminEmptyState
+              title="暂无轮播图"
+              description="上传图片后，可设置跳转链接并调整展示顺序。"
+              action={{ label: '上传首张图片', onClick: openCreateBanner }}
+            />
           ) : (
             <DndContext
               sensors={sensors}

@@ -3,6 +3,7 @@
  */
 
 'use client';
+import { AdminEmptyState } from '@/components/admin/empty-state';
 import { AudienceEditor } from '@/components/admin/audiences';
 
 import { TableRowsSkeleton } from '@/components/admin/admin-skeleton';
@@ -16,7 +17,7 @@ import { Button } from '@/components/ui/button';
 import { ListSearch } from '@/components/ui/input';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Badge } from '@/components/ui/badge';
-import { Mail, Users, Send, Download } from 'lucide-react';
+import { Mail, Users, Send, Download, SearchX } from 'lucide-react';
 
 interface Subscriber {
   id: string;
@@ -38,6 +39,7 @@ export default function NewsletterAdminPage() {
   const [subscribers, setSubscribers] = useState<Subscriber[]>([]);
   const [stats, setStats] = useState<Stats>({ total: 0, active: 0, pending: 0, unsubscribed: 0 });
   const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('ALL');
 
@@ -46,15 +48,20 @@ export default function NewsletterAdminPage() {
   }, []);
 
   const loadSubscribers = async () => {
+    setLoading(true);
+    setFailed(false);
     try {
       const response = await fetch('/api/admin/newsletter/subscribers');
       const data = await response.json();
       
-      if (data.success) {
+      if (response.ok && data.success) {
         setSubscribers(data.data.subscribers);
         setStats(data.data.stats);
+      } else {
+        setFailed(true);
       }
     } catch (error) {
+      setFailed(true);
       console.error('加载订阅者失败:', error);
     } finally {
       setLoading(false);
@@ -118,7 +125,7 @@ export default function NewsletterAdminPage() {
               <Users className="h-4 w-4 text-muted-foreground" />
             </CardHeader>
             <CardContent>
-              <div className="text-2xl font-bold">{loading ? <Skeleton className="h-8 w-12" /> : stats.total}</div>
+              <div className="text-2xl font-bold">{loading ? <Skeleton className="h-8 w-12" /> : failed ? '—' : stats.total}</div>
             </CardContent>
           </Card>
 
@@ -128,7 +135,7 @@ export default function NewsletterAdminPage() {
               <Mail className="h-4 w-4 text-green-500" />
             </CardHeader>
             <CardContent>
-              <div className="text-2xl font-bold">{loading ? <Skeleton className="h-8 w-12" /> : stats.active}</div>
+              <div className="text-2xl font-bold">{loading ? <Skeleton className="h-8 w-12" /> : failed ? '—' : stats.active}</div>
             </CardContent>
           </Card>
 
@@ -138,7 +145,7 @@ export default function NewsletterAdminPage() {
               <Mail className="h-4 w-4 text-yellow-500" />
             </CardHeader>
             <CardContent>
-              <div className="text-2xl font-bold">{loading ? <Skeleton className="h-8 w-12" /> : stats.pending}</div>
+              <div className="text-2xl font-bold">{loading ? <Skeleton className="h-8 w-12" /> : failed ? '—' : stats.pending}</div>
             </CardContent>
           </Card>
 
@@ -148,7 +155,7 @@ export default function NewsletterAdminPage() {
               <Mail className="h-4 w-4 text-gray-500" />
             </CardHeader>
             <CardContent>
-              <div className="text-2xl font-bold">{loading ? <Skeleton className="h-8 w-12" /> : stats.unsubscribed}</div>
+              <div className="text-2xl font-bold">{loading ? <Skeleton className="h-8 w-12" /> : failed ? '—' : stats.unsubscribed}</div>
             </CardContent>
           </Card>
         </div>
@@ -199,6 +206,32 @@ export default function NewsletterAdminPage() {
                 {/* 订阅者表格 */}
                 {loading ? (
                   <LoadingRegion><TableRowsSkeleton cols={5} /></LoadingRegion>
+                ) : failed ? (
+                  <AdminEmptyState
+                    title="订阅者加载失败"
+                    description="请重新获取订阅列表和统计数据。"
+                    error
+                    action={{ label: '重试', onClick: loadSubscribers }}
+                  />
+                ) : !filteredSubscribers.length && (searchQuery || statusFilter !== 'ALL') ? (
+                  <AdminEmptyState
+                    icon={SearchX}
+                    title="没有符合条件的订阅者"
+                    description="试试其他邮箱或订阅状态。"
+                    action={{
+                      label: '清空筛选',
+                      onClick: () => {
+                        setSearchQuery('');
+                        setStatusFilter('ALL');
+                      },
+                    }}
+                  />
+                ) : filteredSubscribers.length === 0 ? (
+                  <AdminEmptyState
+                    icon={Mail}
+                    title="暂无订阅者"
+                    description="访客提交订阅后，邮箱和订阅状态会显示在这里。"
+                  />
                 ) : (
                   <div className="overflow-x-auto rounded-md border">
                     <table className="w-full">
@@ -212,14 +245,7 @@ export default function NewsletterAdminPage() {
                         </tr>
                       </thead>
                       <tbody>
-                        {filteredSubscribers.length === 0 ? (
-                          <tr>
-                            <td colSpan={5} className="p-8 text-center text-muted-foreground">
-                              暂无订阅者
-                            </td>
-                          </tr>
-                        ) : (
-                          filteredSubscribers.map((subscriber) => (
+                        {filteredSubscribers.map((subscriber) => (
                             <tr key={subscriber.id} className="border-b">
                               <td className="p-4">{subscriber.email}</td>
                               <td className="p-4">{getStatusBadge(subscriber.status)}</td>
@@ -233,8 +259,7 @@ export default function NewsletterAdminPage() {
                                   : '-'}
                               </td>
                             </tr>
-                          ))
-                        )}
+                        ))}
                       </tbody>
                     </table>
                   </div>

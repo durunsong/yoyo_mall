@@ -6,6 +6,7 @@
 
 'use client';
 
+import { AdminEmptyState } from '@/components/admin/empty-state';
 import { useEffect, useState } from 'react';
 import { SearchSummary, type SearchReport } from './search-summary';
 import { CommercePanel } from '@/components/admin/commerce-panel';
@@ -280,19 +281,26 @@ export default function AnalyticsPage() {
               <CardDescription>最近{period}天的订单数量变化</CardDescription>
             </CardHeader>
             <CardContent>
-              <LineChart
-                data={{
-                  xAxis: data.charts.orders.map(item => formatDate(item.date)),
-                  series: [
-                    {
-                      name: '订单数量',
-                      data: data.charts.orders.map(item => item.count),
-                      color: '#3b82f6',
-                    },
-                  ],
-                }}
-                height={300}
-              />
+              {data.charts.orders.some(item => item.count > 0) ? (
+                <LineChart
+                  data={{
+                    xAxis: data.charts.orders.map(item => formatDate(item.date)),
+                    series: [
+                      {
+                        name: '订单数量',
+                        data: data.charts.orders.map(item => item.count),
+                        color: '#3b82f6',
+                      },
+                    ],
+                  }}
+                  height={300}
+                />
+              ) : (
+                <AdminEmptyState
+                  title="这段时间暂无订单"
+                  description="有新订单后，这里会按天展示订单数量。"
+                />
+              )}
             </CardContent>
           </Card>
         </div>
@@ -304,14 +312,21 @@ export default function AnalyticsPage() {
             <CardDescription>当前各状态订单的占比情况</CardDescription>
           </CardHeader>
           <CardContent>
-            <PieChart
-              data={[
-                { name: '待处理', value: data.overview.pendingOrders },
-                { name: '处理中', value: data.overview.processingOrders },
-                { name: '已完成', value: data.overview.completedOrders },
-              ]}
-              height={350}
-            />
+            {data.overview.pendingOrders || data.overview.processingOrders || data.overview.completedOrders ? (
+              <PieChart
+                data={[
+                  { name: '待处理', value: data.overview.pendingOrders },
+                  { name: '处理中', value: data.overview.processingOrders },
+                  { name: '已完成', value: data.overview.completedOrders },
+                ]}
+                height={350}
+              />
+            ) : (
+              <AdminEmptyState
+                title="暂无可展示的订单分布"
+                description="这里只统计待处理、处理中和已完成的订单。"
+              />
+            )}
           </CardContent>
         </Card>
 
@@ -324,6 +339,13 @@ export default function AnalyticsPage() {
             </CardHeader>
             <CardContent>
               <div className="space-y-4">
+                {!data.latestOrders.length && (
+                  <AdminEmptyState
+                    compact
+                    title="暂无最近订单"
+                    description="顾客下单后，可在这里查看最新订单和处理状态。"
+                  />
+                )}
                 {data.latestOrders.slice(0, 5).map((order) => (
                   <div key={order.id} className="flex items-center justify-between">
                     <div className="flex-1 min-w-0">
@@ -355,19 +377,26 @@ export default function AnalyticsPage() {
             <CardDescription>最近{period}天的新注册用户数量</CardDescription>
           </CardHeader>
           <CardContent>
-            <BarChart
-              data={{
-                xAxis: data.charts.users.map(item => formatDate(item.date)),
-                series: [
-                  {
-                    name: '新增用户',
-                    data: data.charts.users.map(item => item.count),
-                    color: '#8b5cf6',
-                  },
-                ],
-              }}
-              height={300}
-            />
+            {data.charts.users.some(item => item.count > 0) ? (
+              <BarChart
+                data={{
+                  xAxis: data.charts.users.map(item => formatDate(item.date)),
+                  series: [
+                    {
+                      name: '新增用户',
+                      data: data.charts.users.map(item => item.count),
+                      color: '#8b5cf6',
+                    },
+                  ],
+                }}
+                height={300}
+              />
+            ) : (
+              <AdminEmptyState
+                title="这段时间暂无新用户"
+                description="可切换统计周期查看其他时段的注册情况。"
+              />
+            )}
           </CardContent>
         </Card>
       </div>

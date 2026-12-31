@@ -1,6 +1,7 @@
 'use client';
 import { AdminFormSkeleton } from '@/components/admin/admin-skeleton';
 
+import { AdminEmptyState } from '@/components/admin/empty-state';
 import { useSearchParams } from 'next/navigation';
 import { publicTerm } from '@/lib/products/search-outcomes';
 import { useEffect, useState } from 'react';
@@ -178,6 +179,13 @@ export function SearchPrompts() {
             </label>
           ))}
         </div>
+        {!config.items.length && (
+          <AdminEmptyState
+            compact
+            title="暂无热搜"
+            description="使用「添加热搜」设置关键词或跳转目标，再保存搜索配置。"
+          />
+        )}
         {config.items.map((item, i) => {
           const options = item.kind === 'keyword' ? [] : targets[item.kind];
           const invalid =

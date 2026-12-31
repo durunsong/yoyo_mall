@@ -1,4 +1,5 @@
 'use client';
+import { AdminEmptyState } from '@/components/admin/empty-state';
 import { useState, type FormEvent } from 'react';
 import type { Campaign } from '@/lib/promotion';
 import { Button } from '@/components/ui/button';
@@ -83,6 +84,26 @@ export function PromotionEditor({
       <p>
         仅指定商品计入门槛和折扣。每单一券，结束时刻起失效。保存不会改变历史订单。
       </p>
+      {!options.length || !products.length ? (
+        <AdminEmptyState
+          compact
+          title="活动配置缺少必要资料"
+          description={[
+            !options.length && '请在销售市场中配置活动市场和币种。',
+            !products.length && '请在商品管理中添加适用商品。',
+          ]
+            .filter(Boolean)
+            .join('')}
+        />
+      ) : (
+        !records.length && (
+          <AdminEmptyState
+            compact
+            title="暂无营销活动"
+            description="填写活动代码、市场和适用商品，保存后即可从活动列表中选择。"
+          />
+        )
+      )}
       <label className="flex flex-wrap items-center gap-2">
         选择活动
         <select

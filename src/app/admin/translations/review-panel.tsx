@@ -1,4 +1,5 @@
 'use client';
+import { AdminEmptyState } from '@/components/admin/empty-state';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import type { TranslationDecision } from '@prisma/client';
@@ -122,6 +123,17 @@ export function ReviewPanel({
       <p role="status" className="break-all">
         {message}
       </p>
+      {rows.length > 0 && !rows.some(r => r.candidate || r.published) && (
+        <AdminEmptyState
+          compact
+          title={zh ? '暂无可预览的译文' : 'No translations to preview'}
+          description={
+            zh
+              ? '当前字段有候选或已发布译文后，可在这里对照原文。'
+              : 'Compare draft or published translations with their source here.'
+          }
+        />
+      )}
       {rows
         .filter(r => r.candidate || r.published)
         .map(r => {
@@ -206,7 +218,15 @@ export function ReviewPanel({
                     </div>
                   ))
                 ) : (
-                  <p>{zh ? '暂无版本记录' : 'No history yet'}</p>
+                  <AdminEmptyState
+                    compact
+                    title={zh ? '暂无版本记录' : 'No history yet'}
+                    description={
+                      zh
+                        ? '保存的译文版本会显示在这里。'
+                        : 'Saved translation versions will appear here.'
+                    }
+                  />
                 ))}
             </section>
           );

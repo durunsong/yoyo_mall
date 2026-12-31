@@ -1,4 +1,5 @@
 'use client';
+import { AdminEmptyState } from '@/components/admin/empty-state';
 import { QuerySkeleton } from '@/components/ui/skeleton';
 import { useState } from 'react';
 import { ArrowLeftRight } from 'lucide-react';
@@ -211,6 +212,13 @@ export function ReportingCurrency({
           <Button variant="outline" onClick={() => download(view)}>
             导出当前明细 JSON
           </Button>
+          {!groups.length && (
+            <AdminEmptyState
+              compact
+              title="暂无可折算的流水"
+              description="当前区间内没有可供报表展示的原币流水。"
+            />
+          )}
           {groups.map(g => (
             <details
               key={JSON.stringify([g.day, g.market, g.currency])}

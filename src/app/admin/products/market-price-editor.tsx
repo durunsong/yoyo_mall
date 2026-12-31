@@ -1,4 +1,5 @@
 'use client';
+import { AdminEmptyState } from '@/components/admin/empty-state';
 import { AdminFormSkeleton } from '@/components/admin/admin-skeleton';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
@@ -91,7 +92,11 @@ export function MarketPriceEditor({ productId }: { productId: string }) {
       {busy && !data && <AdminFormSkeleton />}
       {data &&
         (!data.markets.length ? (
-          <p>请先在设置中启用有可用运费和币种的市场。</p>
+          <AdminEmptyState
+            compact
+            title="暂无可定价的市场"
+            description="请先在设置中启用有可用运费和币种的市场。"
+          />
         ) : (
           <div className="grid gap-3 sm:grid-cols-2">
             <label>

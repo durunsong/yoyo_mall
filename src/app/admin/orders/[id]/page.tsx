@@ -4,6 +4,7 @@
  */
 
 'use client';
+import { AdminEmptyState } from '@/components/admin/empty-state';
 import { OrderReturns, type ReturnView } from '@/components/order-returns';
 
 import { Fulfillment, type ShipmentView } from './fulfillment';
@@ -130,6 +131,7 @@ export default function OrderDetailPage({
   const router = useRouter();
   const [order, setOrder] = useState<Order | null>(null);
   const [loading, setLoading] = useState(true);
+  const [missing, setMissing] = useState(false);
   const [updating, setUpdating] = useState(false);
 
   // 加载订单详情
@@ -140,6 +142,7 @@ export default function OrderDetailPage({
   const fetchOrderDetail = async () => {
     try {
       setLoading(true);
+      setMissing(false);
       const response = await fetch(`/api/admin/orders/${id}`);
       const data = await response.json();
 
@@ -149,13 +152,12 @@ export default function OrderDetailPage({
           payment: data.data.payments?.[0] ?? null,
         });
       } else {
-        toast.error('加载订单详情失败');
-        router.push('/admin/orders');
+        setOrder(null);
+        setMissing(response.status === 404 && data.error === 'ORDER_NOT_FOUND');
       }
     } catch (error) {
       console.error('Failed to fetch order:', error);
-      toast.error('加载订单详情失败');
-      router.push('/admin/orders');
+      setOrder(null);
     } finally {
       setLoading(false);
     }
@@ -250,12 +252,19 @@ export default function OrderDetailPage({
   }
 
   if (!order) {
-    return (
-      <>
-        <div className="py-12 text-center">
-          <p className="text-gray-500">订单不存在</p>
-        </div>
-      </>
+    return missing ? (
+      <AdminEmptyState
+        title="订单不存在"
+        description="请返回订单列表核对订单号。"
+        action={{ label: '返回订单列表', onClick: () => router.push('/admin/orders') }}
+      />
+    ) : (
+      <AdminEmptyState
+        error
+        title="订单详情加载失败"
+        description="请检查访问权限或重新获取订单。"
+        action={{ label: '重试', onClick: fetchOrderDetail }}
+      />
     );
   }
 
@@ -306,6 +315,13 @@ export default function OrderDetailPage({
                 </CardDescription>
               </CardHeader>
               <CardContent>
+                {!order.items.length ? (
+                  <AdminEmptyState
+                    compact
+                    title="暂无商品明细"
+                    description="请核对订单来源和商品记录。"
+                  />
+                ) : (
                 <Table>
                   <TableHeader>
                     <TableRow>
@@ -355,6 +371,7 @@ export default function OrderDetailPage({
                     ))}
                   </TableBody>
                 </Table>
+                )}
 
                 <Separator className="my-4" />
 

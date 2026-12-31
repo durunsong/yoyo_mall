@@ -1,9 +1,10 @@
 'use client';
+import { AdminEmptyState } from '@/components/admin/empty-state';
 import { TranslationsSkeleton } from '@/components/admin/admin-skeleton';
 import { ReviewPanel } from './review-panel';
 import { DraftActions } from '../translations/draft-actions';
 import { useState } from 'react';
-import { ArrowRight, RefreshCw, Search } from 'lucide-react';
+import { ArrowRight, RefreshCw, Search, SearchX } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { useI18n } from '@/hooks/use-i18n';
@@ -136,6 +137,34 @@ export default function Translations() {
           <p role="status">
             {zh ? '筛选结果' : 'Matching fields'} · {filtered.length}
           </p>
+          {!filtered.length &&
+            (query.trim() || status ? (
+              <AdminEmptyState
+                icon={SearchX}
+                title={zh ? '没有符合条件的字段' : 'No matching fields'}
+                description={
+                  zh
+                    ? '试试其他资源名称、原文或状态。'
+                    : 'Try another resource, source text or status.'
+                }
+                action={{
+                  label: zh ? '清空筛选' : 'Clear filters',
+                  onClick: () => {
+                    setQuery('');
+                    setStatus('');
+                  },
+                }}
+              />
+            ) : (
+              <AdminEmptyState
+                title={zh ? '暂无可翻译字段' : 'No fields to translate'}
+                description={
+                  zh
+                    ? '为在用资源补充原文后，请重新扫描。'
+                    : 'Add source text to active resources, then rescan.'
+                }
+              />
+            ))}
           <ul className="bg-card divide-y overflow-hidden rounded-lg border empty:hidden">
             {filtered.map(row => (
               <li key={row.key}>

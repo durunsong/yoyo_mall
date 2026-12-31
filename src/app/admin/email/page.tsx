@@ -1,4 +1,5 @@
 'use client';
+import { AdminEmptyState } from '@/components/admin/empty-state';
 import { useState, useEffect, useRef, useContext } from 'react';
 import { StorefrontContext } from '@/hooks/use-i18n';
 import { EmailSkeleton } from '@/components/admin/admin-skeleton';
@@ -142,6 +143,23 @@ export default function AdminEmailPage() {
           'Choose a group in the offer market. Preview freezes the templates and audience. Review before sending up to 25 at a time.',
         )}
       </p>
+      {data && (!data.offers.length || !data.groups.length) && (
+        <AdminEmptyState
+          compact
+          title={label('预览前请补充资料', 'Before previewing')}
+          description={[
+            !data.offers.length &&
+              label('请在营销中心创建活动。', 'Create an offer in Promotions.'),
+            !data.groups.length &&
+              label(
+                '请在订阅管理中保存客户分组。',
+                'Save an audience in Newsletter.',
+              ),
+          ]
+            .filter(Boolean)
+            .join(' ')}
+        />
+      )}
       <fieldset
         disabled={busy}
         className="grid gap-4 sm:grid-cols-2 [&_select]:block [&_select]:w-full [&_select]:rounded [&_select]:border [&_select]:p-2"
@@ -263,6 +281,16 @@ export default function AdminEmailPage() {
             {label('刷新记录', 'Reload log')}
           </Button>
         </div>
+        {data && !data.rows.length && (
+          <AdminEmptyState
+            compact
+            title={label('暂无审核与投递记录', 'No review or delivery records')}
+            description={label(
+              '保存并预览邮件后，可在这里审核各语言版本。',
+              'Save and preview a campaign to review each language here.',
+            )}
+          />
+        )}
         {current && (
           <>
             <h2 className="font-semibold">

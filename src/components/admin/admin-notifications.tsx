@@ -1,7 +1,8 @@
 'use client';
 
+import { AdminEmptyState } from '@/components/admin/empty-state';
 import { useNotificationFeed } from '@/hooks/use-notification-feed';
-import { Bell, Package, ShoppingCart, Users, AlertCircle, CheckCircle, X } from 'lucide-react';
+import { Bell, Package, ShoppingCart, Users, AlertCircle, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { CountBadge } from '@/components/ui/count-badge';
 import { Badge } from '@/components/ui/badge';
@@ -38,7 +39,7 @@ interface Notification {
  */
 export function AdminNotifications() {
   const router = useRouter();
-  const { notifications, updateNotifications, open, onOpenChange } = useNotificationFeed<Notification>('admin');
+  const { notifications, loading, failed, updateNotifications, open, onOpenChange } = useNotificationFeed<Notification>('admin');
 
   // 标记为已读
   const markAsRead = async (notificationId: string) => {
@@ -166,6 +167,15 @@ export function AdminNotifications() {
 
         {/* 通知列表 */}
         <div className="max-h-96 overflow-y-auto">
+          {notifications.length > 0 && failed && !loading && (
+            <AdminEmptyState
+              compact
+              error
+              title="通知刷新失败"
+              description="下方仍是上次获取的通知。"
+              action={{ label: '重试', onClick: () => onOpenChange(true) }}
+            />
+          )}
           {notifications.length > 0 ? (
             <div className="divide-y">
               {notifications.map((notification) => (
@@ -212,11 +222,22 @@ export function AdminNotifications() {
                 </div>
               ))}
             </div>
+          ) : loading ? (
+            <p role="status" className="text-muted-foreground p-5 text-center text-sm">正在获取通知…</p>
+          ) : failed ? (
+            <AdminEmptyState
+              compact
+              error
+              title="通知加载失败"
+              description="请重新获取通知列表。"
+              action={{ label: '重试', onClick: () => onOpenChange(true) }}
+            />
           ) : (
-            <div className="px-4 py-12 text-center">
-              <CheckCircle className="h-12 w-12 text-muted-foreground mx-auto mb-3" />
-              <p className="text-sm text-muted-foreground">暂无通知</p>
-            </div>
+            <AdminEmptyState
+              compact
+              title="暂无通知"
+              description="收到新消息后会在这里提醒你。"
+            />
           )}
         </div>
 

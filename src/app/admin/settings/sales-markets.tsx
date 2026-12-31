@@ -1,6 +1,7 @@
 'use client';
 import { AdminFormSkeleton } from '@/components/admin/admin-skeleton';
 
+import { AdminEmptyState } from '@/components/admin/empty-state';
 import { useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -158,6 +159,16 @@ export function SalesMarkets() {
             {t('重新加载市场', 'Reload markets')}
           </Button>
         </div>
+        {data && !market && !busy && (
+          <AdminEmptyState
+            compact
+            title={t('暂无销售市场', 'No sales markets')}
+            description={t(
+              '展开「创建停用市场」填写国家、名称和币种。',
+              'Open Create inactive market to enter a country, name and currency.',
+            )}
+          />
+        )}
         {market && data && (
           <Editor
             key={`${market.id}-${market.salesRevision}`}
@@ -381,7 +392,16 @@ function Editor({
         <legend>
           {t('配送线路（立即生效）', 'Delivery routes (immediate)')}
         </legend>
-        {!m.zones.length && <p>{t('暂无配送线路', 'No delivery routes')}</p>}
+        {!m.zones.length && (
+          <AdminEmptyState
+            compact
+            title={t('暂无配送线路', 'No delivery routes')}
+            description={t(
+              '请在国际配送中为该市场配置线路。',
+              'Set up a route for this market in international shipping.',
+            )}
+          />
+        )}
         {m.zones.map(z => (
           <label key={z.id} className="flex min-h-10 items-center gap-2">
             <input

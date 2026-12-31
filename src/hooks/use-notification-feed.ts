@@ -6,6 +6,7 @@ export function useNotificationFeed<T>(scope: 'user' | 'admin') {
   const [notifications, setNotifications] = useState<T[]>([]);
   const [unreadCount, setUnreadCount] = useState(0);
   const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
   const [open, setOpen] = useState(false);
   const current = useRef<AbortController | null>(null);
 
@@ -19,13 +20,19 @@ export function useNotificationFeed<T>(scope: 'user' | 'admin') {
       try {
         const response = await fetch(`/api/${scope}/notifications`, { signal });
         const data = await response.json();
-        if (!response.ok || !data.success || signal.aborted) return;
-        setNotifications(
-          (scope === 'admin' ? data.notifications : data.data) ?? [],
-        );
+        if (signal.aborted) return;
+        const rows = scope === 'admin' ? data.notifications : data.data;
+        if (!response.ok || !data.success || !Array.isArray(rows)) {
+          setFailed(true);
+          return;
+        }
+        setFailed(false);
+        setNotifications(rows);
         setUnreadCount(data.unreadCount ?? 0);
       } catch (error) {
-        if (!signal.aborted) console.error('加载通知失败:', error);
+        if (signal.aborted) return;
+        setFailed(true);
+        console.error('加载通知失败:', error);
       } finally {
         if (!signal.aborted) setLoading(false);
       }
@@ -40,7 +47,10 @@ export function useNotificationFeed<T>(scope: 'user' | 'admin') {
 
   function onOpenChange(next: boolean) {
     setOpen(next);
-    if (next) setRevision(n => n + 1);
+    if (next) {
+      if (scope === 'admin') setLoading(true);
+      setRevision(n => n + 1);
+    }
   }
 
   // A pending list response must not undo a successful read/delete action.
@@ -56,6 +66,7 @@ export function useNotificationFeed<T>(scope: 'user' | 'admin') {
     unreadCount,
     setUnreadCount,
     loading,
+    failed,
     open,
     onOpenChange,
   };

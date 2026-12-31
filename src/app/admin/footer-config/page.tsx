@@ -5,9 +5,10 @@
 
 'use client';
 
+import { AdminEmptyState } from '@/components/admin/empty-state';
 import { StorePageEditor } from './store-page-editor';
 import { ServiceEditor, VerifyContact } from './service-editor';
-import { useState, useEffect } from 'react';
+import { useCallback, useState, useEffect } from 'react';
 import { Plus, Edit, Trash2, Save, X, ChevronDown, ChevronUp, ExternalLink } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -98,6 +99,9 @@ export default function FooterConfigPage() {
   const [blockers, setBlockers] = useState<string[] | null>(null);
   const [contacts, setContacts] = useState<FooterContact[]>([]);
   const [socials, setSocials] = useState<FooterSocial[]>([]);
+  type Part = 'sections' | 'contacts' | 'socials';
+  const [failed, setFailed] = useState<Partial<Record<Part, boolean>>>({});
+  const [retrying, setRetrying] = useState<Part>();
   const [phase, setPhase] = useState<'initial' | 'refreshing' | 'ready'>('initial');
   const [activeTab, setActiveTab] = useState('sections'); // sections, contacts, socials
   
@@ -112,11 +116,6 @@ export default function FooterConfigPage() {
   const [currentSocial, setCurrentSocial] = useState<Partial<FooterSocial> | null>(null);
   const [expandedSections, setExpandedSections] = useState<Set<string>>(new Set());
 
-  // 加载数据
-  useEffect(() => {
-    loadData();
-  }, []);
-
   async function refreshReview() {
     try {
       const response = await fetch('/api/admin/footer-contacts', { cache: 'no-store' });
@@ -124,40 +123,39 @@ export default function FooterConfigPage() {
     } catch { setBlockers(null); }
   }
 
-  const loadData = async () => {
+  const loadPart = useCallback(async (part: Part) => {
+    try {
+      const response = await fetch(`/api/admin/footer-${part}`);
+      if (!response.ok) throw Error();
+      const data = await response.json();
+      const rows = data[part] ?? data.data;
+      if (data.success === false || !Array.isArray(rows)) throw Error();
+      if (part === 'sections') setSections(rows);
+      if (part === 'socials') setSocials(rows);
+      if (part === 'contacts') {
+        setBlockers(data.blockers ?? null);
+        setContacts(rows);
+      }
+      setFailed(prev => ({ ...prev, [part]: false }));
+    } catch {
+      if (part === 'contacts') setBlockers(null);
+      setFailed(prev => ({ ...prev, [part]: true }));
+    }
+  }, []);
+
+  const loadData = useCallback(async () => {
     try {
       setPhase(current => current === 'initial' ? current : 'refreshing');
       setBlockers(null);
-      
-      // 并行加载所有数据
-      const [sectionsRes, contactsRes, socialsRes] = await Promise.all([
-        fetch('/api/admin/footer-sections'),
-        fetch('/api/admin/footer-contacts'),
-        fetch('/api/admin/footer-socials'),
-      ]);
-      
-      if (sectionsRes.ok) {
-        const data = await sectionsRes.json();
-        setSections(data.sections || data.data || []);
-      }
-      
-      if (contactsRes.ok) {
-        const data = await contactsRes.json();
-        setBlockers(data.blockers ?? null);
-        setContacts(data.contacts || data.data || []);
-      }
-      
-      if (socialsRes.ok) {
-        const data = await socialsRes.json();
-        setSocials(data.socials || data.data || []);
-      }
-    } catch (error) {
-      console.error('加载Footer配置失败:', error);
-      toast.error('加载Footer配置失败');
+      await Promise.all([loadPart('sections'), loadPart('contacts'), loadPart('socials')]);
     } finally {
       setPhase('ready');
     }
-  };
+  }, [loadPart]);
+
+  useEffect(() => {
+    void loadData();
+  }, [loadData]);
 
   // 切换区块展开/折叠
   const toggleSection = (sectionId: string) => {
@@ -390,6 +388,26 @@ export default function FooterConfigPage() {
     }
   };
 
+  const failure = (part: Part, title: string) => (
+    retrying === part ? (
+      <p className="text-muted-foreground py-6 text-center text-sm" role="status">正在重新加载{title}…</p>
+    ) : (
+      <AdminEmptyState
+        error
+        title={`${title}加载失败`}
+        description="请重试，其他配置仍可查看。"
+        action={{
+          label: '重试',
+          onClick: async () => {
+            setRetrying(part);
+            await loadPart(part);
+            setRetrying(undefined);
+          },
+        }}
+      />
+    )
+  );
+
   if (phase === 'initial') return <FooterConfigSkeleton />;
   const refreshing = phase === 'refreshing';
 
@@ -404,7 +422,7 @@ export default function FooterConfigPage() {
           </p>
         </div>
         <Button
-          disabled={refreshing}
+          disabled={refreshing || failed.sections}
           onClick={() => {
             setCurrentSection({
               id: '',
@@ -426,7 +444,7 @@ export default function FooterConfigPage() {
 
       <section className="rounded-lg border p-4" aria-label="服务资料发布核对">
         <h2 className="font-semibold">服务资料发布核对</h2>
-        {refreshing ? <QuerySkeleton /> : !blockers ? <Button onClick={loadData}>资料读取失败，重新核对</Button> : blockers.length ? (
+        {refreshing ? <QuerySkeleton /> : !blockers ? <Button onClick={refreshReview}>资料读取失败，重新核对</Button> : blockers.length ? (
           <>
             <p className="my-2">发布验收阻断：请核对中英文政策及有效联系方式，联系信息更新后需重新确认。</p>
             <ul className="list-disc pl-6">{blockers.map(reason => <li key={reason}>{reason}</li>)}</ul>
@@ -446,7 +464,8 @@ export default function FooterConfigPage() {
         </TabsList>
 
         {/* Footer区块标签页 */}
-        <TabsContent value="sections" className="space-y-4">
+        <TabsContent value="sections" aria-busy={retrying === 'sections'} className="space-y-4">
+          {failed.sections ? failure('sections', '页脚区块') : (
           <Card>
             <CardHeader>
               <CardTitle>Footer区块列表</CardTitle>
@@ -531,6 +550,13 @@ export default function FooterConfigPage() {
                     {/* 链接列表 */}
                     {expandedSections.has(section.id) && (
                       <div className="p-4">
+                {section.links.length === 0 ? (
+                  <AdminEmptyState
+                    compact
+                    title="该区块暂无链接"
+                    description="选择「添加链接」设置名称和跳转地址。"
+                  />
+                ) : (
                 <Table>
                   <TableHeader>
                     <TableRow>
@@ -542,14 +568,7 @@ export default function FooterConfigPage() {
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {section.links.length === 0 ? (
-                      <TableRow>
-                        <TableCell colSpan={5} className="text-center text-muted-foreground">
-                          暂无链接
-                        </TableCell>
-                      </TableRow>
-                    ) : (
-                      section.links.map((link) => (
+                    {section.links.map((link) => (
                         <TableRow key={link.id}>
                           <TableCell className="font-medium">
                             {link.name}
@@ -589,30 +608,33 @@ export default function FooterConfigPage() {
                             </div>
                           </TableCell>
                         </TableRow>
-                      ))
-                          )}
+                      ))}
                         </TableBody>
                       </Table>
+                )}
                       </div>
                     )}
                   </div>
                 ))}
 
                 {sections.length === 0 && (
-                  <div className="py-12 text-center text-muted-foreground">
-                    暂无Footer区块，点击上方&ldquo;添加区块&rdquo;按钮开始创建
-                  </div>
+                  <AdminEmptyState
+                    title="暂无页脚区块"
+                    description="选择「添加区块」创建导航分组，再为分组添加链接。"
+                  />
                 )}
               </div>
             </CardContent>
           </Card>
+          )}
         </TabsContent>
 
         {/* 联系信息标签页 */}
-        <TabsContent value="contacts" className="space-y-4">
+        <TabsContent value="contacts" aria-busy={retrying === 'contacts'} className="space-y-4">
+          {failed.contacts ? failure('contacts', '联系方式') : (
           <Card>
             <CardHeader>
-              <div className="flex items-center justify-between">
+              <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
                   <CardTitle>联系信息</CardTitle>
                   <CardDescription className="mt-1">
@@ -639,9 +661,10 @@ export default function FooterConfigPage() {
             </CardHeader>
             <CardContent>
               {contacts.length === 0 ? (
-                <div className="py-12 text-center text-muted-foreground">
-                  暂无联系信息，点击上方&ldquo;添加联系方式&rdquo;按钮开始创建
-                </div>
+                <AdminEmptyState
+                  title="暂无联系方式"
+                  description="选择「添加联系方式」填写邮箱、电话或地址。"
+                />
               ) : (
                 <Table>
                   <TableHeader>
@@ -700,13 +723,15 @@ export default function FooterConfigPage() {
               )}
             </CardContent>
           </Card>
+          )}
         </TabsContent>
 
         {/* 社交媒体标签页 */}
-        <TabsContent value="socials" className="space-y-4">
+        <TabsContent value="socials" aria-busy={retrying === 'socials'} className="space-y-4">
+          {failed.socials ? failure('socials', '社交媒体链接') : (
           <Card>
             <CardHeader>
-              <div className="flex items-center justify-between">
+              <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
                   <CardTitle>社交媒体链接</CardTitle>
                   <CardDescription className="mt-1">
@@ -733,9 +758,10 @@ export default function FooterConfigPage() {
             </CardHeader>
             <CardContent>
               {socials.length === 0 ? (
-                <div className="py-12 text-center text-muted-foreground">
-                  暂无社交媒体链接，点击上方&ldquo;添加社交媒体&rdquo;按钮开始创建
-                </div>
+                <AdminEmptyState
+                  title="暂无社交媒体链接"
+                  description="选择「添加社交媒体」填写平台名称和主页地址。"
+                />
               ) : (
                 <Table>
                   <TableHeader>
@@ -806,6 +832,7 @@ export default function FooterConfigPage() {
               )}
             </CardContent>
           </Card>
+          )}
         </TabsContent>
       </Tabs>
 

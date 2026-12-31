@@ -1,4 +1,5 @@
 'use client';
+import { AdminEmptyState } from '@/components/admin/empty-state';
 import { ArrowRight } from 'lucide-react';
 import { useState } from 'react';
 import { useI18n } from '@/hooks/use-i18n';
@@ -56,7 +57,36 @@ export function SearchSummary({ report }: { report: SearchReport }) {
           {total} · {total ? `${((empty * 100) / total).toFixed(1)}%` : '—'}
         </p>
       </div>
-      <ul className="divide-y">
+      {!rows.length &&
+        (market || locale ? (
+          <AdminEmptyState
+            compact
+            title={zh ? '没有符合条件的搜索记录' : 'No matching searches'}
+            description={
+              zh
+                ? '试试其他市场或语言。'
+                : 'Try a different market or language.'
+            }
+            action={{
+              label: zh ? '清空筛选' : 'Clear filters',
+              onClick: () => {
+                setMarket('');
+                setLocale('');
+              },
+            }}
+          />
+        ) : (
+          <AdminEmptyState
+            compact
+            title={zh ? '区间内暂无搜索记录' : 'No searches in this period'}
+            description={
+              zh
+                ? '记录到有效搜索后，可在这里查看搜索词和命中情况。'
+                : 'Search terms and hits will appear after a valid search.'
+            }
+          />
+        ))}
+      <ul className="divide-y empty:hidden">
         {rows.map(g => (
           <li
             key={JSON.stringify([g.market, g.locale, g.term])}

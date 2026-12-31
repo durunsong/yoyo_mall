@@ -1,4 +1,5 @@
 'use client';
+import { AdminEmptyState } from '@/components/admin/empty-state';
 import { ShipmentProgress } from '@/components/shipment-progress';
 import type { ProgressEvent } from '@/lib/shipment-tracking';
 import { useState } from 'react';
@@ -100,6 +101,15 @@ export function Fulfillment({ order, refresh }: Props) {
             : ''}
         </p>
       )}
+      {!order.shipments.length &&
+        !order.actions.length &&
+        !order.mail?.length && (
+          <AdminEmptyState
+            compact
+            title="暂无履约记录"
+            description="发货信息、通知和处理记录会显示在这里。"
+          />
+        )}
       {order.shipments.map(row => (
         <div className="flex flex-wrap items-center gap-3" key={row.id}>
           <span>

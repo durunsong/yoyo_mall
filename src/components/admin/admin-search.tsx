@@ -1,5 +1,6 @@
 'use client';
 
+import { AdminEmptyState } from '@/components/admin/empty-state';
 import { useI18n } from '@/hooks/use-i18n';
 import { useState, useEffect, useRef } from 'react';
 import {
@@ -320,20 +321,19 @@ export function AdminSearch() {
               ))}
             </div>
           ) : (
-            <div className="px-4 py-8 text-center text-sm text-gray-500">
+            <div className="px-2">
               {loading ? (
                 <QuerySkeleton className="px-0 py-3" />
               ) : (
-                <div>
-                  <p className="mb-1 text-gray-400">
-                    {zh ? '未找到相关结果' : 'No matches'}
-                  </p>
-                  <p className="text-xs text-gray-400">
-                    {zh
-                      ? '试试搜索商品、订单或系统设置'
-                      : 'Try products, orders or settings'}
-                  </p>
-                </div>
+                <AdminEmptyState
+                  compact
+                  title={zh ? '未找到相关结果' : 'No matches'}
+                  description={
+                    zh
+                      ? '试试商品名、订单号或用户邮箱。'
+                      : 'Try a product name, order number or customer email.'
+                  }
+                />
               )}
             </div>
           )}

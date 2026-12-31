@@ -1,4 +1,5 @@
 'use client';
+import { AdminEmptyState } from '@/components/admin/empty-state';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { SUPPORTED_CURRENCIES } from '@/lib/payments/stripe-transition';
@@ -421,7 +422,11 @@ export function SkuEditor({
               </div>
             ))
           ) : (
-            <p className="text-muted-foreground py-2 text-sm">暂无评价</p>
+            <AdminEmptyState
+              compact
+              title="暂无评价"
+              description="顾客提交商品评价后，可在这里查看。"
+            />
           )}
         </details>
       )}

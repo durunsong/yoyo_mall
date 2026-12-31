@@ -1,4 +1,5 @@
 'use client';
+import { AdminEmptyState } from '@/components/admin/empty-state';
 import { AdminFormSkeleton } from '@/components/admin/admin-skeleton';
 import { useContext, useState, useEffect, type FormEvent } from 'react';
 import { StorefrontContext } from '@/hooks/use-i18n';
@@ -298,21 +299,35 @@ export function AudienceEditor({ userId }: { userId?: string }) {
               {text('匹配会员', 'Members')}: {preview.members} ·{' '}
               {text('可触达', 'Reachable')}: {preview.total}
             </p>
-            <details>
-              <summary>
-                {text(
-                  '已验证地址（前 100 个）',
-                  'Verified addresses (first 100)',
+            {!preview.emails.length ? (
+              <AdminEmptyState
+                compact
+                title={text(
+                  '暂无可展示的已验证地址',
+                  'No verified addresses to show',
                 )}
-              </summary>
-              <ul className="max-h-64 divide-y overflow-y-auto text-sm">
-                {preview.emails.map(email => (
-                  <li className="py-2 [overflow-wrap:anywhere]" key={email}>
-                    {email}
-                  </li>
-                ))}
-              </ul>
-            </details>
+                description={text(
+                  '请检查会员筛选条件和订阅状态。',
+                  'Check member filters and subscription status.',
+                )}
+              />
+            ) : (
+              <details>
+                <summary>
+                  {text(
+                    '已验证地址（前 100 个）',
+                    'Verified addresses (first 100)',
+                  )}
+                </summary>
+                <ul className="max-h-64 divide-y overflow-y-auto text-sm">
+                  {preview.emails.map(email => (
+                    <li className="py-2 [overflow-wrap:anywhere]" key={email}>
+                      {email}
+                    </li>
+                  ))}
+                </ul>
+              </details>
+            )}
           </>
         )}
       </div>

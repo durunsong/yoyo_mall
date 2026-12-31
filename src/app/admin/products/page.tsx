@@ -6,7 +6,8 @@
 
 'use client';
 
-import { useSearchParams } from 'next/navigation';
+import { AdminEmptyState } from '@/components/admin/empty-state';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { useI18n } from '@/hooks/use-i18n';
 import { useEffect, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
@@ -58,6 +59,7 @@ import {
   Loader2,
   CheckCircle,
   XCircle,
+  SearchX,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import Image from 'next/image';
@@ -156,6 +158,7 @@ interface ApiResponse<T> {
   message?: string;
   error?: string;
   details?: unknown;
+  pagination?: { hasNext: boolean };
   [key: string]: unknown;
 }
 
@@ -180,6 +183,10 @@ export default function ProductsPage() {
 }
 
 function ProductList({ id }: { id: string }) {
+  const router = useRouter();
+  const [hasMoreProducts, setHasMoreProducts] = useState(false);
+  const [productsFailed, setProductsFailed] = useState(false);
+  const [categoryState, setCategoryState] = useState<'loading' | 'failed' | 'ready'>('loading');
   const translations = useSearchParams()?.get('view') === 'translations';
   const { locale } = useI18n();
   const [products, setProducts] = useState<Product[]>([]);
@@ -287,8 +294,11 @@ function ProductList({ id }: { id: string }) {
         { cache: 'no-store' },
         '加载商品列表失败',
       );
+      setHasMoreProducts(Boolean(payload.pagination?.hasNext));
       setProducts(payload.data ?? []);
+      setProductsFailed(false);
     } catch (error) {
+      setProductsFailed(true);
       console.error('Failed to fetch products:', error);
       toast.error(error instanceof Error ? error.message : '加载商品列表失败');
     } finally {
@@ -298,6 +308,7 @@ function ProductList({ id }: { id: string }) {
 
   // 获取分类列表
   const fetchCategories = async () => {
+    setCategoryState('loading');
     try {
       const payload = await requestJson<ApiResponse<Category[]>>(
         '/api/categories?scope=admin',
@@ -305,7 +316,9 @@ function ProductList({ id }: { id: string }) {
         '加载分类失败',
       );
       setCategories(payload.data ?? []);
+      setCategoryState('ready');
     } catch (error) {
+      setCategoryState('failed');
       console.error('Failed to fetch categories:', error);
       toast.error(error instanceof Error ? error.message : '加载分类失败');
     }
@@ -504,14 +517,18 @@ function ProductList({ id }: { id: string }) {
     }, []);
   };
 
-  // 构建分类树 - 使用过滤后的分类
-  const categoryTree = useMemo(() => buildCategoryTree(filteredCategories), [filteredCategories]);
+  // 侧栏搜索只影响分类树，不缩小商品表单和上级分类的可选范围。
+  const allCategories = useMemo(() => buildCategoryTree(categories), [categories]);
+  const categoryTree = useMemo(
+    () => filteredCategories === categories ? allCategories : buildCategoryTree(filteredCategories),
+    [allCategories, categories, filteredCategories],
+  );
   const flattenedCategoryOptions = useMemo(() => {
     /**
      * 将分类树拍平成扁平数组，并使用 Set 过滤重复 ID，避免 Select 渲染 key 冲突。
      * 部分后端接口会同时返回树形 children 和重复的父级节点，若不去重会导致 React 报错。
      */
-    const flattened = flattenCategories(categoryTree);
+    const flattened = flattenCategories(allCategories);
     const seen = new Set<string>();
     return flattened.filter((option) => {
       if (seen.has(option.id)) {
@@ -520,15 +537,15 @@ function ProductList({ id }: { id: string }) {
       seen.add(option.id);
       return true;
     });
-  }, [categoryTree]);
+  }, [allCategories]);
   const availableParentOptions = useMemo(() => {
     if (!editingCategory) {
       return flattenedCategoryOptions;
     }
-    const categoryNode = findCategoryInTree(categoryTree, editingCategory.id) ?? editingCategory;
+    const categoryNode = findCategoryInTree(allCategories, editingCategory.id) ?? editingCategory;
     const excluded = new Set<string>([editingCategory.id, ...getDescendantIds(categoryNode)]);
     return flattenedCategoryOptions.filter((option) => !excluded.has(option.id));
-  }, [categoryTree, editingCategory, flattenedCategoryOptions]);
+  }, [allCategories, editingCategory, flattenedCategoryOptions]);
 
   const resetCategoryForm = () => {
     setCategoryForm({
@@ -549,7 +566,7 @@ function ProductList({ id }: { id: string }) {
   };
 
   const handleOpenEditCategory = (category: Category) => {
-    const categoryInTree = findCategoryInTree(categoryTree, category.id) ?? category;
+    const categoryInTree = findCategoryInTree(allCategories, category.id) ?? category;
     setEditingCategory(categoryInTree);
     setCategoryForm({
       name: categoryInTree.name,
@@ -1338,6 +1355,14 @@ function ProductList({ id }: { id: string }) {
     }
   };
 
+  if (productsFailed && !loading && !products.length) return (
+    <AdminEmptyState
+      error
+      title="商品列表加载失败"
+      description="请重新获取商品列表。"
+      action={{ label: '重试', onClick: () => fetchProducts() }}
+    />
+  );
   if (loading) {
     return (
       <>
@@ -1380,14 +1405,33 @@ function ProductList({ id }: { id: string }) {
             </CardHeader>
             {/* 重要：给内容区域 min-h-0 与 overflow-y-auto，使其在 flex 布局下可滚动；同时统一左右内边距，避免视觉不居中 */}
             <CardContent className="flex-1 space-y-1 min-h-0 overflow-y-auto px-3 pb-3">
-              {categoryTree.length > 0 ? (
+              {categoryState === 'loading' ? (
+                <p role="status" className="text-muted-foreground p-3 text-sm">正在读取分类…</p>
+              ) : categoryState === 'failed' ? (
+                <AdminEmptyState
+                  compact
+                  error
+                  title="分类加载失败"
+                  description="请重新获取商品分类。"
+                  action={{ label: '重试', onClick: fetchCategories }}
+                />
+              ) : categoryTree.length > 0 ? (
                 <div className="space-y-2 px-1">
                   {categoryTree.map((category, index) => renderCategoryItem(category, 0, index))}
                 </div>
+              ) : categorySearchTerm.trim() ? (
+                <AdminEmptyState
+                  compact
+                  title="没有匹配的分类"
+                  description="试试其他分类名称或标识。"
+                  action={{ label: '清空搜索', onClick: () => setCategorySearchTerm('') }}
+                />
               ) : (
-                <div className="rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground">
-                  暂无分类，请先创建。
-                </div>
+                <AdminEmptyState
+                  compact
+                  title="暂无分类"
+                  description="使用「新增」创建分类，方便整理商品。"
+                />
               )}
             </CardContent>
           </Card>
@@ -1519,10 +1563,52 @@ function ProductList({ id }: { id: string }) {
 
             {/* 商品表格 */}
             {filteredProducts.length === 0 ? (
-              <div className="py-12 text-center text-gray-500">
-                <Package className="mx-auto mb-3 h-12 w-12 text-gray-400" />
-                <p>暂无商品</p>
-              </div>
+              id || searchTerm || categoryFilter !== 'all' || statusFilter !== 'all' ? (
+                <AdminEmptyState
+                  icon={SearchX}
+                  title="没有符合条件的商品"
+                  description={
+                    id
+                      ? '当前链接限定了商品范围。'
+                      : hasMoreProducts
+                        ? '仅筛选已加载的前 100 件商品。可使用后台搜索查找其他商品。'
+                        : '试试其他商品名称、SKU、分类或状态。'
+                  }
+                  action={{
+                    label: '清空筛选',
+                    onClick: () => {
+                      if (id)
+                        return router.push(
+                          translations
+                            ? '/admin/products?view=translations'
+                            : '/admin/products',
+                        );
+                      setSearchTerm('');
+                      setCategoryFilter('all');
+                      setStatusFilter('all');
+                    },
+                  }}
+                />
+              ) : (
+                <AdminEmptyState
+                  icon={Package}
+                  title="暂无商品"
+                  description={
+                    categoryState !== 'ready'
+                      ? '请先确认商品分类，再添加商品。'
+                      : categories.length
+                        ? '可手动添加商品，也可以批量导入商品资料。'
+                        : '添加商品需要先创建商品分类。'
+                  }
+                  action={
+                    categoryState !== 'ready'
+                      ? undefined
+                      : categories.length
+                        ? { label: '创建首个商品', onClick: handleOpenAddDialog }
+                        : { label: '创建首个分类', onClick: handleOpenCreateCategory }
+                  }
+                />
+              )
             ) : (
               <div className="overflow-x-auto">
                 {/* 表头独立，不随表体滚动 */}
