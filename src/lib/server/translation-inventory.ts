@@ -1,3 +1,12 @@
+import {
+  catalogPage,
+  describeFields,
+  loadCatalogCopy,
+  productCopy,
+  categoryCopy,
+  liveProducts,
+  type Scan,
+} from './catalog-inventory';
 import { Prisma } from '@prisma/client';
 import { promotion } from '../promotion';
 import { reviewedRelease } from '@/lib/server/release-copy';
@@ -27,7 +36,11 @@ const identity = (resource: string, field: string) =>
   JSON.stringify([resource, field]);
 
 // Enumerate known copy only. Never walk arbitrary JSON, customer records or notification history.
-export async function inventory(db: Prisma.TransactionClient, locale: Locale) {
+export async function inventory(
+  db: Prisma.TransactionClient,
+  locale: Locale,
+  query?: Scan,
+) {
   const now = new Date();
   const store = await db.systemSettings.findUnique({
     where: { id: 'global' },
@@ -42,8 +55,14 @@ export async function inventory(db: Prisma.TransactionClient, locale: Locale) {
     store?.languageDirectory,
     store?.defaultLanguage,
   ).editable.find(e => e.code === locale);
-  if (!language)
-    throw Object.assign(new Error('LANGUAGE'), { status: 400 });
+  if (!language) throw Object.assign(new Error('LANGUAGE'), { status: 400 });
+  if (query) {
+    const page = await catalogPage(db, locale, language.source, query);
+    return {
+      ...(await withWork(db, locale, page.entries, true)),
+      scan: page.scan,
+    };
+  }
   const other = locale === 'en-US' ? 'zh-CN' : 'en-US';
   const entries: Field[] = [];
   function add(
@@ -91,55 +110,30 @@ export async function inventory(db: Prisma.TransactionClient, locale: Locale) {
   }
   const categories = await db.category.findMany({
     where: { isActive: true },
-    select: { id: true, name: true, description: true },
+    select: categoryCopy,
   });
   const products = await db.product.findMany({
-    where: {
-      status: 'PUBLISHED',
-      category: { isActive: true },
-      AND: [
-        { OR: [{ saleFrom: null }, { saleFrom: { lte: now } }] },
-        { OR: [{ saleUntil: null }, { saleUntil: { gt: now } }] },
-      ],
-    },
-    select: {
-      id: true,
-      name: true,
-      shortDesc: true,
-      description: true,
-      metaTitle: true,
-      metaDesc: true,
-      images: { select: { id: true, alt: true } },
-      variants: {
-        where: { isActive: true },
-        select: {
-          id: true,
-          name: true,
-          attributes: { select: { id: true, name: true, value: true } },
-        },
-      },
-    },
+    where: liveProducts(now),
+    select: productCopy(true),
   });
-  const translated = new Map(
-    (await db.catalogTranslation.findMany({ where: { locale } })).map(t => [
-      identity(t.resource, t.field),
-      t,
-    ]),
+  const catalog = (
+    [
+      ['product', products],
+      ['category', categories],
+    ] as const
+  ).flatMap(([kind, roots]) =>
+    roots.flatMap(row =>
+      describeFields(
+        { editor: productEditor, kind, id: row.id },
+        collectFields(kind, [row]),
+        locale,
+        language.source,
+      ),
+    ),
   );
-  for (const f of [
-    ...collectFields('product', products),
-    ...collectFields('category', categories),
-  ]) {
-    const t = translated.get(identity(f.resource, f.field));
-    add(
-      productEditor,
-      f.resource,
-      f.field,
-      f.original,
-      t?.text,
-      t?.published,
-      t?.sourceVersion,
-    );
+  for (const field of await loadCatalogCopy(db, locale, catalog)) {
+    // Only preparation links use the restricted editor. Keep public review actions.
+    entries.push({ ...field, owner: undefined });
   }
   // Only catalog and site settings have locale-keyed storage today.
   if (!isLocale(locale)) return withWork(db, locale, entries);
@@ -365,12 +359,19 @@ async function withWork(
   db: Prisma.TransactionClient,
   locale: Locale,
   entries: Field[],
+  scoped = false,
 ) {
   const work = new Map(
-    (await db.translationWork.findMany({ where: { locale } })).map(t => [
-      identity(t.resource, t.field),
-      t,
-    ]),
+    (
+      await db.translationWork.findMany({
+        where: {
+          locale,
+          resource: scoped
+            ? { in: [...new Set(entries.map(f => f.resource))] }
+            : undefined,
+        },
+      })
+    ).map(t => [identity(t.resource, t.field), t]),
   );
   return coverage(
     entries.map(f => {

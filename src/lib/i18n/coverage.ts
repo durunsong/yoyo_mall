@@ -13,6 +13,11 @@ export type Field = {
   review?: string;
   candidate?: string;
   stale?: boolean;
+  owner?: string;
+  sourceLocale?: string | null;
+  context?: string;
+  risk?: 'plain' | 'formatted';
+  protectedTokens?: string[];
 };
 export function coverage<T extends Field>(inputs: T[]) {
   const rows = Array.from(

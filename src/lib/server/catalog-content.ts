@@ -66,7 +66,7 @@ export function collectFields(kind: Kind, nodes: Node[]) {
     node.images?.forEach((img, i) => collect('image', img, `图片 ${i + 1}`));
     if (node.variant) collect('variant', node.variant);
     node.variants?.forEach(v =>
-      collect('variant', v, String((v as Record<string, unknown>).sku)),
+      collect('variant', v, String((v as Record<string, unknown>).sku ?? '')),
     );
     node.attributes?.forEach(a => collect('attribute', a, context));
   }

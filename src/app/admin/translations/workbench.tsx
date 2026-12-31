@@ -2,6 +2,7 @@
 import { DraftActions } from '../translations/draft-actions';
 import { useEffect, useState } from 'react';
 import { useI18n } from '@/hooks/use-i18n';
+import { useSearchParams } from 'next/navigation';
 import { Button } from '@/components/ui/button';
 import type { Locale } from '@/lib/i18n/locale';
 import type { inventory } from '@/lib/server/translation-inventory';
@@ -15,13 +16,17 @@ export const labels: Record<string, [string, string]> = {
   unverified: ['待确认', 'Unverified'],
   published: ['已发布', 'Published'],
 };
-type Report = Awaited<ReturnType<typeof inventory>> & { dictionary: boolean };
+type Report = Awaited<ReturnType<typeof inventory>> & {
+  dictionary: boolean;
+  scan?: { next?: string | null };
+};
 const endpoint = (locale: Locale) => `/api/admin/translations?locale=${locale}`;
-export function useInventory(locale: Locale, key?: string) {
+export function useInventory(locale: Locale, key?: string, scope = '') {
   const [data, setData] = useState<{ url: string; report?: Report }>();
   const [attempt, setAttempt] = useState(0);
   const url =
     endpoint(locale) +
+    scope +
     (key ? '&key=' + encodeURIComponent(key) : '') +
     '&scan=' +
     attempt;
@@ -47,7 +52,13 @@ export function useInventory(locale: Locale, key?: string) {
 }
 export function Workbench({ id, locale }: { id: string; locale: Locale }) {
   const zh = useI18n().locale === 'zh-CN';
-  const { result, error, reload } = useInventory(locale, id);
+  const owner = useSearchParams()?.get('owner');
+  const [kind, resourceId] = owner?.split(':') ?? [];
+  const scope =
+    kind && resourceId
+      ? `&scope=preparation&kind=${encodeURIComponent(kind)}&id=${encodeURIComponent(resourceId)}`
+      : '';
+  const { result, error, reload } = useInventory(locale, id, scope);
   const row = result?.rows[0];
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
@@ -57,7 +68,7 @@ export function Workbench({ id, locale }: { id: string; locale: Locale }) {
     setBusy(true);
     setMessage('');
     try {
-      const res = await fetch(endpoint(locale), {
+      const res = await fetch(endpoint(locale) + scope, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -125,13 +136,15 @@ export function Workbench({ id, locale }: { id: string; locale: Locale }) {
               {zh ? '当前译文' : 'Current translation'}: {row.text || '—'}
             </p>
           </div>
-          <DraftActions
-            key={row.key}
-            locale={locale}
-            rows={[row]}
-            refresh={reload}
-            disabled={busy || draft !== undefined}
-          />
+          {!scope && (
+            <DraftActions
+              key={row.key}
+              locale={locale}
+              rows={[row]}
+              refresh={reload}
+              disabled={busy || draft !== undefined}
+            />
+          )}
           <label className="block">
             {zh ? '人工译文' : 'Manual translation'}
             <textarea
@@ -149,7 +162,8 @@ export function Workbench({ id, locale }: { id: string; locale: Locale }) {
             >
               {zh ? '保存候选' : 'Save candidate'}
             </Button>
-            {row.catalog &&
+            {!scope &&
+              row.catalog &&
               row.candidate &&
               row.review === 'draft' &&
               !row.stale && (

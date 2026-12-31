@@ -1,3 +1,4 @@
+import { scanQuery } from '@/lib/server/catalog-inventory';
 import { localeCode } from '@/lib/i18n/publication';
 import { requireTranslationLocale } from '@/lib/server/translation-locale';
 import {
@@ -34,9 +35,10 @@ async function handle(req: Request) {
     const params = new URL(req.url).searchParams;
     const locale = language.parse(params.get('locale'));
     await requireTranslationLocale(locale);
+    const scan = scanQuery(params);
     if (req.method === 'GET') {
       const [report, dictionary] = await Promise.all([
-        prisma.$transaction(db => inventory(db, locale), {
+        prisma.$transaction(db => inventory(db, locale, scan), {
           isolationLevel: 'RepeatableRead',
         }),
         hasDictionaries(locale),
@@ -51,9 +53,14 @@ async function handle(req: Request) {
       );
     }
     const cmd = command.parse(await req.json());
+    if (
+      scan &&
+      (!scan.id || scan.scope !== 'preparation' || cmd.action !== 'draft')
+    )
+      fail(400);
     await prisma.$transaction(
       async db => {
-        const row = (await inventory(db, locale)).rows.find(
+        const row = (await inventory(db, locale, scan)).rows.find(
           r => r.key === cmd.key,
         );
         if (!row || row.revision !== cmd.revision) fail(409);

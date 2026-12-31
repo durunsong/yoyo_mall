@@ -16,7 +16,14 @@ export default function Translations({
   );
   const [query, setQuery] = useState('');
   const [status, setStatus] = useState('');
-  const { result, error, reload } = useInventory(locale);
+  const [kind, setKind] = useState('');
+  const [pages, setPages] = useState<string[]>([]);
+  const after = pages.at(-1);
+  const scope = kind
+    ? `&kind=${kind}&scope=preparation${after ? '&after=' + encodeURIComponent(after) : ''}`
+    : '';
+  const { result, error, reload } = useInventory(locale, undefined, scope);
+  const next = result?.scan?.next;
   const rows = (result?.rows ?? []).filter(r =>
     `${r.resource} ${r.field} ${r.original}`
       .toLowerCase()
@@ -38,7 +45,10 @@ export default function Translations({
           <select
             className="block h-10 rounded border px-3"
             value={locale}
-            onChange={e => setLocale(e.target.value as Locale)}
+            onChange={e => {
+              setPages([]);
+              setLocale(e.target.value as Locale);
+            }}
           >
             {languages.map(({ code, displayName }) => (
               <option key={code} value={code}>
@@ -49,6 +59,27 @@ export default function Translations({
                   code}
               </option>
             ))}
+          </select>
+        </label>
+        <label>
+          {zh ? '盘点范围' : 'Inventory scope'}
+          <select
+            value={kind}
+            onChange={e => {
+              setKind(e.target.value);
+              setPages([]);
+            }}
+            className="block h-10 rounded border px-3"
+          >
+            <option value="">{zh ? '公开覆盖率' : 'Public coverage'}</option>
+            <option value="product">
+              {zh
+                ? '商品准备清单（含草稿）'
+                : 'Product preparation (including drafts)'}
+            </option>
+            <option value="category">
+              {zh ? '分类准备清单' : 'Category preparation'}
+            </option>
           </select>
         </label>
         <label className="min-w-0 flex-1">
@@ -79,20 +110,24 @@ export default function Translations({
           {zh ? '重新扫描' : 'Rescan'}
         </button>
       </div>
-      <DraftActions
-        key={locale}
-        locale={locale}
-        rows={filtered}
-        refresh={reload}
-        center
-      />
-      <ReviewPanel
-        key={locale}
-        zh={zh}
-        locale={locale}
-        rows={filtered}
-        reload={reload}
-      />
+      {!kind && (
+        <>
+          <DraftActions
+            key={locale}
+            locale={locale}
+            rows={filtered}
+            refresh={reload}
+            center
+          />
+          <ReviewPanel
+            key={locale}
+            zh={zh}
+            locale={locale}
+            rows={filtered}
+            reload={reload}
+          />
+        </>
+      )}
       {error ? (
         <p role="alert">
           {zh ? '读取失败，请重新扫描' : 'Could not load. Rescan to retry.'}
@@ -101,35 +136,59 @@ export default function Translations({
         <p role="status">{zh ? '正在扫描…' : 'Scanning…'}</p>
       ) : (
         <>
-          <section className="flex flex-wrap items-center justify-between gap-4 rounded-lg border bg-white p-5">
-            <div>
-              <p className="text-sm">
-                {zh ? '必译字段 · 已发布' : 'Required fields · Published'}
+          {kind ? (
+            <section className="flex flex-wrap gap-3">
+              <p>
+                {zh
+                  ? '准备清单仅统计本页，不计入公开覆盖率。'
+                  : 'Preparation uses this page only, separate from public coverage.'}
               </p>
-              <strong className="text-3xl tabular-nums">
-                {required.filter(r => r.status === 'published').length} /{' '}
-                {required.length}
-              </strong>
-            </div>
-            <p className="text-sm">
-              {zh
-                ? '静态词典（单独检查）'
-                : 'Static dictionary (separate check)'}{' '}
-              ·{' '}
-              {result.dictionary
-                ? zh
-                  ? '完整'
-                  : 'Complete'
-                : zh
-                  ? '待补齐'
-                  : 'Incomplete'}
-            </p>
-          </section>
-          <p className="text-sm text-slate-600">
-            {zh
-              ? '在用资源有原文的字段计入分母。回退、草稿与来源未确认的旧译文不算完成。交易通知模板随代码检查，不扫描历史消息。'
-              : 'Only active fields with source copy count. Fallbacks, drafts and unverified translations do not count as published. Transaction templates are checked separately, never customer messages.'}
-          </p>
+              <button
+                disabled={!pages.length}
+                onClick={() => setPages(pages.slice(0, -1))}
+              >
+                {zh ? '上一页' : 'Previous'}
+              </button>
+              <button
+                disabled={!next}
+                onClick={() => next && setPages([...pages, next])}
+              >
+                {zh ? '下一页' : 'Next'}
+              </button>
+            </section>
+          ) : (
+            <>
+              <section className="flex flex-wrap items-center justify-between gap-4 rounded-lg border bg-white p-5">
+                <div>
+                  <p className="text-sm">
+                    {zh ? '必译字段 · 已发布' : 'Required fields · Published'}
+                  </p>
+                  <strong className="text-3xl tabular-nums">
+                    {required.filter(r => r.status === 'published').length} /{' '}
+                    {required.length}
+                  </strong>
+                </div>
+                <p className="text-sm">
+                  {zh
+                    ? '静态词典（单独检查）'
+                    : 'Static dictionary (separate check)'}{' '}
+                  ·{' '}
+                  {result.dictionary
+                    ? zh
+                      ? '完整'
+                      : 'Complete'
+                    : zh
+                      ? '待补齐'
+                      : 'Incomplete'}
+                </p>
+              </section>
+              <p className="text-sm text-slate-600">
+                {zh
+                  ? '在用资源有原文的字段计入分母。回退、草稿与来源未确认的旧译文不算完成。交易通知模板随代码检查，不扫描历史消息。'
+                  : 'Only active fields with source copy count. Fallbacks, drafts and unverified translations do not count as published. Transaction templates are checked separately, never customer messages.'}
+              </p>
+            </>
+          )}
           <p role="status">
             {zh ? '筛选结果' : 'Matching fields'} · {filtered.length}
           </p>
@@ -146,7 +205,7 @@ export default function Translations({
                   </p>
                   <a
                     className="line-clamp-2 font-medium break-all text-blue-800 underline underline-offset-4"
-                    href={`${row.editor}?translate=${row.key}&target=${locale}`}
+                    href={`${row.editor}?translate=${row.key}&target=${locale}${row.owner ? `&owner=${encodeURIComponent(row.owner)}` : ''}`}
                   >
                     {row.original || row.text}
                   </a>

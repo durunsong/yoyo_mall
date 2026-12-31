@@ -1,5 +1,5 @@
 const assert = require('node:assert/strict');
-const { randomUUID } = require('node:crypto');
+const { randomUUID, createHash } = require('node:crypto');
 const { createServer } = require('node:http');
 const adminSession = require('./admin-session.cjs');
 const endpoint = '/api/admin/translations/tasks';
@@ -74,7 +74,9 @@ module.exports = async (db, base) =>
           resource,
           field: 'name',
           locale: 'en-US',
-          sourceVersion: 'old',
+          sourceVersion: createHash('sha256')
+            .update(JSON.stringify('旧书架'))
+            .digest('hex'),
           text: 'Live',
           published: true,
         },
