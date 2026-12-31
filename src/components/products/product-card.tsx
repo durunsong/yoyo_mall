@@ -12,7 +12,7 @@ import { formatCatalogPrice } from '@/lib/currency';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
-import { flyToCart } from '@/lib/cart/fly-to-cart';
+import { flyToCart, flyToWishlist } from '@/lib/cart/fly-to-cart';
 
 interface ProductCardProps {
   product: {
@@ -161,7 +161,11 @@ export default function ProductCard({
             className={`absolute top-2 right-2 size-9 rounded-full bg-white/95 shadow-sm hover:bg-white hover:text-rose-600 ${
               isWishlisted ? 'text-rose-600' : 'text-neutral-800'
             }`}
-            onClick={() => onAddToWishlist?.(product.id)}
+            onClick={event => {
+              if (!isWishlisted)
+                void flyToWishlist(event.currentTarget, primaryImage);
+              onAddToWishlist?.(product.id);
+            }}
           >
             <Heart
               className={`size-[17px] ${isWishlisted ? 'fill-current' : ''}`}

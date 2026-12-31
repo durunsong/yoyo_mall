@@ -209,6 +209,7 @@ export function ShadcnHeader({ brand = 'Yobuy' }: { brand?: string }) {
 
               {/* 心愿单按钮 - 在移动端显示 */}
               <Button
+                id="header-wishlist-target"
                 variant="ghost"
                 size="icon"
                 className="relative h-12 md:hidden"

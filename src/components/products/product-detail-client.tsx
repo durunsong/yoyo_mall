@@ -43,7 +43,7 @@ import type { HomepageProduct, ProductDetailData } from '@/types/product';
 import type { SystemSettings } from '@/lib/settings/system-settings';
 import { DeliveryEstimate } from '@/components/cart/delivery-estimate';
 import { addToCart } from '@/lib/cart/sync';
-import { flyToCart } from '@/lib/cart/fly-to-cart';
+import { flyToCart, flyToWishlist } from '@/lib/cart/fly-to-cart';
 
 const PLACEHOLDER_IMAGE =
   'https://next-static-oss.oss-cn-shanghai.aliyuncs.com/placeholder.png';
@@ -954,7 +954,14 @@ export function ProductDetailClient({
               <Button
                 size="lg"
                 variant="outline"
-                onClick={handleToggleWishlist}
+                onClick={event => {
+                  if (!isWishlisted)
+                    void flyToWishlist(
+                      event.currentTarget,
+                      imageList[selectedImage]?.url,
+                    );
+                  void handleToggleWishlist();
+                }}
                 disabled={wishlistLoading}
                 aria-label={isWishlisted ? tProduct('removeFromWishlist') : tProduct('addToWishlist')}
                 aria-pressed={isWishlisted}

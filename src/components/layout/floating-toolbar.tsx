@@ -334,6 +334,7 @@ export function FloatingToolbar() {
 
       <div className="w-16">
         <button
+          id="toolbar-wishlist-target"
           onClick={handleWishlistClick}
           className={cn(toolbarButtonClass, 'hover:bg-rose-500/10')}
           aria-label={t('wishlistLabel')}

@@ -1,19 +1,31 @@
-function cartTarget() {
-  const toolbar = document.getElementById('toolbar-cart-target');
+function visibleTarget(toolbarId: string, headerId: string) {
+  const toolbar = document.getElementById(toolbarId);
   if (toolbar && toolbar.getClientRects().length) return toolbar;
-  return document.getElementById('header-cart-target');
+  return document.getElementById(headerId);
 }
 
-export async function flyToCart(from: Element, imageUrl?: string) {
+function cartTarget() {
+  return visibleTarget('toolbar-cart-target', 'header-cart-target');
+}
+
+function wishlistTarget() {
+  return visibleTarget('toolbar-wishlist-target', 'header-wishlist-target');
+}
+
+async function flyTo(
+  from: Element,
+  target: HTMLElement | null,
+  imageUrl: string | undefined,
+  datasetKey: 'flyToCart' | 'flyToWishlist',
+) {
   if (typeof window === 'undefined' || !from) return;
   if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
-  const target = cartTarget();
   if (!target) return;
 
   const start = from.getBoundingClientRect();
   const end = target.getBoundingClientRect();
   const flyer = document.createElement('div');
-  flyer.dataset.flyToCart = 'true';
+  flyer.dataset[datasetKey] = 'true';
   flyer.setAttribute('aria-hidden', 'true');
   flyer.style.cssText = [
     'position:fixed',
@@ -55,4 +67,12 @@ export async function flyToCart(from: Element, imageUrl?: string) {
   } finally {
     flyer.remove();
   }
+}
+
+export async function flyToCart(from: Element, imageUrl?: string) {
+  await flyTo(from, cartTarget(), imageUrl, 'flyToCart');
+}
+
+export async function flyToWishlist(from: Element, imageUrl?: string) {
+  await flyTo(from, wishlistTarget(), imageUrl, 'flyToWishlist');
 }
