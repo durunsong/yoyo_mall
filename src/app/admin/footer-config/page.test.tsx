@@ -15,7 +15,7 @@ it('keeps independent drafts mounted while retrying footer data', async () => {
   let retry = false;
   global.fetch = jest.fn(async () => ({
     ok: true,
-    json: async () => (retry ? { blockers: [] } : {}),
+    json: async () => ({ contacts: [], sections: [], socials: [], blockers: retry ? [] : undefined }),
   })) as jest.Mock;
   try {
     render(<FooterConfigPage />);
