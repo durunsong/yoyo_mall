@@ -317,6 +317,8 @@ export function ProductDetailClient({
   const shareConfig = { ...share, title: campaign?.shareTitle || share.title, subtitle: campaign?.shareSubtitle || share.subtitle };
   const reviewTab = useSearchParams()?.get('tab') === 'reviews';
   const reviewsConfig = settings.productDetailConfig.reviews;
+  const [infoTab, setInfoTab] = useState('description');
+  const detailTab = reviewTab && reviewsConfig.enabled ? 'reviews' : infoTab;
   const fallbackAvailableQuantity = product.availableQuantity ?? product.inventory?.quantity ?? 0;
   const derivedPrice = selected?.price ?? realtimeData?.price ?? Number(product.price);
   const derivedComparePrice = selected ? selected.comparePrice : (realtimeData ?? product).comparePrice;
@@ -1024,13 +1026,17 @@ export function ProductDetailClient({
             </Card>
 
             <div className="space-y-6">
-              <Tabs onValueChange={value => {
+              <Tabs value={detailTab} onValueChange={value => {
                 const url = new URL(window.location.href);
-                if (value === 'reviews') url.searchParams.set('tab', value);
-                else url.searchParams.delete('tab');
+                if (value === 'reviews') {
+                  url.searchParams.set('tab', value);
+                } else {
+                  setInfoTab(value);
+                  url.searchParams.delete('tab');
+                }
                 window.history.replaceState(null, '', url);
-              }} key={String(reviewTab)} defaultValue={reviewTab && reviewsConfig.enabled ? 'reviews' : 'description'}>
-                <TabsList>
+              }}>
+                <TabsList aria-label={product.name}>
                   <TabsTrigger value="description">
                     {tProduct('description') || 'Description'}
                   </TabsTrigger>

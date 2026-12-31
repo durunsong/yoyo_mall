@@ -1,0 +1,33 @@
+const assert = require('node:assert/strict');
+
+module.exports = async function checkFilters(page) {
+  const language = page.getByRole('combobox', {
+    name: /目标语言|Target language/,
+  });
+  const status = page.getByRole('combobox', { name: /状态|Status/ });
+  const search = page.getByRole('searchbox', {
+    name: /资源筛选|Filter resources/,
+  });
+  const rescan = page.getByRole('button', { name: /重新扫描|Rescan/ });
+  const controls = [language, search, status, rescan];
+  const boxes = () =>
+    Promise.all(controls.map(control => control.boundingBox()));
+  const initial = await boxes();
+  const original = await status.inputValue();
+  for (const value of ['', 'pending']) {
+    await status.selectOption(value);
+    for (const select of [language, status]) {
+      assert(
+        await select.evaluate(el => el.scrollHeight <= el.clientHeight),
+        'Selected value and arrow should fit on one line',
+      );
+    }
+    assert.deepEqual(await boxes(), initial, 'Changing status shifted filters');
+  }
+  await status.selectOption(original);
+  assert(initial[1].width >= 140, 'Search field collapsed');
+  for (const box of initial) {
+    assert.equal(box.height, 40);
+    assert(box.x >= 0 && box.x + box.width <= page.viewportSize().width);
+  }
+};

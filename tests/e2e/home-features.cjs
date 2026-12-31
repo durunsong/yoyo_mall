@@ -80,7 +80,7 @@ module.exports = async (db, a, page, ids) => {
     await dialog.getByLabel('展示标题（原文）').fill(en);
     await dialog.getByLabel('跳转链接').fill(href);
     await dialog.getByLabel('中文标题').fill(zh);
-    await button(dialog, 'English').click();
+    await dialog.getByRole('tab', { name: 'English', exact: true }).click();
     await dialog.getByLabel('英文标题').fill(en);
     if (name === '促销横幅') {
       await dialog.getByLabel('英文图片地址').fill('/missing-promo-image.png');

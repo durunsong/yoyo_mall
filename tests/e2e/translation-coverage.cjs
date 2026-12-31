@@ -1,4 +1,5 @@
 const assert = require('node:assert/strict');
+const checkFilters = require('./translation-filters.cjs');
 const { createHash } = require('node:crypto');
 const hash = s => createHash('sha256').update(JSON.stringify(s)).digest('hex');
 module.exports = async function coverage(db, a, visitor) {
@@ -63,6 +64,10 @@ module.exports = async function coverage(db, a, visitor) {
   };
   await a.setViewportSize({ width: 1280, height: 820 });
   await open();
+  await checkFilters(a);
+  await a.setViewportSize({ width: 320, height: 820 });
+  await checkFilters(a);
+  await a.setViewportSize({ width: 1280, height: 820 });
   await a.getByText(/AI disabled|AI 未启用/).waitFor();
   assert.equal(
     (await api.post('/api/admin/translations/tasks', { data: {} })).status(),
