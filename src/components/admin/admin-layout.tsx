@@ -1,7 +1,7 @@
 'use client';
 
 import { Workbench } from '@/app/admin/translations/workbench';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useSession, signOut } from 'next-auth/react';
 import { useI18n } from '@/hooks/use-i18n';
 import {
@@ -24,7 +24,6 @@ import {
   Menu,
   PanelLeft,
   ChevronDown,
-  ChevronRight,
   LogOut,
   User,
   Home,
@@ -43,8 +42,25 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from '@/components/ui/popover';
 import { AdminSearch } from '@/components/admin/admin-search';
 import { AdminNotifications } from '@/components/admin/admin-notifications';
+
+function navigateFlyout(event: React.KeyboardEvent<HTMLDivElement>) {
+  const { key, currentTarget, target } = event;
+  if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(key)) return;
+  event.preventDefault();
+  const links = Array.from(currentTarget.querySelectorAll('a'));
+  const index = links.indexOf(target as HTMLAnchorElement);
+  if (key === 'Home') links[0]?.focus();
+  else if (key === 'End') links.at(-1)?.focus();
+  else
+    links.at((index + (key === 'ArrowDown' ? 1 : -1)) % links.length)?.focus();
+}
 
 function Navigation({
   role,
@@ -62,6 +78,32 @@ function Navigation({
   const params = useSearchParams();
   const active = currentEntry(entries, `${path}?${params}`);
   const [collapsed, setCollapsed] = useState<string[]>([]);
+  const [flyout, setFlyout] = useState<{
+    group: string;
+    pinned: boolean;
+  } | null>(null);
+  const firstItem = useRef<HTMLAnchorElement>(null);
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const cancelTimer = () => clearTimeout(timer.current);
+  useEffect(() => cancelTimer, [compact]);
+
+  function preview(group: string) {
+    cancelTimer();
+    if (flyout?.group !== group) {
+      timer.current = setTimeout(
+        () => setFlyout({ group, pinned: false }),
+        100,
+      );
+    }
+  }
+
+  function leave() {
+    cancelTimer();
+    if (flyout && !flyout.pinned) {
+      timer.current = setTimeout(() => setFlyout(null), 200);
+    }
+  }
+
   const icons = {
     desk: LayoutDashboard,
     products: Package,
@@ -127,39 +169,83 @@ function Navigation({
                 </Link>
               );
             }
+            const open = flyout?.group === group;
+            function pin() {
+              cancelTimer();
+              setFlyout({ group, pinned: true });
+            }
             return (
-              <DropdownMenu key={group}>
-                <DropdownMenuTrigger
-                  className={`relative ${iconClass}`}
+              <Popover
+                key={group}
+                open={open}
+                onOpenChange={next => {
+                  if (next) pin();
+                  else if (open) setFlyout(null);
+                }}
+              >
+                <PopoverTrigger
+                  className={iconClass}
                   aria-label={first.parent}
-                  title={first.parent}
+                  aria-haspopup="menu"
+                  onMouseEnter={() => preview(group)}
+                  onMouseLeave={leave}
+                  onClick={event => {
+                    if (open && !flyout.pinned) {
+                      event.preventDefault();
+                      pin();
+                    }
+                  }}
+                  onKeyDown={event => {
+                    if (['ArrowDown', 'Enter', ' '].includes(event.key)) {
+                      event.preventDefault();
+                      pin();
+                      if (open) firstItem.current?.focus();
+                    }
+                  }}
                 >
                   <Icon className="size-5" />
-                  <ChevronRight className="absolute right-0.5 size-3 opacity-70" />
-                </DropdownMenuTrigger>
-                <DropdownMenuContent
+                </PopoverTrigger>
+                <PopoverContent
+                  role="menu"
+                  aria-label={first.parent}
                   side="right"
                   align="start"
                   sideOffset={24}
-                  className="w-44"
+                  collisionPadding={8}
+                  className="relative hidden w-44 p-0 before:absolute before:inset-y-0 before:right-full before:w-6 lg:block"
+                  onMouseEnter={cancelTimer}
+                  onMouseLeave={leave}
+                  onOpenAutoFocus={event => {
+                    event.preventDefault();
+                    if (flyout?.pinned) firstItem.current?.focus();
+                  }}
+                  onCloseAutoFocus={event => {
+                    if (document.activeElement !== document.body)
+                      event.preventDefault();
+                  }}
+                  onKeyDown={navigateFlyout}
                 >
-                  <DropdownMenuLabel className="text-muted-foreground text-xs">
-                    {first.parent}
-                  </DropdownMenuLabel>
-                  {items.map(item => (
-                    <DropdownMenuItem key={item.id} asChild>
+                  <div className="max-h-[var(--radix-popover-content-available-height)] overflow-y-auto p-1">
+                    <div className="text-muted-foreground px-2 py-1.5 text-xs font-semibold">
+                      {first.parent}
+                    </div>
+                    {items.map(item => (
                       <Link
+                        key={item.id}
+                        ref={open && item === first ? firstItem : undefined}
+                        role="menuitem"
                         href={item.url}
                         prefetch={false}
+                        onClick={() => setFlyout(null)}
                         aria-current={item === active ? 'page' : undefined}
-                        className="aria-[current=page]:bg-emerald-600/10 aria-[current=page]:text-emerald-700 dark:aria-[current=page]:text-emerald-300"
+                        className="hover:bg-accent focus-visible:bg-accent flex min-h-9 items-center rounded-md px-2.5 py-2 text-sm focus-visible:-outline-offset-2 aria-[current=page]:bg-emerald-600/10 aria-[current=page]:text-emerald-700 dark:aria-[current=page]:text-emerald-300"
                       >
                         {item.title}
                       </Link>
-                    </DropdownMenuItem>
-                  ))}
-                </DropdownMenuContent>
-              </DropdownMenu>
+                    ))}
+                  </div>
+                </PopoverContent>
+              </Popover>
             );
           }
           const expanded = !collapsed.includes(group);
