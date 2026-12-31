@@ -13,6 +13,7 @@ import subprocess as sp
 import time
 
 CASES = {
+    'l10n_journey': (35058, 'l10n-journey'),
     'upgrade': (35042, 'market-upgrade'),
     'address': (35004, 'shipping'), 'cart': (35005, 'cart-sync'),
     'locale': (35006, 'storefront-localization'), 'reserve': (35007, 'reservations'),
@@ -146,6 +147,26 @@ def check_upgrade(container, base, env, create):
     sql('''INSERT INTO translation_tasks (batch,key,operator,locale,resource,field,"sourceVersion",revision,state,"updatedAt")
            SELECT 'old',s,'legacy','ja-JP','product:old-shelf','name','v1','r',s,now()
            FROM unnest(ARRAY['done','running','queued']) as s;''')
+    sql('''INSERT INTO catalog_translations(resource,field,locale,text,"sourceVersion",published,"updatedAt")
+           VALUES ('category:cat','name','en-US','Furniture','manual-v1',true,now());
+           INSERT INTO search_prompt_configs(id,revision,config) VALUES ('global',2,
+           '{"zh":"搜索","en":"Find","items":[{"kind":"product","target":"old-shelf","enabled":true,
+             "order":0,"zh":"旧书架","en":"Shelf","zhAliases":"家具","enAliases":"Books"}]}');''')
+
+    def localized(name):
+        row = sql('''SELECT t.text,t."sourceVersion",t.published,s.revision,s.config#>>'{items,0,zh}',
+                     s.config#>>'{items,0,en}',s.config#>>'{items,0,enAliases}',p.slug,o.status
+                     FROM catalog_translations t CROSS JOIN search_prompt_configs s
+                     JOIN products p ON p.id=(s.config#>>'{items,0,target}') CROSS JOIN orders o
+                     WHERE t.resource='category:cat' AND t.locale='en-US' AND t.field='name'
+                     AND s.id='global' AND o.id='o'''', name)
+        assert row == 'Furniture|manual-v1|t|2|旧书架|Shelf|Books|legacy-shelf|CONFIRMED', row
+        print('PASS legacy manual copy, search and order', name, row, flush=True)
+
+    intermediate = [v for v in history if v < '20261231004000']
+    snapshot(target, intermediate)
+    localized(target)
+    docker('exec', container, 'pg_dump', '-U', 'postgres', '-Fc', '-f', '/tmp/localized.dump', target)
     for iteration in range(2):
         sp.run(['pnpm', 'db:migrate:deploy'], env=local, check=True, stdout=sp.DEVNULL)
         result = sp.check_output(['node', '--require', 'tsx/cjs', 'scripts/confirm-catalog-source.ts',
@@ -155,6 +176,7 @@ def check_upgrade(container, base, env, create):
             raise RuntimeError('Unexpected backfill count')
         print('PASS source confirmation', count, flush=True)
         snapshot(target, history)
+        localized(target)
         assert sql("SELECT draft, locked, origin FROM translation_work WHERE operator='legacy'") == '旧稿|t|legacy'
         assert sql("SELECT text, origin FROM translation_decisions WHERE operator='legacy'") == '旧版|legacy'
         assert sql('''SELECT key,state,paused,coalesce(receipt,'-') FROM translation_tasks
@@ -164,6 +186,11 @@ def check_upgrade(container, base, env, create):
     create(restored)
     docker('exec', container, 'pg_restore', '-U', 'postgres', '--exit-on-error', '-d', restored, '/tmp/legacy.dump')
     snapshot(restored, baseline)
+    copy = 'yoyo_localized_restore_test'
+    create(copy)
+    docker('exec', container, 'pg_restore', '-U', 'postgres', '--exit-on-error', '-d', copy, '/tmp/localized.dump')
+    snapshot(copy, intermediate)
+    localized(copy)
     return local
 
 
@@ -219,9 +246,12 @@ def browser(db, env):
         else:
             raise RuntimeError(f'{db}: startup timeout')
         preload = ['--require', 'tsx/cjs'] if db in ('reserve', 'variant', 'promotions', 'backfill') else []
-        # Catalog also runs the independent worker, interruption and recovery scenarios.
         # Catalog now exercises the translation workers and publication flows too.
         timeout = 900 if db in ('catalog', 'analytics') else 240
+        if db == 'l10n_journey':
+            env.update(YOYO_L10N_JOURNEY_TEST='1', JOURNEY_PID=str(app.pid),
+                       JOURNEY_SHA=sp.check_output(['git', 'rev-parse', 'HEAD'], text=True).strip())
+            timeout = 1200
         sp.run(['node', *preload, f'tests/e2e/{script}.cjs'], env=env, check=True, timeout=timeout)
         print('PASS browser', db, flush=True)
     finally:
@@ -286,16 +316,29 @@ def run(only, early_paid):
                 docker('exec', container, 'dropdb', '-U', 'postgres', f'yoyo_{db}_test')
         if only:
             only = set(only).union(*(SEGMENTS.get(key, '').split() for key in only))
+        if only and 'l10n_journey' in only:
+            only.add('upgrade')
         if only and 'catalog' in only:
             only.add('backfill')
         cases = [key for key in CASES if not only or key in only]
         with concurrent.futures.ThreadPoolExecutor(2) as pool:
-            jobs = {key: pool.submit(browser, key, prepare(key, key in ('home', 'catalog', 'indexing'))) for key in cases}
+            jobs = {key: pool.submit(browser, key, prepare(key, key in ('home', 'catalog', 'indexing'))) for key in cases if key != 'l10n_journey'}
             failed = []
             for key, job in jobs.items():
                 if job.exception():
                     print('FAIL browser', key, job.exception(), flush=True)
                     failed.append(key)
+            # The worker deliberately accepts ONLY yoyo_catalog_test on loopback.
+            # Run last, under the original guard and on a new copy of the template.
+            if 'l10n_journey' in cases:
+                if 'catalog' in cases:
+                    docker('exec', container, 'psql', '-U', 'postgres', '-d', 'postgres',
+                           '-c', 'ALTER DATABASE yoyo_catalog_test RENAME TO finished_catalog')
+                try:
+                    browser('l10n_journey', prepare('catalog'))
+                except Exception as error:
+                    print('FAIL browser l10n_journey', error, flush=True)
+                    failed.append('l10n_journey')
             if failed:
                 raise RuntimeError('Browser failures: ' + ', '.join(failed))
     finally:
