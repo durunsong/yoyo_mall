@@ -1,3 +1,4 @@
+import { UtcTime } from '@/components/ui/utc-time';
 import { OfferLink } from './offer-link';
 import { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
@@ -136,14 +137,19 @@ export async function MarketOffers({ locale }: { locale: Locale }) {
               {zh ? '每单一券' : 'One coupon per order'} ·{' '}
               <strong>{c.code}</strong>
             </p>
-            <p className="text-sm">
-              {c.startsAt?.toISOString()} – {c.expiresAt?.toISOString()} UTC
+            <p className="text-muted-foreground text-sm">
+              {c.startsAt && <UtcTime value={c.startsAt.toISOString()} />} –{' '}
+              {c.expiresAt && <UtcTime value={c.expiresAt.toISOString()} />} UTC
             </p>
             <p>{reason}</p>
-            <ul className="flex flex-wrap gap-4">
+            <ul className="divide-y border-t">
               {products.map(p => (
                 <li key={p.id}>
-                  <OfferLink code={c.code} name={p.name} href={catalogPath(locale, 'products', p)}/>
+                  <OfferLink
+                    code={c.code}
+                    name={p.name}
+                    href={catalogPath(locale, 'products', p)}
+                  />
                 </li>
               ))}
             </ul>
