@@ -1,3 +1,4 @@
+import { storefrontSettings } from '@/lib/server/storefront-locale';
 import type { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
 import { presentPrompts } from '@/lib/products/prompts';
@@ -57,8 +58,8 @@ export async function GET(req: Request) {
       where: {
         published: true,
         source: false,
-        field: 'name',
-        locale: { in: ['zh-CN', 'en-US'] },
+        field: { in: ['name', 'aliases'] },
+        locale: { in: (await storefrontSettings()).availableLanguages },
         resource: { startsWith: 'product:' },
         text: match,
       },

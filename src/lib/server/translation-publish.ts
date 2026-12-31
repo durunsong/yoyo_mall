@@ -6,6 +6,7 @@ import { translationsSchema } from '../i18n/campaign';
 import { languageEntries } from '../i18n/publication';
 import { pageInput } from '../navigation/store-pages';
 import { configSchema } from '../products/prompts';
+import { aliasesConflict } from './prompt-copy';
 import { identifyPrompts } from './prompt-identity';
 import { version } from './catalog-content';
 import type { inventory } from './translation-inventory';
@@ -89,6 +90,26 @@ async function writeField(
       where: { id: 'global' },
       data: { languageDirectory: languageEntries.parse(entries) },
     });
+  } else if ((kind === 'prompt' || kind === 'search') && !isLocale(locale)) {
+    if (text.length > (field === 'aliases' ? 256 : 80))
+      throw new FieldError('FORMAT');
+    const ref = { resource, field, locale };
+    const data = { text, sourceVersion, published: true, source: false };
+    await db.catalogTranslation.upsert({
+      where: { resource_field_locale: ref },
+      create: { ...ref, ...data },
+      update: data,
+    });
+    const saved = await db.searchPromptConfig.findUniqueOrThrow({
+      where: { id: 'global' },
+    });
+    if (
+      await aliasesConflict(
+        db,
+        identifyPrompts(configSchema.parse(saved.config)),
+      )
+    )
+      throw new FieldError('ALIAS');
   } else if (!isLocale(locale)) {
     throw new FieldError('LANGUAGE');
   } else if (kind === 'promotion') {
@@ -122,6 +143,7 @@ async function writeField(
         field === 'label' ? (en ? 'en' : 'zh') : en ? 'enAliases' : 'zhAliases'
       ] = text;
     }
+    if (await aliasesConflict(db, config)) throw new FieldError('ALIAS');
     await db.searchPromptConfig.update({
       where: { id: 'global', revision: saved.revision },
       data: { config: configSchema.parse(config), revision: { increment: 1 } },
@@ -267,7 +289,9 @@ export async function publishTranslation(
   const liveVersion = version([
     text,
     true,
-    row.catalog ? sourceVersion : undefined,
+    row.catalog || (!isLocale(locale) && /^(prompt|search):/.test(resource))
+      ? sourceVersion
+      : undefined,
   ]);
   const data = {
     preparationKey: null,

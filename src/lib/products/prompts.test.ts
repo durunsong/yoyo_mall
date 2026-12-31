@@ -79,3 +79,29 @@ test('market terms and zero result picks are scoped, not added to normal hot sea
   expect(matchingAlias(data, 'wireless', 'US')?.target).toBe('cat');
   expect(matchingAlias(data, 'wireless', 'GB')?.target).toBe('gb');
 });
+test('third language uses reviewed labels, independent intent and market aliases only', () => {
+  const hot = {
+    ...item,
+    country: 'JP',
+    localized: { 'ja-JP': { label: 'イヤホン', aliases: '無線機' } },
+  };
+  const localized = {
+    ...config,
+    localized: { 'ja-JP': { placeholder: '探す' } },
+    items: [hot],
+  };
+  expect(presentPrompts(config, 'ja-JP')).toEqual({
+    placeholder: '',
+    items: [],
+  });
+  expect(presentPrompts(localized, 'ja-JP', 'JP')).toEqual({
+    placeholder: '探す',
+    items: [{ label: 'イヤホン', href: '/products?category=cat' }],
+  });
+  expect(matchingAlias(localized, '無線機', 'JP')).toEqual(hot);
+  expect(matchingAlias(localized, '無線機', 'GB')).toBeUndefined();
+  expect(
+    presentPrompts(localized, 'ja-JP', 'JP', 'prefix', '無線').items,
+  ).toHaveLength(1);
+  expect(configSchema.safeParse(localized).success).toBe(false);
+});

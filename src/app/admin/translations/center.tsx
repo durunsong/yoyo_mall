@@ -47,9 +47,9 @@ export default function Translations({
         {zh ? '翻译中心' : 'Translation center'}
       </h1>
       <div className="flex flex-wrap gap-3 text-sm">
-        {['product', 'category'].map(type => (
+        {['product', 'category','search'].map(type => (
           <a className="underline" key={type} href={`/admin/translations?backfill=${encodeURIComponent(locale)}&kind=${type}`}>
-            {zh ? (type === 'product' ? '历史补译 · 在售商品' : '历史补译 · 启用分类') : (type === 'product' ? 'Backfill products' : 'Backfill categories')}
+            {type==='search' ? (zh?'历史补译 · 搜索配置':'Backfill search prompts') : zh ? (type === 'product' ? '历史补译 · 在售商品' : '历史补译 · 启用分类') : (type === 'product' ? 'Backfill products' : 'Backfill categories')}
           </a>
         ))}
       </div>

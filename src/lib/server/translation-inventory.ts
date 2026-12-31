@@ -10,14 +10,13 @@ import {
 import { Prisma } from '@prisma/client';
 import { promotion } from '../promotion';
 import { reviewedRelease } from '@/lib/server/release-copy';
-import { identifyPrompts } from './prompt-identity';
+import { promptFields } from './prompt-copy';
 import { z } from 'zod';
 import { coverage, type Field } from '../i18n/coverage';
 import { directory } from '../i18n/publication';
 import { isLocale, type Locale } from '../i18n/locale';
 import { fields, translationsSchema } from '../i18n/campaign';
 import { editableTopics } from '../navigation/support';
-import { configSchema } from '../products/prompts';
 import { collectFields, version } from './catalog-content';
 
 const moduleSchema = z.object({
@@ -56,6 +55,17 @@ export async function inventory(
     store?.defaultLanguage,
   ).editable.find(e => e.code === locale);
   if (!language) throw Object.assign(new Error('LANGUAGE'), { status: 400 });
+  if (query?.kind === 'search') {
+    const roots =
+      (!query.id || query.id === 'global') && !query.after ? ['global'] : [];
+    const fields = roots.length
+      ? await promptFields(db, locale, language.source)
+      : [];
+    return {
+      ...(await withWork(db, locale, fields, true)),
+      scan: { ...query, roots, next: null },
+    };
+  }
   if (query) {
     const page = await catalogPage(db, locale, language.source, query);
     return {
@@ -136,43 +146,13 @@ export async function inventory(
     // Only preparation links use the restricted editor. Keep public review actions.
     entries.push({ ...field, owner: undefined });
   }
-  // Only catalog and site settings have locale-keyed storage today.
+  entries.push(
+    ...(await promptFields(db, locale, language.source)).map(f => ({
+      ...f,
+      owner: undefined,
+    })),
+  );
   if (!isLocale(locale)) return withWork(db, locale, entries);
-  const prompts = await db.searchPromptConfig.findUnique({
-    where: { id: 'global' },
-  });
-  const config = configSchema.safeParse(prompts?.config);
-  if (config.success) {
-    const [source, target] =
-      locale === 'en-US' ? (['zh', 'en'] as const) : (['en', 'zh'] as const);
-    add(
-      settings,
-      'search:global',
-      'placeholder',
-      config.data[source],
-      config.data[target],
-    );
-    const visible = {
-      product: new Set(products.map(p => p.id)),
-      category: new Set(categories.map(c => c.id)),
-    };
-    for (const item of identifyPrompts(config.data).items) {
-      if (
-        !item.enabled ||
-        (item.kind !== 'keyword' && !visible[item.kind].has(item.target))
-      )
-        continue;
-      const resource = 'prompt:' + item.id;
-      add(settings, resource, 'label', item[source], item[target]);
-      add(
-        settings,
-        resource,
-        'aliases',
-        item[`${source}Aliases`],
-        item[`${target}Aliases`],
-      );
-    }
-  }
   const active = await db.homeConfig.findFirst({
     where: { isActive: true },
     orderBy: { updatedAt: 'desc' },

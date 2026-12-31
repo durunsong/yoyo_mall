@@ -1,3 +1,4 @@
+import { storefrontSettings } from '@/lib/server/storefront-locale';
 import { searchScores } from './search-ranking';
 import { forSale } from '@/lib/server/product-operations';
 import { catalogScope, project, projectRows, rankedRows, type CatalogView, type Projected, type Scope } from './catalog-prices';
@@ -389,7 +390,7 @@ async function translatedIds(contains: string) {
   const rows = await prisma.catalogTranslation.findMany({
     where: {
       resource: { startsWith: prefix }, published: true, source: false,
-      locale: { in: ['zh-CN', 'en-US'] },
+      locale: { in: (await storefrontSettings()).availableLanguages },
       field: { in: ['name', 'description', 'shortDesc', 'aliases'] },
       text: { contains, mode: 'insensitive' },
     },

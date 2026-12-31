@@ -11,6 +11,7 @@ const commands = {
   publish: ['发布所选', 'Publish selected'],
 };
 const errors: Record<string, string[]> = {
+  ALIAS: ['同一市场的搜索别名已被其他目标使用', 'Search alias in use in this market'],
   REQUIRED: [
     '请先补齐名称或属性值',
     'Missing required name or attribute value',

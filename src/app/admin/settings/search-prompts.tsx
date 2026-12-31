@@ -1,4 +1,5 @@
 'use client';
+import { SearchTranslations } from './search-translations';
 import { AdminFormSkeleton } from '@/components/admin/admin-skeleton';
 
 import { useSearchParams } from 'next/navigation';
@@ -16,6 +17,7 @@ import {
 type Target = { id: string; name: string; sku?: string; slug?: string };
 type Editor = {
   countries: string[];
+  languages?: string[];
   revision: number;
   config: PromptConfig;
   targets: Record<'category' | 'product', Target[]>;
@@ -32,6 +34,8 @@ export function SearchPrompts() {
   const params = useSearchParams();
   const alias = publicTerm(params?.get('alias') ?? '');
   const [data, setData] = useState<Editor>();
+  const [dirty, onDirty] = useState(false);
+  const [changed, mark] = useState(false);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
@@ -74,7 +78,14 @@ export function SearchPrompts() {
   function patch(change: Partial<PromptConfig>) {
     setMessage('');
     setError('');
-    setData({ revision, targets, countries, config: { ...config, ...change } });
+    mark(true);
+    setData({
+      ...data!,
+      revision,
+      targets,
+      countries,
+      config: { ...config, ...change },
+    });
   }
   function edit(index: number, change: Partial<PromptItem>) {
     patch({
@@ -123,7 +134,8 @@ export function SearchPrompts() {
       });
       const result = await res.json();
       if (!res.ok) return setError(result.error);
-      setData({ ...result, targets, countries });
+      mark(false);
+      setData({ ...data, ...result, targets, countries });
       setMessage('搜索配置已保存');
     } catch {
       setError('保存失败，请检查网络后重试。');
@@ -140,7 +152,7 @@ export function SearchPrompts() {
           </span>
           <Button
             type="button"
-            disabled={saving || config.items.length >= 30}
+            disabled={saving || dirty || config.items.length >= 30}
             onClick={() => add(true)}
           >
             带入同义词
@@ -157,7 +169,10 @@ export function SearchPrompts() {
       <p className="text-muted-foreground mt-1 mb-4 text-sm">
         顶栏和商品列表共用。提示留空时使用默认文案，缺少名称的语言不显示该项。
       </p>
-      <fieldset disabled={saving} className="min-w-0 max-w-4xl space-y-5 text-sm">
+      <fieldset
+        disabled={saving || dirty}
+        className="max-w-4xl min-w-0 space-y-5 text-sm"
+      >
         <label className="flex items-center gap-2">
           <input
             type="checkbox"
@@ -334,7 +349,7 @@ export function SearchPrompts() {
           >
             添加热搜
           </Button>
-          <Button onClick={save}>
+          <Button disabled={dirty} onClick={save}>
             {saving ? '正在保存…' : '保存搜索配置'}
           </Button>
           <span role="status">{message}</span>
@@ -345,6 +360,13 @@ export function SearchPrompts() {
           </p>
         )}
       </fieldset>
+      <SearchTranslations
+        languages={data.languages ?? []}
+        dirty={dirty}
+        onDirty={onDirty}
+        revision={revision}
+        disabled={changed || saving}
+      />
     </Card>
   );
 }

@@ -73,6 +73,7 @@ test('global and single-owner scans agree on explicit language and unknown legac
         languageDirectory: [{ code: 'ja-JP', source: 'zh-CN', state: 'draft' }],
       }),
     },
+    searchPromptConfig: { findUnique: async () => null },
     product: { findMany: async () => [{ id: 'p', name: '标题' }] },
     category: { findMany: async () => [] },
     catalogTranslation: {
