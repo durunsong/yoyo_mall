@@ -14,6 +14,7 @@ const targets = [
   'components/auth/auth-modal-shadcn.tsx',
   'components/ui/pagination-controls.tsx',
   'components/ui/sheet.tsx',
+  'components/ui/language-switcher.tsx',
 ];
 function files(root) {
   if (fs.statSync(root).isDirectory())

@@ -43,9 +43,5 @@
     "31da19d7b9e05a4f"
   ],
   "src/components/products/product-detail-client.tsx": ["a222e844364b1af6"],
-  "src/components/seo/seo-metadata.tsx": ["06322fbc56b0333e"],
-  "src/components/ui/language-switcher.tsx": [
-    "2e1e08adc5339b51",
-    "2e1e08adc5339b51"
-  ]
+  "src/components/seo/seo-metadata.tsx": ["06322fbc56b0333e"]
 }

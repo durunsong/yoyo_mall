@@ -124,7 +124,10 @@ module.exports = async ({ prisma: db, customer: p, a, base }) => {
       201,
     );
     await page
-      .getByRole('button', { name: 'Login', exact: true })
+      .getByRole('button', {
+        name: require('../../docs/language-packs/ja-JP.json').auth.login,
+        exact: true,
+      })
       .first()
       .click();
     await page.locator('#login-email').fill(email);

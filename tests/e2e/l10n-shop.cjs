@@ -63,7 +63,10 @@ module.exports = async ({
       page.goto(path, { waitUntil: 'domcontentloaded' }),
     ]);
   const switchTo = async (page, label) => {
-    await press(page, /^(Change language|切换语言)$/);
+    await press(
+      page,
+      label === 'English' ? pack.navigation.changeLanguage : 'Change language',
+    );
     await page.getByRole('menuitem', { name: label }).press('Enter');
   };
   const check = async page => {
@@ -255,7 +258,9 @@ module.exports = async ({
   const stock = () =>
     db.inventory.findUniqueOrThrow({ where: { variantId: black.id } });
   await measure('payment', async () => {
-    const pay = main.getByRole('button', { name: /^Pay / });
+    const pay = main.getByRole('button', {
+      name: jp ? /.+を支払う$/ : /^Payer .+/,
+    });
     await pay.click();
     await p.getByText('Fixture decline').first().waitFor();
     await require('./offline-sdk.cjs').checkKey(p);

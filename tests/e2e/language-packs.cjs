@@ -37,31 +37,9 @@ module.exports = async ({ a, ctx, customer, base, member, prisma, before }) => {
     await a.getByText(`当前版本：${data.live}`, { exact: true }).waitFor();
     return data;
   };
-  const reference = Object.fromEntries(
-    fs
-      .readdirSync('public/locales/en-US')
-      .filter(f => f.endsWith('.json') && f !== 'admin.json')
-      .map(f => [
-        f.slice(0, -5),
-        JSON.parse(fs.readFileSync('public/locales/en-US/' + f, 'utf8')),
-      ]),
-  );
-  const sample = (empty, login, cart) => ({
-    ...reference,
-    cart: { ...reference.cart, empty },
-    checkout: {
-      ...reference.checkout,
-      result: { ...reference.checkout.result, login },
-    },
-    auth: { ...reference.auth, login },
-    navigation: { ...reference.navigation, openCart: cart },
-  });
-  const japanese = sample('カートは空です', 'ログイン', 'カートを開く');
-  const french = sample(
-    'Votre panier est vide',
-    'Se connecter',
-    'Ouvrir le panier',
-  );
+  const japanese = require('../../docs/language-packs/ja-JP.json');
+  const fullFrench = require('../../docs/language-packs/fr-FR.json');
+  const french = structuredClone(fullFrench);
   delete french.navigation.language;
   await open(fr);
   assert.equal((await customer.request.get(path(fr))).status(), 401);
@@ -100,6 +78,7 @@ module.exports = async ({ a, ctx, customer, base, member, prisma, before }) => {
   await publish(fr);
   await open(ja);
   const first = await upload(ja, japanese);
+  assert.deepEqual(first.report.missing, []);
   await publish(ja);
   assert.equal(
     (await customer.request.get('/locales/ja-JP/cart')).status(),
@@ -131,6 +110,13 @@ module.exports = async ({ a, ctx, customer, base, member, prisma, before }) => {
       .getByRole('button', { name: pack.navigation.openCart })
       .first()
       .waitFor();
+    await customer
+      .getByRole('button', {
+        name: pack.navigation.changeLanguage,
+        exact: true,
+      })
+      .first()
+      .waitFor({ timeout: 8000 });
     const res = await customer.request.get(`/locales/${code}/cart`);
     assert.equal(res.status(), 200);
     assert(res.headers()['x-language-version'].startsWith(id));
@@ -154,7 +140,10 @@ module.exports = async ({ a, ctx, customer, base, member, prisma, before }) => {
   await check(fr, french, draft.id);
   await customer.goto('/cart');
   await customer
-    .getByRole('button', { name: '切换语言' })
+    .getByRole('button', {
+      name: french.navigation.changeLanguage,
+      exact: true,
+    })
     .first()
     .press('Enter');
   await customer.getByRole('menuitem', { name: '日本語' }).press('Enter');
@@ -164,8 +153,16 @@ module.exports = async ({ a, ctx, customer, base, member, prisma, before }) => {
       .language,
     require('../../public/locales/zh-CN/navigation.json').language,
   );
+  await open(fr);
+  const complete = await upload(fr, fullFrench);
+  assert.deepEqual(complete.report.missing, []);
+  await a.getByText(/缺项 0 · 回退/).waitFor();
+  await publish(fr);
+  await check(fr, fullFrench, complete.id);
   await open(ja);
-  const revised = sample('買い物かごは空です', 'ログイン', '買い物かごを開く');
+  const revised = structuredClone(japanese);
+  revised.cart.empty = '買い物かごは空です';
+  revised.navigation.openCart = '買い物かごを開く';
   const second = await upload(ja, revised);
   await check(ja, japanese, first.id);
   await publish(ja);
