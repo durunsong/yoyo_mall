@@ -1,5 +1,6 @@
 'use client';
 import { MemoryPreview } from './memory-preview';
+import { AdminFormSkeleton } from '@/components/admin/admin-skeleton';
 import { DraftActions } from '../translations/draft-actions';
 import { useInventory } from '../translations/workbench';
 import { useState } from 'react';
@@ -111,6 +112,7 @@ export function CatalogEditor({
       className="space-y-3 rounded-lg border p-3"
       aria-label="多语言内容"
     >
+      {busy && !snapshot && <AdminFormSkeleton />}
       {!snapshot ? (
         <Button
           type="button"

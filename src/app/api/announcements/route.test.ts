@@ -34,4 +34,18 @@ describe('GET /api/announcements', () => {
       meta: { total: 0 },
     });
   });
+
+  it.each(['list', 'config'])('reports %s failures to the admin editor', async source => {
+    if (source === 'list') {
+      jest.mocked(prisma.announcement.findMany).mockRejectedValueOnce(Error());
+    } else {
+      jest.mocked(prisma.announcement.findMany).mockResolvedValueOnce([]);
+      jest.mocked(prisma.announcementConfig.upsert).mockRejectedValueOnce(Error());
+    }
+    const response = await GET({
+      url: 'http://localhost/api/announcements?manage=1&includeConfig=true',
+    } as NextRequest);
+    expect(response.status).toBe(503);
+    await expect(response.json()).resolves.toMatchObject({ success: false });
+  });
 });

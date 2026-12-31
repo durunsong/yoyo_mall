@@ -14,7 +14,7 @@ import { Filter, Search } from 'lucide-react';
 import { toast } from 'sonner';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
+import { Input, ListSearch } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Separator } from '@/components/ui/separator';
@@ -247,26 +247,21 @@ export function ProductsPageClient({
       <Card className="mb-6 shadow-sm">
         <CardContent className="space-y-4 py-6">
           <form key={searchParams?.toString()} onSubmit={handleSearchSubmit} className="flex flex-wrap items-end gap-3">
-            <div className="w-full md:max-w-md">
-              <div className="relative">
-                <Search className="pointer-events-none absolute left-3 top-1/2 z-10 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-                <Input
-                  name="search"
-                  aria-label={t('searchPlaceholder')}
-                  clearLabel={t('clearInput')}
-                  clearable
-                  value={keyword}
-                  onChange={(e) => setKeyword(e.target.value)}
-                  onClear={() => {
-                    setKeyword('');
-                    navigateWithQuery({ search: '', page: 1 });
-                  }}
-                  {...prompts.input}
-                  className="pl-9 pr-10"
-                />
-                {prompts.list}
-              </div>
-            </div>
+            <ListSearch
+              name="search"
+              aria-label={t('searchPlaceholder')}
+              clearLabel={t('clearInput')}
+              clearable
+              value={keyword}
+              onChange={(e) => setKeyword(e.target.value)}
+              onClear={() => {
+                setKeyword('');
+                navigateWithQuery({ search: '', page: 1 });
+              }}
+              {...prompts.input}
+            >
+              {prompts.list}
+            </ListSearch>
 
             <label className="text-sm">{t('minPrice')}{unit}<Input name="minPrice" className="w-28" type="number" min="0" max="99999999.99" step="0.01" defaultValue={initialQuery.minPrice ?? ''} /></label>
             <label className="text-sm">{t('maxPrice')}{unit}<Input name="maxPrice" className="w-28" type="number" min="0" max="99999999.99" step="0.01" defaultValue={initialQuery.maxPrice ?? ''} /></label>

@@ -167,7 +167,7 @@ export function Fulfillment({ order, refresh }: Props) {
       ))}
       {action && order.payment?.status === 'COMPLETED' && (
         <form
-          className="grid gap-3 md:grid-cols-3"
+          className="grid max-w-5xl gap-3 md:grid-cols-3"
           onSubmit={e => {
             e.preventDefault();
             const form = new FormData(e.currentTarget);

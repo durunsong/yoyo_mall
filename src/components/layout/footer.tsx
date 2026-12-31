@@ -139,7 +139,7 @@ export function Footer({ brand = 'Yobuy', introduction }: { brand?: string; intr
                 {t('footer.newsletter.subtitle')}
               </p>
             </div>
-            <div className="w-full md:w-auto">
+            <div className="w-full min-w-0 max-w-md md:w-auto">
               <form onSubmit={handleSubscribe} className="flex flex-col gap-2">
                 <div className="flex w-full md:w-auto">
                   <input
