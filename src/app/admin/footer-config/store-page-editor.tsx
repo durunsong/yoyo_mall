@@ -1,4 +1,5 @@
 'use client';
+import { ArrowUpRight } from 'lucide-react';
 import { useState, useEffect } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -249,7 +250,7 @@ export function StorePageEditor() {
         </div>
         <details>
           <summary>素材库与版本引用</summary>
-          <ul className="max-h-52 overflow-auto">
+          <ul className="max-h-64 divide-y overflow-auto">
             {library?.pages.flatMap(p =>
               p.versions
                 .filter(v => v.image)
@@ -259,12 +260,21 @@ export function StorePageEditor() {
                     key={p.id + ':' + v.version}
                   >
                     <a
-                      className="underline"
+                      className="record-link min-w-0 flex-auto basis-48 rounded-lg text-sm"
                       href={v.image}
                       rel="noreferrer"
                       target="_blank"
                     >
-                      {p.scope} · {p.locale} / {p.slug} v{v.version} · {v.alt}
+                      <span>
+                        <span className="text-muted-foreground block text-xs">
+                          {p.scope} · {p.locale} / {p.slug}
+                        </span>
+                        v{v.version} · {v.alt}
+                      </span>
+                      <ArrowUpRight
+                        aria-hidden="true"
+                        className="text-muted-foreground size-4 shrink-0"
+                      />
                     </a>
                     <Button
                       variant="outline"

@@ -1,4 +1,5 @@
 'use client';
+import { ArrowRight } from 'lucide-react';
 import { shoppingAllowed } from '@/lib/performance';
 export function OfferLink({
   href,
@@ -12,7 +13,7 @@ export function OfferLink({
   return (
     <a
       href={href}
-      className="underline"
+      className="record-link text-sm font-medium"
       onClick={() => {
         try {
           if (shoppingAllowed()) sessionStorage.setItem('shopping-offer', code);
@@ -22,6 +23,10 @@ export function OfferLink({
       }}
     >
       {name}
+      <ArrowRight
+        aria-hidden="true"
+        className="text-muted-foreground size-4 shrink-0"
+      />
     </a>
   );
 }
