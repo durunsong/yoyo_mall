@@ -144,7 +144,7 @@ module.exports = async ({ prisma, email, a, ctx, login, localOnly, order }) => {
     times: 1,
   });
   await goto('/admin/dashboard');
-  await a.getByRole('alert').filter({ hasText: 'Unavailable' }).waitFor();
+  await a.getByRole('alert').filter({ hasText: /Could not load statistics|Unavailable/ }).waitFor();
   assert.equal(await link.count(), 0);
   await a.getByRole('button', { name: 'Retry' }).press('Enter');
   await link.waitFor();

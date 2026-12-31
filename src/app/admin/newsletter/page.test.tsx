@@ -15,6 +15,7 @@ import NewsletterAdminPage from '@/app/admin/newsletter/page';
 describe('NewsletterAdminPage', () => {
   it('links campaign creation to the working email composer', async () => {
     global.fetch = jest.fn().mockResolvedValue({
+      ok: true,
       json: async () => ({
         success: true,
         data: { subscribers: [], stats: { total: 0, active: 0, pending: 0, unsubscribed: 0 } },

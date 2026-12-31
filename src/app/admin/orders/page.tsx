@@ -5,6 +5,7 @@
  */
 
 'use client';
+import { AdminReadError } from '@/components/admin/read-error';
 
 import { formatCurrency } from '@/lib/currency';
 
@@ -106,6 +107,7 @@ export default function OrdersPage() {
   const [searchTerm, setSearchTerm] = useState('');
   const params = useSearchParams();
   const statusFilter = orderFilters.find(s => s === params?.get('status')) ?? 'all';
+  const [revision, reload] = useState(0);
   const [failed, setFailed] = useState(false);
   const [pages, setPages] = useState(1);
   const requestedPage = Number(params?.get('page'));
@@ -145,7 +147,7 @@ export default function OrdersPage() {
       const response = await fetch(`/api/admin/orders?${params.toString()}`, { signal });
       const data = await response.json();
       if (signal?.aborted) return;
-      if (data.success) {
+      if (response.ok && data.success && Array.isArray(data.data) && data.pagination) {
         setSelectedOrders([]);
         setPages(data.pagination.totalPages);
         setOrders(data.data);
@@ -164,7 +166,6 @@ export default function OrdersPage() {
       if (signal?.aborted) return;
       setFailed(true);
       console.error('Failed to fetch orders:', error);
-      toast.error('加载订单列表失败');
     } finally {
       if (!signal?.aborted) setLoading(false);
     }
@@ -175,7 +176,7 @@ export default function OrdersPage() {
     fetchOrders(request.signal);
     return () => request.abort();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [statusFilter, page]);
+  }, [statusFilter, page, revision]);
 
   // 筛选订单
   const filteredOrders = orders.filter((order) => {
@@ -229,7 +230,7 @@ export default function OrdersPage() {
       }
       toast.info(`已取消 ${successCount}，待核对 ${selectedOrders.length - successCount}`);
       setSelectedOrders([]);
-      fetchOrders();
+      reload(n => n + 1);
     } catch (error) {
       console.error('Bulk action failed:', error);
       toast.error('批量操作失败');
@@ -267,7 +268,7 @@ export default function OrdersPage() {
     completed: statusCounts.DELIVERED,
   };
 
-  if (failed) return <p role="alert">加载订单列表失败，<button className="underline" onClick={() => fetchOrders()}>重试</button></p>;
+  if (failed) return <AdminReadError title={['订单列表加载失败', 'Could not load orders']} retry={() => reload(n => n + 1)} />;
   if (loading) {
     return (
       <>
@@ -401,7 +402,7 @@ export default function OrdersPage() {
             {filteredOrders.length === 0 ? (
               <div className="py-12 text-center text-gray-500">
                 <FileText className="mx-auto mb-3 h-12 w-12 text-gray-400" />
-                <p>暂无订单</p>
+                <p>{searchTerm || statusFilter !== 'all' || page > 1 ? '没有符合当前条件的订单' : '暂无订单'}</p>
               </div>
             ) : (
               <div className="overflow-x-auto">
