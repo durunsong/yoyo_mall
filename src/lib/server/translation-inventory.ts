@@ -390,6 +390,7 @@ async function withWork(
         ...f,
         translatedFrom,
         liveVersion,
+        preparationKey: task?.preparationKey,
         locked: task?.locked ?? Boolean(f.text),
         origin: task?.origin ?? (f.text ? 'legacy' : 'missing'),
         candidate,

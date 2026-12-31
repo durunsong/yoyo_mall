@@ -60,17 +60,35 @@ module.exports = async ({
     where: { resource, field, locale: 'en-US' },
   });
   try {
-    const before = await read();
-    assert.equal(before.locked, true);
+    const initial = await read();
+    assert.equal(initial.locked, true);
     for (const action of ['unlock', 'publish'])
       assert.equal(
         (
-          await other.request.post(review, { data: cmd(before, action) })
+          await other.request.post(review, { data: cmd(initial, action) })
         ).status(),
         401,
       );
     const b = await other.newPage();
     await login(b, other, true);
+    await post(
+      {
+        action: 'start',
+        batch: randomUUID(),
+        locale,
+        fields: [{ key: initial.key, revision: initial.revision }],
+      },
+      409,
+    );
+    assert.deepEqual(
+      (
+        await (
+          await ctx.request.post(review, { data: cmd(initial, 'unlock') })
+        ).json()
+      ).results,
+      [{ key: initial.key }],
+    );
+    const before = await read();
     const previous = await (await other.request.get(direct)).json();
     const edit = (revision, text) =>
       other.request.put(direct, {
@@ -86,7 +104,9 @@ module.exports = async ({
     await button('编辑商品 IKEA BILLY 书架').press('Enter');
     await button('编辑译文').press('Enter');
     await a.getByLabel('译文语言', { exact: true }).selectOption(locale);
-    await a.getByLabel('商品名称 · ja-JP', { exact: true }).fill('手動の本棚');
+    await a
+      .getByLabel('商品名称 · ja-JP', { exact: true })
+      .fill('IKEA BILLY 手動の本棚');
     const batch = randomUUID(),
       key = before.key;
     const start = {
@@ -117,7 +137,7 @@ module.exports = async ({
     const fresh = await read();
     assert.equal(fresh.locked, true);
     assert.equal(fresh.origin, 'manual');
-    assert.equal(fresh.text, '手動の本棚');
+    assert.equal(fresh.text, 'IKEA BILLY 手動の本棚');
     assert(!fresh.candidate);
     assert.deepEqual(
       await db.catalogTranslation.findFirst({
@@ -125,7 +145,10 @@ module.exports = async ({
       }),
       originalEnglish,
     );
-    await db.product.update({ where: { id }, data: { name: '新版书架' } });
+    await db.product.update({
+      where: { id },
+      data: { name: 'IKEA BILLY 新版书架' },
+    });
     const changed = await read();
     assert.equal(changed.status, 'stale');
     assert(changed.stale);
@@ -147,19 +170,26 @@ module.exports = async ({
       .press('Enter');
     assert.deepEqual((await (await un).json()).results, [{ key }]);
     assert.equal((await read()).locked, false);
-    assert.equal((await read()).text, '手動の本棚');
-    await a.locator('a').filter({ hasText: '新版书架' }).first().press('Enter');
+    assert.equal((await read()).text, 'IKEA BILLY 手動の本棚');
+    await a
+      .locator('a')
+      .filter({ hasText: 'IKEA BILLY 新版书架' })
+      .first()
+      .press('Enter');
     await button(/确认当前译文来源|Verify live translation/).press('Enter');
     await a.getByText(/已确认来源|Source verified/).waitFor();
     const verified = await read();
     assert(verified.locked);
     assert.equal(verified.status, 'published');
-    assert.equal(verified.sourceVersion, hash('新版书架'));
+    assert.equal(verified.sourceVersion, hash('IKEA BILLY 新版书架'));
     const old = (await history(key)).find(h => h.action === 'verify');
     assert(old.operator && old.createdAt);
     const revision = async () =>
       (await (await other.request.get(direct)).json()).revision;
-    assert.equal((await edit(await revision(), '新版の本棚')).status(), 200);
+    assert.equal(
+      (await edit(await revision(), 'IKEA BILLY 新版の本棚')).status(),
+      200,
+    );
     const newer = await read();
     const restore = () =>
       ctx.request.post(review, { data: cmd(newer, 'restore', old.id) });
@@ -184,7 +214,7 @@ module.exports = async ({
     assert.equal(latest.restoredFrom, old.id);
     assert(latest.id > old.id);
     assert.equal(latest.origin, 'restore');
-    assert.equal((await read()).text, '手動の本棚');
+    assert.equal((await read()).text, 'IKEA BILLY 手動の本棚');
     const legacy = (await history(key)).find(
       h => h.action === 'prior' && h.text === '旧版',
     );
@@ -210,7 +240,7 @@ module.exports = async ({
       [{ key }],
     );
     assert.equal((await read()).candidate, '旧版');
-    assert.equal((await read()).text, '手動の本棚');
+    assert.equal((await read()).text, 'IKEA BILLY 手動の本棚');
     assert.equal((await history(key))[0].restoredFrom, legacy.id);
     console.log(
       'B2: two admins, late AI, stale replay, other language, locked, unlock, verify, unauthorized, atomic fault and new restore OK',

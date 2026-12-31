@@ -81,6 +81,16 @@ module.exports = async (db, base) =>
           published: true,
         },
       });
+      const locked = (await list()).find(r => r.field === 'name');
+      assert(locked.locked);
+      const unlock = await ctx.request.post('/api/admin/translations/review', {
+        data: {
+          locale: 'en-US',
+          action: 'unlock',
+          fields: [{ key: locked.key, revision: locked.revision }],
+        },
+      });
+      assert.deepEqual((await unlock.json()).results, [{ key: locked.key }]);
       await a.goto('/admin/products?id=' + id);
       const btn = name => a.getByRole('button', { name, exact: true });
       await btn('编辑商品 ' + p.name).press('Enter');
@@ -213,6 +223,13 @@ module.exports = async (db, base) =>
           /IKEA|BILLY|Acme|case-oak|count|<|>|Live|Human|@/,
         );
       }
+      // A protected machine candidate created before lock-first preparation was introduced.
+      await db.translationWork.update({
+        where: {
+          resource_field_locale: { resource, field: 'name', locale: 'en-US' },
+        },
+        data: { locked: true, revision: { increment: 1 } },
+      });
       for (const action of ['approve', 'publish', 'unlock', 'publish']) {
         const { key, revision } = (await list()).find(r => r.field === 'name');
         const response = await ctx.request.post(
@@ -250,6 +267,16 @@ module.exports = async (db, base) =>
         interrupt: fn => {
           interrupt = fn;
         },
+      });
+      await require('./translation-memory.cjs')({
+        db,
+        base,
+        a,
+        ctx,
+        post,
+        captured,
+        login,
+        localOnly,
       });
       console.log(
         'AI drafts: single product and category, two locales, masked only, no storefront calls, recovery, replay, 429, format, timeout, human edit, stale response and access OK',

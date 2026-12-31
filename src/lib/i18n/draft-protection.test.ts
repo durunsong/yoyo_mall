@@ -44,3 +44,72 @@ it('only selects missing or outdated approved copy without a manual draft', () =
   ])
     expect(allowedDraft({ ...f, ...edit })).toBe(false);
 });
+
+it('prepares attribute values but never schedules a locked field', () => {
+  const row = {
+    resource: 'attribute:a',
+    field: 'value',
+    required: true,
+    candidate: '',
+    published: false,
+    text: '',
+    status: 'missing',
+  };
+  expect(allowedDraft(row)).toBe(true);
+  expect(
+    allowedDraft({
+      ...row,
+      resource: 'product:p',
+      field: 'name',
+      locked: true,
+    }),
+  ).toBe(false);
+});
+
+it('enforces protected structure, sizes, terms and models even after editing a candidate', () => {
+  const original = '<a href="https://example.org">织物 X12 XL {count} 黑色</a>';
+  const mask = protect(
+    original,
+    [],
+    [
+      { id: 1, term: '织物', target: '' },
+      { id: 2, term: '黑色', target: 'Black' },
+    ],
+  );
+  expect(mask.text).not.toMatch(/织物|X12|XL|count|黑色/);
+  const text = mask.restore(mask.text);
+  expect(text).toBe(original.replace('黑色', 'Black'));
+  expect(mask.valid(text)).toBe(true);
+  for (const token of [
+    '织物',
+    'X12',
+    'XL',
+    '{count}',
+    'Black',
+    'https://example.org',
+  ])
+    expect(mask.valid(text.replace(token, 'XX'))).toBe(false);
+  expect(() =>
+    protect(
+      original,
+      [],
+      [
+        { id: 8, term: '黑色', target: 'Dark' },
+        { id: 9, term: '黑', target: 'Black' },
+      ],
+    ),
+  ).toThrow('CONFLICT:8,9');
+});
+
+it('identifies partially overlapping rules instead of silently dropping one', () => {
+  expect(() =>
+    protect(
+      '炭黑色',
+      [],
+      [
+        { id: 4, term: '炭黑', target: 'Coal' },
+        { id: 5, term: '黑色', target: 'Black' },
+      ],
+    ),
+  ).toThrow('CONFLICT:4,5');
+});

@@ -3,6 +3,7 @@ import {
   catalogProtection,
   rememberCatalogEdit,
 } from '@/lib/server/translation-protection';
+import { validatedPolicy } from '@/lib/server/translation-memory';
 import { localeCode } from '@/lib/i18n/publication';
 import { requireTranslationLocale } from '@/lib/server/translation-locale';
 import { tracked } from '@/lib/server/audit-route';
@@ -109,6 +110,22 @@ async function handle(request: Request, write: boolean) {
               current.original,
               language.source,
             );
+            // Search aliases are operator-authored keywords, not translated source copy.
+            if (
+              text &&
+              payload.published &&
+              field !== 'aliases' &&
+              current.original
+            )
+              await validatedPolicy(
+                tx,
+                {
+                  ...identity,
+                  original: current.original,
+                  sourceLocale: language.source,
+                },
+                text,
+              );
             await rememberCatalogEdit(
               tx,
               user.id,

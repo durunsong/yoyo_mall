@@ -81,6 +81,7 @@ export async function rememberCatalogEdit(
     operator,
     sourceVersion,
     liveVersion,
+    preparationKey: null,
     locked: !!text,
     origin,
     state: published ? 'verified' : 'saved',

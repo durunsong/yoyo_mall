@@ -2,7 +2,8 @@ import { isAdmin } from '../admin-access';
 import { z } from 'zod';
 import type { Prisma, TranslationTask } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
-import { allowedDraft, protect } from '../i18n/draft-protection';
+import { plan, policy } from './translation-memory';
+import { allowedDraft } from '../i18n/draft-protection';
 import type { Locale } from '../i18n/locale';
 import { inventory } from './translation-inventory';
 import { audit } from './admin-audit';
@@ -105,27 +106,9 @@ async function generate(task: TranslationTask) {
       isolationLevel: 'RepeatableRead',
     });
     if (!row) return { error: 'STALE' };
-    const product = row.resource.startsWith('product:')
-      ? await prisma.product.findUnique({
-          where: { id: row.resource.slice(8) },
-          select: {
-            brand: true,
-            sku: true,
-            variants: { select: { sku: true } },
-          },
-        })
-      : null;
-    const mask = protect(
-      row.original,
-      product
-        ? [
-            product.sku,
-            product.brand ?? '',
-            ...product.variants.map(v => v.sku),
-          ]
-        : [],
-    );
-    const draft = mask.restore(await translate(mask.text, row.locale));
+    const { mask, key, match, reason } = await plan(prisma, row);
+    const draft =
+      match?.text ?? mask.restore(await translate(mask.text, row.locale));
     if (
       draft.length >
       (row.field === 'description' || row.field === 'body'
@@ -135,13 +118,13 @@ async function generate(task: TranslationTask) {
           : 1000)
     )
       return { error: 'FORMAT' };
-    return { draft };
+    return { draft, preparationKey: key, decisionId: match?.id, reason };
   } catch (e) {
     if (e instanceof Error && e.name === 'TimeoutError')
       return { error: 'TIMEOUT' };
     return {
       error:
-        e instanceof Error && ['RATE_LIMIT', 'FORMAT'].includes(e.message)
+        e instanceof Error && /^(RATE_LIMIT$|FORMAT$|CONFLICT:)/.test(e.message)
           ? e.message
           : 'UNAVAILABLE',
     };
@@ -185,8 +168,26 @@ export async function runDraft(
     if (active?.attempts !== task.attempts || active.state !== 'running')
       return;
     const row = await current(db, task);
-    const error = row ? result.error : 'STALE';
+    let error = row ? result.error : 'STALE';
     if (row && result.draft) {
+      try {
+        const currentInput = result.decisionId
+          ? await plan(db, row)
+          : await policy(db, row);
+        if (
+          currentInput.key !== result.preparationKey ||
+          ('match' in currentInput &&
+            (currentInput.match as { id: number } | null)?.id !==
+              result.decisionId)
+        )
+          error = 'STALE';
+      } catch (e) {
+        if (e instanceof Error && /^(FORMAT|CONFLICT:)/.test(e.message))
+          error = 'STALE';
+        else throw e;
+      }
+    }
+    if (row && result.draft && !error) {
       const { resource, field, locale, sourceVersion, liveVersion } = row;
       const id = { resource, field, locale };
       const data = {
@@ -195,7 +196,8 @@ export async function runDraft(
         operator,
         draft: result.draft,
         state: 'pending',
-        origin: 'machine',
+        origin: result.decisionId ? 'memory' : 'machine',
+        preparationKey: result.preparationKey,
         locked: row.locked,
       };
       await db.translationWork.upsert({
@@ -206,7 +208,12 @@ export async function runDraft(
     }
     await db.translationTask.update({
       where,
-      data: { state: error ? 'failed' : 'done', error: error ?? null },
+      data: {
+        state: error ? 'failed' : 'done',
+        error: error ?? null,
+        matchReason: error ?? result.reason,
+        decisionId: error ? null : result.decisionId,
+      },
     });
     await audit(
       db,

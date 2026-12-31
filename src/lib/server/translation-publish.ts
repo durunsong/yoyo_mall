@@ -1,3 +1,4 @@
+import { validatedPolicy } from './translation-memory';
 import { isLocale } from '../i18n/locale';
 import { promotion } from '../promotion';
 import type { Prisma } from '@prisma/client';
@@ -237,6 +238,17 @@ export async function publishTranslation(
         row.text,
       );
   }
+  const input =
+    row.catalog || row.preparationKey
+      ? await validatedPolicy(db, row, text)
+      : null;
+  if (
+    !restoredFrom &&
+    row.origin !== 'manual' &&
+    row.preparationKey &&
+    row.preparationKey !== input?.key
+  )
+    throw new FieldError('STALE');
   await writeField(db, row, text, operator);
   const decision = await recordDecision(
     db,
@@ -246,6 +258,11 @@ export async function publishTranslation(
     text,
     restoredFrom,
   );
+  if (row.catalog && !restoredFrom && input?.indexable)
+    await db.translationDecision.update({
+      where: { id: decision.id },
+      data: { memoryKey: input.key },
+    });
   const ref = { resource, field, locale };
   const liveVersion = version([
     text,
@@ -253,6 +270,7 @@ export async function publishTranslation(
     row.catalog ? sourceVersion : undefined,
   ]);
   const data = {
+    preparationKey: null,
     locked: true,
     origin: restoredFrom ? 'restore' : row.origin,
     operator,

@@ -1,3 +1,4 @@
+import { validatedPolicy } from '@/lib/server/translation-memory';
 import { localeCode } from '@/lib/i18n/publication';
 import { requireTranslationLocale } from '@/lib/server/translation-locale';
 import { z } from 'zod';
@@ -107,6 +108,7 @@ async function apply(
           state: 'draft',
           origin: 'manual',
           locked: true,
+          preparationKey: null,
           draft: prior.text,
         };
         await db.translationWork.upsert({
@@ -147,6 +149,11 @@ async function apply(
       } else {
         const reason = reviewFailure(row, action);
         if (reason) throw new FieldError(reason);
+        if (action === 'approve' && (row.catalog || row.preparationKey)) {
+          const input = await validatedPolicy(db, row, row.candidate);
+          if (row.preparationKey && row.preparationKey !== input.key)
+            throw new FieldError('STALE');
+        }
         if (action === 'publish')
           decision = await publishTranslation(db, row, operator, row.candidate);
         else {
@@ -208,13 +215,15 @@ async function handle(req: Request) {
         const error =
           e instanceof FieldError
             ? e.message
-            : e instanceof z.ZodError
+            : e instanceof Error && e.message === 'FORMAT'
               ? 'FORMAT'
-              : e instanceof Error &&
-                  'code' in e &&
-                  ['P2034', 'P2025', 'P2002'].includes(String(e.code))
-                ? 'STALE'
-                : 'UNAVAILABLE';
+              : e instanceof z.ZodError
+                ? 'FORMAT'
+                : e instanceof Error &&
+                    'code' in e &&
+                    ['P2034', 'P2025', 'P2002'].includes(String(e.code))
+                  ? 'STALE'
+                  : 'UNAVAILABLE';
         await prisma.$transaction(db =>
           audit(
             db,

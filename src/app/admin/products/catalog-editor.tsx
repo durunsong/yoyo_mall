@@ -1,4 +1,5 @@
 'use client';
+import { MemoryPreview } from './memory-preview';
 import { DraftActions } from '../translations/draft-actions';
 import { useInventory } from '../translations/workbench';
 import { useState } from 'react';
@@ -17,12 +18,23 @@ function SavedDrafts({
 }) {
   const { result, reload } = useInventory(locale);
   return (
-    <DraftActions
-      locale={locale}
-      rows={result?.rows.filter(r => r.resource === resource) ?? []}
-      refresh={reload}
-      disabled={disabled || !result}
-    />
+    <>
+      <MemoryPreview
+        query={new URLSearchParams({
+          locale,
+          kind: resource.split(':')[0],
+          id: resource.split(':')[1],
+        }).toString()}
+        disabled={disabled}
+        refresh={reload}
+      />
+      <DraftActions
+        locale={locale}
+        rows={result?.rows.filter(r => r.resource === resource) ?? []}
+        refresh={reload}
+        disabled={disabled || !result}
+      />
+    </>
   );
 }
 

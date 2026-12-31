@@ -1,4 +1,5 @@
 const copy: Record<string, string[]> = {
+  attribute: ['value'],
   product: ['name', 'shortDesc', 'description', 'metaTitle', 'metaDesc'],
   category: ['name', 'description'],
   prompt: ['label', 'aliases'],
@@ -15,6 +16,7 @@ export function allowedDraft(f: {
   field: string;
   status: string;
   required: boolean;
+  locked?: boolean;
   candidate: string;
   published: boolean;
   text: string;
@@ -24,6 +26,7 @@ export function allowedDraft(f: {
     Object.hasOwn(copy, kind) &&
     copy[kind].includes(f.field) &&
     f.required &&
+    !f.locked &&
     !f.candidate &&
     (!f.text || f.published) &&
     ['missing', 'stale'].includes(f.status)
@@ -31,38 +34,82 @@ export function allowedDraft(f: {
 }
 
 const glossary = ['IKEA', 'BILLY', 'YOYO'];
-// Never trust the provider to copy markup or identifiers back verbatim.
-export function protect(original: string, terms: string[]) {
-  if (/[⟦⟧]/.test(original)) throw Error('FORMAT');
-  const names = [...new Set([...glossary, ...terms])]
-    .filter(Boolean)
-    .sort((a, b) => b.length - a.length)
-    .map(s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
-  const structure =
-    /<(?:[^<>"']|"[^"]*"|'[^']*')*>|\$?\{\{?[^{}]*\}\}?|%(?:\d+\$)?[sdfi]|&(?:#?\w+);|https?:\/\/[^\s<>]+|\r?\n/;
-  const tokens = new RegExp(
-    `${structure.source}|${names.join('|')}|\\b[A-Z0-9][A-Z0-9_-]*\\d[A-Z0-9_-]*\\b`,
+type Term = { id: number; term: string; target: string };
+const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const structure =
+  /<(?:[^<>"']|"[^"]*"|'[^']*')*>|\$?\{\{?[^{}]*\}\}?|%(?:\d+\$)?[sdfi]|&(?:#?\w+);|https?:\/\/[^\s<>]+|\r?\n/;
+const code = /\b(?:[A-Z0-9][A-Z0-9_-]*\d[A-Z0-9_-]*|X{0,3}[SL]|M)\b/;
+function tokens(names: string[]) {
+  return new RegExp(
+    [
+      structure.source,
+      code.source,
+      ...[...new Set(names)]
+        .filter(Boolean)
+        .sort((a, b) => b.length - a.length)
+        .map(escape),
+    ].join('|'),
     'gi',
   );
+}
+// Rules can never replace markup, identifiers, or a built-in brand.
+export function protect(original: string, terms: string[], rules: Term[] = []) {
+  if (/[⟦⟧]/.test(original)) throw Error('FORMAT');
+  const fixed = [...glossary, ...terms];
+  const masked = original.replace(tokens(fixed), t => '⟦' + t.length + '⟧');
+  const active = rules.filter(r => r.term && original.includes(r.term));
+  const occupied = new Map<number, number>();
+  for (const r of active) {
+    if (r.target && (tokens(fixed).test(r.term) || !masked.includes(r.term)))
+      throw Error(`CONFLICT:${r.id}`);
+    for (
+      let start = original.indexOf(r.term);
+      start !== -1;
+      start = original.indexOf(r.term, start + 1)
+    ) {
+      for (let i = start; i < start + r.term.length; i++) {
+        const prior = occupied.get(i);
+        if (prior !== undefined && prior !== r.id)
+          throw Error(`CONFLICT:${prior},${r.id}`);
+        occupied.set(i, r.id);
+      }
+    }
+  }
   const parts: string[] = [];
-  const text = original.replace(tokens, t => `⟦${parts.push(t) - 1}⟧`);
+  const text = original.replace(
+    tokens([...fixed, ...active.map(r => r.term)]),
+    t => {
+      const rule = active.find(r => r.term === t);
+      return `⟦${parts.push(rule?.target || t) - 1}⟧`;
+    },
+  );
   if (/[<>{}]/.test(text)) throw Error('FORMAT');
+  const check = tokens([...fixed, ...active.flatMap(r => [r.term, r.target])]);
+  function valid(candidate: string) {
+    const seen: string[] = [];
+    const rest = candidate.replace(check, t => {
+      seen.push(t);
+      return '';
+    });
+    return (
+      !!candidate.trim() &&
+      !/[⟦⟧<>{}]/.test(rest) &&
+      seen.length === parts.length &&
+      seen.every((t, i) => t === parts[i])
+    );
+  }
   return {
     text,
+    parts,
+    valid,
     restore(reply: string) {
       let index = 0;
-      const plain = reply.replace(/⟦\d+⟧/g, key => {
+      const value = reply.replace(/⟦(\d+)⟧/g, (key, i) => {
         if (key !== `⟦${index++}⟧`) throw Error('FORMAT');
-        return '';
+        return parts[Number(i)];
       });
-      if (
-        index !== parts.length ||
-        /[⟦⟧<>{}]/.test(plain) ||
-        structure.test(plain) ||
-        !reply.trim()
-      )
-        throw Error('FORMAT');
-      return reply.replace(/⟦(\d+)⟧/g, (_, i) => parts[Number(i)]);
+      if (index !== parts.length || !valid(value)) throw Error('FORMAT');
+      return value;
     },
   };
 }

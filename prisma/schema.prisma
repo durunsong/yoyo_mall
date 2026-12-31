@@ -1373,7 +1373,20 @@ model AdminAudit {
 }
 
 // The work queue never replaces a published translation or stores a copy of user data.
+model TranslationTerm {
+  id       Int @id @default(autoincrement())
+  locale   String
+  term     String
+  target   String
+  enabled  Boolean @default(true)
+  revision Int @default(1)
+
+  @@unique([locale, term])
+  @@map("translation_terms")
+}
+
 model TranslationWork {
+  preparationKey String?
   locked         Boolean  @default(true)
   origin         String   @default("legacy")
   resource       String
@@ -1394,6 +1407,8 @@ model TranslationWork {
 }
 
 model TranslationTask {
+  matchReason String?
+  decisionId Int?
   batch         String
   key           String
   operator      String
@@ -1413,6 +1428,7 @@ model TranslationTask {
 }
 
 model TranslationDecision {
+  memoryKey     String?
   origin        String   @default("legacy")
   id            Int      @id @default(autoincrement())
   key           String
@@ -1426,6 +1442,7 @@ model TranslationDecision {
   restoredFrom  Int?
   createdAt     DateTime @default(now())
 
+  @@index([memoryKey, id])
   @@index([key, id])
   @@index([resource, action])
   @@map("translation_decisions")
