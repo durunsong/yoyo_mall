@@ -88,6 +88,7 @@ require('./admin-session.cjs')(
         .first()
         .waitFor();
     }
+    await require('./admin-content.cjs')(a, order.id);
     await require('./admin-navigation.cjs')({
       prisma,
       email,

@@ -1,4 +1,5 @@
 'use client';
+import { TranslationsSkeleton } from '@/components/admin/admin-skeleton';
 import { ReviewPanel } from './review-panel';
 import { DraftActions } from '../translations/draft-actions';
 import { useState } from 'react';
@@ -25,7 +26,7 @@ export default function Translations() {
   );
   const label = (key: string) => labels[key]?.[zh ? 0 : 1] ?? key;
   return (
-    <div className="@container mx-auto max-w-5xl space-y-5">
+    <div className="@container space-y-6">
       <h1 className="text-2xl font-semibold">
         {zh ? '翻译中心' : 'Translation center'}
       </h1>
@@ -82,14 +83,14 @@ export default function Translations() {
         </Button>
       </div>
       <DraftActions
-        key={locale}
+        key={`drafts-${locale}`}
         locale={locale}
         rows={filtered}
         refresh={reload}
         center
       />
       <ReviewPanel
-        key={locale}
+        key={`review-${locale}`}
         zh={zh}
         locale={locale}
         rows={filtered}
@@ -100,7 +101,7 @@ export default function Translations() {
           {zh ? '读取失败，请重新扫描' : 'Could not load. Rescan to retry.'}
         </p>
       ) : !result ? (
-        <p role="status">{zh ? '正在扫描…' : 'Scanning…'}</p>
+        <TranslationsSkeleton resultsOnly />
       ) : (
         <>
           <section className="flex flex-wrap items-center justify-between gap-4 rounded-lg border bg-white p-5">

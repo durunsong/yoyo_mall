@@ -43,6 +43,7 @@ import {
 } from '@/components/ui/table';
 import { toast } from 'sonner';
 import { Badge } from '@/components/ui/badge';
+import { QuerySkeleton } from '@/components/ui/skeleton';
 import { FooterConfigSkeleton } from '@/components/admin/admin-skeleton';
 
 // 类型定义
@@ -97,7 +98,7 @@ export default function FooterConfigPage() {
   const [blockers, setBlockers] = useState<string[] | null>(null);
   const [contacts, setContacts] = useState<FooterContact[]>([]);
   const [socials, setSocials] = useState<FooterSocial[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [phase, setPhase] = useState<'initial' | 'refreshing' | 'ready'>('initial');
   const [activeTab, setActiveTab] = useState('sections'); // sections, contacts, socials
   
   // 对话框状态
@@ -125,7 +126,7 @@ export default function FooterConfigPage() {
 
   const loadData = async () => {
     try {
-      setLoading(true);
+      setPhase(current => current === 'initial' ? current : 'refreshing');
       setBlockers(null);
       
       // 并行加载所有数据
@@ -154,7 +155,7 @@ export default function FooterConfigPage() {
       console.error('加载Footer配置失败:', error);
       toast.error('加载Footer配置失败');
     } finally {
-      setLoading(false);
+      setPhase('ready');
     }
   };
 
@@ -389,52 +390,43 @@ export default function FooterConfigPage() {
     }
   };
 
-  if (loading) {
-    return (
-      <>
-        <FooterConfigSkeleton />
-      </>
-    );
-  }
+  if (phase === 'initial') return <FooterConfigSkeleton />;
+  const refreshing = phase === 'refreshing';
 
   return (
     <>
-      <div className="container mx-auto p-6 space-y-6">
-      {/* 页面标题卡片 */}
-      <Card>
-        <CardHeader>
-          <div className="flex items-center justify-between">
-            <div>
-              <CardTitle className="text-2xl">Footer配置管理</CardTitle>
-              <CardDescription className="mt-1">
-                管理网站底部的区块、链接、联系信息和社交媒体
-              </CardDescription>
-            </div>
-            <Button
-              onClick={() => {
-                setCurrentSection({
-                  id: '',
-                  key: '',
-                  title: '',
-                  titleEn: '',
-                  titleZh: '',
-                  sortOrder: sections.length,
-                  isActive: true,
-                  links: [],
-                });
-                setSectionDialogOpen(true);
-              }}
-            >
-              <Plus className="mr-2 h-4 w-4" />
-              添加区块
-            </Button>
-          </div>
-        </CardHeader>
-      </Card>
+      <div className="space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">Footer配置管理</h1>
+          <p className="text-muted-foreground mt-1 text-sm">
+            管理网站底部的区块、链接、联系信息和社交媒体
+          </p>
+        </div>
+        <Button
+          disabled={refreshing}
+          onClick={() => {
+            setCurrentSection({
+              id: '',
+              key: '',
+              title: '',
+              titleEn: '',
+              titleZh: '',
+              sortOrder: sections.length,
+              isActive: true,
+              links: [],
+            });
+            setSectionDialogOpen(true);
+          }}
+        >
+          <Plus className="mr-2 h-4 w-4" />
+          添加区块
+        </Button>
+      </div>
 
       <section className="rounded-lg border p-4" aria-label="服务资料发布核对">
         <h2 className="font-semibold">服务资料发布核对</h2>
-        {!blockers ? <Button onClick={loadData}>资料读取失败，重新核对</Button> : blockers.length ? (
+        {refreshing ? <QuerySkeleton /> : !blockers ? <Button onClick={loadData}>资料读取失败，重新核对</Button> : blockers.length ? (
           <>
             <p className="my-2">发布验收阻断：请核对中英文政策及有效联系方式，联系信息更新后需重新确认。</p>
             <ul className="list-disc pl-6">{blockers.map(reason => <li key={reason}>{reason}</li>)}</ul>
@@ -446,7 +438,7 @@ export default function FooterConfigPage() {
       <StorePageEditor />
 
       {/* 标签页导航 */}
-      <Tabs value={activeTab} onValueChange={setActiveTab}>
+      <Tabs value={activeTab} onValueChange={setActiveTab} aria-busy={refreshing} inert={refreshing}>
         <TabsList aria-label="页脚配置" className="grid w-full grid-cols-3">
           <TabsTrigger value="sections">Footer区块</TabsTrigger>
           <TabsTrigger value="contacts">联系信息</TabsTrigger>

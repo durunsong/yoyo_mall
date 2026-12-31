@@ -273,8 +273,9 @@ function ProductList({ id }: { id: string }) {
 
   // 加载商品列表
   useEffect(() => {
-    fetchProducts();
-    fetchCategories();
+    void Promise.all([fetchProducts(true), fetchCategories()]).finally(() => {
+      setLoading(false);
+    });
   }, []);
 
   // 获取商品列表
@@ -291,7 +292,7 @@ function ProductList({ id }: { id: string }) {
       console.error('Failed to fetch products:', error);
       toast.error(error instanceof Error ? error.message : '加载商品列表失败');
     } finally {
-      setLoading(false);
+      if (!background) setLoading(false);
     }
   };
 

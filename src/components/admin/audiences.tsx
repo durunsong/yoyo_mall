@@ -1,4 +1,5 @@
 'use client';
+import { AdminFormSkeleton } from '@/components/admin/admin-skeleton';
 import { useContext, useState, useEffect, type FormEvent } from 'react';
 import { StorefrontContext } from '@/hooks/use-i18n';
 import { Button } from '@/components/ui/button';
@@ -181,7 +182,7 @@ export function AudienceEditor({ userId }: { userId?: string }) {
         {text('重试', 'Retry')}
       </Button>
     ) : (
-      <p role="status">{text('读取中…', 'Loading…')}</p>
+      <AdminFormSkeleton />
     );
   const country = profile?.country ?? group?.filter.country ?? '';
   return (

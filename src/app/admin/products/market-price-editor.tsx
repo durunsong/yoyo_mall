@@ -1,4 +1,5 @@
 'use client';
+import { AdminFormSkeleton } from '@/components/admin/admin-skeleton';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -87,6 +88,7 @@ export function MarketPriceEditor({ productId }: { productId: string }) {
       >
         {data ? '重新加载价目' : '市场定价'}
       </Button>
+      {busy && !data && <AdminFormSkeleton />}
       {data &&
         (!data.markets.length ? (
           <p>请先在设置中启用有可用运费和币种的市场。</p>

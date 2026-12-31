@@ -161,7 +161,7 @@ export default function NewsletterAdminPage() {
           </TabsList>
 
           {/* 订阅者列表 */}
-          <TabsContent value="subscribers" className="space-y-4">
+          <TabsContent value="subscribers" aria-busy={loading} className="space-y-4">
             <Card>
               <CardHeader>
                 <div className="flex flex-wrap items-center justify-between gap-3">
