@@ -186,16 +186,17 @@ export function AuthModalShadcn({ open, onClose, defaultTab = 'login' }: AuthMod
 
   return (
     <Dialog open={open} onOpenChange={onClose}>
-      <DialogContent className="sm:max-w-[425px]">
+      <DialogContent className="top-[max(1rem,calc(50dvh-20rem))] max-h-[min(calc(100dvh-2rem),calc(50dvh+19rem))] translate-y-0 sm:max-w-[425px]">
         <DialogHeader>
           <DialogTitle>{activeTab === 'login' ? t('login') : t('register')}</DialogTitle>
-          <DialogDescription>
-            {activeTab === 'login' ? t('loginDescription') : t('registerDescription')}
+          <DialogDescription className="grid">
+            <span className="col-start-1 row-start-1" style={{ visibility: activeTab === 'login' ? 'visible' : 'hidden' }}>{t('loginDescription')}</span>
+            <span className="col-start-1 row-start-1" style={{ visibility: activeTab === 'register' ? 'visible' : 'hidden' }}>{t('registerDescription')}</span>
           </DialogDescription>
         </DialogHeader>
 
-        <Tabs value={activeTab} onValueChange={handleTabChange} className="w-full">
-          <TabsList className="grid w-full grid-cols-2">
+        <Tabs value={activeTab} onValueChange={handleTabChange} className="min-w-0 w-full">
+          <TabsList aria-label={`${t('login')} / ${t('register')}`} className="grid w-full grid-cols-2">
             <TabsTrigger value="login">{t('login')}</TabsTrigger>
             <TabsTrigger value="register">{t('register')}</TabsTrigger>
           </TabsList>

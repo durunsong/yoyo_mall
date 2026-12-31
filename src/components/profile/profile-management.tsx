@@ -169,7 +169,7 @@ export function ProfileManagement() {
       </div>
 
       <Tabs defaultValue="profile" className="w-full">
-        <TabsList className="grid w-full grid-cols-3">
+        <TabsList aria-label={tAccount('pageTitle')} className="grid w-full grid-cols-3">
           <TabsTrigger value="profile">{tAccount('tabs.profile')}</TabsTrigger>
           <TabsTrigger value="security">{tAccount('tabs.security')}</TabsTrigger>
           <TabsTrigger value="activity">{tAccount('tabs.activity')}</TabsTrigger>
@@ -178,7 +178,7 @@ export function ProfileManagement() {
         {/* 个人信息标签页 */}
         <TabsContent
           value="profile"
-          className="space-y-6 transition-all duration-300 ease-out data-[state=inactive]:opacity-0 data-[state=inactive]:-translate-x-4 data-[state=active]:opacity-100 data-[state=active]:translate-x-0 motion-reduce:transition-none"
+          className="space-y-6"
         >
           <Card>
             <CardHeader>
@@ -312,7 +312,7 @@ export function ProfileManagement() {
         {/* 安全设置标签页 */}
         <TabsContent
           value="security"
-          className="space-y-6 transition-all duration-300 ease-out data-[state=inactive]:opacity-0 data-[state=inactive]:-translate-x-4 data-[state=active]:opacity-100 data-[state=active]:translate-x-0 motion-reduce:transition-none"
+          className="space-y-6"
         >
           <Card>
             <CardHeader>
@@ -354,7 +354,7 @@ export function ProfileManagement() {
         {/* 活动记录标签页 */}
         <TabsContent
           value="activity"
-          className="space-y-6 transition-all duration-300 ease-out data-[state=inactive]:opacity-0 data-[state=inactive]:-translate-x-4 data-[state=active]:opacity-100 data-[state=active]:translate-x-0 motion-reduce:transition-none"
+          className="space-y-6"
         >
           <Card>
             <CardHeader>

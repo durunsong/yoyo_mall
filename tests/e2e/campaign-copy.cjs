@@ -71,7 +71,12 @@ module.exports = async (db, a, page, ids) => {
   const keys = before.modules.map(m => m.id);
   assert.equal(new Set(keys).size, 2);
   const fill = async (lang, values) => {
-    await press(dialog, lang === '英文' ? 'English' : '中文');
+    await dialog
+      .getByRole('tab', {
+        name: lang === '英文' ? 'English' : '中文',
+        exact: true,
+      })
+      .press('Enter');
     for (const [name, value] of Object.entries(values))
       await dialog.getByLabel(lang + name, { exact: true }).fill(value);
     const preview = dialog.getByRole('region', { name: lang + '预览' });

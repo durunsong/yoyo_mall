@@ -27,7 +27,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
-import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useStaticTranslations } from '@/hooks/use-i18n';
 import { PaginationControls } from '@/components/ui/pagination-controls';
 import { normalizeMoney } from '@/lib/money';
@@ -248,8 +248,8 @@ export default function OrdersPage() {
         </form>
 
         {/* 状态标签 */}
-        <Tabs value={statusFilter} onValueChange={value => router.push(route(1, value))} className="mb-6 overflow-x-auto">
-          <TabsList>
+        <Tabs value={statusFilter} onValueChange={value => router.push(route(1, value))} className="min-w-0">
+          <TabsList aria-label={t('title')}>
             <TabsTrigger value="all">
               {t('tabs.all', { count: statusCounts.all })}
             </TabsTrigger>
@@ -275,132 +275,133 @@ export default function OrdersPage() {
               {t('tabs.refunded', { count: statusCounts.REFUNDED })}
             </TabsTrigger>
           </TabsList>
-        </Tabs>
-
-        {/* 订单列表 */}
-        {listLoading ? (
-          <LoadingRegion><OrderListSkeleton /></LoadingRegion>
-        ) : current?.error ? (
-          <div role="alert" className="space-y-3 py-8 text-center">
-            <p>{t('toast.loadFailed')}</p>
-            <Button onClick={() => setRetry(n => n + 1)}>{t('detail.retry')}</Button>
-          </div>
-        ) : orders.length === 0 ? (
-          <Card>
-            <CardContent className="py-16 text-center">
-              <Package className="mx-auto mb-4 h-16 w-16 text-gray-400" />
-              <h3 className="mb-2 text-lg font-semibold text-gray-900">{query || page > 1 || statusFilter !== 'all' ? t('search.none') : t('empty.title')}</h3>
-              {!query && page === 1 && statusFilter === 'all' && <p className="mb-6 text-gray-600">{t('empty.description')}</p>}
-              <Link href="/products">
-                <Button>{t('empty.cta')}</Button>
-              </Link>
-            </CardContent>
-          </Card>
-        ) : (
-          <div className="space-y-4">
-            {orders.map((order) => (
-              <Card id={`order-${order.id}`} key={order.id} className="overflow-hidden">
-                <CardHeader className="bg-gray-50 py-4">
-                  <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-                    <div>
-                      <div className="mb-1 flex items-center gap-2">
-                        <span className="text-sm font-medium text-gray-900">
-                          {t('order.orderNumber', { number: order.orderNumber })}
-                        </span>
-                        <Badge className={getStatusColor(order.status)}>
-                          <span className="flex items-center gap-1">
-                            {getStatusIcon(order.status)}
-                            {getStatusLabel(order.status)}
-                          </span>
-                        </Badge>
-                      </div>
-                      <p className="text-sm text-gray-600">
-                        {t('order.createdAt', {
-                          time: new Date(order.createdAt).toLocaleString(locale),
-                        })}
-                      </p>
-                    </div>
-                    <div className="flex items-center gap-4">
-                      <div className="text-right">
-                        <p className="text-sm text-gray-600">{t('order.totalLabel')}</p>
-                        <p className="text-lg font-bold text-gray-900">
-                          {formatCurrency(order.totalAmount, order.currency)}
-                        </p>
-                      </div>
-                      <Link href={detailHref(order.id)} onClick={() => remember(order.id)}>
-                        <Button variant="outline" size="sm" className="gap-1">
-                          {t('order.viewDetail')}
-                          <ChevronRight className="h-4 w-4" />
-                        </Button>
-                      </Link>
-                    </div>
-                  </div>
-                </CardHeader>
-                <CardContent className="p-6">
-                  <div className="space-y-3">
-                    {order.items.map((item) => (
-                      <div key={item.id} className="flex gap-4">
-                        <div className="relative h-16 w-16 overflow-hidden rounded-md bg-gray-100">
-                          <Image
-                            src={
-                              item.product?.images?.[0]?.url ||
-                              'https://via.placeholder.com/64'
-                            }
-                            alt={item.displayName ?? t('detail.unknownProduct')}
-                            fill
-                            className="object-cover"
-                          />
-                        </div>
-                        <div className="flex flex-1 items-center justify-between">
-                          <div>
-                            <p className="font-medium text-gray-900 line-clamp-1">
-                              {item.displayName ?? t('detail.unknownProduct')}
-                            </p>
-                            <p className="text-sm text-gray-600">
-                              {t('order.quantity', { count: item.quantity })}
-                            </p>
-                            {item.reviewHref && (
-                              <Link href={item.reviewHref} className="text-sm text-primary underline" aria-label={`${t('actions.reviewProduct')}: ${item.displayName}`}>
-                                {t('actions.reviewProduct')}
-                              </Link>
-                            )}
-                          </div>
-                          <p className="font-medium text-gray-900">
-                            {formatCurrency(item.unitPrice * item.quantity, order.currency)}
-                          </p>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-
-                  {/* 订单操作按钮 */}
-                  <div className="mt-4 flex gap-2">
-                    {order.status === 'PENDING' && (order.payments?.some(row => row.status === 'PROCESSING') ? (
-                      <Button variant="outline" size="sm" asChild>
-                        <Link href={`/checkout/success?orderId=${order.id}`}>{t('actions.checkPayment')}</Link>
-                      </Button>
-                    ) : (
-                      <Button variant="outline" size="sm" asChild>
-                        <Link href={`/checkout?orderId=${order.id}`}>
-                          {t('actions.payNow')}
-                        </Link>
-                      </Button>
-                    ))}
-                    {order.status === 'SHIPPED' && (
-                      <Button variant="outline" size="sm" asChild>
-                        <Link href={detailHref(order.id)} onClick={() => remember(order.id)}>
-                          {t('actions.trackShipment')}
-                        </Link>
-                      </Button>
-                    )}
-                  </div>
+          <TabsContent value={statusFilter} aria-busy={listLoading} className="mt-6">
+            {/* 订单列表 */}
+            {listLoading ? (
+              <LoadingRegion><OrderListSkeleton /></LoadingRegion>
+            ) : current?.error ? (
+              <div role="alert" className="space-y-3 py-8 text-center">
+                <p>{t('toast.loadFailed')}</p>
+                <Button onClick={() => setRetry(n => n + 1)}>{t('detail.retry')}</Button>
+              </div>
+            ) : orders.length === 0 ? (
+              <Card>
+                <CardContent className="py-16 text-center">
+                  <Package className="mx-auto mb-4 h-16 w-16 text-gray-400" />
+                  <h3 className="mb-2 text-lg font-semibold text-gray-900">{query || page > 1 || statusFilter !== 'all' ? t('search.none') : t('empty.title')}</h3>
+                  {!query && page === 1 && statusFilter === 'all' && <p className="mb-6 text-gray-600">{t('empty.description')}</p>}
+                  <Link href="/products">
+                    <Button>{t('empty.cta')}</Button>
+                  </Link>
                 </CardContent>
               </Card>
-            ))}
-          </div>
-        )}
-        {current && !current.error && <PaginationControls currentPage={page} totalPages={current.pages}
-          hrefForPage={n => route(n)} onPageChange={n => router.push(route(n))} />}
+            ) : (
+              <div className="space-y-4">
+                {orders.map((order) => (
+                  <Card id={`order-${order.id}`} key={order.id} className="overflow-hidden">
+                    <CardHeader className="bg-gray-50 py-4">
+                      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+                        <div>
+                          <div className="mb-1 flex items-center gap-2">
+                            <span className="text-sm font-medium text-gray-900">
+                              {t('order.orderNumber', { number: order.orderNumber })}
+                            </span>
+                            <Badge className={getStatusColor(order.status)}>
+                              <span className="flex items-center gap-1">
+                                {getStatusIcon(order.status)}
+                                {getStatusLabel(order.status)}
+                              </span>
+                            </Badge>
+                          </div>
+                          <p className="text-sm text-gray-600">
+                            {t('order.createdAt', {
+                              time: new Date(order.createdAt).toLocaleString(locale),
+                            })}
+                          </p>
+                        </div>
+                        <div className="flex items-center gap-4">
+                          <div className="text-right">
+                            <p className="text-sm text-gray-600">{t('order.totalLabel')}</p>
+                            <p className="text-lg font-bold text-gray-900">
+                              {formatCurrency(order.totalAmount, order.currency)}
+                            </p>
+                          </div>
+                          <Link href={detailHref(order.id)} onClick={() => remember(order.id)}>
+                            <Button variant="outline" size="sm" className="gap-1">
+                              {t('order.viewDetail')}
+                              <ChevronRight className="h-4 w-4" />
+                            </Button>
+                          </Link>
+                        </div>
+                      </div>
+                    </CardHeader>
+                    <CardContent className="p-6">
+                      <div className="space-y-3">
+                        {order.items.map((item) => (
+                          <div key={item.id} className="flex gap-4">
+                            <div className="relative h-16 w-16 overflow-hidden rounded-md bg-gray-100">
+                              <Image
+                                src={
+                                  item.product?.images?.[0]?.url ||
+                                  'https://via.placeholder.com/64'
+                                }
+                                alt={item.displayName ?? t('detail.unknownProduct')}
+                                fill
+                                className="object-cover"
+                              />
+                            </div>
+                            <div className="flex flex-1 items-center justify-between">
+                              <div>
+                                <p className="font-medium text-gray-900 line-clamp-1">
+                                  {item.displayName ?? t('detail.unknownProduct')}
+                                </p>
+                                <p className="text-sm text-gray-600">
+                                  {t('order.quantity', { count: item.quantity })}
+                                </p>
+                                {item.reviewHref && (
+                                  <Link href={item.reviewHref} className="text-sm text-primary underline" aria-label={`${t('actions.reviewProduct')}: ${item.displayName}`}>
+                                    {t('actions.reviewProduct')}
+                                  </Link>
+                                )}
+                              </div>
+                              <p className="font-medium text-gray-900">
+                                {formatCurrency(item.unitPrice * item.quantity, order.currency)}
+                              </p>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+
+                      {/* 订单操作按钮 */}
+                      <div className="mt-4 flex gap-2">
+                        {order.status === 'PENDING' && (order.payments?.some(row => row.status === 'PROCESSING') ? (
+                          <Button variant="outline" size="sm" asChild>
+                            <Link href={`/checkout/success?orderId=${order.id}`}>{t('actions.checkPayment')}</Link>
+                          </Button>
+                        ) : (
+                          <Button variant="outline" size="sm" asChild>
+                            <Link href={`/checkout?orderId=${order.id}`}>
+                              {t('actions.payNow')}
+                            </Link>
+                          </Button>
+                        ))}
+                        {order.status === 'SHIPPED' && (
+                          <Button variant="outline" size="sm" asChild>
+                            <Link href={detailHref(order.id)} onClick={() => remember(order.id)}>
+                              {t('actions.trackShipment')}
+                            </Link>
+                          </Button>
+                        )}
+                      </div>
+                    </CardContent>
+                  </Card>
+                ))}
+              </div>
+            )}
+            {current && !current.error && <PaginationControls currentPage={page} totalPages={current.pages}
+              hrefForPage={n => route(n)} onPageChange={n => router.push(route(n))} />}
+          </TabsContent>
+        </Tabs>
       </div>
     </div>
   );

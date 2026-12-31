@@ -12,7 +12,12 @@ import { Bell, Package, Gift, Heart, Trash2 } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
-import { NotificationsPageSkeleton } from '@/components/ui/skeleton';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import {
+  LoadingRegion,
+  NotificationItemSkeleton,
+  NotificationsPageSkeleton,
+} from '@/components/ui/skeleton';
 import { toast } from 'sonner';
 import { useStaticTranslations } from '@/hooks/use-i18n';
 import { cn } from '@/lib/utils';
@@ -62,7 +67,9 @@ function Inbox() {
   const router = useRouter();
   const { t, locale } = useStaticTranslations('account');
   const [notifications, setNotifications] = useState<Notification[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState<'initial' | 'filter' | false>(
+    'initial',
+  );
   const [filter, setFilter] = useState<'all' | 'unread'>('all');
   const [unreadCount, setUnreadCount] = useState(0);
 
@@ -71,7 +78,7 @@ function Inbox() {
     const { signal } = controller;
     async function loadNotifications() {
       try {
-        setLoading(true);
+        setLoading(current => current || 'filter');
         const filterParam = filter === 'unread' ? '?filter=unread' : '';
         const response = await fetch(`/api/user/notifications${filterParam}`, {
           signal,
@@ -189,12 +196,19 @@ function Inbox() {
   const filteredNotifications =
     filter === 'unread' ? notifications.filter(n => !n.read) : notifications;
 
-  if (loading) {
+  if (loading === 'initial') {
     return <NotificationsPageSkeleton items={5} />;
   }
 
   return (
-    <div className="container mx-auto max-w-4xl px-4 py-8">
+    <Tabs
+      className="container mx-auto max-w-4xl px-4 py-8"
+      value={filter}
+      onValueChange={value => {
+        setLoading('filter');
+        setFilter(value === 'unread' ? 'unread' : 'all');
+      }}
+    >
       <Card>
         <CardHeader>
           <div className="flex flex-wrap items-center justify-between gap-3">
@@ -207,27 +221,16 @@ function Inbox() {
                 </Badge>
               )}
             </div>
-            <div className="flex flex-wrap gap-2">
-              <Button
-                variant={filter === 'all' ? 'default' : 'outline'}
-                size="sm"
-                onClick={() => setFilter('all')}
-                className="cursor-pointer"
-              >
-                {t('inbox.all')}
-              </Button>
-              <Button
-                variant={filter === 'unread' ? 'default' : 'outline'}
-                size="sm"
-                onClick={() => setFilter('unread')}
-                className="cursor-pointer"
-              >
-                {t('inbox.unread')}
-              </Button>
+            <div className="flex min-w-0 flex-wrap items-center gap-2">
+              <TabsList aria-label={t('inbox.title')}>
+                <TabsTrigger value="all">{t('inbox.all')}</TabsTrigger>
+                <TabsTrigger value="unread">{t('inbox.unread')}</TabsTrigger>
+              </TabsList>
               {unreadCount > 0 && (
                 <Button
                   variant="ghost"
                   size="sm"
+                  disabled={!!loading}
                   onClick={markAllAsRead}
                   className="cursor-pointer"
                 >
@@ -239,99 +242,107 @@ function Inbox() {
         </CardHeader>
 
         <CardContent className="p-0">
-          {filteredNotifications.length === 0 ? (
-            <div className="py-12 text-center">
-              <Bell className="mx-auto mb-3 h-12 w-12 text-gray-300" />
-              <p className="text-gray-500">
-                {filter === 'unread' ? t('inbox.caughtUp') : t('inbox.empty')}
-              </p>
-            </div>
-          ) : (
-            <div className="space-y-0">
-              {filteredNotifications.map((notification, index) => {
-                const Icon = notificationIcons[notification.type];
-                const colorClass = notificationColors[notification.type];
-                const isLast = index === filteredNotifications.length - 1;
+          <TabsContent value={filter} aria-busy={!!loading} className="mt-0">
+            {loading ? (
+              <LoadingRegion>
+                {Array.from({ length: 5 }, (_, i) => (
+                  <NotificationItemSkeleton key={i} />
+                ))}
+              </LoadingRegion>
+            ) : filteredNotifications.length === 0 ? (
+              <div className="py-12 text-center">
+                <Bell className="mx-auto mb-3 h-12 w-12 text-gray-300" />
+                <p className="text-gray-500">
+                  {filter === 'unread' ? t('inbox.caughtUp') : t('inbox.empty')}
+                </p>
+              </div>
+            ) : (
+              <div className="space-y-0">
+                {filteredNotifications.map((notification, index) => {
+                  const Icon = notificationIcons[notification.type];
+                  const colorClass = notificationColors[notification.type];
+                  const isLast = index === filteredNotifications.length - 1;
 
-                return (
-                  <div
-                    key={notification.id}
-                    className={cn(
-                      'group relative p-4 transition-colors hover:bg-gray-50',
-                      !notification.read && 'bg-blue-50/50',
-                      // 添加阴影，最后一个不要
-                      !isLast && 'mb-2 shadow-sm',
-                    )}
-                  >
-                    {/* 未读标记 */}
-                    {!notification.read && (
-                      <div className="absolute top-1/2 left-2 h-2 w-2 -translate-y-1/2 rounded-full bg-blue-600" />
-                    )}
+                  return (
+                    <div
+                      key={notification.id}
+                      className={cn(
+                        'group relative p-4 transition-colors hover:bg-gray-50',
+                        !notification.read && 'bg-blue-50/50',
+                        // 添加阴影，最后一个不要
+                        !isLast && 'mb-2 shadow-sm',
+                      )}
+                    >
+                      {/* 未读标记 */}
+                      {!notification.read && (
+                        <div className="absolute top-1/2 left-2 h-2 w-2 -translate-y-1/2 rounded-full bg-blue-600" />
+                      )}
 
-                    <div className="flex items-start gap-4 pl-4">
-                      {/* 图标 */}
-                      <div
-                        className={cn(
-                          'flex-shrink-0 rounded-full p-2',
-                          colorClass,
-                        )}
-                      >
-                        <Icon className="h-5 w-5" />
-                      </div>
+                      <div className="flex items-start gap-4 pl-4">
+                        {/* 图标 */}
+                        <div
+                          className={cn(
+                            'flex-shrink-0 rounded-full p-2',
+                            colorClass,
+                          )}
+                        >
+                          <Icon className="h-5 w-5" />
+                        </div>
 
-                      {/* 内容 */}
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-start justify-between gap-2">
-                          <div className="flex-1">
-                            <h3
-                              className={cn(
-                                'mb-1 text-sm font-medium',
-                                !notification.read
-                                  ? 'text-gray-900'
-                                  : 'text-gray-600',
-                              )}
-                            >
-                              <button
-                                type="button"
-                                className="cursor-pointer text-start after:absolute after:inset-0"
-                                onClick={() =>
-                                  handleNotificationClick(notification)
-                                }
+                        {/* 内容 */}
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="flex-1">
+                              <h3
+                                className={cn(
+                                  'mb-1 text-sm font-medium',
+                                  !notification.read
+                                    ? 'text-gray-900'
+                                    : 'text-gray-600',
+                                )}
                               >
-                                {notification.title}
-                              </button>
-                            </h3>
-                            <p className="line-clamp-2 text-sm text-gray-500">
-                              {notification.message}
-                            </p>
-                            <p className="mt-2 text-xs text-gray-400">
-                              {formatTime(notification.createdAt)}
-                            </p>
-                          </div>
+                                <button
+                                  type="button"
+                                  className="cursor-pointer text-start after:absolute after:inset-0"
+                                  onClick={() =>
+                                    handleNotificationClick(notification)
+                                  }
+                                >
+                                  {notification.title}
+                                </button>
+                              </h3>
+                              <p className="line-clamp-2 text-sm text-gray-500">
+                                {notification.message}
+                              </p>
+                              <p className="mt-2 text-xs text-gray-400">
+                                {formatTime(notification.createdAt)}
+                              </p>
+                            </div>
 
-                          {/* 删除按钮 */}
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            aria-label={t('inbox.remove')}
-                            className="relative cursor-pointer"
-                            onClick={e => {
-                              e.stopPropagation();
-                              deleteNotification(notification.id);
-                            }}
-                          >
-                            <Trash2 className="h-4 w-4 text-red-500" />
-                          </Button>
+                            {/* 删除按钮 */}
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              aria-label={t('inbox.remove')}
+                              className="relative cursor-pointer"
+                              onClick={e => {
+                                e.stopPropagation();
+                                deleteNotification(notification.id);
+                              }}
+                            >
+                              <Trash2 className="h-4 w-4 text-red-500" />
+                            </Button>
+                          </div>
                         </div>
                       </div>
                     </div>
-                  </div>
-                );
-              })}
-            </div>
-          )}
+                  );
+                })}
+              </div>
+            )}
+          </TabsContent>
         </CardContent>
       </Card>
-    </div>
+    </Tabs>
   );
 }
