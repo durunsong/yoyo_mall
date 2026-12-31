@@ -4,6 +4,7 @@
  */
 
 'use client';
+import Link from 'next/link';
 import { LandedCost } from './landed-cost';
 import { ShippingLanes } from './shipping-lanes';
 
@@ -770,7 +771,7 @@ export default function SettingsPage() {
         {/* 页面标题 */}
         <div className="border-b border-slate-200/80 pb-5">
           <h1 className="text-3xl font-bold tracking-tight text-slate-950">系统设置</h1>
-          <p className="mt-1 text-slate-600">配置网站参数和系统选项 · <a className="underline" href="/admin/footer-config#store-pages">自定义页面、导航与素材</a></p>
+          <p className="mt-1 text-slate-600">配置网站参数和系统选项 · <Link className="underline" href="/admin/footer-config#store-pages">自定义页面、导航与素材</Link></p>
         </div>
 
         {/* 设置标签页 */}

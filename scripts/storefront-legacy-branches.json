@@ -1,0 +1,51 @@
+{
+  "src/app/account/wishlist/page.tsx": ["a222e844364b1af6", "1776330ca3c96ea0"],
+  "src/app/deals/market-offers.tsx": [
+    "707c87371da0b1c2",
+    "57d8829776b16ba7",
+    "86446410e55d0792",
+    "7a78bbe8e5b41a01",
+    "28b0f883df86d519",
+    "f609fe561f3b9eff",
+    "4191f5662db12ce8",
+    "7470e7cba6539304",
+    "a66f35f2158f7a1f",
+    "c54310fa976a1969",
+    "e00a69f33d5c0ecc"
+  ],
+  "src/app/layout.tsx": ["ea86670927d8200c", "1bafc795ebaa3b71"],
+  "src/components/content/store-info-page.tsx": [
+    "364f354a884a18de",
+    "75bd24d9c0569f76",
+    "355c1e4520725fd1",
+    "2d8662861eaa09d5",
+    "98e4c9d3e8a663fe"
+  ],
+  "src/components/layout/footer.tsx": ["c8a29c2c59ff1282", "7295cf7f4bee213d"],
+  "src/components/layout/shopping-preference-button.tsx": [
+    "ffd6f8d852723760",
+    "d790efaf7094620e",
+    "de4146413a4e8d16",
+    "7e64036bdd33eb48",
+    "357ef0d5152537df",
+    "d1d0e8b6d5a838e6",
+    "7b4173a03407dcf0",
+    "5779d04509b742e1",
+    "4c612da82e39461c",
+    "ec37cb9e1d504d66",
+    "25e1c9d71ff249fc",
+    "909cc215a5a81b72",
+    "4bf079f7ac404ca9",
+    "9a22d7f842315958",
+    "704ce65e4c2e5e73",
+    "18d90e0f6ee0197d",
+    "b32eec4f75993a99",
+    "31da19d7b9e05a4f"
+  ],
+  "src/components/products/product-detail-client.tsx": ["a222e844364b1af6"],
+  "src/components/seo/seo-metadata.tsx": ["06322fbc56b0333e"],
+  "src/components/ui/language-switcher.tsx": [
+    "2e1e08adc5339b51",
+    "2e1e08adc5339b51"
+  ]
+}

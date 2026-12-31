@@ -26,3 +26,27 @@ test('the published directory constrains explicit routes and subsequent saved pr
   expect(resolveLocale(undefined, 'zh-CN', 'en-US', ['en-US'])).toBe('en-US');
   expect(resolveLocale('en-US', 'en-US', 'zh-CN', ['zh-CN'])).toBe('zh-CN');
 });
+
+test('switching away from a published dynamic locale preserves the resource and repeated filters', () => {
+  const available = ['ja-JP', 'en-US'];
+  expect(
+    switchTarget(
+      '/ja-JP/products/trail',
+      '?variant=a&tag=1&tag=2&lang=zh-CN',
+      'en-US',
+      available,
+    ),
+  ).toBe('/en-US/products/trail?variant=a&tag=1&tag=2');
+  expect(switchTarget('/ja-JP', '?q=test', 'en-US', available)).toBe(
+    '/en-US?q=test',
+  );
+  for (const path of [
+    '/admin/products',
+    '/account',
+    '/faq',
+    '/api/products',
+    '/xx/products',
+    '/checkout',
+  ])
+    expect(switchTarget(path, '?x=1', 'en-US', available)).toBe(path + '?x=1');
+});

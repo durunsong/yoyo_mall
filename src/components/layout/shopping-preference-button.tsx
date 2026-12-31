@@ -177,6 +177,7 @@ function PreferenceDialog({
         pathname,
         resetPriceFilters(window.location, current.previous, currency),
         language,
+        languages.map(item => item.code),
       );
       if (target !== pathname + search) window.location.assign(target + hash);
       else router.refresh();

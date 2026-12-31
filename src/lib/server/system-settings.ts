@@ -35,6 +35,8 @@ export async function getSystemSettings(options?: { requireDirectory: boolean })
     defaultLanguage: catalog.defaultLanguage,
     availableLanguages: catalog.available,
     languageNames: catalog.names,
+    languageFallbacks: Object.fromEntries(catalog.entries.flatMap(e =>
+      e.state==='published' && e.fallback && catalog.available.includes(e.fallback) ? [[e.code,e.fallback]] : [])),
     names: Object.fromEntries(
       describeStore(catalog, record.siteName, 'siteName').fields.map(row => [row.target, row.value ?? record.siteName]),
     ),

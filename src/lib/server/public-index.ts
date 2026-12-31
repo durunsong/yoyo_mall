@@ -1,6 +1,6 @@
 import 'server-only';
 import { cache } from 'react';
-import type { Locale } from '@/lib/i18n/locale';
+import { isLocale, type Locale } from '@/lib/i18n/locale';
 import { prisma } from '@/lib/prisma';
 import { storefrontSettings } from './storefront-locale';
 import { storefrontFields } from './storefront-fields';
@@ -37,7 +37,7 @@ export async function catalogLanguages(resources: string[]) {
   }
   return (resource: string, original: string) => {
     const managed = names.get(resource);
-    if (!managed) return enabled;
+    if (!managed) return enabled.filter(code => isLocale(code));
     return enabled.filter(locale =>
       managed.some(
         row =>

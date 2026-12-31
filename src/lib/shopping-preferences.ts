@@ -69,7 +69,7 @@ export function resetPriceFilters(
 ) {
   if (
     !currency ||
-    !/^\/(?:(?:zh-CN|en-US)\/)?(?:products|categories\/[^/]+)$/.test(
+    !/^\/(?:(?:[a-z]{2,3}(?:-[A-Z]{2})?)\/)?(?:products|categories\/[^/]+)$/.test(
       pathname,
     ) ||
     previous.split('.')[1] === currency

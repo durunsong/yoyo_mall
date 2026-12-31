@@ -1596,3 +1596,24 @@ model TranslationRefresh {
   @@index([flushedAt, createdAt])
   @@map("translation_refreshes")
 }
+
+// Content is immutable. Publishing and restoring only advance the head revision.
+model LanguagePack {
+  id        String   @id @default(cuid())
+  locale    String
+  content   Json
+  createdAt DateTime @default(now())
+  live      LanguagePackHead?
+
+  @@index([locale, createdAt])
+  @@map("language_packs")
+}
+
+model LanguagePackHead {
+  locale   String       @id
+  packId   String       @unique
+  revision Int          @default(1)
+  pack     LanguagePack @relation(fields: [packId], references: [id], onDelete: Restrict)
+
+  @@map("language_pack_heads")
+}

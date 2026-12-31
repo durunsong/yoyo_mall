@@ -290,5 +290,7 @@ module.exports = async (prisma, base, member) => {
     console.log(
       'Language publication, role guard, atomic rejection, fallback, republish, old URLs OK',
     );
+    await require('./language-packs.cjs')({a,ctx,customer,base,member,prisma,before});
+    await require("./dynamic-links.cjs")({prisma,customer,a,base});
   });
 };
