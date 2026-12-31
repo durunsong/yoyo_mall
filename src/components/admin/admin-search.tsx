@@ -3,7 +3,7 @@
 import { useI18n } from '@/hooks/use-i18n';
 import { useState, useEffect, useRef } from 'react';
 import {
-  Search,
+  SearchX,
   Package,
   ShoppingCart,
   Users,
@@ -20,7 +20,7 @@ import {
   BarChart3,
   Home,
 } from 'lucide-react';
-import { Input } from '@/components/ui/input';
+import { ListSearch } from '@/components/ui/input';
 import { useRouter } from 'next/navigation';
 import { useDebounce } from 'use-debounce';
 import { QuerySkeleton } from '@/components/ui/skeleton';
@@ -57,6 +57,11 @@ export function AdminSearch() {
   const [showResults, setShowResults] = useState(false);
   const [selectedIndex, setSelectedIndex] = useState(-1);
   const searchRef = useRef<HTMLDivElement>(null);
+  const selectedRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    if (showResults) selectedRef.current?.scrollIntoView({ block: 'nearest' });
+  }, [selectedIndex, showResults]);
 
   // 点击外部关闭搜索结果
   useEffect(() => {
@@ -89,17 +94,14 @@ export function AdminSearch() {
         if (data.success) {
           setFailed(false);
           setResults(data.results || []);
-          setShowResults(true);
           setSelectedIndex(-1);
         } else {
           setFailed(true);
-          setShowResults(true);
           setResults([]);
         }
       } catch {
         if (controller.signal.aborted) return;
         setFailed(true);
-        setShowResults(true);
         setResults([]);
       } finally {
         if (!controller.signal.aborted) setLoading(false);
@@ -112,7 +114,7 @@ export function AdminSearch() {
 
   // 键盘导航
   const handleKeyDown = (e: React.KeyboardEvent) => {
-    if (!showResults || query !== debouncedQuery) return;
+    if (!showResults || e.nativeEvent.isComposing) return;
 
     switch (e.key) {
       case 'ArrowDown':
@@ -129,17 +131,13 @@ export function AdminSearch() {
           handleResultClick(results[selectedIndex]);
         }
         break;
-      case 'Escape':
-        setShowResults(false);
-        setQuery('');
-        break;
     }
   };
 
   // 点击搜索结果
   const handleResultClick = (result: SearchResult) => {
     if (result.url.startsWith(window.location.pathname + '#'))
-      window.location.hash = result.url.split('#')[1];
+      window.location.assign(result.url.slice(window.location.pathname.length));
     else router.push(result.url);
     setShowResults(false);
     setQuery('');
@@ -227,108 +225,114 @@ export function AdminSearch() {
   const getTypeLabelColor = (type: string) => {
     switch (type) {
       case 'product':
-        return 'bg-blue-100 text-blue-700';
+        return 'bg-blue-100 text-blue-700 dark:bg-blue-950 dark:text-blue-300';
       case 'order':
-        return 'bg-green-100 text-green-700';
+        return 'bg-green-100 text-green-800 dark:bg-green-950 dark:text-green-300';
       case 'user':
-        return 'bg-purple-100 text-purple-700';
+        return 'bg-purple-100 text-purple-700 dark:bg-purple-950 dark:text-purple-300';
       case 'page':
-        return 'bg-indigo-100 text-indigo-700';
+        return 'bg-indigo-100 text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300';
       case 'setting':
-        return 'bg-orange-100 text-orange-700';
+        return 'bg-orange-100 text-orange-800 dark:bg-orange-950 dark:text-orange-300';
       default:
         return 'bg-gray-100 text-gray-600';
     }
   };
 
   return (
-    <div ref={searchRef} className="relative w-full max-w-md">
-      {/* 搜索输入框 */}
-      <div className="relative">
-        <Search className="absolute top-1/2 left-3 z-10 h-4 w-4 -translate-y-1/2 transform text-gray-400" />
-        <Input
-          clearable
-          type="text"
-          aria-label={zh ? '后台搜索' : 'Admin search'}
-          placeholder={zh ? '搜索商品、订单、用户...' : 'Search admin…'}
-          value={query}
-          onChange={e => {
-            setQuery(e.target.value);
-            setFailed(false);
-            setLoading(Boolean(e.target.value.trim()));
-            setResults([]);
-            setSelectedIndex(-1);
-            setShowResults(false);
-          }}
-          onKeyDown={handleKeyDown}
-          onFocus={() => query && setShowResults(true)}
-          onClear={() => {
-            setQuery('');
-            setResults([]);
-            setShowResults(false);
-          }}
-          className="h-10 pr-20 pl-10"
-        />
-      </div>
-
-      {/* 搜索结果下拉框 */}
-      {showResults && query === debouncedQuery && (
-        <div className="absolute z-50 mt-2 max-h-[32rem] w-full overflow-y-auto rounded-lg border border-gray-200 bg-white shadow-xl">
-          {failed ? (
-            <p role="alert" className="p-4">
-              {zh ? '搜索不可用，请重新输入' : 'Unavailable. Search again.'}
-            </p>
-          ) : results.length > 0 ? (
-            <div className="py-1">
-              {results.map((result, index) => (
-                <button
-                  key={result.id}
-                  onClick={() => handleResultClick(result)}
-                  className={`flex w-full items-start gap-3 border-l-2 px-4 py-3 transition-colors hover:bg-gray-50 ${
-                    index === selectedIndex
-                      ? 'border-blue-500 bg-blue-50'
-                      : 'border-transparent'
-                  }`}
-                >
-                  {/* 图标 */}
-                  <div className="mt-0.5 flex-shrink-0">{getIcon(result)}</div>
-
-                  {/* 内容 */}
-                  <div className="min-w-0 flex-1 text-left">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="truncate text-sm font-medium text-gray-900">
-                        {result.title}
+    <div
+      ref={searchRef}
+      className="mx-auto w-full max-w-md min-w-0"
+      onKeyDown={event => {
+        if (
+          event.key === 'Escape' &&
+          !event.nativeEvent.isComposing &&
+          showResults
+        ) {
+          event.preventDefault();
+          event.currentTarget.querySelector('input')?.focus();
+          setShowResults(false);
+          setQuery('');
+        }
+      }}
+      onBlur={event => {
+        if (
+          event.relatedTarget &&
+          !event.currentTarget.contains(event.relatedTarget)
+        )
+          setShowResults(false);
+      }}
+    >
+      <ListSearch
+        clearable
+        clearLabel={zh ? '清空输入' : 'Clear search'}
+        type="text"
+        autoComplete="off"
+        aria-label={zh ? '后台搜索' : 'Admin search'}
+        placeholder={zh ? '搜索商品、订单、用户…' : 'Search admin…'}
+        value={query}
+        onChange={e => {
+          const value = e.target.value;
+          setQuery(value);
+          setFailed(false);
+          setLoading(Boolean(value.trim()));
+          setResults([]);
+          setSelectedIndex(-1);
+          setShowResults(Boolean(value.trim()));
+        }}
+        onKeyDown={handleKeyDown}
+        onFocus={() => setShowResults(Boolean(query.trim()))}
+        className="bg-muted/40 border-input/75 focus:bg-background rounded-lg pr-9 pl-9 text-ellipsis placeholder:text-sm sm:pl-10"
+      >
+        {showResults && query === debouncedQuery && (
+          <div className="shop-panel bg-popover text-popover-foreground motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-top-1 absolute top-full left-1/2 z-50 mt-2 flex max-h-[calc(100dvh-5rem)] w-[calc(100vw-1rem)] -translate-x-1/2 flex-col overflow-hidden sm:w-full">
+            <span className="sr-only" aria-live="polite">
+              {results[selectedIndex]?.title}
+            </span>
+            <div className="max-h-[32rem] min-h-0 overflow-y-auto overscroll-contain">
+              {loading ? (
+                <QuerySkeleton />
+              ) : failed ? (
+                <p role="alert" className="text-destructive p-4 text-sm">
+                  {zh ? '搜索不可用，请重新输入' : 'Unavailable. Search again.'}
+                </p>
+              ) : results.length ? (
+                results.map((result, index) => (
+                  <button
+                    key={`${result.type}:${result.id}`}
+                    ref={index === selectedIndex ? selectedRef : undefined}
+                    type="button"
+                    onClick={() => handleResultClick(result)}
+                    className={`hover:bg-muted/70 focus-visible:bg-muted flex w-full items-start gap-3 px-4 py-3 text-left transition-colors focus-visible:-outline-offset-2 ${index === selectedIndex ? 'bg-emerald-600/10' : ''}`}
+                  >
+                    <span className="mt-0.5 shrink-0">{getIcon(result)}</span>
+                    <span className="min-w-0 flex-1">
+                      <span className="flex items-center gap-2">
+                        <span
+                          className="truncate text-sm font-medium"
+                          title={result.title}
+                        >
+                          {result.title}
+                        </span>
+                        <span
+                          className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-medium ${getTypeLabelColor(result.type)}`}
+                        >
+                          {getTypeLabel(result.type)}
+                        </span>
                       </span>
-                      <span
-                        className={`flex-shrink-0 rounded-full px-2 py-0.5 text-xs font-medium ${getTypeLabelColor(result.type)}`}
-                      >
-                        {getTypeLabel(result.type)}
-                      </span>
-                      {result.parent && (
-                        <span className="flex-shrink-0 text-xs text-gray-400">
-                          · {result.parent}
+                      {(result.subtitle || result.parent) && (
+                        <span className="mt-1 line-clamp-2 text-xs leading-4 wrap-anywhere text-slate-600 dark:text-slate-300">
+                          {result.subtitle || result.parent}
                         </span>
                       )}
-                    </div>
-                    {result.subtitle && (
-                      <p className="mt-1 line-clamp-2 text-xs text-gray-500">
-                        {result.subtitle}
-                      </p>
-                    )}
-                  </div>
-                </button>
-              ))}
-            </div>
-          ) : (
-            <div className="px-4 py-8 text-center text-sm text-gray-500">
-              {loading ? (
-                <QuerySkeleton className="px-0 py-3" />
+                    </span>
+                  </button>
+                ))
               ) : (
-                <div>
-                  <p className="mb-1 text-gray-400">
-                    {zh ? '未找到相关结果' : 'No matches'}
-                  </p>
-                  <p className="text-xs text-gray-400">
+                <div role="status" className="px-4 py-6 text-center text-sm">
+                  <SearchX className="text-muted-foreground mx-auto mb-2 size-5" />
+                  <p>{zh ? '未找到相关结果' : 'No matches'}</p>
+                  <p className="text-muted-foreground mt-1 text-xs">
                     {zh
                       ? '试试搜索商品、订单或系统设置'
                       : 'Try products, orders or settings'}
@@ -336,25 +340,23 @@ export function AdminSearch() {
                 </div>
               )}
             </div>
-          )}
-
-          {/* 搜索提示 */}
-          {!loading && results.length > 0 && (
-            <div className="flex items-center justify-between border-t border-gray-100 bg-gray-50 px-4 py-2 text-xs text-gray-400">
-              <span>
-                {zh
-                  ? `找到 ${results.length} 个结果`
-                  : `${results.length} results`}
-              </span>
-              <span className="hidden md:inline">
-                {zh
-                  ? '使用 ↑↓ 导航 · Enter 选择 · ESC 关闭'
-                  : '↑↓ Navigate · Enter Select · Esc Close'}
-              </span>
-            </div>
-          )}
-        </div>
-      )}
+            {!loading && results.length > 0 && (
+              <div className="bg-muted/40 hidden shrink-0 items-center justify-between border-t px-4 py-2 text-xs text-slate-600 sm:flex dark:text-slate-300">
+                <span role="status">
+                  {zh
+                    ? `${results.length} 个结果`
+                    : `${results.length} results`}
+                </span>
+                <span>
+                  {zh
+                    ? '↑↓ 导航 · Enter 选择 · Esc 关闭'
+                    : '↑↓ Navigate · Enter Select · Esc Close'}
+                </span>
+              </div>
+            )}
+          </div>
+        )}
+      </ListSearch>
     </div>
   );
 }
