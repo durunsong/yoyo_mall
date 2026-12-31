@@ -19,8 +19,7 @@ export function CountBadge({
       aria-label={String(count)}
       className={cn(
         'ring-background pointer-events-none inline-flex h-4 min-w-4 shrink-0 items-center justify-center rounded-full bg-rose-600 px-1 text-[10px] leading-none font-semibold text-white tabular-nums shadow-sm ring-1',
-        inline ? 'ml-auto' : 'absolute -right-1 z-10',
-        !inline && (count < 10 ? '-top-1' : '-top-1.5'),
+        inline ? 'ml-auto' : 'absolute top-0 right-0 z-10 translate-x-1/2 -translate-y-1/2',
       )}
     >
       {count > 99 ? '99+' : count}

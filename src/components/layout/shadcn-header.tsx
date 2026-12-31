@@ -179,7 +179,7 @@ export function ShadcnHeader({ brand = 'Yobuy' }: { brand?: string }) {
             </div>
 
             {/* 右侧操作按钮 */}
-            <div className="flex shrink-0 items-center gap-1">
+            <div className="flex shrink-0 items-center gap-2">
               {/* 搜索按钮 - 移动端 */}
               <Button
                 variant="ghost"
