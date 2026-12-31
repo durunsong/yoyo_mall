@@ -200,7 +200,7 @@ export function ServiceEditor({ refresh }: { refresh: () => void }) {
             >
               {en ? 'Save draft' : '保存待审稿'}
             </Button>
-            <label className="grid gap-1 text-sm">
+            <label className="grid max-w-md gap-1 text-sm">
               {en ? 'Approval reference' : '审批来源'}
               <Input
                 value={source}

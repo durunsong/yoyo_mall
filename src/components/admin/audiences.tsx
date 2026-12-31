@@ -221,7 +221,7 @@ export function AudienceEditor({ userId }: { userId?: string }) {
       <form key={userId ?? groupId} onSubmit={submit} onChange={clear}>
         <fieldset
           disabled={busy}
-          className="mt-3 grid gap-3 sm:grid-cols-2 [&_select]:block [&_select]:w-full [&_select]:rounded [&_select]:border [&_select]:p-2"
+          className="mt-3 grid max-w-4xl gap-3 sm:grid-cols-2 [&_select]:block [&_select]:w-full [&_select]:rounded [&_select]:border [&_select]:p-2"
         >
           {!userId && (
             <label>

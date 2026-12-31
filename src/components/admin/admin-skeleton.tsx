@@ -145,10 +145,10 @@ function ManagementTable({
 }) {
   return (
     <Panel description>
-      <div className="flex flex-col gap-4 md:flex-row">
-        <Skeleton className="h-10 md:flex-1" />
+      <div className="flex flex-wrap items-center gap-3">
+        <Skeleton className="h-10 min-w-0 max-w-md flex-[1_1_18rem]" />
         {Array.from({ length: filters }, (_, i) => (
-          <Skeleton key={i} className="h-10 md:w-40" />
+          <Skeleton key={i} className="h-10 max-w-40 flex-[1_1_7rem]" />
         ))}
       </div>
       <TableRowsSkeleton rows={8} cols={cols} media={media} />
@@ -167,7 +167,7 @@ export function ProductsPageSkeleton() {
           </div>
           <Skeleton className="h-8 w-16" />
         </div>
-        <Skeleton className="h-10" />
+        <Skeleton className="h-10 max-w-md" />
         {[0, 1, 2, 3].map(i => (
           <Skeleton key={i} className="h-11" />
         ))}

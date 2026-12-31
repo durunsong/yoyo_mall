@@ -108,7 +108,7 @@ export function ExportButton({ data, filename, disabled, fields }: ExportButtonP
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button variant="outline" size="sm" disabled={disabled || exporting}>
+        <Button variant="outline" className="px-3" disabled={disabled || exporting}>
           {exporting ? (
             <>
               <Loader2 className="mr-2 h-4 w-4 animate-spin" />

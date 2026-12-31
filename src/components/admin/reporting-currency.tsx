@@ -160,7 +160,7 @@ export function ReportingCurrency({
         >
           <fieldset
             disabled={busy}
-            className="grid min-w-0 gap-3 py-3 sm:grid-cols-2"
+            className="grid min-w-0 max-w-3xl gap-3 py-3 sm:grid-cols-2"
           >
             <label>
               原币代码

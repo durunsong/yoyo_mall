@@ -27,7 +27,7 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
+import { Input, ListSearch } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
 import {
   Select,
@@ -47,7 +47,6 @@ import {
 import { Label } from '@/components/ui/label';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import {
-  Search,
   UserPlus,
   Loader2,
   MoreHorizontal,
@@ -379,7 +378,7 @@ function UserList({ id }: { id: string }) {
             {/* 用户列表 */}
             <Card>
               <CardHeader>
-                <div className="flex items-center justify-between">
+                <div className="flex flex-wrap items-center justify-between gap-3">
                   <div>
                     <CardTitle>用户列表</CardTitle>
                     <CardDescription>查看和管理所有注册用户</CardDescription>
@@ -392,18 +391,14 @@ function UserList({ id }: { id: string }) {
               </CardHeader>
               <CardContent>
                 {/* 搜索和筛选 */}
-                <div className="mb-6 flex gap-4">
-                  <div className="relative flex-1">
-                    <Search className="absolute left-3 top-3 h-4 w-4 text-gray-400" />
-                    <Input
-                      placeholder="搜索用户（邮箱、姓名）"
-                      className="pl-10"
-                      value={search}
-                      onChange={(e) => setSearch(e.target.value)}
-                    />
-                  </div>
+                <div className="mb-6 flex flex-wrap items-center gap-3">
+                  <ListSearch
+                    placeholder="搜索用户（邮箱、姓名）"
+                    value={search}
+                    onChange={(e) => setSearch(e.target.value)}
+                  />
                   <Select value={roleFilter} onValueChange={setRoleFilter}>
-                    <SelectTrigger className="w-[150px]">
+                    <SelectTrigger aria-label="角色筛选" className="max-w-40 flex-[1_1_7rem]">
                       <SelectValue placeholder="角色筛选" />
                     </SelectTrigger>
                     <SelectContent>
@@ -414,7 +409,7 @@ function UserList({ id }: { id: string }) {
                     </SelectContent>
                   </Select>
                   <Select value={statusFilter} onValueChange={setStatusFilter}>
-                    <SelectTrigger className="w-[150px]">
+                    <SelectTrigger aria-label="状态筛选" className="max-w-40 flex-[1_1_7rem]">
                       <SelectValue placeholder="状态筛选" />
                     </SelectTrigger>
                     <SelectContent>

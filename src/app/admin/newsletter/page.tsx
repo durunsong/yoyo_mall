@@ -13,10 +13,10 @@ import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
+import { ListSearch } from '@/components/ui/input';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Badge } from '@/components/ui/badge';
-import { Mail, Users, Send, Download, Search } from 'lucide-react';
+import { Mail, Users, Send, Download } from 'lucide-react';
 
 interface Subscriber {
   id: string;
@@ -164,7 +164,7 @@ export default function NewsletterAdminPage() {
           <TabsContent value="subscribers" className="space-y-4">
             <Card>
               <CardHeader>
-                <div className="flex items-center justify-between">
+                <div className="flex flex-wrap items-center justify-between gap-3">
                   <div>
                     <CardTitle>订阅者列表</CardTitle>
                     <CardDescription>管理所有 Newsletter 订阅者</CardDescription>
@@ -177,21 +177,17 @@ export default function NewsletterAdminPage() {
               </CardHeader>
               <CardContent>
                 {/* 搜索和筛选 */}
-                <div className="mb-4 flex gap-4">
-                  <div className="relative flex-1">
-                    <Search className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
-                    <Input
-                      placeholder="搜索邮箱..."
-                      value={searchQuery}
-                      onChange={(e) => setSearchQuery(e.target.value)}
-                      className="pl-10"
-                    />
-                  </div>
+                <div className="mb-4 flex flex-wrap items-center gap-3">
+                  <ListSearch
+                    placeholder="搜索邮箱..."
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                  />
                   <select
                     aria-label="订阅状态"
                     value={statusFilter}
                     onChange={(e) => setStatusFilter(e.target.value)}
-                    className="rounded-md border px-3 py-2"
+                    className="h-10 w-40 rounded-md border px-3 py-2"
                   >
                     <option value="ALL">全部状态</option>
                     <option value="ACTIVE">已激活</option>

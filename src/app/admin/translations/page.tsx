@@ -29,7 +29,7 @@ export default function Translations() {
       <h1 className="text-2xl font-semibold">
         {zh ? '翻译中心' : 'Translation center'}
       </h1>
-      <div className="grid grid-cols-1 items-end gap-4 text-sm @xs:grid-cols-2 @2xl:grid-cols-[10rem_minmax(0,1fr)_11rem_auto]">
+      <div className="grid grid-cols-1 items-end gap-4 text-sm @xs:grid-cols-2 @2xl:grid-cols-[10rem_minmax(0,28rem)_11rem_max-content]">
         <label className="grid min-w-0 gap-1.5">
           {zh ? '目标语言' : 'Target language'}
           <select

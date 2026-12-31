@@ -107,11 +107,11 @@ export function Languages({ entries, preferred, original, onChange }: Props) {
               })}
             </div>
           </div>
-          <label className="grid gap-1 text-sm">
+          <label className="grid max-w-md gap-1 text-sm">
             {code} 站点名称
             <Input value={siteName ?? ''} maxLength={100} placeholder="未配置时使用默认译名或品牌原名" onChange={e => patch(index, { siteName: e.target.value })} />
           </label>
-          <label className="grid gap-1 text-sm">
+          <label className="grid max-w-2xl gap-1 text-sm">
             {code} 站点描述
             <Input
               value={description ?? ''}

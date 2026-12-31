@@ -234,7 +234,7 @@ export function ExchangeRates() {
         时间按浏览器本地时区输入，截止时失效。发布仅保存汇率策略，不会改写商品或历史订单。
       </p>
       <fieldset disabled={busy || !loaded} className="min-w-0 space-y-4">
-        <div className="grid gap-3 sm:grid-cols-2">
+        <div className="grid max-w-3xl gap-3 sm:grid-cols-2">
           {(['base', 'target'] as const).map(k => (
             <label key={k}>
               {k === 'base' ? '原币' : '目标币'}
@@ -287,6 +287,7 @@ export function ExchangeRates() {
           <label>
             调价比例（%）
             <Input
+              className="max-w-48"
               value={terms.adjustment}
               onChange={e => patch({ adjustment: e.target.value })}
             />
@@ -307,6 +308,7 @@ export function ExchangeRates() {
           <label>
             可选尾数（两位，向上补齐）
             <Input
+              className="max-w-32"
               maxLength={2}
               disabled={!precision}
               value={terms.ending}
@@ -454,7 +456,7 @@ function AutomaticRates({
           <p>
             仅供隔离测试的模拟源，未接入正式供应商或生产调度。沿用最近的手动策略；手动发布或恢复将锁定自动更新。
           </p>
-          <div className="grid gap-3 sm:grid-cols-2">
+          <div className="grid max-w-sm gap-3 sm:grid-cols-2">
             <label>
               频率（秒）
               <Input
@@ -502,7 +504,7 @@ function AutomaticRates({
             )}
           </div>
           {config?.enabled && (
-            <fieldset disabled={config.locked} className="min-w-0 space-y-2">
+            <fieldset disabled={config.locked} className="min-w-0 max-w-md space-y-2">
               <label>
                 样本时点（UTC）
                 <Input

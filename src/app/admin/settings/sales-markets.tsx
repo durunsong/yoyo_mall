@@ -134,7 +134,7 @@ export function SalesMarkets() {
       <fieldset disabled={busy} className="min-w-0 space-y-4">
         <div className="flex flex-wrap items-end gap-2">
           {market && (
-            <label className="min-w-0 flex-1">
+            <label className="min-w-0 max-w-md flex-[1_1_16rem]">
               {t('选择市场', 'Market')}
               <select
                 className={selectClass}
@@ -171,7 +171,7 @@ export function SalesMarkets() {
           <summary className="cursor-pointer">
             {t('创建停用市场', 'Create inactive market')}
           </summary>
-          <div className="mt-3 grid gap-3 sm:grid-cols-3">
+          <div className="mt-3 grid max-w-3xl gap-3 sm:grid-cols-[9rem_minmax(0,1fr)_10rem]">
             <label>
               {t('两位国家代码', 'Country code')}
               <Input
@@ -198,6 +198,7 @@ export function SalesMarkets() {
             </label>
             <Button
               variant="outline"
+              className="sm:col-span-3 sm:justify-self-start"
               onClick={() =>
                 load({
                   action: 'create',
@@ -316,7 +317,7 @@ function Editor({
           </select>
         </label>
         {choices('languages', languages, t('市场语言', 'Languages'))}
-        <div className="grid gap-3 sm:grid-cols-2">
+        <div className="grid max-w-4xl gap-3 sm:grid-cols-2">
           <label>
             {t(
               '禁售商品 ID（逗号分隔）',
