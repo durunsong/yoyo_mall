@@ -11,6 +11,7 @@ import { Prisma } from '@prisma/client';
 import { promotion } from '../promotion';
 import { reviewedRelease } from '@/lib/server/release-copy';
 import { merchFields, merchandisingKind } from './merchandising';
+import { marketingFields } from './offer-copy';
 import { serviceFields, serviceKind } from './service-copy';
 import { promptFields } from './prompt-copy';
 import { z } from 'zod';
@@ -57,6 +58,13 @@ export async function inventory(
     store?.defaultLanguage,
   ).editable.find(e => e.code === locale);
   if (!language) throw Object.assign(new Error('LANGUAGE'), { status: 400 });
+  if (query?.kind === 'marketing') {
+    const { fields, roots, next } = await marketingFields(db, language, query);
+    return {
+      ...(await withWork(db, locale, fields, true)),
+      scan: { ...query, roots, next },
+    };
+  }
   if (query?.kind === 'service') {
     const roots =
       (!query.id || query.id === 'global') && !query.after ? ['global'] : [];
@@ -237,6 +245,7 @@ export async function inventory(
     })),
   );
   if (!isLocale(locale)) {
+    entries.push(...(await marketingFields(db, language)).fields);
     entries.push(...(await serviceFields(db, language)));
     entries.push(...(await merchFields(db, locale, language.source)));
     return withWork(db, locale, entries);

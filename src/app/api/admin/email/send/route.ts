@@ -3,8 +3,24 @@ import { Prisma } from '@prisma/client';
 import { requireAdmin } from '@/lib/authz';
 import { tracked } from '@/lib/server/audit-route';
 import { CampaignError, edition } from '@/lib/email/campaign-template';
-import { approve, dispatch, prepare, reconcile } from '@/lib/server/campaigns';
+import {
+  mailOptions,
+  saveMailSource,
+  approve,
+  dispatch,
+  prepare,
+  reconcile,
+} from '@/lib/server/campaigns';
 const id = z.string().uuid();
+const source = z
+  .object({
+    couponId: z.string().min(1),
+    locale: z.enum(['en-US', 'zh-CN']),
+    revision: z.number().int().nonnegative(),
+    subject: z.string().max(150),
+    body: z.string().max(20000),
+  })
+  .strict();
 const command = z.discriminatedUnion('action', [
   z.object({ action: z.literal('preview'), id, input: edition }).strict(),
   z
@@ -32,6 +48,20 @@ const command = z.discriminatedUnion('action', [
 async function handle(request: Request) {
   try {
     const { user } = await requireAdmin();
+    if (request.method === 'GET')
+      return Response.json(
+        await mailOptions(
+          z
+            .string()
+            .min(1)
+            .parse(new URL(request.url).searchParams.get('couponId')),
+        ),
+        { headers: { 'Cache-Control': 'private, no-store' } },
+      );
+    if (request.method === 'PUT')
+      return Response.json(
+        await saveMailSource(user.id, source.parse(await request.json())),
+      );
     const c = command.parse(await request.json());
     const data =
       c.action === 'preview'
@@ -78,3 +108,5 @@ async function handle(request: Request) {
   }
 }
 export const POST = tracked(handle);
+export const GET = handle;
+export const PUT = tracked(handle);

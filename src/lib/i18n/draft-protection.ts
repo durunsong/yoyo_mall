@@ -21,6 +21,8 @@ const copy: Record<string, string[]> = {
   hero: ['altText', 'buttonText'],
   banner: ['altText', 'buttonText'],
   announcement: ['title', 'content'],
+  promotion: ['title', 'description', 'tag'],
+  mail: ['subject', 'body'],
   policy: ['0', '1', '2'],
   section: ['title'],
   link: ['name'],
@@ -30,6 +32,7 @@ export function allowedCopy(kind: string, field: string) {
   return Object.hasOwn(copy, kind) && copy[kind].includes(field);
 }
 function eligibleSource(f: { resource: string; sourceLocale?: string | null }) {
+  if (/^(promotion|mail):/.test(f.resource)) return !!f.sourceLocale;
   return (
     !f.resource.startsWith('policy:') ||
     (f.resource.startsWith('policy:store:') && !!f.sourceLocale)

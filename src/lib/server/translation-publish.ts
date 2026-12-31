@@ -6,6 +6,7 @@ import { translationsSchema } from '../i18n/campaign';
 import { languageEntries } from '../i18n/publication';
 import { pageInput } from '../navigation/store-pages';
 import { configSchema } from '../products/prompts';
+import { offerKind } from './offer-copy';
 import { serviceOverlay } from './service-copy';
 import { merchandisingKind } from './merchandising';
 import { aliasesConflict } from './prompt-copy';
@@ -69,6 +70,15 @@ async function writeField(
 ) {
   const { resource, field, locale, sourceVersion } = row;
   const [kind, id] = resource.split(':');
+  if (
+    offerKind.test(resource) &&
+    (text.length >
+      ({ title: 100, description: 500, tag: 32, subject: 150, body: 20000 }[
+        field
+      ] ?? 0) ||
+      (field === 'subject' && /[\r\n]/.test(text)))
+  )
+    throw new FieldError('FORMAT');
   const en = locale === 'en-US';
   if (
     serviceOverlay.test(resource) &&
@@ -85,7 +95,9 @@ async function writeField(
   if (
     row.catalog ||
     (!isLocale(locale) &&
-      (serviceOverlay.test(resource) || merchandisingKind.test(resource)))
+      (offerKind.test(resource) ||
+        serviceOverlay.test(resource) ||
+        merchandisingKind.test(resource)))
   ) {
     if (
       merchandisingKind.test(resource) &&
@@ -285,7 +297,10 @@ export async function publishTranslation(
       );
   }
   const input =
-    row.catalog || row.preparationKey || serviceOverlay.test(resource)
+    row.catalog ||
+    row.preparationKey ||
+    offerKind.test(resource) ||
+    serviceOverlay.test(resource)
       ? await validatedPolicy(db, row, text)
       : null;
   if (
@@ -315,7 +330,8 @@ export async function publishTranslation(
     true,
     row.catalog ||
     (!isLocale(locale) &&
-      (serviceOverlay.test(resource) ||
+      (offerKind.test(resource) ||
+        serviceOverlay.test(resource) ||
         /^(prompt|search):/.test(resource) ||
         merchandisingKind.test(resource)))
       ? sourceVersion

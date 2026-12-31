@@ -1643,3 +1643,13 @@ model TranslationBackfill {
   @@index([paused, phase, updatedAt])
   @@map("translation_backfills")
 }
+
+// Translation source only. Never store audience or delivery data here.
+model OfferTemplate {
+  couponId String @id
+  revision Int @default(1)
+  locale String
+  subject String
+  body String
+  @@map("offer_templates")
+}

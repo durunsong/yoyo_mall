@@ -199,6 +199,31 @@ require('./admin-session.cjs')(
     await article.getByText(/Minimum not met/).waitFor();
     await one.add(1);
     assert.equal((await validate()).data.coupon.name, 'One spot left');
+    const marketing = await require('./localized-offer.cjs')(db, a, coupon);
+    await marketing.publish('promotion');
+    await prefs(request, 'US', 'ja-JP');
+    await page.goto('/ja-JP/deals');
+    await page.getByRole('heading', { name: '冬の特典' }).waitFor();
+    assert.match(await article.innerText(), /対象商品限定/);
+    await page.goto('/cart');
+    const localized = (await validate()).data;
+    assert.equal(localized.coupon.name, '冬の特典');
+    assert.equal(localized.coupon.code, code);
+    assert.equal((await estimate()).estimate.total, 95);
+    await prefs(request, 'CA', 'en-US');
+    await page.goto('/ja-JP/deals');
+    assert.equal(await article.count(), 0);
+    assert.equal((await estimate('CA')).error, 'COUPON_SCOPE');
+    await prefs(request, 'US', 'ja-JP');
+    await save({ startsAt: new Date(Date.now() + 60000).toISOString() });
+    await page.goto('/ja-JP/deals');
+    assert.equal(await article.count(), 0);
+    assert.equal((await validate()).error, 'INVALID_COUPON');
+    await save({});
+    await prefs(request, 'US', 'en-US');
+    console.log(
+      'E4: Japanese active coupon, USD 100 → 95 unchanged, future and out-of-market rejected OK',
+    );
     assert.equal((await estimate()).estimate.total, 95);
     await db.coupon.create({
       data: { code: 'OTHER', type: 'FIXED_AMOUNT', value: 2, name: 'Second' },

@@ -1,7 +1,14 @@
 import { z } from 'zod';
 import { prepareCopy, allowedCopy } from './draft-protection';
 import { localeCode } from './publication';
-export const moduleKind = z.enum(['product', 'category', 'search', 'merch', 'service']);
+export const moduleKind = z.enum([
+  'product',
+  'category',
+  'search',
+  'merch',
+  'service',
+  'marketing',
+]);
 const hash = z.string().regex(/^[a-f0-9]{64}$/);
 export const importRow = z
   .object({

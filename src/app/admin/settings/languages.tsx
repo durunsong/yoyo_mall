@@ -208,7 +208,7 @@ export function Languages({ entries, preferred, original, onChange }: Props) {
               />
             </label>
           {source && state !== 'disabled' && <div className="flex flex-wrap gap-3 text-sm">
-            {['product', 'category','search','merch','service'].map(kind => <a className="underline" key={kind} href={`/admin/translations?backfill=${encodeURIComponent(code)}&kind=${kind}`}>{code} 历史补译 · {kind==='service'?'导航与服务':kind==='merch'?'装修与公告':kind==='search'?'搜索配置':kind === 'product' ? '在售商品' : '启用分类'}</a>)}
+            {['product', 'category','search','merch','service','marketing'].map(kind => <a className="underline" key={kind} href={`/admin/translations?backfill=${encodeURIComponent(code)}&kind=${kind}`}>{code} 历史补译 · {kind==='marketing'?'活动与邮件':kind==='service'?'导航与服务':kind==='merch'?'装修与公告':kind==='search'?'搜索配置':kind === 'product' ? '在售商品' : '启用分类'}</a>)}
           </div>}
           {!isLocale(code) && state !== 'disabled' && <LanguagePack code={code} />}
           </fieldset>

@@ -1,3 +1,4 @@
+import { directory } from '@/lib/i18n/publication';
 import { z } from 'zod';
 import { Prisma } from '@prisma/client';
 import { requireAdmin } from '@/lib/authz';
@@ -36,6 +37,14 @@ const reject = (status: number) =>
 async function handle(request: Request) {
   try {
     const { user } = await requireAdmin();
+    const languages = directory(
+      (
+        await prisma.systemSettings.findUnique({
+          where: { id: 'global' },
+          select: { languageDirectory: true },
+        })
+      )?.languageDirectory,
+    ).available;
     if (request.method === 'GET') {
       const userId = new URL(request.url).searchParams.get('userId');
       const markets = await prisma.marketConfig.findMany({
@@ -50,11 +59,12 @@ async function handle(request: Request) {
           select: { marketing: true },
         });
         return member
-          ? reply({ countries, profile: member.marketing })
+          ? reply({ countries, languages, profile: member.marketing })
           : reject(404);
       }
       return reply({
         countries,
+        languages,
         groups: await prisma.audienceGroup.findMany({
           orderBy: { name: 'asc' },
         }),
@@ -63,6 +73,8 @@ async function handle(request: Request) {
     const parsed = command.safeParse(await request.json());
     if (!parsed.success) return reject(400);
     const c = parsed.data;
+    const language = c.action === 'profile' ? c.traits.locale : c.filter.locale;
+    if (language && !languages.includes(language)) return reject(409);
     return await prisma.$transaction(
       async db => {
         const country =

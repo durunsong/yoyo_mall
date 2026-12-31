@@ -73,6 +73,7 @@ test('global and single-owner scans agree on explicit language and unknown legac
         languageDirectory: [{ code: 'ja-JP', source: 'zh-CN', state: 'draft' }],
       }),
     },
+    coupon: { findMany: async () => [] },
     footerSection: { findMany: async () => [] },
     serviceRelease: { findMany: async () => [] },
     storePage: { findMany: async () => [] },

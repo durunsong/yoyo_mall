@@ -14,7 +14,7 @@ export function ResourceTranslations({
   onDirty,
   revision,
 }: {
-  group?: '首页' | '轮播' | '公告' | '站点' | '快照' | '服务';
+  group?: '首页' | '轮播' | '公告' | '站点' | '快照' | '服务' | '活动' | '邮件';
   root?: string;
   languages: string[];
   disabled: boolean;
@@ -26,7 +26,8 @@ export function ResourceTranslations({
   const [rows, setRows] = useState<ReviewRow[]>([]);
   const [result, setResult] = useState<{ request: string; message: string }>();
   const [attempt, tick] = useState(0);
-  const url = `/api/admin/translations?kind=${group === '服务' ? 'service' : group ? 'merch' : 'search'}&scope=preparation&id=${encodeURIComponent(root)}&locale=${encodeURIComponent(locale)}`;
+  const marketing = group === '活动' || group === '邮件';
+  const url = `/api/admin/translations?kind=${marketing ? 'marketing' : group === '服务' ? 'service' : group ? 'merch' : 'search'}&scope=preparation&id=${encodeURIComponent(root)}&locale=${encodeURIComponent(locale)}`;
   const request = JSON.stringify([url, attempt, revision]);
   const message = !locale
     ? ''
@@ -49,6 +50,8 @@ export function ResourceTranslations({
               !group ||
               group === '快照' ||
               {
+                活动: /^promotion:/,
+                邮件: /^mail:/,
                 服务: /^(section|link|page|policy):/,
                 首页: /^module:/,
                 轮播: /^banner:/,
@@ -69,11 +72,13 @@ export function ResourceTranslations({
   return (
     <section className="mt-4 min-w-0 space-y-3 border-t pt-3 text-sm">
       <p>
-        {group === '服务'
-          ? '政策及服务正文仅生成候选，请在服务编辑器载入候选、保存并走业务审批。页面需要标题、正文及配图替代文案全部发布后才展示。'
-          : group
-            ? '仅编辑已保存的文案。请先保存原文，再刷新候选；审核与发布不会更改图片、链接或投放范围。'
-            : '仅翻译已保存的搜索提示、名称和别名。改稿不会更换查询词、目标或市场。自动翻译在后台运行，完成后请刷新候选。'}
+        {marketing
+          ? '只翻译已保存的原文。请逐项核对优惠承诺，审核并发布全部字段；发布译文不会发送邮件。'
+          : group === '服务'
+            ? '政策及服务正文仅生成候选，请在服务编辑器载入候选、保存并走业务审批。页面需要标题、正文及配图替代文案全部发布后才展示。'
+            : group
+              ? '仅编辑已保存的文案。请先保存原文，再刷新候选；审核与发布不会更改图片、链接或投放范围。'
+              : '仅翻译已保存的搜索提示、名称和别名。改稿不会更换查询词、目标或市场。自动翻译在后台运行，完成后请刷新候选。'}
       </p>
       <label className="block">
         {group ?? '搜索'}译文语言
@@ -88,9 +93,11 @@ export function ResourceTranslations({
           }}
         >
           <option value="">选择目标语言</option>
-          {languages.map(l => (
-            <option key={l}>{l}</option>
-          ))}
+          {languages
+            .filter(l => !marketing || !['zh-CN', 'en-US'].includes(l))
+            .map(l => (
+              <option key={l}>{l}</option>
+            ))}
         </select>
       </label>
       {locale && (
@@ -106,7 +113,7 @@ export function ResourceTranslations({
       <p role="status">{message}</p>
       {rows.length > 0 && (
         <>
-          {group === '服务' && (
+          {(group === '服务' || marketing) && (
             <details className="space-y-2 break-all">
               <summary className="cursor-pointer">
                 预览已保存的候选 · 不代表已发布
@@ -146,7 +153,7 @@ export function MerchTranslations({
   group,
   root,
 }: {
-  group: '首页' | '轮播' | '公告' | '站点' | '快照' | '服务';
+  group: '首页' | '轮播' | '公告' | '站点' | '快照' | '服务' | '活动' | '邮件';
   root?: string;
 }) {
   const [dirty, setDirty] = useState(false);

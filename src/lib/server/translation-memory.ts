@@ -54,11 +54,16 @@ export async function policy(db: DB, row: Input) {
         orderBy: { id: 'asc' },
       })
     : [];
+  const offer = /^(mail|promotion)$/.test(kind)
+    ? await db.coupon.findUnique({ where: { id }, select: { code: true } })
+    : null;
   const mask = protect(
     row.original,
     product
       ? [product.brand ?? '', product.sku, ...product.variants.map(v => v.sku)]
-      : [],
+      : offer
+        ? [offer.code]
+        : [],
     rules.filter(r => r.enabled),
   );
   // Never infer an unknown source from the current UI language.

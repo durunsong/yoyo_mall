@@ -260,29 +260,31 @@ async function current(db: Prisma.TransactionClient, task: TranslationTask) {
   )
     return null;
   const [kind, id] = task.resource.split(':');
-  const query: Scan | undefined = serviceKind.test(task.resource)
-    ? { kind: 'service', scope: 'published', id: 'global', limit: 1 }
-    : merchandisingKind.test(task.resource) || kind === 'settings'
-      ? {
-          kind: 'merch',
-          scope: 'published',
-          id: kind === 'hero' || kind === 'release' ? id : 'global',
-          limit: 1,
-        }
-      : kind === 'prompt' || kind === 'search'
-        ? { kind: 'search', scope: 'published', id: 'global', limit: 1 }
-        : task.triggerMode === 'backfill'
-          ? {
-              kind: task.productId ? 'product' : 'category',
-              id: task.productId ?? id,
-              scope: 'published',
-              limit: 1,
-            }
-          : task.productId
-            ? preparation(task.productId)
-            : kind === 'category' || kind === 'product'
-              ? { kind, id, scope: 'published' as const, limit: 1 }
-              : undefined;
+  const query: Scan | undefined = /^(promotion|mail):/.test(task.resource)
+    ? { kind: 'marketing', scope: 'published', id, limit: 1 }
+    : serviceKind.test(task.resource)
+      ? { kind: 'service', scope: 'published', id: 'global', limit: 1 }
+      : merchandisingKind.test(task.resource) || kind === 'settings'
+        ? {
+            kind: 'merch',
+            scope: 'published',
+            id: kind === 'hero' || kind === 'release' ? id : 'global',
+            limit: 1,
+          }
+        : kind === 'prompt' || kind === 'search'
+          ? { kind: 'search', scope: 'published', id: 'global', limit: 1 }
+          : task.triggerMode === 'backfill'
+            ? {
+                kind: task.productId ? 'product' : 'category',
+                id: task.productId ?? id,
+                scope: 'published',
+                limit: 1,
+              }
+            : task.productId
+              ? preparation(task.productId)
+              : kind === 'category' || kind === 'product'
+                ? { kind, id, scope: 'published' as const, limit: 1 }
+                : undefined;
   const snapshot = await inventory(db, task.locale as Locale, query).catch(
     e => {
       if (e instanceof Error && e.message === 'LANGUAGE') return null;

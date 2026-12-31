@@ -12,7 +12,14 @@ import type { Field } from '../i18n/coverage';
 const id = z.string().regex(/^[\w-]{1,128}$/);
 const scan = z
   .object({
-    kind: z.enum(['product', 'category', 'search', 'merch', 'service']),
+    kind: z.enum([
+      'product',
+      'category',
+      'search',
+      'merch',
+      'service',
+      'marketing',
+    ]),
     scope: z.enum(['preparation', 'published']),
     id: id.optional(),
     after: id.optional(),
@@ -131,7 +138,12 @@ export async function catalogPage(
   q: Scan,
 ) {
   const kind = q.kind;
-  if (kind === 'search' || kind === 'merch' || kind === 'service')
+  if (
+    kind === 'search' ||
+    kind === 'merch' ||
+    kind === 'service' ||
+    kind === 'marketing'
+  )
     throw Error('NOT_CATALOG');
   const live = q.scope === 'published';
   const range = { id: q.id ?? (q.after ? { gt: q.after } : undefined) };
