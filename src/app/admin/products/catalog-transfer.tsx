@@ -1,4 +1,5 @@
 'use client';
+import { ArrowRight } from 'lucide-react';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import {
@@ -167,17 +168,26 @@ export function CatalogTransfer({
           可选文本与价格留空保留原值。更新须保留商品键、SKU 和版本；如提示
           revision，请重新导出。确认仅写入预检通过的行，重复提交会跳过成功行。
         </p>
-        <div role="status" className="space-y-1 text-sm break-words">
+        <div
+          role="status"
+          className="max-h-64 divide-y overflow-auto text-sm [overflow-wrap:anywhere]"
+        >
           {error && <p className="text-destructive">{error}</p>}
           {results.map(r => (
-            <p key={r.row} className={r.error ? 'text-destructive' : ''}>
-              第 {r.row} 行 · {labels[r.status]} {r.error}
+            <p
+              key={r.row}
+              className="flex min-h-11 flex-wrap items-center justify-between gap-x-2 py-1"
+            >
+              <span className={r.error ? 'text-destructive' : ''}>
+                第 {r.row} 行 · {labels[r.status]} {r.error}
+              </span>
               {r.productId && (
                 <a
-                  className="ml-2 underline"
+                  className="hover:bg-muted inline-flex min-h-9 items-center gap-1 rounded-md px-2 font-medium"
                   href={'/admin/products?id=' + encodeURIComponent(r.productId)}
                 >
                   查看商品
+                  <ArrowRight aria-hidden="true" className="size-3.5" />
                 </a>
               )}
             </p>
