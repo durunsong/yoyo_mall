@@ -16,6 +16,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Separator } from '@/components/ui/separator';
 import ProductCard from '@/components/products/product-card';
 import { PaginationControls } from '@/components/ui/pagination-controls';
@@ -232,11 +233,12 @@ export function ProductsPageClient({
     }
   };
 
+  const categoryTab = categories.find(category => category.id === activeCategory)?.slug ?? activeCategory;
   const effectiveLimit = initialPagination.limit ?? initialQuery.limit ?? DEFAULT_LIMIT;
   const effectiveTotalPages = Math.max(1, Math.ceil((initialPagination.total ?? 0) / effectiveLimit));
 
   return (
-    <div className="container mx-auto px-4 py-8" aria-busy={isPending}>
+    <Tabs value={categoryTab} onValueChange={handleCategoryChange} className="container mx-auto px-4 py-8" aria-busy={isPending}>
       <div className="mb-6">
         <h1 className="mb-2 text-3xl font-bold text-gray-900">{categories.find(c=>c.id===initialQuery.category || c.slug===initialQuery.category)?.name ?? t('productList')}</h1>
         <p className="text-gray-600">{t('discoverProducts')}</p>
@@ -295,26 +297,12 @@ export function ProductsPageClient({
 
           <div className="flex flex-wrap items-center gap-2">
             <Filter className="h-4 w-4 text-muted-foreground" />
-            <Button
-              key="all"
-              variant={activeCategory === 'all' ? 'default' : 'secondary'}
-              size="sm"
-              onClick={() => handleCategoryChange('all')}
-              className="rounded-full"
-            >
-              {t('allCategories') || 'All'}
-            </Button>
-            {categories.map((category) => (
-              <Button
-                key={category.id}
-                variant={activeCategory === category.slug || activeCategory === category.id ? 'default' : 'secondary'}
-                size="sm"
-                onClick={() => handleCategoryChange(category.slug)}
-                className="rounded-full"
-              >
-                {category.name}
-              </Button>
-            ))}
+            <TabsList aria-label={t('allCategories') || 'All'} className="min-w-0 max-w-[calc(100%-1.5rem)]">
+              <TabsTrigger value="all">{t('allCategories') || 'All'}</TabsTrigger>
+              {categories.map(category => (
+                <TabsTrigger key={category.id} value={category.slug}>{category.name}</TabsTrigger>
+              ))}
+            </TabsList>
             {(keyword || activeCategory !== 'all' || sort !== 'default' || initialQuery.inStock || initialQuery.minPrice != null || initialQuery.maxPrice != null) && (
               <Button variant="ghost" size="sm" onClick={handleResetFilters} disabled={isPending}>
                 {t('resetFilters') || fallback('clearFilters')}
@@ -331,59 +319,61 @@ export function ProductsPageClient({
         </div>
       )}
 
-      {isPending ? (
-        <ProductGridSkeleton count={effectiveLimit} />
-      ) : status === 'error' ? (
-        <div role="alert"><Button type="button" onClick={() => router.refresh()}>{t('retryCatalog')}</Button></div>
-      ) : status === 'invalid-category' ? (
-        <div role="alert">{t('invalidCategory')}</div>
-      ) : initialProducts.length > 0 ? (
-        <>
-          <div className="grid gap-4 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
-            {initialProducts.map((product) => (
-              <ProductCard
-                key={product.id}
-                product={product}
-                onResultClick={() => resultClick.current?.(product.id)}
-                onAddToCart={handleAddToCart}
-                onAddToWishlist={handleToggleWishlist}
-                isWishlisted={wishlistStore.items.some((item) => item.productId === product.id)}
-                wishlistLoading={wishlistLoadingId === product.id}
-                addToCartLoading={cartLoadingId === product.id}
-              />
-            ))}
-          </div>
-
-          {effectiveTotalPages > 1 && (
-            <div className="mt-8">
-              <PaginationControls
-                hrefForPage={page => buildProductQueryString({ pathname, currentSearch, overrides: { page } })}
-                currentPage={currentPage}
-                totalPages={effectiveTotalPages}
-                onPageChange={handlePageChange}
-              />
-              <div className="mt-4 text-center text-sm text-muted-foreground">
-                {t('rangeText', {
-                  start: (currentPage - 1) * effectiveLimit + 1,
-                  end: Math.min(currentPage * effectiveLimit, initialPagination.total),
-                  total: initialPagination.total,
-                })}
-              </div>
+      <TabsContent value={categoryTab} aria-busy={isPending}>
+        {isPending ? (
+          <ProductGridSkeleton count={effectiveLimit} />
+        ) : status === 'error' ? (
+          <div role="alert"><Button type="button" onClick={() => router.refresh()}>{t('retryCatalog')}</Button></div>
+        ) : status === 'invalid-category' ? (
+          <div role="alert">{t('invalidCategory')}</div>
+        ) : initialProducts.length > 0 ? (
+          <>
+            <div className="grid gap-4 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
+              {initialProducts.map((product) => (
+                <ProductCard
+                  key={product.id}
+                  product={product}
+                  onResultClick={() => resultClick.current?.(product.id)}
+                  onAddToCart={handleAddToCart}
+                  onAddToWishlist={handleToggleWishlist}
+                  isWishlisted={wishlistStore.items.some((item) => item.productId === product.id)}
+                  wishlistLoading={wishlistLoadingId === product.id}
+                  addToCartLoading={cartLoadingId === product.id}
+                />
+              ))}
             </div>
-          )}
-        </>
-      ) : (
-        <div className="py-16 text-center">
-          <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-slate-100 text-slate-400">
-            <Search className="h-8 w-8" aria-hidden="true" />
+
+            {effectiveTotalPages > 1 && (
+              <div className="mt-8">
+                <PaginationControls
+                  hrefForPage={page => buildProductQueryString({ pathname, currentSearch, overrides: { page } })}
+                  currentPage={currentPage}
+                  totalPages={effectiveTotalPages}
+                  onPageChange={handlePageChange}
+                />
+                <div className="mt-4 text-center text-sm text-muted-foreground">
+                  {t('rangeText', {
+                    start: (currentPage - 1) * effectiveLimit + 1,
+                    end: Math.min(currentPage * effectiveLimit, initialPagination.total),
+                    total: initialPagination.total,
+                  })}
+                </div>
+              </div>
+            )}
+          </>
+        ) : (
+          <div className="py-16 text-center">
+            <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-slate-100 text-slate-400">
+              <Search className="h-8 w-8" aria-hidden="true" />
+            </div>
+            <h3 className="mb-2 text-lg font-semibold text-gray-900">
+              {t('noProducts') || fallback('emptyResults')}
+            </h3>
+            <p className="text-gray-600">{t('tryDifferentFilters')}</p>
+            {initialQuery.search && initialPagination.total === 0 && <EmptyPicks title={t('recommendedInstead')} />}
           </div>
-          <h3 className="mb-2 text-lg font-semibold text-gray-900">
-            {t('noProducts') || fallback('emptyResults')}
-          </h3>
-          <p className="text-gray-600">{t('tryDifferentFilters')}</p>
-          {initialQuery.search && initialPagination.total === 0 && <EmptyPicks title={t('recommendedInstead')} />}
-        </div>
-      )}
-    </div>
+        )}
+      </TabsContent>
+    </Tabs>
   );
 }
