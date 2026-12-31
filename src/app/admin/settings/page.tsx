@@ -953,8 +953,8 @@ export default function SettingsPage() {
                   </Button>
                 </div>
                 <SalesMarkets />
-                <ShippingLanes />
-                <LandedCost />
+                <div id="market-shipping"><ShippingLanes /></div>
+                <div id="market-fees"><LandedCost /></div>
                 <ExchangeRates />
               </CardContent>
             </Card>

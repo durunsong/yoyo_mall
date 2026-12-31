@@ -1,4 +1,5 @@
-import { regionSchema } from '@/lib/regional';
+import { key, currency, options, changes } from '@/lib/server/market-draft';
+import { activation } from '@/lib/server/market-activation';
 import { invalidateShipping } from '@/lib/server/store-service';
 import { tracked } from '@/lib/server/audit-route';
 import { audit } from '@/lib/server/admin-audit';
@@ -6,7 +7,6 @@ import { Prisma } from '@prisma/client';
 import { z } from 'zod';
 import { requireAdmin } from '@/lib/authz';
 import { directory } from '@/lib/i18n/publication';
-import { SUPPORTED_CURRENCIES } from '@/lib/payments/stripe-transition';
 import { prisma } from '@/lib/prisma';
 import {
   eligibleCurrency,
@@ -14,20 +14,6 @@ import {
   type Market,
 } from '@/lib/server/sales-market';
 
-const key = z.string().trim().min(1).max(255);
-const currency = key.refine(c => Object.hasOwn(SUPPORTED_CURRENCIES, c));
-const unique = (keys: string[]) => keys.length === new Set(keys).size;
-const options = z
-  .object({
-    region: regionSchema.optional(),
-    preferred: currency,
-    currencies: z.array(currency).min(1).max(5).refine(unique),
-    languages: z.array(key).min(1).max(100).refine(unique),
-    restrictedProducts: z.array(key).max(1000).refine(unique),
-    restrictedCategories: z.array(key).max(1000).refine(unique),
-  })
-  .strict()
-  .refine(o => o.currencies.includes(o.preferred) && (!o.region || o.languages.includes(o.region.language)));
 const version = { id: key, revision: z.number().int().nonnegative() };
 const edit = z.discriminatedUnion('action', [
   z
@@ -39,11 +25,22 @@ const edit = z.discriminatedUnion('action', [
         .toUpperCase()
         .regex(/^[A-Z]{2}$/),
       countryName: key,
+      copyFrom: key.optional(),
       currency,
     })
     .strict(),
   z.object({ action: z.literal('draft'), ...version, options }).strict(),
-  z.object({ action: z.literal('publish'), ...version }).strict(),
+  z.object({ action: z.literal('preview'), ...version }).strict(),
+  z
+    .object({
+      action: z.literal('publish'),
+      ...version,
+      digest: z
+        .string()
+        .regex(/^[a-f0-9]{64}$/)
+        .optional(),
+    })
+    .strict(),
   z.object({ action: z.literal('disable'), ...version }).strict(),
   z
     .object({
@@ -76,17 +73,6 @@ async function languages(db: Prisma.TransactionClient): Promise<string[]> {
     select: { languageDirectory: true },
   });
   return directory(settings?.languageDirectory).available;
-}
-function changes(o: z.infer<typeof options>) {
-  return {
-    salesEnabled: true,
-    regionalRules: o.region ?? null,
-    tradeCurrency: o.preferred,
-    allowedCurrencies: o.currencies,
-    languages: o.languages,
-    restrictedProducts: o.restrictedProducts,
-    restrictedCategories: o.restrictedCategories,
-  };
 }
 function ready(m: Market, o: z.infer<typeof options>, available: string[]) {
   const proposed = { ...m, ...changes(o) };
@@ -136,7 +122,7 @@ async function handlePUT(request: Request) {
     const parsed = edit.safeParse(await request.json().catch(() => null));
     if (!parsed.success) fail('INVALID_OPTIONS');
     const input = parsed.data;
-    await prisma.$transaction(
+    const preview = await prisma.$transaction(
       async db => {
         const record = async (
           marketId: string,
@@ -168,6 +154,25 @@ async function handlePUT(request: Request) {
             })
           )
             fail('DUPLICATE_COUNTRY');
+          const source = input.copyFrom
+            ? await db.marketConfig.findUnique({
+                where: { id: input.copyFrom },
+              })
+            : null;
+          if (input.copyFrom && !source) fail('CONFLICT', 409);
+          // Whitelist only the language choices and supported currency preferences.
+          // Destination rules, financial terms, approvals and delivery are independent.
+          const original = source ? marketOptions(source) : null;
+          const copied = original
+            ? options.safeParse({
+                languages: original.languages,
+                currencies: original.currencies,
+                preferred: original.preferred,
+                restrictedProducts: [],
+                restrictedCategories: [],
+              })
+            : null;
+          if (copied && !copied.success) fail('INVALID_OPTIONS');
           const market = await db.marketConfig.create({
             data: {
               countryCode,
@@ -175,6 +180,7 @@ async function handlePUT(request: Request) {
               currency,
               salesEnabled: false,
               languages: await languages(db),
+              salesDraft: copied?.data,
             },
           });
           await record(market.id, input);
@@ -184,6 +190,25 @@ async function handlePUT(request: Request) {
           where: { id: input.id },
           include: { shippingZones: true },
         });
+        if (
+          market?.salesEnabled &&
+          input.action === 'publish' &&
+          input.digest &&
+          market.salesRevision === input.revision + 1
+        ) {
+          const replay = await db.marketChange.findFirst({
+            where: {
+              marketId: market.id,
+              operator: user.id,
+              action: 'publish',
+              AND: [
+                { details: { path: ['digest'], equals: input.digest } },
+                { details: { path: ['revision'], equals: input.revision } },
+              ],
+            },
+          });
+          if (replay) return;
+        }
         if (!market || market.salesRevision !== input.revision)
           fail('CONFLICT', 409);
         const data: Prisma.MarketConfigUpdateInput = {
@@ -204,28 +229,21 @@ async function handlePUT(request: Request) {
           await invalidateShipping(db);
         } else {
           const saved = options.safeParse(market.salesDraft);
-          if (!saved.success || !ready(market, saved.data, await languages(db)))
-            fail('NOT_READY');
-          const {
-            restrictedProducts: products,
-            restrictedCategories: categories,
-          } = saved.data;
-          if (
-            products.length &&
-            (await db.product.count({ where: { id: { in: products } } })) !==
-              products.length
-          )
-            fail('UNKNOWN_PRODUCT');
-          // Existing category restrictions can also be names or slugs. New entries must be stable IDs.
-          const added = categories.filter(
-            c => !market.restrictedCategories.includes(c),
+          if (!saved.success) fail('NOT_READY');
+          if (input.action === 'publish' && !input.digest)
+            fail('PREVIEW_REQUIRED');
+          const report = await activation(
+            db,
+            {
+              ...market,
+              ...changes(saved.data),
+            },
+            market.restrictedCategories,
           );
-          if (
-            added.length &&
-            (await db.category.count({ where: { id: { in: added } } })) !==
-              added.length
-          )
-            fail('UNKNOWN_CATEGORY');
+          if (input.action === 'preview') return report;
+          if (input.digest !== report.digest) fail('CONFLICT', 409);
+          if (!report.ready || !ready(market, saved.data, await languages(db)))
+            fail('NOT_READY');
           Object.assign(data, changes(saved.data), {
             regionalRules: saved.data.region ?? Prisma.DbNull,
             salesDraft: Prisma.DbNull,
@@ -241,9 +259,11 @@ async function handlePUT(request: Request) {
           enabled: updated.salesEnabled,
         });
       },
-      { isolationLevel: 'Serializable' },
+      { isolationLevel: 'Serializable', timeout: 20000 },
     );
-    return Response.json({ success: true });
+    return Response.json(preview ?? { success: true }, {
+      headers: { 'Cache-Control': 'private, no-store' },
+    });
   } catch (e) {
     return failure(e);
   }

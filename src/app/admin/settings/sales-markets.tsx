@@ -1,4 +1,5 @@
 'use client';
+import type { Activation } from '@/lib/server/market-activation';
 import { RegionalEditor } from './regional-editor';
 import { AdminFormSkeleton } from '@/components/admin/admin-skeleton';
 
@@ -45,6 +46,7 @@ export function SalesMarkets() {
   const [code, setCode] = useState('');
   const [busy, setBusy] = useState(true);
   const [notice, setNotice] = useState('');
+  const [copyFrom, setCopyFrom] = useState('');
   const [country, setCountry] = useState('');
   const [name, setName] = useState('');
   const [currency, setCurrency] = useState('USD');
@@ -71,6 +73,7 @@ export function SalesMarkets() {
           setCode(country.trim().toUpperCase());
           setCountry('');
           setName('');
+          setCopyFrom('');
         }
         setNotice('SAVED');
       }
@@ -199,6 +202,24 @@ export function SalesMarkets() {
                 ))}
               </select>
             </label>
+            <label className="max-w-md sm:col-span-3">
+              {t(
+                '复制语言和币种（不含费用、线路和审批）',
+                'Copy languages and currencies only',
+              )}
+              <select
+                className={selectClass}
+                value={copyFrom}
+                onChange={e => setCopyFrom(e.target.value)}
+              >
+                <option value="">{t('不复制', 'Do not copy')}</option>
+                {data?.markets.map(m => (
+                  <option key={m.id} value={m.id}>
+                    {m.countryName} ({m.countryCode})
+                  </option>
+                ))}
+              </select>
+            </label>
             <Button
               variant="outline"
               className="sm:col-span-3 sm:justify-self-start"
@@ -206,6 +227,7 @@ export function SalesMarkets() {
                 load({
                   action: 'create',
                   countryCode: country,
+                  copyFrom: copyFrom || undefined,
                   countryName: name,
                   currency,
                 })
@@ -241,6 +263,31 @@ function Editor({
   t: (zh: string, en: string) => string;
   write: (input: object) => void;
 }) {
+  const [preview, setPreview] = useState<Activation>();
+  const [checking, setChecking] = useState(false);
+  const [failed, setFailed] = useState(false);
+  async function check() {
+    setChecking(true);
+    setFailed(false);
+    setPreview(undefined);
+    try {
+      const res = await fetch(endpoint, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'preview',
+          id: m.id,
+          revision: m.salesRevision,
+        }),
+      });
+      if (!res.ok) throw Error();
+      setPreview(await res.json());
+    } catch {
+      setFailed(true);
+    } finally {
+      setChecking(false);
+    }
+  }
   const original = m.draft ?? m.live;
   const [options, setOptions] = useState(original);
   const [products, setProducts] = useState(
@@ -352,6 +399,77 @@ function Editor({
           {t('预览', 'Preview')} · {next.preferred} ·{' '}
           {next.currencies.join(' / ')} · {next.languages.join(' / ')}
         </p>
+        <section
+          aria-label={t('开通检查', 'Activation checks')}
+          className="min-w-0 space-y-2 rounded border p-3 break-words"
+        >
+          <p>
+            {t(
+              '① 选择语言、币种并保存草稿 → ② 检查并修复 → ③ 复核后发布',
+              '1. Save languages and currencies → 2. Check and fix → 3. Confirm publication',
+            )}
+          </p>
+          <nav className="flex flex-wrap gap-3 underline">
+            {[
+              ['/admin/translations', t('补译', 'Translations')],
+              ['/admin/products', t('商品定价', 'Pricing')],
+              ['#market-shipping', t('配送', 'Delivery')],
+              ['#market-fees', t('费用', 'Fees')],
+              ['/admin/footer-config', t('政策审批', 'Policy review')],
+            ].map(([href, label]) => (
+              <a key={href} href={href}>
+                {label}
+              </a>
+            ))}
+          </nav>
+          <Button
+            variant="outline"
+            disabled={dirty || !m.draft || checking}
+            onClick={check}
+          >
+            {t('预览并检查', 'Check preview')}
+          </Button>
+          {failed && (
+            <p role="alert">
+              {t('请重新加载市场后检查', 'Reload markets and check again')}
+            </p>
+          )}
+          {!dirty && preview && (
+            <div className="space-y-2" aria-live="polite">
+              <p>
+                {preview.country} · {preview.options.languages.join(' / ')} ·{' '}
+                {preview.options.preferred} ·{' '}
+                {preview.ready ? t('可发布', 'Ready') : t('已阻断', 'Blocked')}
+              </p>
+              {preview.summaries.map(s => (
+                <p key={s.locale}>
+                  {s.locale} · {t('语言包', 'Pack')} {s.covered}/{s.keys} ·{' '}
+                  {t('已发布译文', 'Published')} {s.translated}/{s.total} ·{' '}
+                  {s.examples.join(' / ')}
+                </p>
+              ))}
+              <details>
+                <summary>
+                  {t('可售价格', 'Sale prices')} ({preview.prices.length})
+                </summary>
+                {preview.prices.map(p => (
+                  <p key={p}>{p}</p>
+                ))}
+              </details>
+              {preview.issues.map((i, index) => (
+                <p key={index}>
+                  {i.blocking
+                    ? t('阻断', 'Blocked')
+                    : t('回退警告', 'Fallback')}{' '}
+                  · {i.reason}{' '}
+                  <a className="underline" href={i.href}>
+                    {t('修复', 'Fix')}
+                  </a>
+                </p>
+              ))}
+            </div>
+          )}
+        </section>
         {m.draft && !m.ready && (
           <p>
             {t(
@@ -368,8 +486,11 @@ function Editor({
             {t('保存市场草稿', 'Save market draft')}
           </Button>
           <Button
-            disabled={dirty || !m.ready}
-            onClick={() => write({ action: 'publish' })}
+            disabled={dirty || !preview?.ready || checking}
+            onClick={() => {
+              write({ action: 'publish', digest: preview?.digest });
+              setPreview(undefined);
+            }}
           >
             {t('发布市场', 'Publish market')}
           </Button>

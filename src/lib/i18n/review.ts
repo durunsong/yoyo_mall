@@ -104,12 +104,7 @@ export function automaticAlt(
 export function productReleaseField(
   row: Row & { field: string; original: string; status: string },
 ): 'approve' | 'blocked' | 'live' | 'original' | 'fallback' {
-  const kind = row.resource.split(':')[0];
-  if (
-    (kind === 'attribute' || kind === 'variant') &&
-    /^(?:X{0,3}[SL]|M|[A-Z0-9._/-]*\d[A-Z0-9._/-]*)$/.test(row.original)
-  )
-    return 'original';
+  if (isModelCode(row)) return 'original';
   if (
     row.candidate.trim() &&
     (!row.locked || row.origin === 'manual') &&
@@ -118,5 +113,16 @@ export function productReleaseField(
     return 'approve';
   if (row.status === 'published' && row.published && row.text.trim())
     return 'live';
-  return identity[kind] === row.field ? 'blocked' : 'fallback';
+  return requiredIdentity(row) ? 'blocked' : 'fallback';
+}
+
+export function requiredIdentity(row: { resource: string; field: string }) {
+  return identity[row.resource.split(':')[0]] === row.field;
+}
+export function isModelCode(row: { resource: string; original: string }) {
+  const kind = row.resource.split(':')[0];
+  return (
+    (kind === 'attribute' || kind === 'variant') &&
+    /^(?:X{0,3}[SL]|M|[A-Z0-9._/-]*\d[A-Z0-9._/-]*)$/.test(row.original)
+  );
 }

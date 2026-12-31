@@ -22,6 +22,7 @@ module.exports = async (
   const languageDirectory = [en, 'zh-CN', ja, fr].map(code => ({
     code,
     state: 'published',
+    ...(code === ja || code === fr ? { source: en, fallback: en } : {}),
   }));
   for (const locale of [ja, fr]) {
     const pack = await db.languagePack.create({ data: { locale, content } });
@@ -45,9 +46,44 @@ module.exports = async (
     ['JP', 'JPY', 1599],
     ['FR', 'EUR', 12.34],
   ]) {
-    const market = await db.marketConfig.create({
+    if (countryCode === 'FR') {
+      const de = await current('DE');
+      await region.getByText('Create inactive market', { exact: true }).click();
+      await region.getByLabel('Country code', { exact: true }).fill('FR');
+      await region.getByLabel('Market name', { exact: true }).fill('Region FR');
+      await region
+        .getByRole('combobox', { name: 'Fee currency', exact: true })
+        .selectOption('EUR');
+      await region.getByLabel(/Copy languages/).selectOption(de.id);
+      await write(button('Create market'));
+      const fr = await current('FR');
+      assert(!fr.salesEnabled && !fr.active);
+      assert.deepEqual(fr.draft.languages, de.live.languages);
+      assert.deepEqual(fr.zones, []);
+      const copy = await db.marketConfig.findUniqueOrThrow({
+        where: { id: fr.id },
+      });
+      assert.equal(copy.policyApproval, null);
+      assert.equal(copy.taxRate, null);
+      assert.deepEqual(copy.logisticsPartners, []);
+      console.log(
+        'F2: France copy inactive, languages only with currencies, no fees/lanes/approvals',
+      );
+    } else {
+      const res = await staff.request.put('/api/admin/sales-markets', {
+        data: {
+          action: 'create',
+          countryCode,
+          countryName: 'Region JP',
+          currency,
+        },
+      });
+      assert.equal(res.status(), 200);
+    }
+    const market = await db.marketConfig.update({
+      where: { countryCode },
       data: {
-        countryCode,
+        salesEnabled: countryCode === 'FR',
         currency,
         countryName: 'Region ' + countryCode,
         languages: [en, countryCode === 'JP' ? ja : fr],
@@ -73,6 +109,7 @@ module.exports = async (
         operator: 'fixture',
       },
     });
+    if (countryCode === 'JP') continue;
     const res = await buyer.request.post('/api/orders/estimate', {
       data: {
         country: countryCode,
@@ -111,7 +148,13 @@ module.exports = async (
     );
   }
   await write(button('Save market draft'));
-  await write(button('Publish market'));
+  await require('./market-activation.cjs').prepare(
+    db,
+    staff,
+    buyer,
+    productId,
+    { region, button, current, write },
+  );
   assert.equal((await current('JP')).live.region.language, ja);
   await estimate('JP', 'HKD', 400);
   const addr = '/api/user/addresses',
@@ -186,9 +229,11 @@ module.exports = async (
     (await db.address.findUniqueOrThrow({ where: { id } })).country,
     'JP',
   );
+  await write(button('Disable market'));
+  assert(!(await current('JP')).active);
   await db.marketConfig.update({
     where: { countryCode: 'JP' },
-    data: { requiresNationalId: true },
+    data: { requiresNationalId: true, salesEnabled: true },
   });
   await estimate('JP', 'JPY', 400);
   await db.shippingZone.updateMany({

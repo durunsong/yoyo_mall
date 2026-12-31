@@ -1,4 +1,5 @@
 const assert = require('node:assert/strict');
+const { preview, policy } = require('./market-activation.cjs');
 module.exports = async function salesMarkets(
   prisma,
   staff,
@@ -135,6 +136,7 @@ module.exports = async function salesMarkets(
   await region.getByLabel('选择市场').selectOption('US');
   await region.getByRole('checkbox', { name: 'EUR' }).uncheck();
   await write(button('保存市场草稿'));
+  assert((await preview(staff, button, '预览并检查')).ready);
   await write(button('发布市场'));
   await staff.setViewportSize({ width: 390, height: 844 });
   await button('English').press('Enter');
@@ -146,6 +148,22 @@ module.exports = async function salesMarkets(
   await region.getByText(/Preview · EUR · EUR \/ USD/).waitFor();
   await write(button('Save market draft'));
   assert.equal((await current('DE')).active, false);
+  assert(!(await preview(staff, button)).ready);
+  const price = {
+    marketId: de.id,
+    productId,
+    unit: 'product:' + productId,
+    currency: 'EUR',
+    revision: 0,
+    price: '27',
+    comparePrice: null,
+    enabled: true,
+  };
+  const set = await staff.request.put('/api/admin/market-prices', {
+    data: price,
+  });
+  assert.equal(set.status(), 200, await set.text());
+  assert((await preview(staff, button)).ready);
   await write(button('Publish market'));
   const published = await current('DE');
   assert.equal(published.live.preferred, 'EUR');
@@ -159,6 +177,8 @@ module.exports = async function salesMarkets(
       assert.equal((await response.json()).estimate.currency, currency);
   };
   await estimate('DE', 'USD', 200);
+  await estimate('DE', 'EUR', 200);
+  await prisma.marketPrice.deleteMany({ where: { marketId: de.id } });
   await estimate('DE', 'EUR', 400); // no same-currency price; never relabel the USD product
   const checkout = async n => {
     await buyer.goto('/checkout');
@@ -178,6 +198,13 @@ module.exports = async function salesMarkets(
   await region.getByLabel(/Blocked category IDs/).fill(before.categoryId);
   await write(button('Save market draft'));
   await estimate('US', 'USD', 200);
+  assert(!(await preview(staff, button)).ready);
+  await policy(staff.request, 'en-US', 'shipping', [
+    'Test area',
+    'Test fees',
+    'Test delivery',
+  ]);
+  assert((await preview(staff, button)).ready);
   await write(button('Publish market'));
   await estimate('US', 'USD', 400);
   await write(button('Disable market'));
