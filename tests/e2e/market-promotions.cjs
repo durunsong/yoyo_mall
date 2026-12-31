@@ -181,10 +181,20 @@ require('./admin-session.cjs')(
     await page.goto('/deals');
     await page.getByRole('heading', { name: '限时满减' }).waitFor();
     await prefs(request, 'US', 'en-US');
-    await page.goto('/deals');
+    await Promise.all([
+      page.waitForResponse(
+        r => r.url() === base + '/api/cart' && r.request().method() === 'GET' && r.ok(),
+      ),
+      page.goto('/deals'),
+    ]);
     const article = page.getByRole('article').filter({ hasText: 'LAST5' });
     assert.match(await article.innerText(), /One spot left[\s\S]*UTC/);
-    await article.getByRole('link', { name: 'A', exact: true }).click();
+    await Promise.all([
+      page.waitForResponse(
+        r => r.url() === `${base}/api/products/${id}/realtime` && r.ok(),
+      ),
+      article.getByRole('link', { name: 'A', exact: true }).click(),
+    ]);
     const adding = page.waitForResponse(
       r => r.url() === base + '/api/cart' && r.request().method() === 'POST',
     );

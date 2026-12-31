@@ -68,7 +68,7 @@ module.exports = async (db, a) => {
     ),
     a.goto('/admin/translations'),
   ]);
-  const panel = a.locator('[data-merch="订单通知"]');
+  const panel = a.locator('[data-merch="订单通知"]:visible');
   await panel.locator('summary').first().press('Enter');
   await panel.getByLabel('订单通知译文语言').selectOption(ja);
   await panel.getByText('预览已保存的候选 · 不代表已发布').press('Enter');

@@ -51,8 +51,17 @@ module.exports = async function purchase({
   };
   await coupon('ORIGINAL', 'USD');
   await coupon('REPRICE', 'EUR');
-  await go('/en-US/deals');
-  await click(p, /Allow anonymous shopping/);
+  await Promise.all([
+    p.waitForResponse(r => r.url() === base + '/api/auth/session' && r.ok()),
+    go('/en-US/deals'),
+  ]);
+  const [consent] = await Promise.all([
+    p.waitForResponse(
+      r => r.url() === base + '/api/shopping-events' && r.request().method() === 'POST',
+    ),
+    click(p, /Allow anonymous shopping/),
+  ]);
+  assert.ok(consent.ok());
   await p.getByRole('button', { name: /Stop analytics/ }).waitFor();
   await p.locator('#offer-ORIGINAL a').first().click();
   await p.waitForURL('**/en-US/products/birch-shelf');

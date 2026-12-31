@@ -190,7 +190,7 @@ async function notice(a, code, words) {
     ),
     a.goto('/admin/translations'),
   ]);
-  const panel = a.locator('[data-merch="订单通知"]');
+  const panel = a.locator('[data-merch="订单通知"]:visible');
   await panel.locator('summary').first().press('Enter');
   await panel.getByLabel('订单通知译文语言').selectOption(code);
   const changed = await candidates(a, panel, code, (text, name) => {
