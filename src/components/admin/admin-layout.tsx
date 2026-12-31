@@ -47,6 +47,7 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from '@/components/ui/popover';
+import { AdminBackToTop } from '@/components/admin/admin-back-to-top';
 import { AdminSearch } from '@/components/admin/admin-search';
 import { AdminNotifications } from '@/components/admin/admin-notifications';
 
@@ -466,7 +467,10 @@ export function AdminLayout({
         </header>
 
         {/* 页面内容 */}
-        <main className="min-w-0 p-3 sm:p-6">
+        <main
+          tabIndex={-1}
+          className="min-w-0 px-3 pt-3 pb-[calc(5rem+env(safe-area-inset-bottom))] outline-none sm:px-6 sm:pt-6"
+        >
           {active && (
             <nav
               aria-label={zh ? '面包屑' : 'Breadcrumb'}
@@ -497,6 +501,7 @@ export function AdminLayout({
             />
           )}
           {children}
+          <AdminBackToTop label={zh ? '返回顶部' : 'Back to top'} />
         </main>
       </div>
     </div>
