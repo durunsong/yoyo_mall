@@ -63,6 +63,8 @@ module.exports = async (db, base) => {
       403,
     );
     await manager.goto('/admin/translations');
+    // A native summary can open before React hydrates its onToggle listener.
+    await manager.getByText(/筛选结果|Matching fields/).first().waitFor();
     await manager
       .locator('summary')
       .filter({ hasText: /翻译额度|Translation budget/ })
