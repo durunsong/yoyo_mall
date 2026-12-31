@@ -1,4 +1,5 @@
 'use client';
+import { usePageRead } from '@/components/admin/page-refresh';
 import { AdminFormSkeleton } from '@/components/admin/admin-skeleton';
 import { useContext, useState, useEffect, type FormEvent } from 'react';
 import { StorefrontContext } from '@/hooks/use-i18n';
@@ -61,7 +62,7 @@ export function CustomerTags({
 export function AudienceEditor({ userId }: { userId?: string }) {
   const text = useText();
   const [options, setOptions] = useState<Options>();
-  const [groupId, choose] = useState('');
+  const [group, choose] = useState<Group>();
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   const [preview, show] = useState<{
@@ -70,18 +71,24 @@ export function AudienceEditor({ userId }: { userId?: string }) {
     emails: string[];
   }>();
   const [attempt, retry] = useState(0);
-  const group = options?.groups?.find(g => g.id === groupId),
-    profile = options?.profile;
+  const profile = options?.profile;
+  const latest = options?.groups?.find(g => g.id === group?.id);
+  const changed = group && group.revision !== latest?.revision;
+  const track = usePageRead();
   useEffect(() => {
     const cancel = new AbortController();
-    fetch(endpoint + (userId ? '?userId=' + encodeURIComponent(userId) : ''), {
-      signal: cancel.signal,
-    })
+    const read = fetch(
+      endpoint + (userId ? '?userId=' + encodeURIComponent(userId) : ''),
+      {
+        signal: cancel.signal,
+      },
+    )
       .then(async r => {
         if (!r.ok) throw Error();
         const data = await r.json();
         if (!Array.isArray(data?.countries)) throw Error();
         if (!cancel.signal.aborted) {
+          setMessage(value => (value === 'error' ? '' : value));
           setOptions({
             countries: data.countries,
             languages: data.languages ?? ['zh-CN', 'en-US'],
@@ -93,15 +100,16 @@ export function AudienceEditor({ userId }: { userId?: string }) {
       .catch(() => {
         if (!cancel.signal.aborted) setMessage('error');
       });
+    track(read);
     return () => cancel.abort();
-  }, [userId, attempt]);
+  }, [userId, attempt, track]);
   const clear = () => {
     show(undefined);
     setMessage('');
   };
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (busy) return;
+    if (busy || changed) return;
     const form = new FormData(event.currentTarget);
     const read = (name: string) => String(form.get(name) ?? '').trim();
     const action = userId
@@ -169,7 +177,7 @@ export function AudienceEditor({ userId }: { userId?: string }) {
                 ],
               },
           );
-          choose(data.group.id);
+          choose(data.group);
         } else setOptions(o => o && { ...o, profile: data.profile });
         setMessage('saved');
       }
@@ -212,9 +220,9 @@ export function AudienceEditor({ userId }: { userId?: string }) {
             <select
               className="ml-2 rounded border p-2"
               disabled={busy}
-              value={groupId}
+              value={group?.id ?? ''}
               onChange={e => {
-                choose(e.target.value);
+                choose(options.groups?.find(g => g.id === e.target.value));
                 clear();
               }}
             >
@@ -228,9 +236,31 @@ export function AudienceEditor({ userId }: { userId?: string }) {
           </label>
         </>
       )}
-      <form key={userId ?? groupId} onSubmit={submit} onChange={clear}>
+      {changed && (
+        <p role="alert">
+          {text(
+            '分组已变化，请核对后再保存。',
+            'Group changed. Review before saving.',
+          )}
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => {
+              choose(latest);
+              clear();
+            }}
+          >
+            {text('载入最新版', 'Load latest')}
+          </Button>
+        </p>
+      )}
+      <form
+        key={`${userId ?? group?.id}:${profile?.revision ?? group?.revision}`}
+        onSubmit={submit}
+        onChange={clear}
+      >
         <fieldset
-          disabled={busy}
+          disabled={busy || changed}
           className="mt-3 grid max-w-4xl gap-3 sm:grid-cols-2 [&_select]:block [&_select]:w-full [&_select]:rounded [&_select]:border [&_select]:p-2"
         >
           {!userId && (

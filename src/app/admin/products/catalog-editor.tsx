@@ -1,4 +1,5 @@
 'use client';
+import { usePageRead } from '@/components/admin/page-refresh';
 import { MemoryPreview } from './memory-preview';
 import { AdminFormSkeleton } from '@/components/admin/admin-skeleton';
 import { DraftActions } from '../translations/draft-actions';
@@ -34,6 +35,7 @@ function SavedDrafts({
   );
   const [editing, setEditing] = useState(false);
   const [progress, setProgress] = useState<string[]>([]);
+  const track = usePageRead();
   useEffect(() => {
     if (!productId) return;
     const ctrl = new AbortController();
@@ -67,12 +69,12 @@ function SavedDrafts({
         if (!ctrl.signal.aborted) setProgress(['进度加载失败，请刷新']);
       }
     }
-    void load();
+    track(load());
     return () => {
       ctrl.abort();
       clearTimeout(timer);
     };
-  }, [productId, id, locale, reload]);
+  }, [productId, id, locale, reload, track]);
   return (
     <>
       <p role="status" className="text-sm break-words">

@@ -4,6 +4,7 @@
  */
 
 'use client';
+import { usePageRead } from '@/components/admin/page-refresh';
 import { AdminReadError } from '@/components/admin/read-error';
 import { OrderReturns, type ReturnView } from '@/components/order-returns';
 
@@ -137,12 +138,22 @@ export default function OrderDetailPage({
   const [failure, setFailure] = useState<'missing' | 'unavailable'>();
   const current = useRef<AbortController | null>(null);
 
+  const track = usePageRead();
+  const activeRead = useRef(track);
   useEffect(() => {
+    activeRead.current = track;
     void fetchOrderDetail();
     return () => current.current?.abort();
-  }, [id]);
+  }, [id, track]);
 
-  const fetchOrderDetail = async () => {
+  // A save that started before refresh can supersede the in-flight detail read.
+  const fetchOrderDetail = () => {
+    const read = loadOrderDetail();
+    activeRead.current(read);
+    return read;
+  };
+
+  const loadOrderDetail = async () => {
     current.current?.abort();
     const request = new AbortController();
     current.current = request;

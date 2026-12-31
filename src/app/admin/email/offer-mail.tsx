@@ -1,4 +1,5 @@
 'use client';
+import { usePageRead } from '@/components/admin/page-refresh';
 import { useState, useEffect } from 'react';
 import { MerchTranslations } from '../translations/resource-translations';
 import type { Edition } from '@/lib/email/campaign-template';
@@ -24,23 +25,27 @@ export function OfferMail({
   const [message, say] = useState('');
   const [attempt, refresh] = useState(0);
   const [busy, lock] = useState(false);
+  const track = usePageRead();
   useEffect(() => {
     const controller = new AbortController();
     const { signal } = controller;
-    fetch(url + '?couponId=' + encodeURIComponent(couponId), {
+    const read = fetch(url + '?couponId=' + encodeURIComponent(couponId), {
       signal,
       cache: 'no-store',
     })
       .then(async r => {
         if (!r.ok) throw Error();
         const result = await r.json();
-        if (!signal.aborted) set(result);
+        if (signal.aborted) return;
+        say(value => value === '读取失败，请重试。' ? '' : value);
+        set(result);
       })
       .catch(() => {
         if (!signal.aborted) say('读取失败，请重试。');
       });
+    track(read);
     return () => controller.abort();
-  }, [couponId, attempt]);
+  }, [couponId, attempt, track]);
   const source = data?.source ?? example;
   async function save(form: HTMLFormElement) {
     const input = Object.fromEntries(new FormData(form));

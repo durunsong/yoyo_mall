@@ -5,6 +5,7 @@
  */
 
 'use client';
+import { usePageRead } from '@/components/admin/page-refresh';
 import { AdminReadError } from '@/components/admin/read-error';
 
 import { formatCurrency } from '@/lib/currency';
@@ -171,12 +172,13 @@ export default function OrdersPage() {
     }
   };
 
+  const track = usePageRead();
   useEffect(() => {
     const request = new AbortController();
-    fetchOrders(request.signal);
+    track(fetchOrders(request.signal));
     return () => request.abort();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [statusFilter, page, revision]);
+  }, [statusFilter, page, revision, track]);
 
   // 筛选订单
   const filteredOrders = orders.filter((order) => {

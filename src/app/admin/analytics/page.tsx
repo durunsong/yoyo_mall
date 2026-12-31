@@ -5,6 +5,7 @@
  */
 
 'use client';
+import { usePageRead } from '@/components/admin/page-refresh';
 import { AdminReadError } from '@/components/admin/read-error';
 
 import { useEffect, useState } from 'react';
@@ -106,28 +107,27 @@ export default function AnalyticsPage() {
   // 加载数据
   const fetchAnalytics = async (signal: AbortSignal) => {
     try {
-      setData(null);
       setLoading(true);
       const response = await fetch(`/api/admin/analytics?period=${period}`, { signal });
       const result = await response.json();
 
       if (signal.aborted) return;
-      if (response.ok && result.success) {
-        setData(result.data);
-      }
+      setData(response.ok && result.success ? result.data : null);
     } catch (error) {
       if (signal.aborted) return;
+      setData(null);
       console.error('Failed to fetch analytics:', error);
     } finally {
       if (!signal.aborted) setLoading(false);
     }
   };
 
+  const track = usePageRead();
   useEffect(() => {
     const controller = new AbortController();
-    fetchAnalytics(controller.signal);
+    track(fetchAnalytics(controller.signal));
     return () => controller.abort();
-  }, [period, revision]);
+  }, [period, revision, track]);
 
   // 格式化日期
   const formatDate = (dateString: string) => {
@@ -167,7 +167,7 @@ export default function AnalyticsPage() {
   };
 
   if (!loading && !data) return <AdminReadError title={['统计数据加载失败', 'Could not load statistics']} retry={() => reload(n => n + 1)} />;
-  if (loading || !data) {
+  if (!data) {
     return (
       <>
         <AnalyticsSkeleton />
@@ -184,7 +184,12 @@ export default function AnalyticsPage() {
             <h1 className="text-3xl font-bold text-foreground">数据分析</h1>
             <p className="mt-1 text-muted-foreground">查看销售数据和分析报表</p>
           </div>
-          <Select value={period} onValueChange={setPeriod}>
+          <Select value={period} onValueChange={value => {
+            if (value === period) return;
+            setLoading(true);
+            setData(null);
+            setPeriod(value);
+          }}>
             <SelectTrigger aria-label="统计周期" className="w-full sm:w-[180px]">
               <SelectValue />
             </SelectTrigger>

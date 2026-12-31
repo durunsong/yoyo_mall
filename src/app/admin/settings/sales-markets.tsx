@@ -1,6 +1,7 @@
 'use client';
 import type { Activation } from '@/lib/server/market-activation';
 import { RegionalEditor } from './regional-editor';
+import { usePageRead } from '@/components/admin/page-refresh';
 import { AdminFormSkeleton } from '@/components/admin/admin-skeleton';
 
 import { useEffect, useState } from 'react';
@@ -83,12 +84,15 @@ export function SalesMarkets() {
       setBusy(false);
     }
   }
+  const track = usePageRead();
   useEffect(() => {
     const controller = new AbortController();
     const { signal } = controller;
-    void fetchDirectory(signal)
+    const read = fetchDirectory(signal)
       .then(result => {
-        if (!signal.aborted) setData(result);
+        if (signal.aborted) return;
+        setNotice(current => current === 'UNAVAILABLE' ? '' : current);
+        setData(result);
       })
       .catch(() => {
         if (!signal.aborted) setNotice('UNAVAILABLE');
@@ -96,8 +100,9 @@ export function SalesMarkets() {
       .finally(() => {
         if (!signal.aborted) setBusy(false);
       });
+    track(read);
     return () => controller.abort();
-  }, []);
+  }, [track]);
   const messages: Record<string, string> = {
     SAVED: t('市场设置已更新', 'Market settings updated'),
     CONFLICT: t(

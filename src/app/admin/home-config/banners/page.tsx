@@ -1,5 +1,6 @@
 'use client';
 import { MerchTranslations } from '../../translations/resource-translations';
+import { usePageRead } from '@/components/admin/page-refresh';
 import { AdminReadError } from '@/components/admin/read-error';
 
 import { CampaignEditor } from '@/components/admin/campaign-editor';
@@ -181,6 +182,7 @@ export default function HomeBannersPage() {
     setLoading(true);
     setRevision(n => n + 1);
   };
+  const track = usePageRead();
   useEffect(() => {
     if (status !== 'authenticated') return;
     const controller = new AbortController();
@@ -201,9 +203,9 @@ export default function HomeBannersPage() {
         if (!signal.aborted) setLoading(false);
       }
     }
-    void load();
+    track(load());
     return () => controller.abort();
-  }, [status, revision]);
+  }, [status, revision, track]);
 
   // 拖拽结束处理
   const handleDragEnd = (event: DragEndEvent) => {

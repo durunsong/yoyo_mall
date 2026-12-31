@@ -1,4 +1,5 @@
 'use client';
+import { usePageRead } from '@/components/admin/page-refresh';
 import { AdminFormSkeleton } from '@/components/admin/admin-skeleton';
 import { useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
@@ -49,21 +50,25 @@ export function ShippingLanes() {
   const [notice, say] = useState('');
   const [result, show] = useState<Totals>();
   const [busy, wait] = useState(false);
+  const track = usePageRead();
   useEffect(() => {
     const ac = new AbortController();
-    fetch(api, { signal: ac.signal })
+    const read = fetch(api, { signal: ac.signal })
       .then(r => {
         if (!r.ok) throw Error();
         return r.json();
       })
       .then(d => {
-        if (!ac.signal.aborted) set(d);
+        if (ac.signal.aborted) return;
+        say(current => current === '读取失败，请刷新' ? '' : current);
+        set(d);
       })
       .catch(() => {
         if (!ac.signal.aborted) say('读取失败，请刷新');
       });
+    track(read);
     return () => ac.abort();
-  }, [version]);
+  }, [version, track]);
   const market = data?.markets.find(m => m.id === marketId) ?? data?.markets[0];
   const lane = market?.lanes.find(l => l.id === id);
   async function submit(form: FormData, preview: boolean) {

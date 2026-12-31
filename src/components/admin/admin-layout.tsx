@@ -24,6 +24,9 @@ import {
   Settings,
   Menu,
   PanelLeft,
+  RefreshCw,
+  Maximize,
+  Minimize,
   ChevronDown,
   LogOut,
   User,
@@ -48,6 +51,7 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from '@/components/ui/popover';
+import { PageRefreshContext, usePageRefresh } from './page-refresh';
 import { AdminBackToTop } from '@/components/admin/admin-back-to-top';
 import { AdminSearch } from '@/components/admin/admin-search';
 import { AdminNotifications } from '@/components/admin/admin-notifications';
@@ -327,6 +331,50 @@ export function AdminLayout({
   const active = currentEntry(adminEntries(role, locale), `${path}?${params}`);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const { busy, refresh, track } = usePageRefresh(`${path}?${params}`);
+  const refreshLabel = zh ? '刷新当前页' : 'Refresh page';
+  const replacesConfig = [
+    '/admin/settings',
+    '/admin/home-config',
+    '/admin/home-config/banners',
+    '/admin/footer-config',
+  ].includes(path);
+  function handleRefresh() {
+    if (
+      replacesConfig &&
+      !window.confirm(
+        zh
+          ? '刷新会重新读取配置，未保存的更改可能丢失。是否继续？'
+          : 'Refreshing may discard unsaved settings. Continue?',
+      )
+    )
+      return;
+    refresh();
+  }
+  const [fullscreen, setFullscreen] = useState(false);
+  const fullscreenLabel = fullscreen
+    ? zh
+      ? '退出全屏'
+      : 'Exit fullscreen'
+    : zh
+      ? '内容区全屏'
+      : 'Fullscreen content';
+  useEffect(() => {
+    if (!fullscreen) return;
+    function onEscape(event: KeyboardEvent) {
+      if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing)
+        return;
+      if (
+        document.querySelector(
+          '[role="dialog"][data-state="open"], [role="alertdialog"], [role="menu"], [role="listbox"]',
+        )
+      )
+        return;
+      setFullscreen(false);
+    }
+    window.addEventListener('keydown', onEscape);
+    return () => window.removeEventListener('keydown', onEscape);
+  }, [fullscreen]);
   const toggleLabel = sidebarCollapsed
     ? zh
       ? '展开侧栏'
@@ -347,18 +395,22 @@ export function AdminLayout({
   return (
     <div className="bg-muted/60 min-h-screen">
       <aside
-        className={`bg-card fixed inset-y-0 left-0 z-40 hidden flex-col overflow-hidden border-r duration-200 ease-out motion-safe:transition-[width] lg:flex ${sidebarCollapsed ? 'w-20' : 'w-64'}`}
+        hidden={fullscreen}
+        className={`bg-card fixed inset-y-0 left-0 z-40 hidden flex-col overflow-hidden border-r duration-200 ease-out motion-safe:transition-[width] ${fullscreen ? '' : 'lg:flex'} ${sidebarCollapsed ? 'w-20' : 'w-64'}`}
         id="admin-sidebar"
       >
         <Navigation key={active?.id} role={role} compact={sidebarCollapsed} />
       </aside>
       {/* 主内容区域 */}
       <div
-        className={`duration-200 ease-out motion-safe:transition-[padding] ${sidebarCollapsed ? 'lg:pl-20' : 'lg:pl-64'}`}
+        className={`duration-200 ease-out motion-safe:transition-[padding] ${fullscreen ? '' : sidebarCollapsed ? 'pt-16 lg:pl-20' : 'pt-16 lg:pl-64'}`}
       >
         {/* 顶部导航栏 */}
-        <header className="border-border bg-card border-b shadow-[0_2px_10px_rgba(15,23,42,0.04)]">
-          <div className="grid h-16 grid-cols-[5rem_minmax(0,1fr)_5rem] items-center px-2 sm:grid-cols-[6rem_minmax(0,1fr)_6rem] sm:px-5">
+        <header
+          hidden={fullscreen}
+          className={`border-border bg-card fixed inset-x-0 top-0 z-40 h-16 border-b shadow-[0_2px_10px_rgba(15,23,42,0.04)] duration-200 ease-out motion-safe:transition-[left] ${sidebarCollapsed ? 'lg:left-20' : 'lg:left-64'}`}
+        >
+          <div className="grid h-full grid-cols-[5rem_minmax(0,1fr)_5rem] items-center px-2 sm:grid-cols-[6rem_minmax(0,1fr)_6rem] sm:px-5">
             <div className="flex shrink-0 items-center gap-2">
               <Sheet open={sidebarOpen} onOpenChange={setSidebarOpen}>
                 <SheetTrigger asChild>
@@ -471,38 +523,77 @@ export function AdminLayout({
         {/* 页面内容 */}
         <main
           tabIndex={-1}
-          className="min-w-0 px-3 pt-3 pb-[calc(5rem+env(safe-area-inset-bottom))] outline-none sm:px-6 sm:pt-6"
+          className="min-w-0 px-3 pt-3 pb-[calc(5rem+env(safe-area-inset-bottom))] outline-none sm:px-6 sm:pt-4 [&_:focus]:scroll-mt-20 [&_[id]]:scroll-mt-20"
         >
-          {active && (
-            <nav
-              aria-label={zh ? '面包屑' : 'Breadcrumb'}
-              className="text-muted-foreground mb-4 flex flex-wrap gap-2 text-sm"
-            >
-              <Link className="hover:underline" href="/admin/dashboard">
-                {zh ? '管理后台' : 'Admin'}
-              </Link>
-              <span>/</span>
-              {active.parent}
-              <span>/</span>
-              <Link
-                className="text-foreground font-medium hover:underline"
-                href={active.url}
+          <div className="mb-3 flex items-center justify-between gap-2">
+            {active && (
+              <nav
+                aria-label={zh ? '面包屑' : 'Breadcrumb'}
+                className="text-muted-foreground flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-sm"
               >
-                {active.title}
-              </Link>
-              {path.startsWith('/admin/orders/') && (
-                <span>{zh ? '/ 订单详情' : '/ Order details'}</span>
-              )}
-            </nav>
-          )}
-          {params?.get('translate') && target.success && (
-            <Workbench
-              key={params.toString()}
-              id={params.get('translate')!}
-              locale={target.data}
-            />
-          )}
-          {children}
+                <Link className="hover:underline" href="/admin/dashboard">
+                  {zh ? '管理后台' : 'Admin'}
+                </Link>
+                <span>/</span>
+                {active.parent}
+                <span>/</span>
+                <Link
+                  className="text-foreground font-medium hover:underline"
+                  href={active.url}
+                >
+                  {active.title}
+                </Link>
+                {path.startsWith('/admin/orders/') && (
+                  <span>{zh ? '/ 订单详情' : '/ Order details'}</span>
+                )}
+              </nav>
+            )}
+            <div className="ml-auto flex shrink-0 items-center gap-1">
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                aria-label={refreshLabel}
+                title={refreshLabel}
+                aria-busy={busy}
+                disabled={busy}
+                onClick={handleRefresh}
+                className="text-muted-foreground hover:text-foreground size-11 disabled:opacity-100 sm:size-9"
+              >
+                <RefreshCw
+                  aria-hidden="true"
+                  className={`size-[18px] ${busy ? 'text-emerald-600 motion-safe:animate-spin dark:text-emerald-400' : ''}`}
+                />
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                aria-label={fullscreenLabel}
+                title={fullscreenLabel}
+                className="text-muted-foreground hover:text-foreground size-11 sm:size-9"
+                onClick={() => setFullscreen(value => !value)}
+              >
+                {fullscreen ? (
+                  <Minimize aria-hidden="true" className="size-[18px]" />
+                ) : (
+                  <Maximize aria-hidden="true" className="size-[18px]" />
+                )}
+              </Button>
+            </div>
+          </div>
+          <PageRefreshContext.Provider value={track}>
+            {params?.get('translate') && target.success && (
+              <Workbench
+                key={params.toString()}
+                id={params.get('translate')!}
+                locale={target.data}
+              />
+            )}
+            <div className="contents" inert={busy && replacesConfig}>
+              {children}
+            </div>
+          </PageRefreshContext.Provider>
           <AdminBackToTop label={zh ? '返回顶部' : 'Back to top'} />
         </main>
       </div>

@@ -1,4 +1,5 @@
 'use client';
+import { usePageRead } from '@/components/admin/page-refresh';
 import { AdminFormSkeleton } from '@/components/admin/admin-skeleton';
 
 import { UtcTime } from '@/components/ui/utc-time';
@@ -135,12 +136,14 @@ export function ExchangeRates() {
     }
   }
   const unavailable = '无法确认结果，请重新加载后核对版本。';
+  const track = usePageRead();
   useEffect(() => {
     const controller = new AbortController();
     const { signal } = controller;
-    void history(signal)
+    const read = history(signal)
       .then(rows => {
         if (!signal.aborted) {
+          setNotice(value => value === unavailable ? '' : value);
           setHistory(rows);
           setLoaded(true);
         }
@@ -151,8 +154,9 @@ export function ExchangeRates() {
       .finally(() => {
         if (!signal.aborted) setBusy(false);
       });
+    track(read);
     return () => controller.abort();
-  }, []);
+  }, [track]);
   function patch(values: Partial<Terms>) {
     setTerms({ ...terms, ...values });
     setNotice('');

@@ -1,4 +1,5 @@
 'use client';
+import { usePageRead } from '@/components/admin/page-refresh';
 import { useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { InlineCandidates } from '../translations/inline-candidates';
@@ -44,12 +45,13 @@ export function ResourceTranslations({
       ? result.message
       : '正在读取已保存的配置…';
   const refresh = () => tick(i => i + 1);
+  const track = usePageRead();
   useEffect(() => {
     if (!locale) return;
     const controller = new AbortController();
     const { signal } = controller;
     const notify = (message: string) => setResult({ request, message });
-    fetch(url, { cache: 'no-store', signal })
+    const read = fetch(url, { cache: 'no-store', signal })
       .then(async r => {
         if (!r.ok) throw Error();
         const data = await r.json();
@@ -76,8 +78,9 @@ export function ResourceTranslations({
       .catch(() => {
         if (!signal.aborted) notify('加载失败，请重试。');
       });
+    track(read);
     return () => controller.abort();
-  }, [url, locale, request, group]);
+  }, [url, locale, request, group, track]);
   if (!languages.length) return null;
   return (
     <section className="mt-4 min-w-0 space-y-3 border-t pt-3 text-sm">

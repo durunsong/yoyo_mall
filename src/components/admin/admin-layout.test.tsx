@@ -6,15 +6,31 @@ import {
   screen,
   within,
 } from '@testing-library/react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { AdminLayout } from './admin-layout';
+import AdminEmailPage from '@/app/admin/email/page';
+import NewsletterAdminPage from '@/app/admin/newsletter/page';
+import UsersPage from '@/app/admin/users/page';
+
+const mockRefresh = jest.fn();
+let mockPath = '/admin/orders/42';
+let mockQuery = '';
+afterEach(() => {
+  mockPath = '/admin/orders/42';
+  mockQuery = '';
+  mockRefresh.mockClear();
+});
 
 jest.mock('next-auth/react', () => ({ useSession: () => ({ data: null }) }));
 jest.mock('next/navigation', () => ({
-  usePathname: () => '/admin/orders/42',
-  useSearchParams: () => new URLSearchParams(),
-  useRouter: () => ({ push: jest.fn() }),
+  usePathname: () => mockPath,
+  useSearchParams: () => new URLSearchParams(mockQuery),
+  useRouter: () => ({ push: jest.fn(), refresh: mockRefresh }),
 }));
-jest.mock('@/hooks/use-i18n', () => ({ useI18n: () => ({ locale: 'zh-CN' }) }));
+jest.mock('@/hooks/use-i18n', () => ({
+  ...jest.requireActual('@/hooks/use-i18n'),
+  useI18n: () => ({ locale: 'zh-CN' }),
+}));
 jest.mock('@/app/admin/translations/workbench', () => ({
   Workbench: () => null,
 }));
@@ -197,4 +213,264 @@ describe('管理端一键回顶', () => {
       behavior: 'instant',
     });
   });
+});
+
+test('内容全屏隐藏顶栏与侧栏，按 Esc 或点击恢复后保留折叠状态与编辑内容', () => {
+  render(
+    <AdminLayout role="ADMIN">
+      <input aria-label="草稿" />
+    </AdminLayout>,
+  );
+  const header = screen.getByRole('banner');
+  const main = screen.getByRole('main');
+  const draft = screen.getByLabelText('草稿');
+  fireEvent.change(draft, { target: { value: '保留' } });
+  fireEvent.click(screen.getByRole('button', { name: '折叠侧栏' }));
+  const expand = screen.getByRole('button', { name: '内容区全屏' });
+  fireEvent.click(expand);
+  expect(screen.queryByRole('banner')).toBeNull();
+  expect(screen.queryByRole('navigation', { name: '后台导航' })).toBeNull();
+  expect(screen.getByRole('navigation', { name: '面包屑' })).toBeTruthy();
+  expect(screen.getByRole('button', { name: '退出全屏' })).toBe(expand);
+  const dialog = document.createElement('div');
+  dialog.setAttribute('role', 'dialog');
+  dialog.dataset.state = 'open';
+  document.body.append(dialog);
+  fireEvent.keyDown(document, { key: 'Escape' });
+  dialog.remove();
+  expect(screen.queryByRole('banner')).toBeNull();
+  fireEvent.keyDown(document, { key: 'Escape' });
+  expect(screen.getByRole('banner')).toBe(header);
+  expect(screen.getByRole('button', { name: '展开侧栏' })).toBeTruthy();
+  fireEvent.click(expand);
+  fireEvent.click(screen.getByRole('button', { name: '退出全屏' }));
+  expect(screen.getByRole('main')).toBe(main);
+  expect(screen.getByDisplayValue('保留')).toBe(draft);
+});
+
+test('刷新当前筛选并等待响应正文，期间不允许重复刷新', async () => {
+  mockPath = '/admin/users';
+  const original = global.fetch;
+  const data = (total: number) => ({
+    success: true,
+    data: { users: [], pagination: { page: 1, limit: 20, total } },
+  });
+  let finish!: (value: ReturnType<typeof data>) => void;
+  const body = new Promise<ReturnType<typeof data>>(resolve => {
+    finish = resolve;
+  });
+  const fetch = jest
+    .fn()
+    .mockResolvedValue({ ok: true, json: async () => data(1) });
+  global.fetch = fetch;
+  try {
+    render(
+      <AdminLayout role="ADMIN">
+        <UsersPage />
+      </AdminLayout>,
+    );
+    const search = await screen.findByPlaceholderText(/搜索用户/);
+    fireEvent.change(search, { target: { value: 'abc' } });
+    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
+    fetch.mockResolvedValueOnce({ ok: true, json: () => body });
+    const refresh = screen.getByRole('button', { name: '刷新当前页' });
+    act(() => {
+      refresh.click();
+      refresh.click();
+    });
+    expect(mockRefresh).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(3));
+    expect(fetch.mock.calls[2][0]).toContain('search=abc');
+    expect(refresh.getAttribute('aria-busy')).toBe('true');
+    expect(
+      refresh
+        .querySelector('svg')
+        ?.classList.contains('motion-safe:animate-spin'),
+    ).toBe(true);
+    await act(async () => finish(data(27)));
+    await waitFor(() => expect(refresh.hasAttribute('disabled')).toBe(false));
+    expect(screen.getByDisplayValue('abc')).toBe(search);
+    expect(screen.getAllByText('27').length).toBeGreaterThan(0);
+  } finally {
+    global.fetch = original;
+  }
+});
+
+test('页面多个读取中一个提前失败时等待其余请求，之后可以再次刷新', async () => {
+  mockPath = '/admin/newsletter';
+  const original = global.fetch;
+  const response = (body: unknown) => ({ ok: true, json: async () => body });
+  let finish!: (value: ReturnType<typeof response>) => void;
+  const slow = new Promise<ReturnType<typeof response>>(resolve => {
+    finish = resolve;
+  });
+  const stats = { total: 0, active: 0, pending: 0, unsubscribed: 0 };
+  const subscribers = response({
+    success: true,
+    data: { subscribers: [], stats },
+  });
+  let manual = false;
+  const fetch = jest.fn(async (url: string) =>
+    url.includes('/subscribers')
+      ? manual
+        ? slow
+        : subscribers
+      : manual
+        ? { ok: false }
+        : response({ countries: [] }),
+  );
+  global.fetch = fetch as jest.Mock;
+  try {
+    render(
+      <AdminLayout role="ADMIN">
+        <NewsletterAdminPage />
+      </AdminLayout>,
+    );
+    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
+    const refresh = screen.getByRole('button', { name: '刷新当前页' });
+    manual = true;
+    fireEvent.click(refresh);
+    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(4));
+    expect(refresh.hasAttribute('disabled')).toBe(true);
+    await act(async () => finish(subscribers));
+    await waitFor(() => expect(refresh.hasAttribute('disabled')).toBe(false));
+    manual = false;
+    fireEvent.click(refresh);
+    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(6));
+    await waitFor(() => expect(refresh.hasAttribute('disabled')).toBe(false));
+  } finally {
+    global.fetch = original;
+  }
+});
+
+test('服务端页面刷新只执行一次，切走再返回不会复用上次的等待状态', async () => {
+  mockPath = '/admin/promotions';
+  let finish!: () => void;
+  const response = new Promise<void>(resolve => {
+    finish = resolve;
+  });
+  const Updated = lazy(async () => {
+    await response;
+    return { default: () => <p>已更新</p> };
+  });
+  function Route() {
+    const [updated, setUpdated] = useState(false);
+    useEffect(() => {
+      mockRefresh.mockImplementationOnce(() => setUpdated(true));
+    }, []);
+    return (
+      <AdminLayout role="ADMIN">
+        <Suspense fallback="加载中">
+          {updated ? <Updated /> : mockPath}
+        </Suspense>
+      </AdminLayout>
+    );
+  }
+  const { rerender } = render(<Route />);
+  const refresh = screen.getByRole('button', { name: '刷新当前页' });
+  await act(async () => {
+    fireEvent.click(refresh);
+  });
+  expect(refresh.getAttribute('aria-busy')).toBe('true');
+  await act(async () => finish());
+  expect(screen.getByText('已更新')).toBeTruthy();
+  await waitFor(() => expect(refresh.getAttribute('aria-busy')).toBe('false'));
+  expect(mockRefresh).toHaveBeenCalledTimes(1);
+  mockPath = '/admin/users';
+  rerender(<Route />);
+  mockPath = '/admin/promotions';
+  rerender(<Route />);
+  expect(refresh.getAttribute('aria-busy')).toBe('false');
+});
+
+test('取消配置刷新不会重读或覆盖输入', () => {
+  mockPath = '/admin/home-config';
+  const confirm = jest.spyOn(window, 'confirm').mockReturnValue(false);
+  try {
+    render(
+      <AdminLayout role="ADMIN">
+        <input defaultValue="编辑中" />
+      </AdminLayout>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: '刷新当前页' }));
+    expect(confirm).toHaveBeenCalledTimes(1);
+    expect(mockRefresh).not.toHaveBeenCalled();
+    expect(screen.getByDisplayValue('编辑中')).toBeTruthy();
+  } finally {
+    confirm.mockRestore();
+  }
+});
+
+test('邮件页一个接口网络失败后仍等待另一个完成', async () => {
+  mockPath = '/admin/email';
+  const original = global.fetch;
+  let finish!: () => void;
+  const pending = new Promise<void>(resolve => {
+    finish = resolve;
+  });
+  const fetch = jest
+    .fn()
+    .mockResolvedValueOnce({ ok: false })
+    .mockResolvedValueOnce({ ok: false })
+    .mockRejectedValueOnce(new Error('offline'))
+    .mockReturnValueOnce(pending.then(() => ({ ok: false })));
+  global.fetch = fetch;
+  try {
+    render(
+      <AdminLayout role="ADMIN">
+        <AdminEmailPage />
+      </AdminLayout>,
+    );
+    await screen.findByRole('alert');
+    const refresh = screen.getByRole('button', { name: '刷新当前页' });
+    await act(async () => fireEvent.click(refresh));
+    expect(fetch).toHaveBeenCalledTimes(4);
+    expect(refresh.hasAttribute('disabled')).toBe(true);
+    await act(async () => finish());
+    await waitFor(() => expect(refresh.hasAttribute('disabled')).toBe(false));
+  } finally {
+    global.fetch = original;
+  }
+});
+
+test('同一路径切换查询对象后不等待上一个对象的慢响应', async () => {
+  mockPath = '/admin/users';
+  mockQuery = 'id=A';
+  const original = global.fetch;
+  const response = {
+    ok: true,
+    json: async () => ({
+      success: true,
+      data: { users: [], pagination: { page: 1, limit: 20, total: 0 } },
+    }),
+  };
+  let finish!: () => void;
+  const slow = new Promise<void>(resolve => {
+    finish = resolve;
+  });
+  global.fetch = jest
+    .fn()
+    .mockResolvedValueOnce(response)
+    .mockReturnValueOnce(slow.then(() => response))
+    .mockResolvedValue(response);
+  try {
+    const page = () => (
+      <AdminLayout role="ADMIN">
+        <UsersPage />
+      </AdminLayout>
+    );
+    const { rerender } = render(page());
+    await screen.findByPlaceholderText(/搜索用户/);
+    const refresh = screen.getByRole('button', { name: '刷新当前页' });
+    fireEvent.click(refresh);
+    expect(refresh).toHaveProperty('disabled', true);
+    mockQuery = 'id=B';
+    rerender(page());
+    await screen.findByPlaceholderText(/搜索用户/);
+    expect(refresh).toHaveProperty('disabled', false);
+    await act(async () => finish());
+    expect(refresh).toHaveProperty('disabled', false);
+  } finally {
+    global.fetch = original;
+  }
 });

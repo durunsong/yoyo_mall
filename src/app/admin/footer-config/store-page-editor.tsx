@@ -1,4 +1,5 @@
 'use client';
+import { usePageRead } from '@/components/admin/page-refresh';
 import { AdminFormSkeleton } from '@/components/admin/admin-skeleton';
 import { ArrowUpRight } from 'lucide-react';
 import { useState, useEffect } from 'react';
@@ -62,17 +63,21 @@ export function StorePageEditor() {
   const [busy, setBusy] = useState(false);
   const update = (patch: Partial<PageInput>) =>
     setData(old => ({ ...old, ...patch }));
+  const track = usePageRead();
   useEffect(() => {
     const c = new AbortController();
-    list(c.signal)
+    const read = list(c.signal)
       .then(value => {
-        if (!c.signal.aborted) setLibrary(value);
+        if (c.signal.aborted) return;
+        setMessage(current => current === '页面列表加载失败，请刷新重试' ? '' : current);
+        setLibrary(value);
       })
       .catch(() => {
         if (!c.signal.aborted) setMessage('页面列表加载失败，请刷新重试');
       });
+    track(read);
     return () => c.abort();
-  }, []);
+  }, [track]);
   const saved = selected && content(selected);
   const dirty =
     !saved ||

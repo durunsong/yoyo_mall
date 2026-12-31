@@ -1,5 +1,6 @@
 'use client';
 import { MerchTranslations } from '../translations/resource-translations';
+import { usePageRead } from '@/components/admin/page-refresh';
 import { AdminFormSkeleton } from '@/components/admin/admin-skeleton';
 import { UtcTime } from '@/components/ui/utc-time';
 import { useState, useEffect } from 'react';
@@ -103,14 +104,16 @@ export function ReleasePanel({
   const [preview, setPreview] = useState<Preview>();
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
+  const track = usePageRead();
   useEffect(() => {
     if (!scheduled) return;
     const controller = new AbortController();
-    fetch(endpoint, { signal: controller.signal })
+    const read = fetch(endpoint, { signal: controller.signal })
       .then(async r => {
         if (!r.ok) throw Error();
         const data = await r.json();
         if (controller.signal.aborted) return;
+        setMessage(value => value === '读取版本失败，请刷新重试' ? '' : value);
         setRows(data.releases);
         setMarkets(data.markets);
         setLanguages(data.languages ?? []);
@@ -120,8 +123,9 @@ export function ReleasePanel({
         setMarkets([]);
         setMessage('读取版本失败，请刷新重试');
       });
+    track(read);
     return () => controller.abort();
-  }, [scheduled]);
+  }, [scheduled, track]);
   function edit(row: Row) {
     setDraft(row);
     setScope(row.scope);

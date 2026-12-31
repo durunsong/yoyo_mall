@@ -4,6 +4,7 @@
  */
 
 'use client';
+import { usePageRead } from '@/components/admin/page-refresh';
 import { AdminReadError } from '@/components/admin/read-error';
 
 import { MerchTranslations } from '../translations/resource-translations';
@@ -115,9 +116,12 @@ export default function FooterConfigPage() {
   const [expandedSections, setExpandedSections] = useState<Set<string>>(new Set());
 
   // 加载数据
+  const track = usePageRead();
   useEffect(() => {
-    loadData();
-  }, []);
+    const controller = new AbortController();
+    track(loadData(undefined, controller.signal));
+    return () => controller.abort();
+  }, [track]);
 
   async function refreshReview() {
     try {
@@ -128,14 +132,15 @@ export default function FooterConfigPage() {
 
   type FooterList = 'sections' | 'contacts' | 'socials';
   const [failed, setFailed] = useState<FooterList[]>([]);
-  const loadData = async (only?: FooterList) => {
+  const loadData = async (only?: FooterList, signal?: AbortSignal) => {
     setPhase(current => current === 'initial' ? current : 'refreshing');
     const lists: FooterList[] = only ? [only] : ['sections', 'contacts', 'socials'];
     if (lists.includes('contacts')) setBlockers(null);
     const results = await Promise.allSettled(lists.map(async key => {
-      const response = await fetch(`/api/admin/footer-${key}`);
+      const response = await fetch(`/api/admin/footer-${key}`, { signal });
       if (!response.ok) throw Error();
       const data = await response.json();
+      if (signal?.aborted) return;
       const rows = data[key] ?? data.data;
       if (data.success === false || !Array.isArray(rows)) throw Error();
       if (key === 'sections') setSections(rows);
@@ -145,6 +150,7 @@ export default function FooterConfigPage() {
         setBlockers(data.blockers ?? null);
       }
     }));
+    if (signal?.aborted) return;
     setFailed(previous => [
       ...previous.filter(key => !lists.includes(key)),
       ...lists.filter((_, i) => results[i].status === 'rejected'),

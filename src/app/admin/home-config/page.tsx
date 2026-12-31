@@ -1,5 +1,6 @@
 'use client';
 import { MerchTranslations } from '../translations/resource-translations';
+import { usePageRead } from '@/components/admin/page-refresh';
 import { AdminReadError } from '@/components/admin/read-error';
 
 import { ReleasePanel } from './release-panel';
@@ -539,8 +540,10 @@ export default function HomeConfigPage() {
   );
 
   // 加载配置
+  const track = usePageRead();
   useEffect(() => {
-    if (status !== 'authenticated') return;
+    // The release panel owns the module draft while editing scheduled releases.
+    if (status !== 'authenticated' || scheduled) return;
     const controller = new AbortController();
     const { signal } = controller;
     async function fetchConfig() {
@@ -549,6 +552,7 @@ export default function HomeConfigPage() {
         const result = await response.json();
         if (signal.aborted) return;
         if (!response.ok || !result.success) throw new Error('加载配置失败');
+        setFailed(false);
         setFallback(result.fallback);
         setVersion(result.data.updatedAt);
         setConfigId(result.data?.id || '');
@@ -561,9 +565,9 @@ export default function HomeConfigPage() {
         if (!signal.aborted) setLoading(false);
       }
     }
-    void fetchConfig();
+    track(fetchConfig());
     return () => controller.abort();
-  }, [status, attempt]);
+  }, [status, attempt, scheduled, track]);
 
   // 拖拽结束处理
   const handleDragEnd = (event: DragEndEvent) => {

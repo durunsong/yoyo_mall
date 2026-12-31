@@ -1,4 +1,5 @@
 'use client';
+import { usePageRead } from '@/components/admin/page-refresh';
 import { LoadingRegion, Skeleton } from '@/components/ui/skeleton';
 import { useState, useEffect } from 'react';
 import { useI18n } from '@/hooks/use-i18n';
@@ -68,10 +69,11 @@ export function DraftActions({
   const fields = rows
     .filter(r => (productId ? prepareCopy(r) : allowedDraft(r)))
     .map(({ key, revision }) => ({ key, revision }));
+  const track = usePageRead();
   useEffect(() => {
     const controller = new AbortController();
     const signal = controller.signal;
-    fetch(
+    const read = fetch(
       `${url}?locale=${locale}${productId ? '&productId=' + encodeURIComponent(productId) : ''}`,
       { signal, cache: 'no-store' },
     )
@@ -79,6 +81,7 @@ export function DraftActions({
         if (!r.ok) throw Error();
         const data = await r.json();
         if (signal.aborted) return;
+        setError(false);
         setEnabled(data.enabled);
         setMaximum(data.maximum);
         setPending(data.pendingIntents ?? 0);
@@ -87,8 +90,9 @@ export function DraftActions({
       .catch(() => {
         if (!signal.aborted) setError(true);
       });
+    track(read);
     return () => controller.abort();
-  }, [locale, center, productId]);
+  }, [locale, center, productId, track]);
   useEffect(() => {
     if (busy) return;
     const batches = groups.filter(group =>

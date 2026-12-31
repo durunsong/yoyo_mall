@@ -1,6 +1,7 @@
 'use client';
 import { QuerySkeleton } from '@/components/ui/skeleton';
-import { useState } from 'react';
+import { useEffect, useEffectEvent, useState } from 'react';
+import { usePageRead } from './page-refresh';
 import { ArrowLeftRight } from 'lucide-react';
 import { LedgerRow } from './ledger-row';
 import { UtcTime } from '@/components/ui/utc-time';
@@ -30,17 +31,51 @@ export function ReportingCurrency({
   from,
   to,
 }: Pick<CommerceReport, 'from' | 'to'>) {
-  const [data, set] = useState<Report>();
-  const [busy, wait] = useState(false);
+  const [request, query] = useState<{ target: string; timeZone: string }>();
+  const [result, setResult] = useState<{ url: string; report?: Report }>();
+  const [saving, wait] = useState(false);
   const [notice, say] = useState('');
   const [target, currency] = useState('USD');
   const [timeZone, zone] = useState('UTC');
   const [day, filter] = useState('');
+  const url =
+    request &&
+    '/api/admin/analytics?' +
+      new URLSearchParams({
+        from,
+        to,
+        reportCurrency: request.target,
+        timeZone: request.timeZone,
+      });
+  const busy = saving || Boolean(url && result?.url !== url);
+  const data = result?.url === url ? result?.report : undefined;
+  // Use the updated interval returned by the parent, not the old interval at
+  // click time. Only this read participates; registering a rate stays explicit.
+  const track = usePageRead();
+  const trackReport = useEffectEvent((read: Promise<void>) => track(read));
+  useEffect(() => {
+    if (!url) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    const read = fetch(url, { signal })
+      .then(async r => {
+        if (!r.ok) throw Error();
+        const report = (await r.json()).data?.commerce?.reporting;
+        if (!report) throw Error();
+        if (!signal.aborted) setResult({ url, report });
+      })
+      .catch(() => {
+        if (!signal.aborted) setResult({ url });
+      });
+    trackReport(read);
+    return () => controller.abort();
+  }, [url, request]);
   async function load(form?: FormData) {
     if (busy) return;
     wait(true);
     say('');
-    set(undefined);
+    query(undefined);
+    setResult(undefined);
     filter('');
     try {
       if (form) {
@@ -58,14 +93,7 @@ export function ReportingCurrency({
         if (!r.ok) return say(d.error);
         say('已冻结 ' + d.id);
       }
-      const r = await fetch(
-        '/api/admin/analytics?' +
-          new URLSearchParams({ from, to, reportCurrency: target, timeZone }),
-      );
-      if (!r.ok) throw Error();
-      const result = await r.json();
-      if (!result.data?.commerce?.reporting) throw Error();
-      set(result.data.commerce.reporting);
+      query({ target, timeZone });
     } catch {
       say('请刷新核对报表范围、时区和汇率记录');
     } finally {
@@ -116,7 +144,7 @@ export function ReportingCurrency({
             value={target}
             onChange={e => {
               currency(e.target.value);
-              set(undefined);
+              query(undefined);
               say('');
             }}
           >
@@ -132,7 +160,7 @@ export function ReportingCurrency({
             value={timeZone}
             onChange={e => {
               zone(e.target.value);
-              set(undefined);
+              query(undefined);
               say('');
             }}
           />
@@ -188,6 +216,9 @@ export function ReportingCurrency({
         </form>
       </details>
       <p role="status">{notice}</p>
+      {url && result?.url === url && !data && (
+        <p role="alert">请刷新核对报表范围、时区和汇率记录</p>
+      )}
       {busy && !view && <QuerySkeleton />}
       {view && (
         <div className="space-y-3">

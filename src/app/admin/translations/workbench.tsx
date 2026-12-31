@@ -1,5 +1,6 @@
 'use client';
 import Link from 'next/link';
+import { usePageRead } from '@/components/admin/page-refresh';
 import { AdminFormSkeleton } from '@/components/admin/admin-skeleton';
 import { DraftActions } from '../translations/draft-actions';
 import { useCallback, useEffect, useState } from 'react';
@@ -41,10 +42,11 @@ export function useInventory(
     (key ? '&key=' + encodeURIComponent(key) : '') +
     '&scan=' +
     attempt;
+  const track = usePageRead();
   useEffect(() => {
     const controller = new AbortController();
     const signal = controller.signal;
-    fetch(url, { signal, cache: 'no-store' })
+    const read = fetch(url, { signal, cache: 'no-store' })
       .then(async r => {
         if (!r.ok) throw Error();
         const report = await r.json();
@@ -58,8 +60,9 @@ export function useInventory(
             failed: true,
           }));
       });
+    track(read);
     return () => controller.abort();
-  }, [url]);
+  }, [url, keep, track]);
   return {
     result: data?.url === url || keep ? data?.report : undefined,
     error: data?.url === url && (!data.report || !!data.failed),
@@ -78,9 +81,10 @@ export function Workbench({ id, locale }: { id: string; locale: Locale }) {
   const row = result?.rows[0];
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
-  const [draft, setDraft] = useState<string>();
+  const [draft, setDraft] = useState<{ text: string; revision: string }>();
+  const changed = draft && draft.revision !== row?.revision;
   async function submit(action: string) {
-    if (!row || busy) return;
+    if (!row || busy || changed) return;
     setBusy(true);
     setMessage('');
     try {
@@ -91,7 +95,7 @@ export function Workbench({ id, locale }: { id: string; locale: Locale }) {
           key: row.key,
           revision: row.revision,
           action,
-          text: action === 'draft' ? draft : undefined,
+          text: action === 'draft' ? draft?.text : undefined,
         }),
       });
       if (!res.ok) {
@@ -181,16 +185,33 @@ export function Workbench({ id, locale }: { id: string; locale: Locale }) {
               className="block w-full rounded border p-3"
               rows={3}
               disabled={busy}
-              value={draft ?? (row.candidate || row.text)}
-              onChange={e => setDraft(e.target.value)}
+              readOnly={changed}
+              value={draft?.text ?? (row.candidate || row.text)}
+              onChange={e =>
+                setDraft({ text: e.target.value, revision: row.revision })
+              }
             />
           </label>
+          {changed && (
+            <p role="alert">
+              {zh
+                ? '内容已变化，请重新核对。'
+                : 'Content changed. Review again.'}
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setDraft(undefined)}
+              >
+                {zh ? '载入最新版' : 'Load latest'}
+              </Button>
+            </p>
+          )}
           <div className="flex flex-wrap gap-3">
             <Button variant="outline" disabled={busy} onClick={reload}>
               {zh ? '重新加载最新版本' : 'Reload latest version'}
             </Button>
             <Button
-              disabled={busy || !draft?.trim()}
+              disabled={busy || changed || !draft?.text.trim()}
               onClick={() => submit('draft')}
             >
               {zh ? '保存候选' : 'Save candidate'}

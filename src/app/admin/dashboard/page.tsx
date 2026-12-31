@@ -4,6 +4,7 @@
  */
 
 'use client';
+import { usePageRead } from '@/components/admin/page-refresh';
 import { AdminReadError } from '@/components/admin/read-error';
 
 import { useI18n } from '@/hooks/use-i18n';
@@ -77,6 +78,7 @@ export default function DashboardPage() {
   const [data, setData] = useState<DashboardData | null>(null);
 
   // 加载数据
+  const track = usePageRead();
   useEffect(() => {
     const controller = new AbortController();
     const fetchData = async () => {
@@ -86,7 +88,9 @@ export default function DashboardPage() {
         const result = await response.json();
 
         if (controller.signal.aborted) return;
-        if (response.ok && result.success) {
+        if (!response.ok || !result.success) {
+          setData(null);
+        } else {
           setData({
             commerce: result.data.commerce,
             overview: result.data.overview,
@@ -96,15 +100,16 @@ export default function DashboardPage() {
         }
       } catch (error) {
         if (controller.signal.aborted) return;
+        setData(null);
         console.error('Failed to fetch dashboard data:', error);
       } finally {
         if (!controller.signal.aborted) setLoading(false);
       }
     };
 
-    void fetchData();
+    track(fetchData());
     return () => controller.abort();
-  }, [revision]);
+  }, [revision, track]);
 
   // 格式化日期
   const formatDate = (dateString: string) => {
@@ -152,7 +157,7 @@ export default function DashboardPage() {
   };
 
   if (!loading && !data) return <AdminReadError title={['统计数据加载失败', 'Could not load statistics']} retry={() => reload(n => n + 1)} />;
-  if (loading || !data) {
+  if (!data) {
     return (
       <>
         <DashboardSkeleton />

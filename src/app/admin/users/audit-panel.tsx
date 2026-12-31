@@ -1,7 +1,8 @@
 'use client';
 import { QuerySkeleton } from '@/components/ui/skeleton';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { usePageRead } from '@/components/admin/page-refresh';
 import { useI18n } from '@/hooks/use-i18n';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -20,6 +21,31 @@ export function AuditPanel() {
   const zh = locale === 'zh-CN';
   const [events, setEvents] = useState<Entry[]>();
   const [state, setState] = useState<'idle' | 'loading' | 'failed'>('idle');
+  const [query, setQuery] = useState<URLSearchParams>();
+  const track = usePageRead();
+  useEffect(() => {
+    if (!query) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    const read = fetch('/api/admin/audit?' + query, {
+      cache: 'no-store',
+      signal,
+    })
+      .then(async response => {
+        if (!response.ok) throw Error();
+        const data = await response.json();
+        if (signal.aborted) return;
+        setEvents(data.events);
+        setState('idle');
+      })
+      .catch(() => {
+        if (signal.aborted) return;
+        setEvents(undefined);
+        setState('failed');
+      });
+    track(read);
+    return () => controller.abort();
+  }, [query, track]);
   return (
     <details className="rounded-lg border bg-white p-4">
       <summary className="cursor-pointer font-medium">
@@ -27,7 +53,7 @@ export function AuditPanel() {
       </summary>
       <form
         className="my-4 grid max-w-4xl items-end gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]"
-        onSubmit={async e => {
+        onSubmit={e => {
           e.preventDefault();
           const form = new FormData(e.currentTarget);
           const params = new URLSearchParams({
@@ -36,16 +62,7 @@ export function AuditPanel() {
           });
           setEvents(undefined);
           setState('loading');
-          try {
-            const response = await fetch('/api/admin/audit?' + params, {
-              cache: 'no-store',
-            });
-            if (!response.ok) throw Error();
-            setEvents((await response.json()).events);
-            setState('idle');
-          } catch {
-            setState('failed');
-          }
+          setQuery(params);
         }}
       >
         <label>

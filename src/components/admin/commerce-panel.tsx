@@ -139,16 +139,8 @@ export function CommercePanel({ report }: { report: CommerceReport }) {
         </div>
       )}
       <div className="bg-card divide-y rounded-xl border">
-        <MarketConversion
-          key={'f' + report.from + report.to}
-          from={report.from}
-          to={report.to}
-        />
-        <ReportingCurrency
-          key={report.from + report.to}
-          from={report.from}
-          to={report.to}
-        />
+        <MarketConversion from={report.from} to={report.to} />
+        <ReportingCurrency from={report.from} to={report.to} />
       </div>
     </section>
   );

@@ -1,5 +1,6 @@
 'use client';
 import { OfferMail } from './offer-mail';
+import { usePageRead } from '@/components/admin/page-refresh';
 import { useState, useEffect, useRef, useContext } from 'react';
 import { StorefrontContext } from '@/hooks/use-i18n';
 import { EmailSkeleton } from '@/components/admin/admin-skeleton';
@@ -45,28 +46,32 @@ export default function AdminEmailPage() {
     select('');
   };
   async function load(signal?: AbortSignal) {
-    const [list, older] = await Promise.all(
+    const [campaigns, previous] = await Promise.allSettled(
       [
         '/api/admin/email/logs?campaigns=1',
         '/api/admin/email/logs?limit=10',
-      ].map(url => fetch(url, { signal })),
+      ].map(async url => {
+        const response = await fetch(url, { signal });
+        if (!response.ok) throw Error('UNAVAILABLE');
+        return response.json();
+      }),
     );
-    if (!list.ok || !older.ok) throw Error('UNAVAILABLE');
-    const [campaigns, previous] = await Promise.all([
-      list.json(),
-      older.json(),
-    ]);
     if (signal?.aborted) return;
-    history(previous.data.logs);
-    show(campaigns);
+    if (campaigns.status === 'rejected' || previous.status === 'rejected') {
+      throw Error('UNAVAILABLE');
+    }
+    say(current => current === 'UNAVAILABLE' ? '' : current);
+    history(previous.value.data.logs);
+    show(campaigns.value);
   }
+  const track = usePageRead();
   useEffect(() => {
     const controller = new AbortController();
-    load(controller.signal).catch(() => {
+    track(load(controller.signal).catch(() => {
       if (!controller.signal.aborted) say('UNAVAILABLE');
-    });
+    }));
     return () => controller.abort();
-  }, []);
+  }, [track]);
   async function command(
     action: string,
     item?: { id: string; attempts: number },
@@ -249,7 +254,7 @@ export default function AdminEmailPage() {
         </Button>
       </fieldset>
       <p role="status" className="break-words">
-        {message}
+        {message === 'UNAVAILABLE' ? label('邮件数据加载失败', 'Could not load campaign data.') : message}
       </p>
       <section className="space-y-4 rounded-lg border p-4">
         <div className="flex flex-wrap gap-2">

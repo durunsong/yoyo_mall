@@ -1,4 +1,5 @@
 'use client';
+import { usePageRead } from '@/components/admin/page-refresh';
 import { AdminFormSkeleton } from '@/components/admin/admin-skeleton';
 import { useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
@@ -29,21 +30,25 @@ export function LandedCost() {
   const [notice, say] = useState('');
   const [busy, wait] = useState(false);
   const [version, refresh] = useState(0);
+  const track = usePageRead();
   useEffect(() => {
     const ac = new AbortController();
-    fetch(api, { signal: ac.signal })
+    const read = fetch(api, { signal: ac.signal })
       .then(r => {
         if (!r.ok) throw Error();
         return r.json();
       })
       .then(d => {
-        if (!ac.signal.aborted) set(d.markets);
+        if (ac.signal.aborted) return;
+        say(current => current === '请刷新重试' ? '' : current);
+        set(d.markets);
       })
       .catch(() => {
         if (!ac.signal.aborted) say('请刷新重试');
       });
+    track(read);
     return () => ac.abort();
-  }, [version]);
+  }, [version, track]);
   if (!list && !notice) return <AdminFormSkeleton />;
   const row = list?.find(r => r.id === id) ?? list?.[0];
   const draft = row?.policyDraft;
