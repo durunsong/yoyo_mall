@@ -1,4 +1,5 @@
 'use client';
+import { AdminFormSkeleton } from '@/components/admin/admin-skeleton';
 import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
@@ -200,7 +201,7 @@ export function ServiceEditor({ refresh }: { refresh: () => void }) {
             >
               {en ? 'Save draft' : '保存待审稿'}
             </Button>
-            <label className="grid gap-1 text-sm">
+            <label className="grid max-w-md gap-1 text-sm">
               {en ? 'Approval reference' : '审批来源'}
               <Input
                 value={source}
@@ -236,7 +237,7 @@ export function ServiceEditor({ refresh }: { refresh: () => void }) {
             </Button>
           </p>
         )}
-        {!data && !error && <p role="status">正在核对版本…</p>}
+        {!data && !error && <AdminFormSkeleton />}
       </fieldset>
     </section>
   );

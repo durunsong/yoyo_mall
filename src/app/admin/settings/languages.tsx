@@ -189,7 +189,7 @@ export function Languages({ entries, preferred, original, onChange }: Props) {
               />
               {code} 自动翻译
             </label>
-            <label className="grid gap-1 text-sm">
+            <label className="grid max-w-md gap-1 text-sm">
               {code} 站点名称
               <Input
                 value={siteName ?? ''}
@@ -198,7 +198,7 @@ export function Languages({ entries, preferred, original, onChange }: Props) {
                 onChange={e => patch(index, { siteName: e.target.value })}
               />
             </label>
-            <label className="grid gap-1 text-sm">
+            <label className="grid max-w-2xl gap-1 text-sm">
               {code} 站点描述
               <Input
                 value={description ?? ''}

@@ -1,6 +1,7 @@
 'use client';
 import { useState, useEffect, useRef, useContext } from 'react';
 import { StorefrontContext } from '@/hooks/use-i18n';
+import { EmailSkeleton } from '@/components/admin/admin-skeleton';
 import { EmailRichTextEditor } from '@/components/admin/email/rich-text-editor';
 import {
   SendHistoryTable,
@@ -42,19 +43,25 @@ export default function AdminEmailPage() {
     accept(false);
     select('');
   };
-  async function load() {
+  async function load(signal?: AbortSignal) {
     const [list, older] = await Promise.all(
       [
         '/api/admin/email/logs?campaigns=1',
         '/api/admin/email/logs?limit=10',
-      ].map(url => fetch(url)),
+      ].map(url => fetch(url, { signal })),
     );
     if (!list.ok || !older.ok) throw Error('UNAVAILABLE');
-    show(await list.json());
-    history((await older.json()).data.logs);
+    const [campaigns, previous] = await Promise.all([list.json(), older.json()]);
+    if (signal?.aborted) return;
+    history(previous.data.logs);
+    show(campaigns);
   }
   useEffect(() => {
-    load().catch(() => say('UNAVAILABLE'));
+    const controller = new AbortController();
+    load(controller.signal).catch(() => {
+      if (!controller.signal.aborted) say('UNAVAILABLE');
+    });
+    return () => controller.abort();
   }, []);
   async function command(
     action: string,
@@ -113,8 +120,19 @@ export default function AdminEmailPage() {
       lock(false);
     }
   }
+  if (!data) {
+    if (!message) return <EmailSkeleton />;
+    return (
+      <div role="alert" className="flex flex-wrap items-center gap-3">
+        {label('邮件数据加载失败', 'Could not load campaign data.')}
+        <Button variant="outline" onClick={() => command('reload')}>
+          {label('重试', 'Retry')}
+        </Button>
+      </div>
+    );
+  }
   return (
-    <div className="mx-auto max-w-5xl space-y-6">
+    <div className="space-y-6">
       <h1 className="text-2xl font-bold">
         {label('营销邮件', 'Campaign email')}
       </h1>
@@ -136,7 +154,7 @@ export default function AdminEmailPage() {
             onChange={e => change({ ...edition, couponId: e.target.value })}
           >
             <option value="">—</option>
-            {data?.offers.map(o => (
+            {data.offers.map(o => (
               <option key={o.id} value={o.id}>
                 {o.code} · {o.currency}
               </option>
@@ -151,7 +169,7 @@ export default function AdminEmailPage() {
             onChange={e => change({ ...edition, groupId: e.target.value })}
           >
             <option value="">—</option>
-            {data?.groups.map(g => (
+            {data.groups.map(g => (
               <option key={g.id} value={g.id}>
                 {g.name}
               </option>
@@ -208,7 +226,7 @@ export default function AdminEmailPage() {
             </section>
           );
         })}
-        <Button disabled={!data} onClick={() => command('preview')}>
+        <Button onClick={() => command('preview')}>
           {label('保存并预览', 'Save and preview')}
         </Button>
       </fieldset>
@@ -230,7 +248,7 @@ export default function AdminEmailPage() {
               }}
             >
               <option value="">—</option>
-              {data?.rows.map(r => (
+              {data.rows.map(r => (
                 <option key={r.id} value={r.id}>
                   {r.code} · {r.subject} · {r.id.slice(0, 8)}
                 </option>
@@ -340,7 +358,6 @@ export default function AdminEmailPage() {
       </section>
       <SendHistoryTable
         data={logs}
-        loading={!data}
         onRefresh={() => command('reload')}
       />
     </div>
