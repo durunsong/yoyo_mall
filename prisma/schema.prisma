@@ -1617,3 +1617,23 @@ model LanguagePackHead {
 
   @@map("language_pack_heads")
 }
+
+// One resumable scan for each operator / language / public inventory module.
+model TranslationBackfill {
+  id       String @id @default(uuid())
+  operator String
+  locale   String
+  kind     String
+  source   String
+  mode     String
+  phase    String
+  paused   Boolean @default(false)
+  after    String?
+  totals   Json
+  revision Int @default(1)
+  updatedAt DateTime @updatedAt
+
+  @@unique([operator, locale, kind])
+  @@index([paused, phase, updatedAt])
+  @@map("translation_backfills")
+}

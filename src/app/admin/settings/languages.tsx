@@ -207,6 +207,9 @@ export function Languages({ entries, preferred, original, onChange }: Props) {
                 onChange={e => patch(index, { description: e.target.value })}
               />
             </label>
+          {source && state !== 'disabled' && <div className="flex flex-wrap gap-3 text-sm">
+            {['product', 'category'].map(kind => <a className="underline" key={kind} href={`/admin/translations?backfill=${encodeURIComponent(code)}&kind=${kind}`}>{code} 历史补译 · {kind === 'product' ? '在售商品' : '启用分类'}</a>)}
+          </div>}
           {!isLocale(code) && state !== 'disabled' && <LanguagePack code={code} />}
           </fieldset>
         ),
