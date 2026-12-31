@@ -165,6 +165,7 @@ const base = 'http://127.0.0.1:35014';
     await require('./translation-changes.cjs')(prisma, base);
     await require('./translation-usage.cjs')(prisma, base);
     await require('./translation-inline.cjs')(prisma, base);
+    await require('./translation-release.cjs')(prisma, base);
   } finally {
     await browser.close();
   }

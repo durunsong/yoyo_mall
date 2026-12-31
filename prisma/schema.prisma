@@ -1584,3 +1584,15 @@ model TranslationUsage {
   @@index([batch, key])
   @@map("translation_usage")
 }
+
+// The id hashes the authenticated action and the exact accepted revisions.
+model TranslationRefresh {
+  id        String    @id
+  locale    String
+  resources String[]
+  createdAt DateTime  @default(now())
+  flushedAt DateTime?
+
+  @@index([flushedAt, createdAt])
+  @@map("translation_refreshes")
+}

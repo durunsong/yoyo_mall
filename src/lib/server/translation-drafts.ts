@@ -1,3 +1,5 @@
+import { automaticAlt } from '../i18n/review';
+import { publishTranslation, recordDecision } from './translation-publish';
 import { markSent, settle } from './translation-budget';
 import { isAdmin } from '../admin-access';
 import { z } from 'zod';
@@ -460,6 +462,43 @@ export async function executeDraft(task: TranslationTask) {
           create: { ...id, ...data },
           update: { ...data, revision: { increment: 1 } },
         });
+        // Only an explicitly enabled, missing alt on an already public image can pass.
+        if (automaticAlt(row, process.env.YOYO_AUTO_RELEASE_IMAGE_ALT)) {
+          const live = (await inventory(db, locale)).rows.find(
+            r => r.key === key,
+          );
+          if (
+            live &&
+            live.sourceVersion === sourceVersion &&
+            !live.stale &&
+            live.review === 'pending' &&
+            automaticAlt(live, process.env.YOYO_AUTO_RELEASE_IMAGE_ALT)
+          ) {
+            await recordDecision(db, live, operator, 'approve', result.draft);
+            const decision = await publishTranslation(
+              db,
+              live,
+              operator,
+              result.draft,
+            );
+            await audit(
+              db,
+              operator,
+              'translation.auto.image-alt',
+              key,
+              decision.id,
+              'SUCCEEDED',
+              'IMAGE_ALT_OPT_IN',
+            );
+            await db.translationRefresh.create({
+              data: {
+                id: version(['alt', decision.id]),
+                locale,
+                resources: [resource],
+              },
+            });
+          }
+        }
       }
       const retry =
         error === 'RATE_LIMIT' &&

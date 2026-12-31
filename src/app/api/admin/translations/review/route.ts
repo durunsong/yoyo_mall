@@ -2,7 +2,11 @@ import { validatedPolicy } from '@/lib/server/translation-memory';
 import { localeCode } from '@/lib/i18n/publication';
 import { requireTranslationLocale } from '@/lib/server/translation-locale';
 import { z } from 'zod';
-import { revalidatePath } from 'next/cache';
+import type { Prisma } from '@prisma/client';
+import { version as digest } from '@/lib/server/catalog-content';
+import { flushReleases } from '@/lib/server/translation-refresh';
+import { missingIdentity } from '@/lib/i18n/review';
+import type { ReviewRow } from '@/lib/server/translation-publish';
 import { requireAdmin } from '@/lib/authz';
 import { prisma } from '@/lib/prisma';
 import { tracked } from '@/lib/server/audit-route';
@@ -31,6 +35,7 @@ const command = z
         z
           .object({
             key: hash,
+            locale: localeCode.optional(),
             revision: hash,
             version: z.number().int().positive().optional(),
           })
@@ -42,149 +47,255 @@ const command = z
   .strict();
 type Cmd = z.infer<typeof command>;
 async function apply(
+  db: Prisma.TransactionClient,
+  row: ReviewRow,
   operator: string,
   { action, locale }: Cmd,
   { key, revision, version }: Cmd['fields'][number],
 ) {
-  return prisma.$transaction(
-    async db => {
-      const row = (await inventory(db, locale)).rows.find(f => f.key === key);
-      if (!row || row.revision !== revision) throw new FieldError('STALE');
-      const { resource, field, sourceVersion } = row;
-      let decision;
-      if (action === 'unlock') {
-        if (!row.locked) throw new FieldError('STALE');
-        const ref = { resource, field, locale };
-        await db.translationWork.upsert({
-          where: { resource_field_locale: ref },
-          create: {
-            ...ref,
-            sourceVersion,
-            liveVersion: row.liveVersion,
-            operator,
-            state: 'saved',
-            origin: row.origin,
-            locked: false,
-          },
-          update: { locked: false, revision: { increment: 1 }, operator },
-        });
-        decision = await recordDecision(
-          db,
-          row,
-          operator,
-          action,
-          row.candidate || row.text,
-        );
-      } else if (action === 'recover') {
-        // Historical text with unknown or outdated source is never restored live.
-        if (!row.catalog || row.candidate || !version)
-          throw new FieldError('REVIEW');
-        const prior = await db.translationDecision.findFirst({
-          where: {
-            id: version,
-            key,
-            resource,
-            field,
-            locale,
-            action: {
-              in: [
-                'publish',
-                'restore',
-                'prior',
-                'prior-draft',
-                'save',
-                'verify',
-              ],
-            },
-          },
-        });
-        if (!prior?.text || prior.text === row.text)
-          throw new FieldError('STALE');
-        const ref = { resource, field, locale };
-        const values = {
-          sourceVersion,
-          liveVersion: row.liveVersion,
-          operator,
-          state: 'draft',
-          origin: 'manual',
-          locked: true,
-          preparationKey: null,
-          draft: prior.text,
-        };
-        await db.translationWork.upsert({
-          where: { resource_field_locale: ref },
-          create: { ...ref, ...values },
-          update: { ...values, revision: { increment: 1 } },
-        });
-        decision = await recordDecision(
-          db,
-          { ...row, origin: 'manual' },
-          operator,
-          action,
-          prior.text,
-          prior.id,
-        );
-      } else if (action === 'restore') {
-        if (!version || row.candidate) throw new FieldError('REVIEW');
-        const previous = await db.translationDecision.findFirst({
-          where: {
-            key,
-            resource,
-            field,
-            locale,
-            sourceVersion,
-            id: version,
-            action: { in: ['publish', 'restore', 'prior', 'verify'] },
-          },
-        });
-        if (!previous || previous.text === row.text)
-          throw new FieldError('STALE');
-        decision = await publishTranslation(
-          db,
-          row,
-          operator,
-          previous.text,
-          previous.id,
-        );
-      } else {
-        const reason = reviewFailure(row, action);
-        if (reason) throw new FieldError(reason);
-        if (action === 'approve' && (row.catalog || row.preparationKey)) {
-          const input = await validatedPolicy(db, row, row.candidate);
-          if (row.preparationKey && row.preparationKey !== input.key)
-            throw new FieldError('STALE');
-        }
-        if (action === 'publish')
-          decision = await publishTranslation(db, row, operator, row.candidate);
-        else {
-          await db.translationWork.update({
-            where: { resource_field_locale: { resource, field, locale } },
-            data: {
-              state: action === 'approve' ? 'approved' : 'rejected',
-              operator,
-              revision: { increment: 1 },
-            },
-          });
-          decision = await recordDecision(
-            db,
-            row,
-            operator,
-            action,
-            row.candidate,
-          );
-        }
-      }
-      await audit(
-        db,
+  if (row.revision !== revision) throw new FieldError('STALE');
+  const { resource, field, sourceVersion } = row;
+  let decision;
+  if (action === 'unlock') {
+    if (!row.locked) throw new FieldError('STALE');
+    const ref = { resource, field, locale };
+    await db.translationWork.upsert({
+      where: { resource_field_locale: ref },
+      create: {
+        ...ref,
+        sourceVersion,
+        liveVersion: row.liveVersion,
         operator,
-        `translation.${locale}.${action}`,
+        state: 'saved',
+        origin: row.origin,
+        locked: false,
+      },
+      update: { locked: false, revision: { increment: 1 }, operator },
+    });
+    decision = await recordDecision(
+      db,
+      row,
+      operator,
+      action,
+      row.candidate || row.text,
+    );
+  } else if (action === 'recover') {
+    // Historical text with unknown or outdated source is never restored live.
+    if (!row.catalog || row.candidate || !version)
+      throw new FieldError('REVIEW');
+    const prior = await db.translationDecision.findFirst({
+      where: {
+        id: version,
         key,
-        decision.id,
-      );
-      return resource;
-    },
-    { isolationLevel: 'Serializable' },
+        resource,
+        field,
+        locale,
+        action: {
+          in: ['publish', 'restore', 'prior', 'prior-draft', 'save', 'verify'],
+        },
+      },
+    });
+    if (!prior?.text || prior.text === row.text) throw new FieldError('STALE');
+    const ref = { resource, field, locale };
+    const values = {
+      sourceVersion,
+      liveVersion: row.liveVersion,
+      operator,
+      state: 'draft',
+      origin: 'manual',
+      locked: true,
+      preparationKey: null,
+      draft: prior.text,
+    };
+    await db.translationWork.upsert({
+      where: { resource_field_locale: ref },
+      create: { ...ref, ...values },
+      update: { ...values, revision: { increment: 1 } },
+    });
+    decision = await recordDecision(
+      db,
+      { ...row, origin: 'manual' },
+      operator,
+      action,
+      prior.text,
+      prior.id,
+    );
+  } else if (action === 'restore') {
+    if (!version || row.candidate) throw new FieldError('REVIEW');
+    const previous = await db.translationDecision.findFirst({
+      where: {
+        key,
+        resource,
+        field,
+        locale,
+        sourceVersion,
+        id: version,
+        action: { in: ['publish', 'restore', 'prior', 'verify'] },
+      },
+    });
+    if (!previous || previous.text === row.text) throw new FieldError('STALE');
+    decision = await publishTranslation(
+      db,
+      row,
+      operator,
+      previous.text,
+      previous.id,
+    );
+  } else {
+    const reason = reviewFailure(row, action);
+    if (reason) throw new FieldError(reason);
+    if (action === 'approve' && (row.catalog || row.preparationKey)) {
+      const input = await validatedPolicy(db, row, row.candidate);
+      if (row.preparationKey && row.preparationKey !== input.key)
+        throw new FieldError('STALE');
+    }
+    if (action === 'publish')
+      decision = await publishTranslation(db, row, operator, row.candidate);
+    else {
+      await db.translationWork.update({
+        where: { resource_field_locale: { resource, field, locale } },
+        data: {
+          state: action === 'approve' ? 'approved' : 'rejected',
+          operator,
+          revision: { increment: 1 },
+        },
+      });
+      decision = await recordDecision(db, row, operator, action, row.candidate);
+    }
+  }
+  await audit(
+    db,
+    operator,
+    `translation.${locale}.${action}`,
+    key,
+    decision.id,
   );
+  return decision.text;
+}
+
+type Item = Cmd['fields'][number];
+function reason(e: unknown) {
+  if (e instanceof FieldError) return e.message;
+  if (e instanceof z.ZodError || (e instanceof Error && e.message === 'FORMAT'))
+    return 'FORMAT';
+  if (
+    e instanceof Error &&
+    'code' in e &&
+    ['P2034', 'P2025', 'P2002'].includes(String(e.code))
+  )
+    return 'STALE';
+  return 'UNAVAILABLE';
+}
+
+async function decide(operator: string, cmd: Cmd) {
+  const live = cmd.action === 'publish' || cmd.action === 'restore';
+  const groups = new Map<
+    string,
+    { locale: string; resource: string; items: Item[] }
+  >();
+  const results = cmd.fields.map(
+    ({ key }): { key: string; error?: string } => ({ key }),
+  );
+  const ids: string[] = [];
+  if (new Set(cmd.fields.map(i => i.key)).size !== cmd.fields.length)
+    throw Object.assign(Error('DUPLICATE'), { status: 400 });
+  // Resolve ownership on the server, including previously drafted, now removed fields.
+  for (const locale of new Set(cmd.fields.map(i => i.locale ?? cmd.locale))) {
+    await requireTranslationLocale(locale);
+    const items = cmd.fields.filter(i => (i.locale ?? cmd.locale) === locale);
+    const owners = new Map(
+      (
+        await prisma.translationDecision.findMany({
+          where: { locale, key: { in: items.map(i => i.key) } },
+          select: { key: true, resource: true },
+          distinct: ['key'],
+        })
+      ).map(d => [d.key, d.resource]),
+    );
+    if (items.some(i => !owners.has(i.key))) {
+      for (const r of (await inventory(prisma, locale)).rows)
+        owners.set(r.key, r.resource);
+    }
+    for (const item of items) {
+      const resource = owners.get(item.key) ?? '';
+      const key = JSON.stringify([locale, live ? resource : item.key]);
+      const group = groups.get(key) ?? { locale, resource, items: [] };
+      group.items.push(item);
+      groups.set(key, group);
+    }
+  }
+  for (const { locale, resource, items } of groups.values()) {
+    const id = digest([
+      operator,
+      locale,
+      cmd.action,
+      items.map(i => [i.key, i.revision, i.version]).sort(),
+    ]);
+    try {
+      await prisma.$transaction(
+        async db => {
+          if (
+            live &&
+            (await db.translationRefresh.findUnique({ where: { id } }))
+          )
+            return;
+          const { rows } = await inventory(db, locale);
+          const selected = [];
+          for (const item of items) {
+            const row = rows.find(
+              r => r.key === item.key && r.resource === resource,
+            );
+            if (!row) throw new FieldError('STALE');
+            const text = await apply(
+              db,
+              row,
+              operator,
+              { ...cmd, locale },
+              item,
+            );
+            selected.push({ field: row.field, text });
+          }
+          if (live) {
+            if (missingIdentity(resource, selected, rows))
+              throw new FieldError('REQUIRED');
+            await db.translationRefresh.create({
+              data: { id, locale, resources: [resource] },
+            });
+          }
+        },
+        { isolationLevel: 'Serializable' },
+      );
+      if (live) ids.push(id);
+    } catch (e) {
+      if (e instanceof Error && 'status' in e && e.status === 403) throw e;
+      if (
+        live &&
+        (await prisma.translationRefresh.findUnique({ where: { id } }))
+      ) {
+        ids.push(id);
+        continue;
+      }
+      const error = reason(e);
+      for (const { key, revision } of items) {
+        await prisma.$transaction(db =>
+          audit(
+            db,
+            operator,
+            `translation.${locale}.${cmd.action}`,
+            key,
+            revision,
+            'FAILED',
+            error,
+          ),
+        );
+        results.find(r => r.key === key)!.error = error;
+      }
+    }
+  }
+  const pending = ids.length
+    ? await flushReleases(ids).catch(() => ids.length)
+    : 0;
+  return Response.json({ results, pending });
 }
 async function handle(req: Request) {
   try {
@@ -199,79 +310,19 @@ async function handle(req: Request) {
         { headers: { 'Cache-Control': 'private, no-store' } },
       );
     }
-    const cmd = command.parse(await req.json());
-    await requireTranslationLocale(cmd.locale);
-    const results = [];
-    const changed = new Set<string>();
-    for (const item of cmd.fields) {
-      const { key } = item;
-      try {
-        const resource = await apply(user.id, cmd, item);
-        if (cmd.action === 'publish' || cmd.action === 'restore')
-          changed.add(resource.split(':')[0]);
-        results.push({ key });
-      } catch (e) {
-        if (e instanceof Error && 'status' in e && e.status === 403) throw e;
-        const error =
-          e instanceof FieldError
-            ? e.message
-            : e instanceof Error && e.message === 'FORMAT'
-              ? 'FORMAT'
-              : e instanceof z.ZodError
-                ? 'FORMAT'
-                : e instanceof Error &&
-                    'code' in e &&
-                    ['P2034', 'P2025', 'P2002'].includes(String(e.code))
-                  ? 'STALE'
-                  : 'UNAVAILABLE';
-        await prisma.$transaction(db =>
-          audit(
-            db,
-            user.id,
-            `translation.${cmd.locale}.${cmd.action}`,
-            key,
-            item.revision,
-            'FAILED',
-            error,
-          ),
-        );
-        results.push({ key, error });
-      }
+    const payload = await req.json();
+    if (payload?.action === 'refresh') {
+      z.object({ action: z.literal('refresh') })
+        .strict()
+        .parse(payload);
+      await flushReleases();
+      return Response.json({
+        pending: await prisma.translationRefresh.count({
+          where: { flushedAt: null },
+        }),
+      });
     }
-    if (changed.size) {
-      revalidatePath('/' + cmd.locale);
-      if (
-        [...changed].some(k =>
-          [
-            'category',
-            'product',
-            'image',
-            'variant',
-            'attribute',
-            'detail',
-          ].includes(k),
-        )
-      ) {
-        revalidatePath('/products');
-        revalidatePath('/products/[id]', 'page');
-      }
-      if (
-        [...changed].some(k =>
-          [
-            'settings',
-            'search',
-            'prompt',
-            'section',
-            'link',
-            'page',
-            'announcement',
-            'brand',
-          ].includes(k),
-        )
-      )
-        revalidatePath('/', 'layout');
-    }
-    return Response.json({ results });
+    return await decide(user.id, command.parse(payload));
   } catch (e) {
     const status =
       e instanceof z.ZodError || e instanceof SyntaxError

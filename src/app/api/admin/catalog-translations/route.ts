@@ -1,3 +1,5 @@
+import { missingIdentity } from '@/lib/i18n/review';
+import { flushReleases } from '@/lib/server/translation-refresh';
 import {
   catalogLanguages,
   catalogProtection,
@@ -68,6 +70,9 @@ async function handle(request: Request, write: boolean) {
     )
       ? settings.defaultLanguage
       : 'en-US';
+    const refreshId = payload?.published
+      ? version(['catalog', user.id, kind, id, locale, payload])
+      : null;
     const data = await prisma.$transaction(
       async tx => {
         const fields = await editableFields(tx, kind, id);
@@ -88,8 +93,42 @@ async function handle(request: Request, write: boolean) {
           protection,
         ]);
         if (payload) {
+          if (
+            refreshId &&
+            (await tx.translationRefresh.findUnique({
+              where: { id: refreshId },
+            }))
+          )
+            return { saved: payload.changes.length };
           if (payload.revision !== revision)
             fail(409, '内容已变化，请重新打开译文');
+          if (payload.published) {
+            const live = rows
+              .filter(t => t.locale === locale)
+              .map(t => {
+                const f = fields.find(
+                  f => f.resource === t.resource && f.field === t.field,
+                );
+                return {
+                  ...t,
+                  status:
+                    f &&
+                    t.sourceVersion ===
+                      sourceRevision(f.original, language.source)
+                      ? 'published'
+                      : 'stale',
+                };
+              });
+            for (const resource of new Set(
+              payload.changes.map(c => c.resource),
+            )) {
+              const selected = payload.changes.filter(
+                c => c.resource === resource,
+              );
+              if (missingIdentity(resource, selected, live))
+                fail(409, '请先补齐当前语言的名称或属性值');
+            }
+          }
           const allowed = new Map(
             fields.map(f => [JSON.stringify([f.resource, f.field]), f]),
           );
@@ -110,6 +149,27 @@ async function handle(request: Request, write: boolean) {
               current.original,
               language.source,
             );
+            const work = await tx.translationWork.findUnique({
+              where: { resource_field_locale: identity },
+            });
+            // Saving or clearing through the old editor must not discard the review state.
+            if (work?.draft && (!payload.published || !text))
+              fail(409, '请先处理已有候选稿');
+            if (payload.published && text) {
+              if (
+                work?.draft &&
+                (work.sourceVersion !== sourceVersion ||
+                  work.state !== 'approved' ||
+                  work.draft !== text ||
+                  (work.locked && work.origin !== 'manual'))
+              )
+                fail(409, '请在翻译中心审核当前版本后发布');
+              if (
+                before?.text === text &&
+                before.sourceVersion !== sourceVersion
+              )
+                fail(409, '原文已变化，请重新核对译文');
+            }
             // Search aliases are operator-authored keywords, not translated source copy.
             if (
               text &&
@@ -184,6 +244,10 @@ async function handle(request: Request, write: boolean) {
               }),
             ]),
           );
+          if (refreshId)
+            await tx.translationRefresh.create({
+              data: { id: refreshId, locale, resources },
+            });
           return { saved: payload.changes.length };
         }
         const lookup = indexTranslations(rows);
@@ -227,6 +291,7 @@ async function handle(request: Request, write: boolean) {
       },
       { isolationLevel: 'Serializable' },
     );
+    if (refreshId) await flushReleases([refreshId]).catch(() => 1);
     return NextResponse.json(data, {
       headers: { 'Cache-Control': 'private, no-store' },
     });

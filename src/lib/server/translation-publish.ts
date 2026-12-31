@@ -106,7 +106,7 @@ async function writeField(
         description: updated['zh-CN'].description,
       },
     });
-  } else if (kind === 'policy') {
+  } else if (kind === 'policy' || kind === 'payment') {
     if (!row.published || row.text !== text) throw new FieldError('POLICY');
   } else if (kind === 'page') await publishPage(db, id, row, text, operator);
   else if (kind === 'prompt' || kind === 'search') {

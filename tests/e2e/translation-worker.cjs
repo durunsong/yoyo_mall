@@ -20,8 +20,12 @@ if (require.main === module) {
   const batch = process.argv[2] || undefined,
     mode = process.argv[3];
   (async () => {
+    if (mode === 'release-alt')
+      process.env.YOYO_AUTO_RELEASE_IMAGE_ALT = 'en-US';
     if (mode === 'expand') {
-      const { expandIntents } = require('../../src/lib/server/translation-drafts');
+      const {
+        expandIntents,
+      } = require('../../src/lib/server/translation-drafts');
       await expandIntents();
     } else if (mode === 'hold') {
       const task = await claim(batch);

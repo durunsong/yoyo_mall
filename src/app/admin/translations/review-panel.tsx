@@ -11,6 +11,10 @@ const commands = {
   publish: ['发布所选', 'Publish selected'],
 };
 const errors: Record<string, string[]> = {
+  REQUIRED: [
+    '请先补齐名称或属性值',
+    'Missing required name or attribute value',
+  ],
   LOCKED: [
     '译文已保护，请先解除保护',
     'Unlock the protected translation first',
@@ -57,6 +61,24 @@ export function ReviewPanel({
       setBusy(false);
     }
   }
+  async function refresh() {
+    setBusy(true);
+    try {
+      const response = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'refresh' }),
+      });
+      if (!response.ok) throw Error();
+      const { pending } = await response.json();
+      setMessage(`${zh ? '待刷新' : 'Refresh pending'}: ${pending}`);
+      reload();
+    } catch {
+      setMessage(zh ? '刷新失败，请重试' : 'Refresh failed. Retry.');
+    } finally {
+      setBusy(false);
+    }
+  }
   async function submit(
     action: string,
     targets: ReviewRow[],
@@ -76,7 +98,10 @@ export function ReviewPanel({
         body: JSON.stringify({ locale, fields, action }),
       });
       if (!response.ok) throw Error();
-      const { results }: { results: { key: string; error?: string }[] } =
+      const {
+        results,
+        pending,
+      }: { pending: number; results: { key: string; error?: string }[] } =
         await response.json();
       const failed = results.flatMap(({ error }, i) =>
         error
@@ -91,6 +116,9 @@ export function ReviewPanel({
           zh
             ? `处理成功 ${n}，失败 ${failed.length}`
             : `Processed ${n}, failed ${failed.length}`,
+          ...(pending
+            ? [zh ? '已提交，缓存待刷新' : 'Committed, refresh pending']
+            : []),
           ...failed,
         ].join(' · '),
       );
@@ -121,6 +149,9 @@ export function ReviewPanel({
             {t[label]}
           </Button>
         ))}
+        <Button variant="outline" disabled={busy} onClick={refresh}>
+          {zh ? '补偿缓存刷新' : 'Retry cache refresh'}
+        </Button>
         <span>{picked.length} / 30</span>
       </div>
       <p role="status" className="break-all">

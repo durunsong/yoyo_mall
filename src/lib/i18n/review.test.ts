@@ -35,3 +35,46 @@ it('requires an explicit unlock before a reviewed machine candidate can replace 
   expect(reviewFailure({ ...machine, locked: false }, 'publish')).toBeNull();
   expect(reviewFailure({ ...machine, origin: 'manual' }, 'publish')).toBeNull();
 });
+it('does not treat a payment promise as generic copy', () => {
+  expect(
+    reviewFailure(
+      { ...row, resource: 'payment:card', review: 'approved' },
+      'publish',
+    ),
+  ).toBe('POLICY');
+});
+import { automaticAlt, missingIdentity } from './review';
+it('blocks missing and stale identity but not optional omissions or withdrawals', () => {
+  const selected = [{ field: 'description', text: 'New' }];
+  const live = { ...row, field: 'name', status: 'published' };
+  expect(missingIdentity(row.resource, selected, [])).toBe(true);
+  expect(
+    missingIdentity(row.resource, selected, [{ ...live, status: 'stale' }]),
+  ).toBe(true);
+  expect(missingIdentity(row.resource, selected, [live])).toBe(false);
+  expect(
+    missingIdentity(row.resource, [{ field: 'name', text: 'New' }], []),
+  ).toBe(false);
+  expect(missingIdentity(row.resource, [{ field: 'name', text: '' }], [])).toBe(
+    false,
+  );
+});
+it('opts in only missing unlocked image alt for exact locales', () => {
+  const sample = {
+    resource: 'image:x',
+    field: 'alt',
+    locale: 'ja-JP',
+    published: false,
+    locked: false,
+  };
+  expect(automaticAlt(sample)).toBe(false);
+  expect(automaticAlt(sample, 'ja-JP')).toBe(true);
+  for (const patch of [
+    { locked: true },
+    { published: true },
+    { resource: 'policy:x' },
+    { field: 'name' },
+    { locale: 'ja' },
+  ])
+    expect(automaticAlt({ ...sample, ...patch }, 'ja-JP')).toBe(false);
+});

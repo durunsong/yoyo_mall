@@ -14,10 +14,8 @@ import { tracked } from '@/lib/server/audit-route';
 import { audit } from '@/lib/server/admin-audit';
 import { inventory } from '@/lib/server/translation-inventory';
 import { hasDictionaries } from '@/lib/server/translations';
-import {
-  revalidateHome,
-  revalidateProductPages,
-} from '@/lib/server/revalidate';
+import { flushReleases } from '@/lib/server/translation-refresh';
+import { missingIdentity } from '@/lib/i18n/review';
 const language = localeCode;
 const key = z.string().regex(/^[a-f0-9]{64}$/);
 const command = z
@@ -60,16 +58,23 @@ async function handle(req: Request) {
       (!scan.id || scan.scope !== 'preparation' || cmd.action !== 'draft')
     )
       fail(400);
+    const refreshId = version(['manual', user.id, locale, cmd]);
     await prisma.$transaction(
       async db => {
-        const row = (await inventory(db, locale, scan)).rows.find(
-          r => r.key === cmd.key,
-        );
+        if (
+          cmd.action === 'publish' &&
+          (await db.translationRefresh.findUnique({ where: { id: refreshId } }))
+        )
+          return;
+        const { rows } = await inventory(db, locale, scan);
+        const row = rows.find(r => r.key === cmd.key);
         if (!row || row.revision !== cmd.revision) fail(409);
         const { resource, field, sourceVersion, liveVersion } = row;
         const id = { resource, field, locale };
         if (cmd.action === 'publish') {
-          // The existing manual catalog approval is the only direct publishing path in D1.
+          // Explicit manual confirmation, never a shortcut for generated or rejected copy.
+          if (missingIdentity(resource, [{ field, text: row.candidate }], rows))
+            fail(409);
           if (
             !row.catalog ||
             row.stale ||
@@ -80,6 +85,9 @@ async function handle(req: Request) {
             fail(409);
           await recordDecision(db, row, user.id, 'approve', row.candidate);
           await publishTranslation(db, row, user.id, row.candidate);
+          await db.translationRefresh.create({
+            data: { id: refreshId, locale, resources: [resource] },
+          });
         } else {
           if (
             cmd.action === 'verify' &&
@@ -157,7 +165,7 @@ async function handle(req: Request) {
       { isolationLevel: 'Serializable' },
     );
     if (cmd.action === 'publish')
-      await Promise.all([revalidateHome(), revalidateProductPages()]);
+      await flushReleases([refreshId]).catch(() => 1);
     return Response.json({ success: true });
   } catch (error) {
     const status =
