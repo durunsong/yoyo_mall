@@ -364,10 +364,11 @@ module.exports = async (db, base) =>
     await press(a, '编辑商品 草稿键盘');
     assert.equal(await dialog.locator('#edit-name').inputValue(), '草稿键盘');
     await press(dialog, '编辑译文');
-    await dialog.getByLabel('译文语言').selectOption('en-US');
+    assert.equal(await dialog.getByLabel('译文语言').inputValue(), 'en-US');
     const generate = dialog.getByRole('button', {
       name: /Generate AI drafts|生成 AI 草稿/,
     });
+    await generate.and(dialog.locator('button:enabled')).waitFor();
     const [started] = await Promise.all([
       a.waitForResponse(
         r =>
