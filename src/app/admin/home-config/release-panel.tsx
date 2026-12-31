@@ -1,4 +1,5 @@
 'use client';
+import { AdminFormSkeleton } from '@/components/admin/admin-skeleton';
 import { UtcTime } from '@/components/ui/utc-time';
 import { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
@@ -88,7 +89,7 @@ export function ReleasePanel({
   start: () => void;
 }) {
   const [rows, setRows] = useState<Row[]>([]);
-  const [markets, setMarkets] = useState<MarketOption[]>([]);
+  const [markets, setMarkets] = useState<MarketOption[]>();
   const [draft, setDraft] = useState<Row>();
   const [scope, setScope] = useState('store');
   const [country, setCountry] = useState('store');
@@ -111,7 +112,9 @@ export function ReleasePanel({
         setMarkets(data.markets);
       })
       .catch(() => {
-        if (!controller.signal.aborted) setMessage('读取版本失败，请刷新重试');
+        if (controller.signal.aborted) return;
+        setMarkets([]);
+        setMessage('读取版本失败，请刷新重试');
       });
     return () => controller.abort();
   }, [scheduled]);
@@ -176,10 +179,11 @@ export function ReleasePanel({
       setBusy(false);
     }
   }
+  if (scheduled && !markets) return <AdminFormSkeleton />;
   const choices = (
     <>
       <option value="store">通用</option>
-      {markets.map(m => (
+      {markets?.map(m => (
         <option key={m.country} value={m.country}>
           {m.name} · {m.country}
         </option>
@@ -206,7 +210,7 @@ export function ReleasePanel({
         下方模块编辑器只用于草稿。保存时会复制当前轮播和翻译；发布只使用已保存的快照。图片请使用本站静态资源或已上传的
         OSS 素材。
       </p>
-      <div className="grid gap-3 sm:grid-cols-3">
+      <div className="grid max-w-5xl gap-3 sm:grid-cols-3">
         <label>
           目标市场
           <select
@@ -255,7 +259,7 @@ export function ReleasePanel({
         </Button>
       </div>
       <p role="status">{message}</p>
-      <div className="grid gap-3 sm:grid-cols-3">
+      <div className="grid max-w-5xl gap-3 sm:grid-cols-3">
         <label>
           预览市场
           <select
