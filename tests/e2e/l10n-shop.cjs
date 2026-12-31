@@ -108,7 +108,11 @@ module.exports = async ({
   });
   const detail = `/${code}/products/${encodeURIComponent(shirt.slug)}`;
   await measure('detail', async () => {
-    await visitor.locator(`main a[href="${detail}"]`).first().press('Enter');
+    const result = visitor
+      .locator(`main a[href="${detail}"]:visible`)
+      .filter({ hasText: name });
+    await result.click();
+    await visitor.waitForURL(base + detail);
     await check(visitor);
     assert((await visitor.title()).includes(name), await visitor.title());
   });
