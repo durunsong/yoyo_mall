@@ -66,6 +66,7 @@ require('./admin-session.cjs')(
     });
     await ctx.addCookies([{ name: 'locale', value: 'en-US', url: base }]);
     await a.goto('/admin/users?id=' + buyer.id);
+    await require('./list-filters.cjs')(a, /搜索用户/);
     await a.getByRole('button', { name: 'Audience tags' }).press('Enter');
     const dialog = a.getByRole('dialog');
     await dialog.locator('[name=tag]').fill('West, West');
@@ -98,6 +99,7 @@ require('./admin-session.cjs')(
     ).json();
     assert.deepEqual(empty, { members: 0, total: 0, emails: [] });
     await a.goto('/admin/newsletter');
+    await require('./list-filters.cjs')(a, /搜索邮箱/);
     const panel = a
       .getByRole('heading', { name: 'Customer groups and consent' })
       .locator('..');

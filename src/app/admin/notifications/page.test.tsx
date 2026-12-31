@@ -35,3 +35,20 @@ it('switches admin notifications in place and keeps read state across tabs', asy
   expect(all.getByText('消息二')).toBeTruthy();
   expect(global.fetch).toHaveBeenCalledTimes(2);
 });
+
+it('only shows the empty inbox after a successful read', async () => {
+  const original = global.fetch;
+  global.fetch = jest.fn()
+    .mockResolvedValueOnce({ ok: false, json: async () => ({ success: false }) })
+    .mockResolvedValueOnce({ ok: true, json: async () => ({ success: true, notifications: [] }) });
+  try {
+    render(<NotificationsPage />);
+    const alert = await screen.findByRole('alert');
+    expect(screen.queryByText('暂无通知')).toBeNull();
+    fireEvent.click(alert.querySelector('button')!);
+    await screen.findByText('暂无通知');
+    expect(screen.queryByRole('alert')).toBeNull();
+  } finally {
+    global.fetch = original;
+  }
+});

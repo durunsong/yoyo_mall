@@ -105,7 +105,7 @@ export function DeliveryEstimate({
   const preview = current?.preview;
   const paused = unavailable || error === 'CHECKOUT_PAUSED';
   return (
-    <div className="space-y-2 text-sm">
+    <div className="max-w-md space-y-2 text-sm">
       {paused ? (
         <div role="status">
           <p>{t('shipping.paused')}</p>
