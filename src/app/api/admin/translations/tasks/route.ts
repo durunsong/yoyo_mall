@@ -4,15 +4,12 @@ import { z } from 'zod';
 import { requireAdmin } from '@/lib/authz';
 import { prisma } from '@/lib/prisma';
 import { tracked } from '@/lib/server/audit-route';
-import {
-  draftingEnabled,
-  runDraft,
-  startDrafts,
-} from '@/lib/server/translation-drafts';
+import { draftingEnabled, startDrafts } from '@/lib/server/translation-drafts';
+import { controlTasks } from '@/lib/server/translation-jobs';
 const locale = localeCode;
 const batch = z.string().uuid();
 const key = z.string().regex(/^[0-9a-f]{64}$/);
-const command = z.discriminatedUnion('action', [
+const command = z.union([
   z
     .object({
       action: z.literal('start'),
@@ -21,15 +18,13 @@ const command = z.discriminatedUnion('action', [
       fields: z
         .array(z.object({ key, revision: key }).strict())
         .min(1)
-        .max(30),
+        .max(5000),
     })
     .strict(),
   z
     .object({
-      action: z.literal('run'),
+      action: z.enum(['pause', 'resume', 'retry']),
       batch,
-      key,
-      attempts: z.number().int().nonnegative(),
     })
     .strict(),
 ]);
@@ -45,6 +40,8 @@ async function items(operator: string, batch: string) {
       state: true,
       error: true,
       attempts: true,
+      paused: true,
+      lane: true,
       receipt: true,
       provider: true,
       usageUnits: true,
@@ -66,8 +63,7 @@ async function handle(req: Request) {
         where: {
           operator: id,
           locale: language,
-          state: { not: 'done' },
-          OR: [{ error: null }, { error: { not: 'STALE' } }],
+          batch: params.get('batch') ?? undefined,
         },
         _max: { updatedAt: true },
         orderBy: { _max: { updatedAt: 'desc' } },
@@ -81,13 +77,15 @@ async function handle(req: Request) {
         { headers: { 'Cache-Control': 'private, no-store' } },
       );
     }
-    if (!draftingEnabled())
+    const input = await req.json();
+    if (input?.action !== 'pause' && !draftingEnabled())
       return Response.json({ error: 'DISABLED' }, { status: 503 });
-    const cmd = command.parse(await req.json());
+    const cmd = command.parse(input);
     if (cmd.action === 'start') {
       await requireTranslationLocale(cmd.locale);
-      await startDrafts(id, cmd.batch, cmd.locale, cmd.fields);
-    } else await runDraft(id, cmd.batch, cmd.key, cmd.attempts);
+      const actual = await startDrafts(id, cmd.batch, cmd.locale, cmd.fields);
+      return Response.json(await items(id, actual));
+    } else await controlTasks(id, cmd.batch, cmd.action);
     return Response.json(await items(id, cmd.batch));
   } catch (e) {
     const status =

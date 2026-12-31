@@ -2,6 +2,7 @@ const assert = require('node:assert/strict');
 const { randomUUID, createHash } = require('node:crypto');
 const { createServer } = require('node:http');
 const adminSession = require('./admin-session.cjs');
+const { run: work } = require('./translation-worker.cjs');
 const endpoint = '/api/admin/translations/tasks';
 module.exports = async (db, base) =>
   adminSession(db, base, async ({ a, ctx, id, login, localOnly }) => {
@@ -24,6 +25,10 @@ module.exports = async (db, base) =>
         f => f.resource === resource,
       );
     const post = async (data, code = 200) => {
+      if (data.action === 'run') {
+        await work(data.batch);
+        return db.translationTask.findMany({ where: { batch: data.batch } });
+      }
       const r = await ctx.request.post(endpoint, { data });
       assert.equal(r.status(), code, await r.text());
       return r.json();
@@ -125,8 +130,18 @@ module.exports = async (db, base) =>
       const creation = a.waitForRequest(
         r => r.url().endsWith(endpoint) && r.method() === 'POST',
       );
+      const accepted = () =>
+        a.waitForResponse(
+          r =>
+            r.url().endsWith(endpoint) &&
+            r.request().method() === 'POST' &&
+            r.ok(),
+        );
+      const started = accepted();
       await generate().press('Enter');
       const command = (await creation).postDataJSON();
+      await started;
+      await work(command.batch);
       await a.getByText(/1 succeeded · 3 failed|成功 1 · 失败 3/).waitFor();
       const tasks = () =>
         db.translationTask.findMany({ where: { batch: command.batch } });
@@ -160,7 +175,8 @@ module.exports = async (db, base) =>
         200,
       );
       await a.goto('/admin/translations');
-      await btn(/Retry failed|重试失败/).click();
+      await Promise.all([accepted(), btn(/Retry failed|重试失败/).click()]);
+      await work(command.batch);
       await a.getByText(/3 succeeded · 1 failed|成功 3 · 失败 1/).waitFor();
       assert.equal(captured.length, 6);
       const rows = await list();
@@ -196,7 +212,11 @@ module.exports = async (db, base) =>
       await a
         .getByRole('combobox', { name: /目标语言|Target language/ })
         .selectOption('zh-CN');
-      await btn(/zh-CN.*1/).click();
+      const [submitted] = await Promise.all([
+        accepted(),
+        btn(/zh-CN.*1/).click(),
+      ]);
+      await work(submitted.request().postDataJSON().batch);
       await a.getByText(/1 succeeded · 0 failed|成功 1 · 失败 0/).waitFor();
       assert.equal(captured.at(-1).locale, 'zh-CN');
       assert(

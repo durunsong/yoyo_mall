@@ -13,6 +13,7 @@ type Task = {
   resource: string;
   field: string;
   attempts: number;
+  paused: boolean;
   state: string;
   error: string | null;
   receipt: string | null;
@@ -29,14 +30,15 @@ async function send(data: unknown): Promise<Task[]> {
   if (!r.ok) throw Error();
   return r.json();
 }
+const active = (t: Task) => t.state === 'queued' || t.state === 'running';
 const resumable = (t: Task) =>
-  t.state !== 'done' &&
-  t.error !== 'STALE' &&
+  t.state === 'failed' &&
+  !t.paused &&
+  t.attempts < 3 &&
   t.receipt !== 'unknown' &&
-  (!t.provider ||
-    t.provider === 'fixture' ||
-    !t.error ||
-    t.error === 'RATE_LIMIT');
+  (t.error === 'RATE_LIMIT' ||
+    (t.provider === 'fixture' &&
+      ['FORMAT', 'TIMEOUT', 'UNAVAILABLE'].includes(t.error ?? '')));
 export function DraftActions({
   locale,
   rows,
@@ -57,7 +59,6 @@ export function DraftActions({
   const [error, setError] = useState(false);
   const fields = rows
     .filter(allowedDraft)
-    .slice(0, 30)
     .map(({ key, revision }) => ({ key, revision }));
   useEffect(() => {
     const controller = new AbortController();
@@ -75,27 +76,66 @@ export function DraftActions({
       });
     return () => controller.abort();
   }, [locale, center]);
-  async function run(previous?: Task[]) {
+  useEffect(() => {
+    if (busy) return;
+    const batches = groups.filter(group =>
+      group.some(t => active(t) && (!t.paused || t.state === 'running')),
+    );
+    if (!batches.length) return;
+    const controller = new AbortController();
+    const timer = setTimeout(async () => {
+      try {
+        const updates = await Promise.all(
+          batches.map(async group => {
+            const result = await fetch(
+              `${url}?locale=${locale}&batch=${group[0].batch}`,
+              { signal: controller.signal, cache: 'no-store' },
+            );
+            if (!result.ok) throw Error();
+            return (await result.json()).batches[0] as Task[];
+          }),
+        );
+        if (controller.signal.aborted) return;
+        setGroups(old =>
+          old.map(g => updates.find(u => u?.[0]?.batch === g[0].batch) ?? g),
+        );
+        if (updates.some(g => g && !g.some(active))) refresh();
+      } catch {
+        if (!controller.signal.aborted) setError(true);
+      }
+    }, 1200);
+    return () => {
+      controller.abort();
+      clearTimeout(timer);
+    };
+  }, [groups, locale, busy, refresh]);
+  async function run(action = 'start', batch = crypto.randomUUID() as string) {
     if (busy) return;
     setBusy(true);
     setError(false);
     try {
-      const batch = previous?.[0].batch ?? crypto.randomUUID();
-      const initial =
-        previous ?? (await send({ action: 'start', batch, locale, fields }));
-      const show = (tasks: Task[]) =>
+      const show = (tasks: Task[]) => {
+        if (!tasks.length) throw Error();
         setGroups(old => [
           tasks,
-          ...old.filter(items => items[0].batch !== batch),
+          ...old.filter(g => g[0].batch !== tasks[0].batch),
         ]);
-      show(initial);
-      for (const { key, attempts } of initial.filter(resumable))
-        show(await send({ action: 'run', batch, key, attempts }));
+      };
+      if (action === 'start') {
+        for (let i = 0; i < fields.length; i += 500)
+          show(
+            await send({
+              action,
+              batch: i ? crypto.randomUUID() : batch,
+              locale,
+              fields: fields.slice(i, i + 500),
+            }),
+          );
+      } else show(await send({ action, batch }));
     } catch {
       setError(true);
     } finally {
       setBusy(false);
-      refresh();
     }
   }
   return (
@@ -119,8 +159,8 @@ export function DraftActions({
             </Button>
             <p className="text-slate-600">
               {zh
-                ? '仅处理缺译或过期字段，每批最多 30 项。不会自动发布。'
-                : 'Missing or outdated fields only, up to 30 per batch. Review before publishing.'}
+                ? '仅处理缺译或过期字段。入队后可关页，不会自动发布。'
+                : 'Missing or outdated fields only. You can leave after submission. Review before publishing.'}
             </p>
             {groups.map(tasks => {
               const done = tasks.filter(t => t.state === 'done').length;
@@ -144,12 +184,40 @@ export function DraftActions({
                         (zh ? ' · 请重新扫描' : ' · Rescan')}
                     </p>
                   ))}
+                  {(tasks.some(active) ||
+                    tasks.some(
+                      t =>
+                        t.paused &&
+                        t.state === 'failed' &&
+                        t.error !== 'LEGACY' &&
+                        t.error !== 'UNKNOWN',
+                    )) && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      disabled={busy || disabled}
+                      onClick={() =>
+                        run(
+                          tasks.some(t => t.paused) ? 'resume' : 'pause',
+                          tasks[0].batch,
+                        )
+                      }
+                    >
+                      {tasks.some(t => t.paused)
+                        ? zh
+                          ? '恢复批次'
+                          : 'Resume batch'
+                        : zh
+                          ? '暂停批次'
+                          : 'Pause batch'}
+                    </Button>
+                  )}
                   {tasks.some(resumable) && (
                     <Button
                       type="button"
                       variant="outline"
                       disabled={busy || disabled}
-                      onClick={() => run(tasks)}
+                      onClick={() => run('retry', tasks[0].batch)}
                     >
                       {zh ? '重试失败项 / 继续' : 'Retry failed / resume'}
                     </Button>

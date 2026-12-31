@@ -6,6 +6,8 @@ import { plan, policy } from './translation-memory';
 import { allowedDraft } from '../i18n/draft-protection';
 import type { Locale } from '../i18n/locale';
 import { inventory } from './translation-inventory';
+import type { Scan } from './catalog-inventory';
+import { version } from './catalog-content';
 import { audit } from './admin-audit';
 
 import {
@@ -49,7 +51,7 @@ export async function startDrafts(
   fields: { key: string; revision: string }[],
 ) {
   if (new Set(fields.map(f => f.key)).size !== fields.length) conflict();
-  await prisma.$transaction(async db => {
+  return prisma.$transaction(async db => {
     const existing = await db.translationTask.findMany({ where: { batch } });
     if (existing.length) {
       if (
@@ -62,14 +64,33 @@ export async function startDrafts(
         )
       )
         conflict();
-      return;
+      return batch;
     }
     const { rows } = await inventory(db, locale);
+    const services = await db.translationService.findMany({
+      where: { locale },
+    });
+    const index = new Map(rows.map(row => [row.key, row]));
     const data = fields.map(({ key, revision }) => {
-      const row = rows.find(r => r.key === key);
+      const row = index.get(key);
       if (!row || row.revision !== revision || !allowedDraft(row)) conflict();
       const { field, resource, sourceVersion } = row;
+      const kind = resource.split(':')[0];
+      const strategy = services.find(s => s.scope === serviceScope(kind));
+      const strategyRevision = strategy?.revision ?? 0;
+      const lane = choose(strategy?.mode ?? 'manual', kind, field) ?? 'local';
       return {
+        businessKey: version([
+          resource,
+          field,
+          sourceVersion,
+          locale,
+          strategyRevision,
+          lane,
+        ]),
+        strategyRevision,
+        lane,
+        priority: fields.length === 1 ? 10 : 0,
         batch,
         key,
         operator,
@@ -80,22 +101,48 @@ export async function startDrafts(
         revision,
       };
     });
-    const uncertain = await db.translationTask.findFirst({
-      where: {
-        receipt: 'unknown',
-        OR: data.map(({ key, sourceVersion }) => ({ key, sourceVersion })),
+    const prior = await db.translationTask.findMany({
+      where: { locale, key: { in: fields.map(f => f.key) } },
+      select: {
+        key: true,
+        operator: true,
+        batch: true,
+        receipt: true,
+        sourceVersion: true,
+        businessKey: true,
+        state: true,
       },
-      select: { key: true },
     });
-    if (uncertain) conflict();
-    await db.translationTask.createMany({ data });
+    const byKey = new Map(data.map(item => [item.key, item]));
+    if (
+      prior.some(
+        t =>
+          t.sourceVersion === byKey.get(t.key)?.sourceVersion &&
+          (t.receipt === 'unknown' ||
+            (t.state === 'running' &&
+              t.businessKey !== byKey.get(t.key)?.businessKey)),
+      )
+    )
+      conflict();
+    const duplicates = prior.filter(
+      t => t.businessKey === byKey.get(t.key)?.businessKey,
+    );
+    if (duplicates.length === data.length) {
+      if (duplicates.some(t => t.operator !== operator)) conflict();
+      return duplicates[0].batch;
+    }
+    const count = await db.translationTask.createMany({
+      data,
+      skipDuplicates: true,
+    });
     await audit(
       db,
       operator,
       `translation.${locale}.start`,
       batch,
-      data.length,
+      count.count,
     );
+    return batch;
   }, serial);
 }
 async function current(db: Prisma.TransactionClient, task: TranslationTask) {
@@ -104,15 +151,31 @@ async function current(db: Prisma.TransactionClient, task: TranslationTask) {
     select: { role: true },
   });
   if (!isAdmin(actor?.role)) return null;
-  const row = (await inventory(db, task.locale as Locale)).rows.find(
-    r => r.key === task.key,
+  const [kind, id] = task.resource.split(':');
+  const query: Scan | undefined =
+    kind === 'category' || kind === 'product'
+      ? { kind, id, scope: 'published' as const, limit: 1 }
+      : undefined;
+  const snapshot = await inventory(db, task.locale as Locale, query).catch(
+    e => {
+      if (e instanceof Error && e.message === 'LANGUAGE') return null;
+      throw e;
+    },
   );
+  const row = snapshot?.rows.find(r => r.key === task.key);
   return row &&
     row.revision === task.revision &&
     row.sourceVersion === task.sourceVersion &&
     allowedDraft(row)
     ? row
     : null;
+}
+async function reserveUsage(
+  _db: Prisma.TransactionClient,
+  task: TranslationTask,
+  units: number,
+) {
+  if (!task.businessKey || units <= 0 || units > 8000) throw Error('INPUT');
 }
 async function generate(task: TranslationTask) {
   const usage: {
@@ -134,6 +197,8 @@ async function generate(task: TranslationTask) {
       const service = await prisma.translationService.findUnique({
         where: { locale_scope: { locale: row.locale, scope } },
       });
+      if ((service?.revision ?? 0) !== task.strategyRevision)
+        return { error: 'STALE' };
       if (!service && isolated()) {
         usage.provider = 'fixture';
         draft = mask.restore(await translate(mask.text, row.locale));
@@ -146,16 +211,24 @@ async function generate(task: TranslationTask) {
         usage.serviceRevision = service.revision;
         usage.provider = provider;
         // Mark the send boundary before IO. A crash after this point needs reconciliation.
-        const sent = await prisma.translationTask.updateMany({
-          where: {
-            batch: task.batch,
-            key: task.key,
-            attempts: task.attempts,
-            state: 'running',
-          },
-          data: { receipt: 'unknown', provider },
+        const sent = await prisma.$transaction(async db => {
+          const active = await db.translationTask.updateMany({
+            where: {
+              batch: task.batch,
+              key: task.key,
+              lease: task.lease,
+              OR: [{ receipt: null }, { receipt: 'rejected' }],
+              state: 'running',
+              expires: { gt: new Date() },
+            },
+            data: { receipt: 'unknown', provider },
+          });
+          if (!active.count) return false;
+          // C4 reserves units in this transaction. A rejected reservation rolls back the send marker.
+          await reserveUsage(db, task, mask.text.length);
+          return true;
         });
-        if (!sent.count) return { error: 'STALE' };
+        if (!sent) return { error: 'LEASE_LOST' };
         const result = await deliver(provider, {
           source: row.sourceLocale,
           target: row.locale,
@@ -179,7 +252,7 @@ async function generate(task: TranslationTask) {
     return { usage, draft, preparationKey: key, decisionId: match?.id, reason };
   } catch (e) {
     if (e instanceof Error && e.name === 'TimeoutError')
-      return { error: 'TIMEOUT' };
+      return { error: 'TIMEOUT', usage };
     const error =
       e instanceof Error &&
       /^(RATE_LIMIT$|FORMAT$|CONFLICT:|UNKNOWN$|DENIED$|INPUT$|DISABLED$)/.test(
@@ -193,115 +266,120 @@ async function generate(task: TranslationTask) {
     return { error, usage };
   }
 }
-export async function runDraft(
-  operator: string,
-  batch: string,
-  key: string,
-  attempts: number,
-) {
+export async function executeDraft(task: TranslationTask) {
+  const { batch, key, operator } = task;
   const where = { batch_key: { batch, key } };
-  const task = await prisma.$transaction(async db => {
-    const t = await db.translationTask.findUnique({ where });
-    if (!t || t.operator !== operator) conflict();
-    if (
-      t.attempts !== attempts ||
-      t.state === 'done' ||
-      t.error === 'STALE' ||
-      t.receipt === 'unknown' ||
-      (t.provider &&
-        t.provider !== 'fixture' &&
-        t.error &&
-        t.error !== 'RATE_LIMIT') ||
-      (t.state === 'running' && Date.now() - t.updatedAt.getTime() < 30000)
-    )
-      return null;
-    await audit(
-      db,
-      operator,
-      'translation.generate',
-      key,
-      attempts + 1,
-      'PENDING',
-    );
-    return db.translationTask.update({
-      where,
-      data: { attempts: { increment: 1 }, state: 'running', error: null },
-    });
-  }, serial);
-  if (!task) return;
-  // No database locks held across a provider request. A recovered lease supersedes a late response.
+  if (!task.lease || task.state !== 'running') return;
   const result = await generate(task);
-  await prisma.$transaction(async db => {
-    const active = await db.translationTask.findUnique({ where });
-    if (active?.attempts !== task.attempts || active.state !== 'running')
-      return;
-    const row = await current(db, task);
-    let error = row ? result.error : 'STALE';
-    if (row && result.draft) {
-      try {
-        if (result.usage?.serviceRevision) {
-          const scope = serviceScope(row.resource.split(':')[0]);
-          const settings = await db.translationService.findUnique({
-            where: { locale_scope: { locale: task.locale, scope } },
-          });
-          if (settings?.revision !== result.usage.serviceRevision)
+  if (result.error === 'LEASE_LOST') return;
+  // Retry the database commit only; never repeat the outbound operation.
+  for (let retry = 0; ; retry++) {
+    try {
+      return await persist();
+    } catch (e) {
+      if (
+        retry >= 4 ||
+        !(e instanceof Error && 'code' in e && e.code === 'P2034')
+      )
+        throw e;
+      await new Promise(resolve => setTimeout(resolve, 10 * 2 ** retry));
+    }
+  }
+  function persist() {
+    return prisma.$transaction(async db => {
+      const active = await db.translationTask.findUnique({ where });
+      if (
+        !active ||
+        active.lease !== task.lease ||
+        active.state !== 'running' ||
+        !active.expires ||
+        active.expires <= new Date()
+      )
+        return;
+      const row = await current(db, task);
+      let error = row ? result.error : 'STALE';
+      if (row && result.draft) {
+        try {
+          if (result.usage?.serviceRevision) {
+            const scope = serviceScope(row.resource.split(':')[0]);
+            const settings = await db.translationService.findUnique({
+              where: { locale_scope: { locale: task.locale, scope } },
+            });
+            if (settings?.revision !== result.usage.serviceRevision)
+              error = 'STALE';
+          }
+          const currentInput = result.decisionId
+            ? await plan(db, row)
+            : await policy(db, row);
+          if (
+            currentInput.key !== result.preparationKey ||
+            ('match' in currentInput &&
+              (currentInput.match as { id: number } | null)?.id !==
+                result.decisionId)
+          )
             error = 'STALE';
+        } catch (e) {
+          if (e instanceof Error && /^(FORMAT|CONFLICT:)/.test(e.message))
+            error = 'STALE';
+          else throw e;
         }
-        const currentInput = result.decisionId
-          ? await plan(db, row)
-          : await policy(db, row);
-        if (
-          currentInput.key !== result.preparationKey ||
-          ('match' in currentInput &&
-            (currentInput.match as { id: number } | null)?.id !==
-              result.decisionId)
-        )
-          error = 'STALE';
-      } catch (e) {
-        if (e instanceof Error && /^(FORMAT|CONFLICT:)/.test(e.message))
-          error = 'STALE';
-        else throw e;
       }
-    }
-    if (row && result.draft && !error) {
-      const { resource, field, locale, sourceVersion, liveVersion } = row;
-      const id = { resource, field, locale };
-      const data = {
-        sourceVersion,
-        liveVersion,
-        operator,
-        draft: result.draft,
-        state: 'pending',
-        origin: result.decisionId ? 'memory' : 'machine',
-        preparationKey: result.preparationKey,
-        locked: row.locked,
-      };
-      await db.translationWork.upsert({
-        where: { resource_field_locale: id },
-        create: { ...id, ...data },
-        update: { ...data, revision: { increment: 1 } },
+      if (row && result.draft && !error) {
+        const { resource, field, locale, sourceVersion, liveVersion } = row;
+        const id = { resource, field, locale };
+        const data = {
+          sourceVersion,
+          liveVersion,
+          operator,
+          draft: result.draft,
+          state: 'pending',
+          origin: result.decisionId ? 'memory' : 'machine',
+          preparationKey: result.preparationKey,
+          locked: row.locked,
+        };
+        await db.translationWork.upsert({
+          where: { resource_field_locale: id },
+          create: { ...id, ...data },
+          update: { ...data, revision: { increment: 1 } },
+        });
+      }
+      const retry =
+        error === 'RATE_LIMIT' &&
+        result.usage?.receipt === 'rejected' &&
+        task.attempts < 3;
+      const confirmed = await db.translationTask.updateMany({
+        where: {
+          batch,
+          key,
+          state: 'running',
+          lease: task.lease,
+          expires: { gt: new Date() },
+        },
+        data: {
+          lease: null,
+          expires: null,
+          nextAttempt: retry
+            ? new Date(Date.now() + 1000 * 2 ** task.attempts)
+            : undefined,
+          state: retry ? 'queued' : error ? 'failed' : 'done',
+          error: error ?? null,
+          matchReason: error ?? result.reason,
+          provider: result.usage?.provider ?? null,
+          usageUnits: result.usage?.usageUnits ?? null,
+          receipt: result.usage?.receipt ?? null,
+          decisionId: error ? null : result.decisionId,
+        },
       });
-    }
-    await db.translationTask.update({
-      where,
-      data: {
-        state: error ? 'failed' : 'done',
-        error: error ?? null,
-        matchReason: error ?? result.reason,
-        provider: result.usage?.provider ?? null,
-        usageUnits: result.usage?.usageUnits ?? null,
-        receipt: result.usage?.receipt ?? null,
-        decisionId: error ? null : result.decisionId,
-      },
-    });
-    await audit(
-      db,
-      operator,
-      'translation.result',
-      key,
-      task.attempts,
-      error ? 'FAILED' : 'SUCCEEDED',
-      error,
-    );
-  }, serial);
+      if (!confirmed.count) conflict();
+      await audit(
+        db,
+        operator,
+        'translation.result',
+        key,
+        task.attempts,
+        error ? 'FAILED' : 'SUCCEEDED',
+        error,
+      );
+    }, serial);
+  }
 }

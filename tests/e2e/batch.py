@@ -142,6 +142,9 @@ def check_upgrade(container, base, env, create):
            VALUES ('product:old-shelf','name','ja-JP','v1','v2','旧稿','draft','legacy',now());
            INSERT INTO translation_decisions(key,resource,field,locale,"sourceVersion",text,action,operator)
            VALUES ('legacy','product:old-shelf','name','ja-JP','v1','旧版','publish','legacy');''')
+    sql('''INSERT INTO translation_tasks (batch,key,operator,locale,resource,field,"sourceVersion",revision,state,"updatedAt")
+           SELECT 'old',s,'legacy','ja-JP','product:old-shelf','name','v1','r',s,now()
+           FROM unnest(ARRAY['done','running','queued']) as s;''')
     for iteration in range(2):
         sp.run(['pnpm', 'db:migrate:deploy'], env=local, check=True, stdout=sp.DEVNULL)
         result = sp.check_output(['node', '--require', 'tsx/cjs', 'scripts/confirm-catalog-source.ts',
@@ -153,7 +156,10 @@ def check_upgrade(container, base, env, create):
         snapshot(target, history)
         assert sql("SELECT draft, locked, origin FROM translation_work WHERE operator='legacy'") == '旧稿|t|legacy'
         assert sql("SELECT text, origin FROM translation_decisions WHERE operator='legacy'") == '旧版|legacy'
-        print('PASS protected legacy draft and history', flush=True)
+        assert sql('''SELECT key,state,paused,coalesce(receipt,'-') FROM translation_tasks
+                      WHERE batch='old' AND "businessKey" IS NULL ORDER BY key''').splitlines() == [
+            'done|done|f|-','queued|failed|t|-','running|failed|t|unknown']
+        print('PASS protected legacy draft, history and quarantined jobs', flush=True)
     create(restored)
     docker('exec', container, 'pg_restore', '-U', 'postgres', '--exit-on-error', '-d', restored, '/tmp/legacy.dump')
     snapshot(restored, baseline)
@@ -228,6 +234,7 @@ def run(only, early_paid):
     env.update(NEXT_TELEMETRY_DISABLED='1', NEXT_PUBLIC_APP_URL='http://127.0.0.1:35016',
                STRIPE_PUBLIC_KEY='pk_test_checkoutFixture',
                NEXT_PUBLIC_SHOPPING_ANALYTICS='1', SHOPPING_ANALYTICS='1', YOYO_FUNNEL_E2E='1', YOYO_JOURNEY='1')
+    env['YOYO_TRANSLATION_TRIGGER'] = secrets.token_hex(32)
     if early_paid:
         env['YOYO_EARLY_PAID'] = '1'
     sp.run(['node', '-e', "require('playwright')"], env=env, check=True)

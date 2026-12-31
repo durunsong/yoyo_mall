@@ -1417,6 +1417,14 @@ model TranslationService {
 }
 
 model TranslationTask {
+  businessKey String? @unique
+  strategyRevision Int @default(0)
+  lane String @default("legacy")
+  paused Boolean @default(false)
+  priority Int @default(0)
+  nextAttempt DateTime @default(now())
+  lease String?
+  expires DateTime?
   provider String?
   usageUnits Int?
   receipt String?
@@ -1437,6 +1445,8 @@ model TranslationTask {
 
   @@id([batch, key])
   @@index([operator, locale, updatedAt])
+  @@index([state, paused, nextAttempt])
+  @@index([state, lane, expires])
   @@map("translation_tasks")
 }
 

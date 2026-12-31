@@ -158,6 +158,7 @@ const base = 'http://127.0.0.1:35014';
     await require('./translation-drafts.cjs')(prisma, base);
     await require('./market-discovery.cjs')(prisma, base);
     await require('./search-outcomes.cjs')(prisma, base);
+    await require('./translation-jobs.cjs')(prisma, base);
   } finally {
     await browser.close();
   }

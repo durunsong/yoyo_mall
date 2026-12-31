@@ -132,14 +132,14 @@ export default function Translations({
       {!kind && (
         <>
           <DraftActions
-            key={locale}
+            key={'draft-' + locale}
             locale={locale}
             rows={filtered}
             refresh={reload}
             center
           />
           <ReviewPanel
-            key={locale}
+            key={'review-' + locale}
             zh={zh}
             locale={locale}
             rows={filtered}
