@@ -1,3 +1,4 @@
+import { serviceKind } from '@/lib/server/service-copy';
 import { validatedPolicy } from '@/lib/server/translation-memory';
 import { version } from '@/lib/server/catalog-content';
 import { scanQuery } from '@/lib/server/catalog-inventory';
@@ -103,7 +104,7 @@ async function handle(req: Request) {
               (row.catalog && field !== 'description' && cmd.text.length > 500))
           )
             fail(400);
-          if (cmd.action === 'draft' && row.catalog)
+          if (cmd.action === 'draft' && (row.catalog || serviceKind.test(resource)))
             await validatedPolicy(db, row, cmd.text!);
           let verified = liveVersion;
           if (cmd.action === 'verify' && row.catalog) {

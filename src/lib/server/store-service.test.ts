@@ -127,3 +127,32 @@ test('only the approved revision in this exact market can replace a policy', () 
     ).toBeUndefined();
   }
 });
+
+test('a Japanese approval must match the reviewed source revision; withdrawal blocks reuse', () => {
+  const source = {
+    scope: 'store',
+    locale: 'zh-CN',
+    slug: 'returns',
+    revision: 2,
+    publishedVersion: 1,
+    approved: ['测试条件', '测试流程'],
+    draft: [],
+    source: 'fixture',
+  };
+  const target = {
+    ...source,
+    locale: 'ja-JP',
+    approved: ['返品条件', '手続き'],
+    approvedFrom: 'zh-CN',
+    approvedRevision: '1',
+  };
+  const publish = (release: typeof source) =>
+    servicePublication([], review, [release, target]);
+  expect(publish(source).policies['ja-JP']?.returns).toEqual(target.approved);
+  expect(
+    publish({ ...source, publishedVersion: 2 }).policies['ja-JP']?.returns,
+  ).toBeUndefined();
+  expect(
+    publish({ ...source, publishedVersion: 0 }).policies['ja-JP']?.returns,
+  ).toBeUndefined();
+});

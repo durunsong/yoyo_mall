@@ -18,6 +18,11 @@ async function send(body: object) {
   if (!response.ok) throw new Error((await response.json()).error);
 }
 type Snapshot = {
+  binding?: string;
+  languages: string[];
+  candidate?: string[];
+  original?: string[];
+  outdated: boolean;
   revision: number;
   paragraphs: string[];
   published: string[];
@@ -29,6 +34,7 @@ export function ServiceEditor({ refresh }: { refresh: () => void }) {
   const en = ui === 'en-US';
   const [locale, language] = useState<Locale>('zh-CN');
   const [slug, topic] = useState<(typeof editableTopics)[number]>('returns');
+  const [languages, setLanguages] = useState<string[]>([]);
   const [data, loaded] = useState<Snapshot>();
   const [values, edit] = useState<string[]>([]);
   const [source, setSource] = useState('');
@@ -51,6 +57,7 @@ export function ServiceEditor({ refresh }: { refresh: () => void }) {
         if (!r.ok) throw new Error();
         const snapshot: Snapshot = await r.json();
         if (!controller.signal.aborted) {
+          setLanguages(snapshot.languages);
           loaded(snapshot);
           edit(snapshot.paragraphs);
         }
@@ -73,7 +80,7 @@ export function ServiceEditor({ refresh }: { refresh: () => void }) {
         ...(action === 'approve'
           ? { source }
           : action === 'save'
-            ? { paragraphs: values }
+            ? { paragraphs: values, binding: data.binding }
             : {}),
       });
       toast.success(
@@ -137,6 +144,9 @@ export function ServiceEditor({ refresh }: { refresh: () => void }) {
           >
             <option value="zh-CN">简体中文</option>
             <option value="en-US">English</option>
+            {languages.map(code => (
+              <option key={code}>{code}</option>
+            ))}
           </select>
           <select
             aria-label={en ? 'Page' : '服务页面'}
@@ -179,6 +189,47 @@ export function ServiceEditor({ refresh }: { refresh: () => void }) {
                 </p>
               ))}
             </div>
+            {languages.includes(locale) && (
+              <div className="space-y-2 text-sm break-words">
+                <p>
+                  {data.binding
+                    ? (en ? 'Approved source: ' : '核准原文：') +
+                      data.binding.split(':')[0]
+                    : en
+                      ? 'No applicable source approval'
+                      : '缺少适用的原文审批'}
+                </p>
+                {data.original?.map((text, i) => (
+                  <p className="whitespace-pre-line" key={i}>
+                    {text}
+                  </p>
+                ))}
+                {data.candidate?.some(Boolean) && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    disabled={dirty}
+                    onClick={() =>
+                      edit(
+                        data.candidate!.map(
+                          (line, i) => line || values[i] || '',
+                        ),
+                      )
+                    }
+                  >
+                    {en ? 'Load suggestions' : '载入候选'}
+                  </Button>
+                )}
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={reset}
+                  disabled={dirty}
+                >
+                  {en ? 'Refresh' : '刷新审批资料'}
+                </Button>
+              </div>
+            )}
             {topics[slug].map((name, i) => (
               <label key={name} className="grid gap-1 text-sm">
                 {en ? fieldNames[slug][i] : name}
@@ -196,7 +247,10 @@ export function ServiceEditor({ refresh }: { refresh: () => void }) {
             <Button
               type="button"
               variant="outline"
-              disabled={!topics[slug].every((_, i) => values[i]?.trim())}
+              disabled={
+                (languages.includes(locale) && !data.binding) ||
+                !topics[slug].every((_, i) => values[i]?.trim())
+              }
               onClick={() => submit('save')}
             >
               {en ? 'Save draft' : '保存待审稿'}
@@ -213,7 +267,11 @@ export function ServiceEditor({ refresh }: { refresh: () => void }) {
             <div className="flex flex-wrap gap-3">
               <Button
                 disabled={
-                  !source.trim() || !data.revision || dirty || !values.length
+                  data.outdated ||
+                  !source.trim() ||
+                  !data.revision ||
+                  dirty ||
+                  !values.length
                 }
                 onClick={() => submit('approve')}
               >

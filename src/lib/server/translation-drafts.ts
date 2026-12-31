@@ -1,3 +1,4 @@
+import { serviceKind } from './service-copy';
 import { merchandisingKind } from './merchandising';
 import { automaticAlt } from '../i18n/review';
 import { publishTranslation, recordDecision } from './translation-publish';
@@ -259,8 +260,9 @@ async function current(db: Prisma.TransactionClient, task: TranslationTask) {
   )
     return null;
   const [kind, id] = task.resource.split(':');
-  const query: Scan | undefined =
-    merchandisingKind.test(task.resource) || kind === 'settings'
+  const query: Scan | undefined = serviceKind.test(task.resource)
+    ? { kind: 'service', scope: 'published', id: 'global', limit: 1 }
+    : merchandisingKind.test(task.resource) || kind === 'settings'
       ? {
           kind: 'merch',
           scope: 'published',
@@ -331,6 +333,8 @@ async function generate(task: TranslationTask) {
       });
       if ((service?.revision ?? 0) !== task.strategyRevision)
         return { error: 'STALE' };
+      if (serviceKind.test(row.resource) && sensitive(row.original))
+        return { error: 'INPUT' };
       if (!service && isolated()) {
         usage.provider = 'fixture';
         draft = mask.restore(await translate(mask.text, row.locale));

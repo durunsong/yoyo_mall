@@ -11,6 +11,7 @@ import { Prisma } from '@prisma/client';
 import { promotion } from '../promotion';
 import { reviewedRelease } from '@/lib/server/release-copy';
 import { merchFields, merchandisingKind } from './merchandising';
+import { serviceFields, serviceKind } from './service-copy';
 import { promptFields } from './prompt-copy';
 import { z } from 'zod';
 import { coverage, type Field } from '../i18n/coverage';
@@ -56,6 +57,21 @@ export async function inventory(
     store?.defaultLanguage,
   ).editable.find(e => e.code === locale);
   if (!language) throw Object.assign(new Error('LANGUAGE'), { status: 400 });
+  if (query?.kind === 'service') {
+    const roots =
+      (!query.id || query.id === 'global') && !query.after ? ['global'] : [];
+    const result = isLocale(locale)
+      ? await legacyServices(db, locale)
+      : await withWork(db, locale, await serviceFields(db, language), true);
+    return {
+      ...coverage(
+        roots.length
+          ? result.rows.map(r => ({ ...r, owner: 'service:global' }))
+          : [],
+      ),
+      scan: { ...query, roots, next: null },
+    };
+  }
   if (query?.kind === 'search') {
     const roots =
       (!query.id || query.id === 'global') && !query.after ? ['global'] : [];
@@ -221,6 +237,7 @@ export async function inventory(
     })),
   );
   if (!isLocale(locale)) {
+    entries.push(...(await serviceFields(db, language)));
     entries.push(...(await merchFields(db, locale, language.source)));
     return withWork(db, locale, entries);
   }
@@ -407,6 +424,13 @@ export async function inventory(
   return withWork(db, locale, entries);
 }
 
+async function legacyServices(
+  db: Prisma.TransactionClient,
+  locale: string,
+): Promise<Awaited<ReturnType<typeof withWork>>> {
+  const result = await inventory(db, locale);
+  return coverage(result.rows.filter(r => serviceKind.test(r.resource)));
+}
 async function inventoryLegacyMerch(
   db: Prisma.TransactionClient,
   locale: string,

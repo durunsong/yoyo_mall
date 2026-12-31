@@ -1245,6 +1245,10 @@ model ServiceRelease {
   approved         String[] @default([])
   source           String   @default("")
   publishedVersion Int?
+  draftFrom        String?
+  draftRevision    String?
+  approvedFrom     String?
+  approvedRevision String?
 
   @@id([scope, locale, slug])
   @@map("service_releases")

@@ -18,6 +18,26 @@ it('only passes masked copy and restores exact tokens, including the glossary, b
   ])
     expect(() => field.restore(bad)).toThrow();
 });
+it('policy assistance requires an identified approved source and the service scope', () => {
+  const field = {
+    resource: 'policy:store:help',
+    field: '0',
+    status: 'missing',
+    required: true,
+    candidate: '',
+    published: false,
+    text: '',
+  };
+  expect(allowedDraft(field)).toBe(false);
+  expect(allowedDraft({ ...field, sourceLocale: 'zh-CN' })).toBe(true);
+  expect(
+    allowedDraft({
+      ...field,
+      resource: 'policy:GB:terms',
+      sourceLocale: 'zh-CN',
+    }),
+  ).toBe(false);
+});
 it('only selects missing or outdated approved copy without a manual draft', () => {
   const f = {
     resource: 'product:p',

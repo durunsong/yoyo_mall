@@ -1,6 +1,10 @@
 import Image from 'next/image';
 import type { PageInput } from '@/lib/navigation/store-pages';
-export function StoreArticle({ page }: { page: PageInput }) {
+export function StoreArticle({
+  page,
+}: {
+  page: Omit<PageInput, 'locale'> & { locale: string };
+}) {
   return (
     <article
       lang={page.locale}

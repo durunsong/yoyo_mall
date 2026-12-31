@@ -19,7 +19,7 @@ const titles = {
 };
 export type StoreInfoSlug = keyof typeof titles;
 export function serviceTitle(slug: StoreInfoSlug, locale: Locale) {
-  return titles[slug][locale === 'en-US' ? 0 : 1];
+  return titles[slug][locale === 'zh-CN' ? 1 : 0];
 }
 export function serviceLinks(locale: Locale) {
   return (['shipping', 'returns', 'contact', 'privacy', 'terms'] as const).map(
@@ -73,8 +73,28 @@ type OldLink = {
   nameEn?: string | null;
   nameZh?: string | null;
 };
+export function footerTitle(
+  section: { title: string; titleEn?: string | null; titleZh?: string | null },
+  locale: Locale,
+) {
+  return (
+    (locale === 'zh-CN'
+      ? section.titleZh
+      : locale === 'en-US'
+        ? section.titleEn
+        : section.title
+    )?.trim() || section.title
+  );
+}
 export function footerName(link: OldLink, locale: Locale) {
-  return (locale === 'en-US' ? link.nameEn : link.nameZh)?.trim() || link.name;
+  return (
+    (locale === 'en-US'
+      ? link.nameEn
+      : locale === 'zh-CN'
+        ? link.nameZh
+        : link.name
+    )?.trim() || link.name
+  );
 }
 export function serviceNavigation(
   locale: Locale,

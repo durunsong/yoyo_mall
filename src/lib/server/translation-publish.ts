@@ -6,6 +6,7 @@ import { translationsSchema } from '../i18n/campaign';
 import { languageEntries } from '../i18n/publication';
 import { pageInput } from '../navigation/store-pages';
 import { configSchema } from '../products/prompts';
+import { serviceOverlay } from './service-copy';
 import { merchandisingKind } from './merchandising';
 import { aliasesConflict } from './prompt-copy';
 import { identifyPrompts } from './prompt-identity';
@@ -69,7 +70,23 @@ async function writeField(
   const { resource, field, locale, sourceVersion } = row;
   const [kind, id] = resource.split(':');
   const en = locale === 'en-US';
-  if (row.catalog || (!isLocale(locale) && merchandisingKind.test(resource))) {
+  if (
+    serviceOverlay.test(resource) &&
+    text.length >
+      (field === 'body'
+        ? 20000
+        : field === 'alt'
+          ? 200
+          : kind === 'page'
+            ? 80
+            : 200)
+  )
+    throw new FieldError('FORMAT');
+  if (
+    row.catalog ||
+    (!isLocale(locale) &&
+      (serviceOverlay.test(resource) || merchandisingKind.test(resource)))
+  ) {
     if (
       merchandisingKind.test(resource) &&
       text.length >
@@ -268,7 +285,7 @@ export async function publishTranslation(
       );
   }
   const input =
-    row.catalog || row.preparationKey
+    row.catalog || row.preparationKey || serviceOverlay.test(resource)
       ? await validatedPolicy(db, row, text)
       : null;
   if (
@@ -298,7 +315,9 @@ export async function publishTranslation(
     true,
     row.catalog ||
     (!isLocale(locale) &&
-      (/^(prompt|search):/.test(resource) || merchandisingKind.test(resource)))
+      (serviceOverlay.test(resource) ||
+        /^(prompt|search):/.test(resource) ||
+        merchandisingKind.test(resource)))
       ? sourceVersion
       : undefined,
   ]);

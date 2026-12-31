@@ -21,6 +21,7 @@ const copy: Record<string, string[]> = {
   hero: ['altText', 'buttonText'],
   banner: ['altText', 'buttonText'],
   announcement: ['title', 'content'],
+  policy: ['0', '1', '2'],
   section: ['title'],
   link: ['name'],
   page: ['title', 'body', 'alt'],
@@ -28,7 +29,14 @@ const copy: Record<string, string[]> = {
 export function allowedCopy(kind: string, field: string) {
   return Object.hasOwn(copy, kind) && copy[kind].includes(field);
 }
+function eligibleSource(f: { resource: string; sourceLocale?: string | null }) {
+  return (
+    !f.resource.startsWith('policy:') ||
+    (f.resource.startsWith('policy:store:') && !!f.sourceLocale)
+  );
+}
 export function allowedDraft(f: {
+  sourceLocale?: string | null;
   resource: string;
   field: string;
   status: string;
@@ -40,6 +48,7 @@ export function allowedDraft(f: {
 }) {
   const kind = f.resource.split(':')[0];
   return (
+    eligibleSource(f) &&
     allowedCopy(kind, f.field) &&
     f.required &&
     !f.locked &&
@@ -66,6 +75,7 @@ export function prepareCopy(
     return false;
   if (allowedDraft(row)) return true;
   return (
+    eligibleSource(row) &&
     !row.locked &&
     row.required &&
     allowedCopy(row.resource.split(':')[0], row.field) &&
