@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
@@ -44,72 +45,71 @@ export function CampaignFields({
   return (
     <fieldset className="min-w-0 space-y-4 border-t pt-4">
       <legend className="pr-2 text-sm font-medium">多语言内容</legend>
-      <div className="flex gap-2">
-        {(['zh-CN', 'en-US'] as const).map(code => (
-          <Button
-            key={code}
-            type="button"
-            size="sm"
-            variant={locale === code ? 'default' : 'outline'}
-            aria-pressed={locale === code}
-            onClick={() => setLocale(code)}
-          >
-            {code === 'en-US' ? 'English' : '中文'}
-          </Button>
-        ))}
-      </div>
-      <p className="text-muted-foreground text-xs">
-        留空时采用默认语言或原文。未配置图片时沿用原图。
-      </p>
-      {keys.map(key => {
-        const Field =
-          key === 'content' || key === 'description' ? Textarea : Input;
-        return (
-          <label key={key} className="block space-y-1.5 text-sm">
-            <span>
-              {lang}
-              {labels[key]}
-            </span>
-            <Field
-              maxLength={1000}
-              value={translations[locale]?.[key] ?? ''}
-              onChange={event =>
-                onChange({
-                  ...translations,
-                  [locale]: {
-                    ...translations[locale],
-                    [key]: event.target.value,
-                  },
-                })
-              }
-            />
-          </label>
-        );
-      })}
-      <div
-        aria-label={`${lang}预览`}
-        role="region"
-        className="bg-muted space-y-1 rounded-md p-3 text-sm [overflow-wrap:anywhere]"
+      <Tabs
+        value={locale}
+        onValueChange={value =>
+          setLocale(value === 'en-US' ? 'en-US' : 'zh-CN')
+        }
       >
-        <p className="text-muted-foreground text-xs">{lang}预览</p>
-        {keys.includes('imageUrl') && image && (
-          <div className="relative h-32">
-            <StorefrontImage
-              src={image}
-              alt={preview.altText || preview.title || ''}
-              className="object-contain"
-              sizes="420px"
-            />
+        <TabsList aria-label="多语言内容">
+          <TabsTrigger value="zh-CN">中文</TabsTrigger>
+          <TabsTrigger value="en-US">English</TabsTrigger>
+        </TabsList>
+        <TabsContent value={locale} className="mt-4 space-y-4">
+          <p className="text-muted-foreground text-xs">
+            留空时采用默认语言或原文。未配置图片时沿用原图。
+          </p>
+          {keys.map(key => {
+            const Field =
+              key === 'content' || key === 'description' ? Textarea : Input;
+            return (
+              <label key={key} className="block space-y-1.5 text-sm">
+                <span>
+                  {lang}
+                  {labels[key]}
+                </span>
+                <Field
+                  maxLength={1000}
+                  value={translations[locale]?.[key] ?? ''}
+                  onChange={event =>
+                    onChange({
+                      ...translations,
+                      [locale]: {
+                        ...translations[locale],
+                        [key]: event.target.value,
+                      },
+                    })
+                  }
+                />
+              </label>
+            );
+          })}
+          <div
+            aria-label={`${lang}预览`}
+            role="region"
+            className="bg-muted space-y-1 rounded-md p-3 text-sm [overflow-wrap:anywhere]"
+          >
+            <p className="text-muted-foreground text-xs">{lang}预览</p>
+            {keys.includes('imageUrl') && image && (
+              <div className="relative h-32">
+                <StorefrontImage
+                  src={image}
+                  alt={preview.altText || preview.title || ''}
+                  className="object-contain"
+                  sizes="420px"
+                />
+              </div>
+            )}
+            {keys
+              .filter(k => k !== 'imageUrl' && preview[k])
+              .map(key => (
+                <p key={key} className="whitespace-pre-line">
+                  {preview[key]}
+                </p>
+              ))}
           </div>
-        )}
-        {keys
-          .filter(k => k !== 'imageUrl' && preview[k])
-          .map(key => (
-            <p key={key} className="whitespace-pre-line">
-              {preview[key]}
-            </p>
-          ))}
-      </div>
+        </TabsContent>
+      </Tabs>
     </fieldset>
   );
 }

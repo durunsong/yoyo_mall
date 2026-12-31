@@ -353,20 +353,20 @@ function SettingsForm({ userId, role, updateSession }: {
 
         {/* 设置选项卡 */}
         <Tabs defaultValue="profile" className="space-y-6">
-          <TabsList className="grid w-full grid-cols-4">
-            <TabsTrigger value="profile" aria-label={t('settings.tabs.profile')} className="flex items-center gap-2">
+          <TabsList aria-label={t('settings.pageTitle')} className="flex w-full">
+            <TabsTrigger value="profile" aria-label={t('settings.tabs.profile')} className="grow gap-2">
               <User className="h-4 w-4" />
               <span className="hidden sm:inline">{t('settings.tabs.profile')}</span>
             </TabsTrigger>
-            <TabsTrigger value="security" className="flex items-center gap-2">
+            <TabsTrigger value="security" aria-label={t('settings.tabs.password')} className="grow gap-2">
               <Lock className="h-4 w-4" />
               <span className="hidden sm:inline">{t('settings.tabs.password')}</span>
             </TabsTrigger>
-            <TabsTrigger value="notifications" aria-label={t('settings.tabs.notifications')} className="flex items-center gap-2">
+            <TabsTrigger value="notifications" aria-label={t('settings.tabs.notifications')} className="grow gap-2">
               <Bell className="h-4 w-4" />
               <span className="hidden sm:inline">{t('settings.tabs.notifications')}</span>
             </TabsTrigger>
-            <TabsTrigger value="preferences" aria-label={t('settings.tabs.preferences')} className="flex items-center gap-2">
+            <TabsTrigger value="preferences" aria-label={t('settings.tabs.preferences')} className="grow gap-2">
               <Globe className="h-4 w-4" />
               <span className="hidden sm:inline">{t('settings.tabs.preferences')}</span>
             </TabsTrigger>

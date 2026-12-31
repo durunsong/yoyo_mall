@@ -155,7 +155,7 @@ export default function NewsletterAdminPage() {
 
         {/* Main Content */}
         <Tabs defaultValue="subscribers" className="space-y-4">
-          <TabsList>
+          <TabsList aria-label="Newsletter 管理">
             <TabsTrigger value="subscribers">订阅者管理</TabsTrigger>
             <TabsTrigger value="campaigns">营销活动</TabsTrigger>
           </TabsList>
