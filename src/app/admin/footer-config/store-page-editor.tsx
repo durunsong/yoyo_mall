@@ -1,4 +1,5 @@
 'use client';
+import { AdminFormSkeleton } from '@/components/admin/admin-skeleton';
 import { ArrowUpRight } from 'lucide-react';
 import { useState, useEffect } from 'react';
 import { Button } from '@/components/ui/button';
@@ -117,6 +118,13 @@ export function StorePageEditor() {
     } finally {
       setBusy(false);
     }
+  }
+  if (!library && !message) {
+    return (
+      <div id="store-pages" className="scroll-mt-20">
+        <AdminFormSkeleton />
+      </div>
+    );
   }
   const select = 'block w-full rounded-md border bg-background p-2';
   return (

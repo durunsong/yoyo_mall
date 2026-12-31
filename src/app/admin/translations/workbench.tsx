@@ -1,5 +1,6 @@
 'use client';
 import Link from 'next/link';
+import { AdminFormSkeleton } from '@/components/admin/admin-skeleton';
 import { DraftActions } from '../translations/draft-actions';
 import { useCallback, useEffect, useState } from 'react';
 import { useI18n } from '@/hooks/use-i18n';
@@ -216,7 +217,9 @@ export function Workbench({ id, locale }: { id: string; locale: Locale }) {
             )}
           </div>
         </>
-      ) : null}
+      ) : (
+        <AdminFormSkeleton />
+      )}
       <p role="status">{message}</p>
     </section>
   );

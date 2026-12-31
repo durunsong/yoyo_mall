@@ -1,4 +1,5 @@
 'use client';
+import { AdminFormSkeleton } from '@/components/admin/admin-skeleton';
 
 import { UtcTime } from '@/components/ui/utc-time';
 import { useEffect, useState } from 'react';
@@ -217,6 +218,7 @@ export function ExchangeRates() {
       setBusy(false);
     }
   }
+  if (busy && !loaded) return <AdminFormSkeleton />;
   return (
     <section
       aria-labelledby="rate-heading"

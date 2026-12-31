@@ -1603,7 +1603,7 @@ export default function SettingsPage() {
             </div>
           </TabsContent>
 
-          <TabsContent value="announcements">
+          <TabsContent value="announcements" aria-busy={announcementLoading}>
             <div className="space-y-6">
               <Card>
                 <CardHeader>

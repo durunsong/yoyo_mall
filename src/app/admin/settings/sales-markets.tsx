@@ -1,4 +1,5 @@
 'use client';
+import { AdminFormSkeleton } from '@/components/admin/admin-skeleton';
 
 import { useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
@@ -111,6 +112,7 @@ export function SalesMarkets() {
       'Check languages, delivery and pricing.',
     ),
   };
+  if (busy && !data) return <AdminFormSkeleton />;
   return (
     <section
       className="space-y-4 border-t pt-6 text-sm"
