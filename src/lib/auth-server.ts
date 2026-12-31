@@ -4,10 +4,14 @@ import Credentials from 'next-auth/providers/credentials';
 import Google from 'next-auth/providers/google';
 import { PrismaAdapter } from '@next-auth/prisma-adapter';
 import { prisma } from '@/lib/prisma';
+import { applyAuthUrl, authRedirect } from '@/lib/site-url';
 import bcrypt from 'bcryptjs';
+
+applyAuthUrl();
 
 export const authConfig = {
   adapter: PrismaAdapter(prisma),
+  trustHost: true,
   pages: { signIn: '/', signOut: '/' },
   providers: [
     Google({
@@ -110,6 +114,9 @@ export const authConfig = {
         console.error('登录回调错误:', error);
         return false;
       }
+    },
+    async redirect({ url, baseUrl }) {
+      return authRedirect(url, baseUrl);
     },
   },
   debug: process.env.NODE_ENV === 'development',

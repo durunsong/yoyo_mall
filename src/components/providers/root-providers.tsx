@@ -13,6 +13,7 @@ import { useRouter } from 'next/navigation';
 import { isLocale } from '@/lib/i18n/locale';
 import type { TranslationDictionary } from '@/lib/i18n/dictionary';
 import { AuthProvider } from './auth-provider';
+import type { Session } from 'next-auth';
 import { Toaster } from '@/components/ui/sonner';
 import { CartSync } from '@/components/cart/cart-sync';
 import { WishlistSync } from '@/components/wishlist/wishlist-sync';
@@ -21,6 +22,7 @@ import { TawkToWidget } from '@/components/chat/tawk-to-widget';
 interface RootProvidersProps {
   children: React.ReactNode;
   authEnabled: boolean;
+  session?: Session | null;
   locale: Locale;
   available?: Locale[];
   languageNames?: Record<string, string>;
@@ -54,6 +56,7 @@ function PreferenceSync({ owner, previous }: Pick<ShoppingPreferences, 'owner' |
 export function RootProviders({
   children,
   authEnabled,
+  session,
   locale,
   available,
   languageNames,
@@ -87,7 +90,7 @@ export function RootProviders({
   }, [router, locale, available, preferences?.owner]);
   return (
     <StorefrontContext.Provider value={{ locale, dictionaries, available, languageNames, preferences }}>
-      <AuthProvider authEnabled={authEnabled}>
+      <AuthProvider authEnabled={authEnabled} session={session}>
         {preferences && <PreferenceSync owner={preferences.owner} previous={preferences.previous} />}
         {children}
         <Toaster position="top-right" offset={56} gap={8} visibleToasts={4} richColors closeButton />

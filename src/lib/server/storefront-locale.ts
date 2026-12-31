@@ -10,11 +10,14 @@ import { getSystemSettings } from './system-settings';
 export const storefrontSettings = cache(() =>
   getSystemSettings({ requireDirectory: true }),
 );
-export const storefrontOwner = cache(async () => {
+export const storefrontSession = cache(async () => {
   if (!process.env.AUTH_SECRET && !process.env.NEXTAUTH_SECRET) return null;
   const { auth } = await import('@/lib/auth');
-  return (await auth())?.user?.id ?? null;
+  return auth();
 });
+export const storefrontOwner = cache(
+  async () => (await storefrontSession())?.user?.id ?? null,
+);
 export const storefrontLocale = cache(async () => {
   const request = await headers();
   const jar = await cookies();

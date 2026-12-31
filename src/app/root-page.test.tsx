@@ -10,6 +10,7 @@ jest.mock('next/navigation', () => ({
 jest.mock('@/lib/server/system-settings', () => ({
   getSystemSettings: jest.fn(),
 }));
+jest.mock('@/lib/auth', () => ({ auth: async () => null }));
 
 import { redirect } from 'next/navigation';
 import { getSystemSettings } from '@/lib/server/system-settings';
@@ -50,12 +51,10 @@ it('retains repeated search terms and page in the root redirect', async () => {
 
 it('ignores a cookie when the administrator withdraws that language', async () => {
   mockChoice.mockReturnValue({ value: 'zh-CN' });
-  jest
-    .mocked(getSystemSettings)
-    .mockResolvedValue({
-      defaultLanguage: 'en-US',
-      availableLanguages: ['en-US'],
-    } as Awaited<ReturnType<typeof getSystemSettings>>);
+  jest.mocked(getSystemSettings).mockResolvedValue({
+    defaultLanguage: 'en-US',
+    availableLanguages: ['en-US'],
+  } as Awaited<ReturnType<typeof getSystemSettings>>);
   await RootPage();
   expect(redirect).toHaveBeenLastCalledWith('/en-US');
 });

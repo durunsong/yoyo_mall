@@ -9,6 +9,7 @@ import { siteOrigin } from '@/lib/site-url';
 
 import {
   storefrontLocale,
+  storefrontSession,
   storefrontSettings,
 } from '@/lib/server/storefront-locale';
 import {
@@ -80,13 +81,15 @@ export default async function RootLayout({
   children: React.ReactNode;
 }>) {
   const locale = await storefrontLocale();
-  const [settings, copy, snapshot, prompts, preferences] = await Promise.all([
-    storefrontSettings(),
-    campaignCopies(['brand'], locale),
-    dictionarySnapshot(locale, storefrontNamespaces),
-    storefrontPrompts().catch(() => emptyPrompts),
-    shoppingPreferences().catch(() => undefined),
-  ]);
+  const [settings, copy, snapshot, prompts, preferences, session] =
+    await Promise.all([
+      storefrontSettings(),
+      campaignCopies(['brand'], locale),
+      dictionarySnapshot(locale, storefrontNamespaces),
+      storefrontPrompts().catch(() => emptyPrompts),
+      shoppingPreferences().catch(() => undefined),
+      storefrontSession().catch(() => null),
+    ]);
   const authEnabled = Boolean(
     process.env.AUTH_SECRET || process.env.NEXTAUTH_SECRET,
   );
@@ -101,6 +104,7 @@ export default async function RootLayout({
         <RootProviders
           preferences={preferences}
           authEnabled={authEnabled}
+          session={session}
           locale={locale}
           available={settings.availableLanguages}
           languageNames={settings.languageNames}

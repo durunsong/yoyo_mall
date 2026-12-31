@@ -1,6 +1,14 @@
 jest.mock('next-auth/react', () => ({
-  SessionProvider: ({ children, session }: { children: React.ReactNode; session?: unknown }) => (
-    <div data-auth-session={session === null ? 'provider' : 'enabled'}>{children}</div>
+  SessionProvider: ({
+    children,
+    session,
+  }: {
+    children: React.ReactNode;
+    session?: { user?: { name?: string } } | null;
+  }) => (
+    <div data-auth-session={session?.user?.name ?? (session === null ? 'signed-out' : 'missing')}>
+      {children}
+    </div>
   ),
   SessionContext: {
     Provider: ({ children }: { children: React.ReactNode }) => (
@@ -23,6 +31,24 @@ describe('AuthProvider', () => {
     expect(screen.getByText('storefront')).toBeTruthy();
     expect(screen.getByText('storefront').parentElement?.getAttribute('data-auth-session')).toBe(
       'disabled',
+    );
+  });
+
+  it('hydrates the storefront with the server session instead of waiting for a client fetch', () => {
+    render(
+      <AuthProvider
+        authEnabled
+        session={{
+          user: { id: 'admin', name: '系统管理员', role: 'SUPER_ADMIN' },
+          expires: '2027-01-30T00:00:00.000Z',
+        }}
+      >
+        <span>storefront</span>
+      </AuthProvider>,
+    );
+
+    expect(screen.getByText('storefront').parentElement?.getAttribute('data-auth-session')).toBe(
+      '系统管理员',
     );
   });
 });

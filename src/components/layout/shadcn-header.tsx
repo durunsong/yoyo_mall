@@ -72,7 +72,7 @@ export function ShadcnHeader({ brand = 'Yobuy' }: { brand?: string }) {
   const pathname = usePathname();
   const router = useRouter();
   const { isOpen, defaultTab, openModal, closeModal } = useAuthModal();
-  const { data: session } = useSession();
+  const { data: session, status } = useSession();
   // 使用 navigation 命名空间渲染导航文案，使用 common 渲染通用文案
   const { t: tNav, locale } = useStaticTranslations('navigation');
   const navigation = useServiceNavigation(locale);
@@ -97,6 +97,7 @@ export function ShadcnHeader({ brand = 'Yobuy' }: { brand?: string }) {
 
   // 处理心愿单点击
   const handleWishlistClick = () => {
+    if (status === 'loading') return;
     if (!session) {
       toast.error(tCommon('loginRequired') || '请先登录后查看心愿单');
       openModal('login');
@@ -234,7 +235,18 @@ export function ShadcnHeader({ brand = 'Yobuy' }: { brand?: string }) {
               <UserNotifications />
 
               {/* 用户菜单 */}
-              {session?.user ? (
+              {status === 'loading' ? (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="hidden sm:flex"
+                  disabled
+                  aria-busy="true"
+                  aria-label={tCommon('loading')}
+                >
+                  <User className="h-4 w-4" />
+                </Button>
+              ) : session?.user ? (
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
                     <Button
@@ -388,7 +400,7 @@ export function ShadcnHeader({ brand = 'Yobuy' }: { brand?: string }) {
 
                     {/* 其他操作 */}
                     <div className="space-y-2">
-                      {session?.user ? (
+                      {status === 'loading' ? null : session?.user ? (
                         <>
                           {/* 用户信息 */}
                           <div className="flex items-center gap-3 px-3">

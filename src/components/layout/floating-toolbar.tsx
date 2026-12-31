@@ -89,7 +89,7 @@ function ToolbarClock() {
 
 export function FloatingToolbar() {
   const router = useRouter();
-  const { data: session } = useSession();
+  const { data: session, status } = useSession();
   const { openModal } = useAuthModal();
   const { t } = useStaticTranslations('layout');
   const [showScrollTop, setShowScrollTop] = useState(false); // 是否显示返回顶部
@@ -132,6 +132,7 @@ export function FloatingToolbar() {
   // 跳转到心愿单
   const handleWishlistClick = () => {
     // 心愿单需要登录
+    if (status === 'loading') return;
     if (!session) {
       toast.error(t('toolbar.toast.loginWishlist'));
       openModal('login');
