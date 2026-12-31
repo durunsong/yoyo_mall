@@ -178,6 +178,14 @@ module.exports = async (db, base) => {
       await panel.getByText(/候选已保存并保护/).waitFor();
       for (const width of [320, 1024, 1920]) {
         await a.setViewportSize({ width, height: 870 });
+        // AdminLayout animates the sidebar padding across the lg breakpoint.
+        await a.locator('main').evaluate(async main => {
+          const frame = main.parentElement;
+          frame.getBoundingClientRect();
+          await Promise.all(
+            frame.getAnimations().map(animation => animation.finished),
+          );
+        });
         assert(
           await panel.evaluate(e => e.scrollWidth <= e.clientWidth + 1),
           'layout ' + width,
