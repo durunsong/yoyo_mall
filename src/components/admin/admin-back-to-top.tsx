@@ -39,7 +39,7 @@ export function AdminBackToTop({ label }: { label: string }) {
       variant="ghost"
       size="icon"
       aria-label={label}
-      className="group bg-card fixed right-[calc(1rem+env(safe-area-inset-right))] bottom-[calc(1rem+env(safe-area-inset-bottom))] z-30 size-12 rounded-full text-emerald-800 shadow-[0_4px_16px_rgba(15,23,42,0.14)] transition hover:bg-emerald-50 hover:text-emerald-900 focus-visible:ring-emerald-600 motion-safe:hover:-translate-y-0.5 motion-safe:active:scale-95 dark:text-emerald-300 dark:hover:bg-emerald-950 print:hidden"
+      className="group bg-card fixed right-[calc(4rem+env(safe-area-inset-right))] bottom-[calc(min(10rem,25dvh)+env(safe-area-inset-bottom))] z-30 size-12 rounded-full text-emerald-800 shadow-[0_4px_16px_rgba(15,23,42,0.14)] transition hover:bg-emerald-50 hover:text-emerald-900 focus-visible:ring-emerald-600 motion-safe:hover:-translate-y-0.5 motion-safe:active:scale-95 dark:text-emerald-300 dark:hover:bg-emerald-950 print:hidden"
       onClick={event => {
         event.currentTarget.closest('main')?.focus({ preventScroll: true });
         const reduced = window.matchMedia?.(
