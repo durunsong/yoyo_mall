@@ -80,11 +80,36 @@ module.exports = async ({ prisma, email, a, ctx, login, localOnly, order }) => {
     .first()
     .waitFor();
   await a.goBack();
-  await a
-    .locator(`details:has(summary:text("待核对")) summary`)
-    .first()
-    .click();
-  await a.locator(`a[href="/admin/orders/${broken.id}"]`).first().click();
+  const viewport = a.viewportSize();
+  await a.setViewportSize({ width: 320, height: 800 });
+  const panel = a.getByRole('region', { name: '原币核对' });
+  const summary = panel.locator('summary').filter({ hasText: '待核对' });
+  await summary.press('Enter');
+  const orderRow = panel
+    .locator(`a[href="/admin/orders/${broken.id}"]`)
+    .first();
+  await orderRow.waitFor();
+  for (const target of [summary, orderRow]) {
+    const box = await target.boundingBox();
+    assert(
+      box.height >= 44,
+      'Disclosure and order rows need a full tap target',
+    );
+    assert(box.x >= 0 && box.x + box.width <= 320, 'Record exceeds viewport');
+  }
+  assert.equal(
+    await summary.evaluate(el => getComputedStyle(el).listStyleType),
+    'none',
+  );
+  assert.equal(
+    await orderRow.evaluate(el => getComputedStyle(el).textDecorationLine),
+    'none',
+  );
+  await summary.press('Space');
+  assert(await orderRow.isHidden());
+  await a.setViewportSize(viewport);
+  await summary.click();
+  await orderRow.press('Enter');
   await a.waitForURL('**/admin/orders/' + broken.id);
   await menu.locator('[aria-current="page"][href="/admin/orders"]').waitFor();
   await menu.getByText('首页配置', { exact: true }).press('Enter');
