@@ -7,3 +7,10 @@ This version has breaking changes — APIs, conventions, and file structure may 
 This block is written and re-added by `next dev` — verify at `node_modules/next/dist/server/lib/generate-agent-files.js`. Removing it from a diff only re-creates the uncommitted change; committing it with your work keeps the tree clean.
 
 <!-- END:nextjs-agent-rules -->
+
+## 商城与后台的 Tab 动效
+
+- 同一页面中切换内容面板的页签统一使用 `src/components/ui/tabs.tsx` 导出的 `Tabs`、`TabsList`、`TabsTrigger` 和 `TabsContent`，视觉参考 `docs/tab-motion.html`。商城与管理端的同类视图（例如通知中心的全部／未读）遵循同一规则，给 `TabsList` 设置对应的可访问名称。普通跳转链接、下拉筛选、开关、规格选择和轮播不属于页签。
+- 默认 **400ms**，缓动 `cubic-bezier(0.22, 1, 0.36, 1)`。共享选中块按实际位置和尺寸移动，内容从切换方向偏移 10px 淡入，高度平滑变化。不要在业务页额外叠加动画、用变化的 `key` 重建整组页签或复制 Demo 的控制条。
+- 保留受控值、深链接、键盘导航和焦点。异步切换只替换面板内容，保留列表，加载期间给面板设置 `aria-busy`。首次渲染及系统要求减少动态效果时直接定位。
+- 修改时验证快速反向切换、不同宽度、手机横滚、多行和窗口缩放；运行 `pnpm exec jest --runInBand src/components/ui/tabs.test.tsx` 及受影响页面的测试。

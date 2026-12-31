@@ -10,6 +10,7 @@ import {
 } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import {
   Bell,
   Package,
@@ -18,7 +19,6 @@ import {
   AlertCircle,
   CheckCircle,
   Trash2,
-  Loader2,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useRouter } from 'next/navigation';
@@ -196,39 +196,37 @@ export default function NotificationsPage() {
   }
 
   return (
-    <>
-      <div className="space-y-6">
-        {/* 页面标题 */}
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h1 className="text-3xl font-bold text-gray-900">通知中心</h1>
-            <p className="text-gray-600 mt-1">
-              共 {notifications.length} 条通知,{unreadCount} 条未读
-            </p>
-          </div>
-          <div className="flex items-center gap-2">
-            <Button
-              variant="outline"
-              onClick={() => setFilter(filter === 'all' ? 'unread' : 'all')}
-            >
-              {filter === 'all' ? '仅显示未读' : '显示全部'}
-            </Button>
-            {unreadCount > 0 && (
-              <Button onClick={markAllAsRead}>全部标记为已读</Button>
-            )}
-          </div>
+    <Tabs
+      value={filter}
+      onValueChange={value => setFilter(value === 'unread' ? 'unread' : 'all')}
+      className="space-y-6"
+    >
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="text-3xl font-bold text-gray-900">通知中心</h1>
+          <p className="text-gray-600 mt-1">
+            共 {notifications.length} 条通知，{unreadCount} 条未读
+          </p>
         </div>
+        {unreadCount > 0 && (
+          <Button onClick={markAllAsRead}>全部标记为已读</Button>
+        )}
+      </div>
 
-        {/* 通知列表 */}
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <Bell className="h-5 w-5" />
-              通知列表
-            </CardTitle>
-            <CardDescription>点击通知查看详情</CardDescription>
-          </CardHeader>
-          <CardContent>
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <Bell className="h-5 w-5" />
+            通知列表
+          </CardTitle>
+          <CardDescription>点击通知查看详情</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <TabsList aria-label="通知列表">
+            <TabsTrigger value="all">全部</TabsTrigger>
+            <TabsTrigger value="unread">未读</TabsTrigger>
+          </TabsList>
+          <TabsContent value={filter} className="mt-4">
             {filteredNotifications.length > 0 ? (
               <div className="space-y-3">
                 {filteredNotifications.map((notification) => (
@@ -240,17 +238,17 @@ export default function NotificationsPage() {
                         : 'bg-white border-gray-200 hover:bg-gray-50'
                     }`}
                   >
-                    <div className="flex items-start gap-4">
+                    <div className="grid grid-cols-[auto_minmax(0,1fr)] items-start gap-2 sm:grid-cols-[auto_minmax(0,1fr)_auto] sm:gap-4">
                       {/* 图标 */}
                       <div className="mt-1">{getIcon(notification.type)}</div>
 
                       {/* 内容 */}
                       <div
-                        className="flex-1 cursor-pointer"
+                        className="cursor-pointer wrap-anywhere"
                         onClick={() => handleNotificationClick(notification)}
                       >
-                        <div className="flex items-start justify-between gap-2">
-                          <div className="flex items-center gap-2">
+                        <div className="flex flex-wrap items-start justify-between gap-2">
+                          <div className="flex flex-wrap items-center gap-2">
                             <h3 className="font-medium text-gray-900">
                               {notification.title}
                             </h3>
@@ -269,11 +267,12 @@ export default function NotificationsPage() {
                       </div>
 
                       {/* 操作按钮 */}
-                      <div className="flex items-center gap-1">
+                      <div className="col-span-2 flex items-center justify-end gap-1 sm:col-span-1">
                         {!notification.read && (
                           <Button
                             variant="ghost"
                             size="sm"
+                            aria-label="标记为已读"
                             onClick={(e) => {
                               e.stopPropagation();
                               markAsRead(notification.id);
@@ -285,6 +284,7 @@ export default function NotificationsPage() {
                         <Button
                           variant="ghost"
                           size="sm"
+                          aria-label="删除通知"
                           onClick={(e) => {
                             e.stopPropagation();
                             deleteNotification(notification.id);
@@ -305,11 +305,9 @@ export default function NotificationsPage() {
                 </p>
               </div>
             )}
-          </CardContent>
-        </Card>
-      </div>
-    </>
+          </TabsContent>
+        </CardContent>
+      </Card>
+    </Tabs>
   );
 }
-
-

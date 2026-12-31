@@ -2,6 +2,9 @@
 import { ReviewPanel } from './review-panel';
 import { DraftActions } from '../translations/draft-actions';
 import { useState } from 'react';
+import { RefreshCw, Search } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 import { useI18n } from '@/hooks/use-i18n';
 import { useInventory, labels } from './workbench';
 import type { Locale } from '@/lib/i18n/locale';
@@ -28,15 +31,15 @@ export default function Translations({
   );
   const label = (key: string) => labels[key]?.[zh ? 0 : 1] ?? key;
   return (
-    <div className="mx-auto max-w-5xl space-y-5">
+    <div className="@container mx-auto max-w-5xl space-y-5">
       <h1 className="text-2xl font-semibold">
         {zh ? '翻译中心' : 'Translation center'}
       </h1>
-      <div className="flex flex-wrap items-end gap-3 text-sm">
-        <label>
+      <div className="grid grid-cols-1 items-end gap-4 text-sm @xs:grid-cols-2 @2xl:grid-cols-[10rem_minmax(0,1fr)_11rem_auto]">
+        <label className="grid min-w-0 gap-1.5">
           {zh ? '目标语言' : 'Target language'}
           <select
-            className="block h-10 rounded border px-3"
+            className="h-10 w-full"
             value={locale}
             onChange={e => setLocale(e.target.value as Locale)}
           >
@@ -51,19 +54,25 @@ export default function Translations({
             ))}
           </select>
         </label>
-        <label className="min-w-0 flex-1">
+        <label className="grid min-w-0 gap-1.5">
           {zh ? '资源筛选' : 'Filter resources'}
-          <input
-            type="search"
-            className="block h-10 w-full rounded border px-3"
-            value={query}
-            onChange={e => setQuery(e.target.value)}
-          />
+          <span className="relative min-w-0">
+            <Search
+              aria-hidden="true"
+              className="text-muted-foreground pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2"
+            />
+            <Input
+              type="search"
+              className="pl-9"
+              value={query}
+              onChange={e => setQuery(e.target.value)}
+            />
+          </span>
         </label>
-        <label>
+        <label className="grid min-w-0 gap-1.5">
           {zh ? '状态' : 'Status'}
           <select
-            className="block h-10 rounded border px-3"
+            className="h-10 w-full"
             value={status}
             onChange={e => setStatus(e.target.value)}
           >
@@ -75,9 +84,15 @@ export default function Translations({
             ))}
           </select>
         </label>
-        <button onClick={reload} className="h-10 rounded border px-4">
+        <Button
+          type="button"
+          variant="outline"
+          onClick={reload}
+          className="gap-2 rounded-lg shadow-none"
+        >
+          <RefreshCw aria-hidden="true" className="size-4" />
           {zh ? '重新扫描' : 'Rescan'}
-        </button>
+        </Button>
       </div>
       <DraftActions
         key={locale}

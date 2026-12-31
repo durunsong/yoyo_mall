@@ -782,7 +782,7 @@ export default function SettingsPage() {
           }}
           className="space-y-6"
         >
-          <TabsList className="grid w-full grid-cols-2 sm:grid-cols-3 xl:grid-cols-6">
+          <TabsList aria-label="系统设置" className="grid w-full grid-cols-2 sm:grid-cols-3 xl:grid-cols-6">
             <TabsTrigger value="site">
               <Globe className="mr-2 h-4 w-4" />
               网站设置
