@@ -17,7 +17,6 @@ import { useSession } from 'next-auth/react';
 import {
   Package,
   ChevronRight,
-  Search,
   Clock,
   CheckCircle,
   XCircle,
@@ -25,7 +24,7 @@ import {
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
-import { Input } from '@/components/ui/input';
+import { ListSearch } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useStaticTranslations } from '@/hooks/use-i18n';
@@ -198,7 +197,7 @@ export default function OrdersPage() {
 
           {/* 搜索栏骨架 */}
           <div className="mb-6 flex flex-wrap items-center gap-3">
-            <div className="skeleton-wave h-10 min-w-0 flex-1 rounded sm:max-w-md" />
+            <div className="skeleton-wave h-10 min-w-0 max-w-md flex-[1_1_18rem] rounded" />
             <div className="skeleton-wave h-10 w-16 rounded" />
             <div className="skeleton-wave h-10 w-16 rounded" />
             <div className="basis-full"><div className="skeleton-wave h-5 w-64 rounded" /></div>
@@ -231,17 +230,12 @@ export default function OrdersPage() {
         <form className="mb-6 flex flex-wrap items-center gap-3" onSubmit={event => {
           event.preventDefault(); router.push(route(1, statusFilter, searchQuery.trim()));
         }}>
-          <div className="relative flex-1 sm:max-w-md">
-            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
-            <Input
-              aria-label={t('search.placeholder')}
-              maxLength={120}
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder={t('search.placeholder')}
-              className="pl-9"
-            />
-          </div>
+          <ListSearch
+            maxLength={120}
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder={t('search.placeholder')}
+          />
           <Button type="submit">{t('search.submit')}</Button>
           <Button type="button" variant="outline" onClick={() => { setSearchQuery(''); router.push(route(1, 'all', '')); }}>{t('search.reset')}</Button>
           <p className="basis-full text-sm text-muted-foreground">{t('search.scope')}</p>
