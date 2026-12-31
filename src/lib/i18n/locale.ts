@@ -28,20 +28,25 @@ export function resolveLocale(
   }
   return available.includes('en-US') ? 'en-US' : (available[0] ?? 'en-US');
 }
-export function switchTarget(path: string, query: string, next: Locale) {
+export function switchTarget(
+  path: string,
+  query: string,
+  next: Locale,
+  available: readonly Locale[] = packagedLocales,
+) {
+  const prefix = path.split('/')[1];
+  const localized = isLocale(prefix, available);
+  const bare = localized ? path.slice(prefix.length + 1) : path;
+  if (bare === '/' || (localized && !bare)) return `/${next}${query}`;
+  const params = new URLSearchParams(query);
   if (
-    /^\/(en-US|zh-CN)\/(products|categories|pages|deals)(?:\/|$)/.test(path) ||
-    (/^\/(products|categories|pages)(?:\/|$)/.test(path) &&
-      new URLSearchParams(query).has('lang'))
+    /^\/(products|categories|pages|deals)(?:\/|$)/.test(bare) &&
+    (localized || params.has('lang'))
   ) {
-    const params = new URLSearchParams(query);
     params.delete('lang');
-    const target = path.endsWith('/deals')
-      ? `/${next}/deals`
-      : localLink(next, path.replace(/^\/(en-US|zh-CN)\//, '/'));
-    return params.toString() ? `${target}?${params}` : target;
+    return `/${next}${bare}` + (params.toString() ? `?${params}` : '');
   }
-  return (path === '/' || isLocale(path.slice(1)) ? `/${next}` : path) + query;
+  return path + query;
 }
 
 export function catalogPath(
@@ -61,7 +66,7 @@ export function catalogPath(
 
 export function localLink(locale: Locale, href: string) {
   if (href === '/') return `/${locale}`;
-  return /^\/(products|categories|pages)(?:[/?#]|$)/.test(href)
+  return /^\/(products|categories|pages|deals)(?:[/?#]|$)/.test(href)
     ? `/${locale}${href}`
     : href;
 }

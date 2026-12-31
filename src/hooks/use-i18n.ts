@@ -42,7 +42,7 @@ export function useI18n() {
         /* Cookie remains authoritative. */
       }
       const { pathname, search, hash } = window.location;
-      const target = switchTarget(pathname, search, next);
+      const target = switchTarget(pathname, search, next, available);
       if (target !== pathname + search) window.location.assign(target + hash);
       else router.refresh(); // Preserve mounted forms, the selected product and cart.
     },

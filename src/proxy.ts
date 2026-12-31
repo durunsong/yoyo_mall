@@ -17,9 +17,11 @@ export async function proxy(request: NextRequest) {
     );
   if (privatePage && !pathname.startsWith('/admin')) return hiddenPage(request);
   const route =
-    /^\/(?:(en-US|zh-CN)\/)?(products|categories|pages|deals)(?:\/([^/]+))?$/.exec(
-      pathname,
-    );
+    privatePage || pathname.startsWith('/api/')
+      ? null
+      : /^\/(?:((?!(?:products|categories|pages|deals)\/)[^/]+)\/)?(products|categories|pages|deals)(?:\/([^/]+))?$/.exec(
+          pathname,
+        );
   const home = pathname.slice(1);
   const secret = process.env.AUTH_SECRET || process.env.NEXTAUTH_SECRET;
   if (
@@ -45,9 +47,9 @@ export async function proxy(request: NextRequest) {
     try {
       const settings = await getSystemSettings({ requireDirectory: true });
       if (
-        !route &&
-        !isLocale(home) &&
-        !settings.availableLanguages?.includes(home)
+        (!route || route[1]) &&
+        !isLocale(requested) &&
+        !isLocale(requested, settings.availableLanguages)
       )
         return missing();
       const user = secret
@@ -208,13 +210,15 @@ function hiddenPage(request: NextRequest) {
 
 export const config = {
   matcher: [
-    '/:locale(en-US|zh-CN)/deals',
-    '/:locale(en-US|zh-CN)/pages/:slug',
+    '/:locale/deals',
+    '/:locale/pages/:slug',
     '/:section(account|checkout|cart|payment|orders|wishlist)/:path*',
+    '/pages/:slug',
+    '/deals',
     '/products/:id?',
     '/categories/:id?',
-    '/:locale(en-US|zh-CN)/products/:id?',
-    '/:locale(en-US|zh-CN)/categories/:id?',
+    '/:locale/products/:id?',
+    '/:locale/categories/:id?',
     '/:locale([a-z]{2,3}|[a-zA-Z]+-[a-zA-Z-]+)',
     '/admin/:path*',
     '/api/admin/:path*',

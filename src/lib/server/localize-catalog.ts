@@ -3,7 +3,6 @@ import 'server-only';
 import type { Prisma } from '@prisma/client';
 import type { Locale } from '@/lib/i18n/locale';
 import { prisma } from '@/lib/prisma';
-import { isLocale } from '@/lib/i18n/locale';
 import { applyTranslations, collectFields, type Root } from './catalog-content';
 import { storefrontFields } from './storefront-fields';
 import { requestLanguage, storefrontLocale, storefrontSettings } from './storefront-locale';
@@ -45,6 +44,6 @@ export async function localizeCatalog(
     fields,
     translations,
     target,
-    isLocale(defaultLanguage) ? defaultLanguage : target,
+    defaultLanguage,
   );
 }
