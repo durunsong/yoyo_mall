@@ -1,4 +1,5 @@
 'use client';
+import { ArrowRight } from 'lucide-react';
 import { localLink } from '@/lib/i18n/locale';
 
 import {
@@ -65,10 +66,14 @@ export function EmptyPicks({ title }: { title: string }) {
         {items.map(i => (
           <a
             key={i.href}
-            className="rounded border px-4 py-3 underline"
+            className="record-link rounded-lg border text-sm font-medium"
             href={localLink(locale, i.href)}
           >
             {i.label}
+            <ArrowRight
+              aria-hidden="true"
+              className="text-muted-foreground size-4 shrink-0"
+            />
           </a>
         ))}
       </div>

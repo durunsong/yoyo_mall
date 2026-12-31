@@ -1,5 +1,6 @@
 'use client';
 
+import { UtcTime } from '@/components/ui/utc-time';
 import { useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -371,13 +372,14 @@ export function ExchangeRates() {
               <p className="font-semibold">
                 v{v.revision} · 1 {v.base} = {v.rate} {v.target} · {v.source}
               </p>
-              <p>
-                {v.createdAt} · {v.operator}{' '}
+              <p className="text-muted-foreground text-sm">
+                <UtcTime value={v.createdAt} /> UTC · {v.operator}{' '}
                 {v.restoredFrom &&
                   `· 恢复自 v${rows.find(r => r.id === v.restoredFrom)?.revision}`}
               </p>
               <p>
-                {v.startsAt} → {v.endsAt}
+                <UtcTime value={v.startsAt} /> → <UtcTime value={v.endsAt} />{' '}
+                UTC
               </p>
               <p>
                 {v.adjustment}% · {v.rounding} · {v.precision} 位 · 尾数{' '}

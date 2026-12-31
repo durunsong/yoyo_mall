@@ -1,4 +1,5 @@
 'use client';
+import { UtcTime } from '@/components/ui/utc-time';
 import { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { Button } from '@/components/ui/button';
@@ -302,7 +303,11 @@ export function ReleasePanel({
               · {row.id} v{row.revision}
             </strong>
             <p>
-              {row.startsAt} 至 {row.endsAt} · 编辑 {row.editedBy}{' '}
+              <UtcTime value={row.startsAt} /> 至 <UtcTime value={row.endsAt} />{' '}
+              UTC
+            </p>
+            <p className="text-muted-foreground text-sm">
+              编辑 {row.editedBy}{' '}
               {row.publishedBy && `· 发布 ${row.publishedBy}`}{' '}
               {row.withdrawnBy && `· 撤回 ${row.withdrawnBy}`}{' '}
               {row.restoredFrom && `· 来自 ${row.restoredFrom}`}
