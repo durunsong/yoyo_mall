@@ -1,4 +1,5 @@
 'use client';
+import { AdminReadError } from '@/components/admin/read-error';
 
 import { ReleasePanel } from './release-panel';
 import { featureConfig, featureType } from '@/lib/home-feature';
@@ -505,6 +506,7 @@ export default function HomeConfigPage() {
   const [modules, setModules] = useState<HomePageModule[]>([]);
   const [fallback, setFallback] = useState<Locale>('en-US');
   const [version, setVersion] = useState('');
+  const [attempt, retry] = useState(0);
   const [failed, setFailed] = useState(false);
   const [configId, setConfigId] = useState<string>('');
   const [editingModule, setEditingModule] = useState<HomePageModule | null>(null);
@@ -554,14 +556,13 @@ export default function HomeConfigPage() {
         if (signal.aborted) return;
         console.error('加载配置失败:', error);
         setFailed(true);
-        toast.error('加载配置失败');
       } finally {
         if (!signal.aborted) setLoading(false);
       }
     }
     void fetchConfig();
     return () => controller.abort();
-  }, [status]);
+  }, [status, attempt]);
 
   // 拖拽结束处理
   const handleDragEnd = (event: DragEndEvent) => {
@@ -692,7 +693,11 @@ export default function HomeConfigPage() {
     }
   };
 
-  if (failed) return <Button onClick={() => window.location.reload()}>重新加载首页配置</Button>;
+  if (failed) return <AdminReadError title={['首页配置加载失败', 'Could not load homepage settings']} retry={() => {
+    setFailed(false);
+    setLoading(true);
+    retry(n => n + 1);
+  }} />;
   if (!loading && modules.some(module => !module.id?.trim())) return <div className="space-y-4">
     <p>旧版模块需要先保存唯一标识，才能调整顺序和编辑翻译。此操作保留现有文案、图片和商品。</p>
     <Button disabled={saving} onClick={saveConfig}>为旧模块补充标识</Button>
@@ -707,7 +712,7 @@ export default function HomeConfigPage() {
 
   return (
     <>
-      <div className="container mx-auto space-y-5 sm:space-y-6">
+      <div className="space-y-6">
         {/* 页面头部 */}
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>

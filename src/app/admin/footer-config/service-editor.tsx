@@ -1,4 +1,5 @@
 'use client';
+import { AdminFormSkeleton } from '@/components/admin/admin-skeleton';
 import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
@@ -236,7 +237,7 @@ export function ServiceEditor({ refresh }: { refresh: () => void }) {
             </Button>
           </p>
         )}
-        {!data && !error && <p role="status">正在核对版本…</p>}
+        {!data && !error && <AdminFormSkeleton />}
       </fieldset>
     </section>
   );

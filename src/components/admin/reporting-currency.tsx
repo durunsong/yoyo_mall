@@ -1,4 +1,5 @@
 'use client';
+import { QuerySkeleton } from '@/components/ui/skeleton';
 import { useState } from 'react';
 import { ArrowLeftRight } from 'lucide-react';
 import { LedgerRow } from './ledger-row';
@@ -187,6 +188,7 @@ export function ReportingCurrency({
         </form>
       </details>
       <p role="status">{notice}</p>
+      {busy && !view && <QuerySkeleton />}
       {view && (
         <div className="space-y-3">
           <label>

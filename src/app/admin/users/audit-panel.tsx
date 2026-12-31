@@ -1,4 +1,5 @@
 'use client';
+import { QuerySkeleton } from '@/components/ui/skeleton';
 
 import { useState } from 'react';
 import { useI18n } from '@/hooks/use-i18n';
@@ -59,6 +60,7 @@ export function AuditPanel() {
           {zh ? '查询记录' : 'Find events'}
         </Button>
       </form>
+      {state === 'loading' && <QuerySkeleton />}
       {state === 'failed' && (
         <p role="alert">
           {zh ? '查询失败，请检查权限或重试。' : 'Check access and retry.'}

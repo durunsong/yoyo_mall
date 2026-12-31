@@ -5,7 +5,7 @@ module.exports = async function checkListFilters(
   placeholder,
   orders = false,
 ) {
-  const search = page.getByPlaceholder(placeholder);
+  const search = page.getByPlaceholder(placeholder).filter({ visible: true });
   await search.waitFor();
   const box = await search.boundingBox();
   const width = page.viewportSize().width;

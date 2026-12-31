@@ -4,6 +4,7 @@
  */
 
 'use client';
+import { AdminReadError } from '@/components/admin/read-error';
 import { LandedCost } from './landed-cost';
 import { ShippingLanes } from './shipping-lanes';
 
@@ -211,7 +212,9 @@ export default function SettingsPage() {
     [],
   );
   const [announcements, setAnnouncements] = useState<AnnouncementItem[]>([]);
-  const [announcementLoading, setAnnouncementLoading] = useState(false);
+  const [announcementLoading, setAnnouncementLoading] = useState(true);
+  const [announcementFailed, setAnnouncementFailed] = useState(false);
+  const [settingsFailed, setSettingsFailed] = useState(false);
   const [announcementDialogOpen, setAnnouncementDialogOpen] = useState(false);
   const [announcementForm, setAnnouncementForm] = useState<AnnouncementFormState>(announcementDefaultForm);
   const [editingAnnouncementId, setEditingAnnouncementId] = useState<string | null>(null);
@@ -232,17 +235,16 @@ export default function SettingsPage() {
       const response = await fetch('/api/announcements?manage=1&includeConfig=true');
       const data = await response.json();
 
-      if (!response.ok || !data.success) {
-        throw new Error(data?.message || '获取公告失败');
+      if (!response.ok || !data.success || !Array.isArray(data.data) || !Number.isFinite(data.config?.rotationInterval)) {
+        throw new Error('获取公告失败');
       }
 
-      setAnnouncements(data.data ?? []);
-      if (data.config?.rotationInterval) {
-        setAnnouncementConfig({ rotationInterval: data.config.rotationInterval });
-      }
+      setAnnouncementFailed(false);
+      setAnnouncements(data.data);
+      setAnnouncementConfig({ rotationInterval: data.config.rotationInterval });
     } catch (error) {
       console.error(error);
-      toast.error(error instanceof Error ? error.message : '获取公告失败');
+      setAnnouncementFailed(true);
     } finally {
       setAnnouncementLoading(false);
     }
@@ -260,10 +262,11 @@ export default function SettingsPage() {
       const response = await fetch('/api/admin/settings');
       const data = await response.json();
 
-      if (!response.ok || !data.success) {
-        throw new Error(data?.error || '获取系统设置失败');
+      if (!response.ok || !data.success || (!data.readOnly && !data.data?.updatedAt)) {
+        throw new Error('获取系统设置失败');
       }
 
+      setSettingsFailed(false);
       setReadOnly(Boolean(data.readOnly));
       if (data.data) {
         const catalog = directory(data.data.languageDirectory, data.data.defaultLanguage);
@@ -320,7 +323,7 @@ export default function SettingsPage() {
       }
     } catch (error) {
       console.error('获取系统设置失败:', error);
-      toast.error(error instanceof Error ? error.message : '获取系统设置失败');
+      setSettingsFailed(true);
     } finally {
       setSettingsLoading(false);
     }
@@ -759,6 +762,8 @@ export default function SettingsPage() {
     <>
       {settingsLoading ? (
         <SettingsSkeleton />
+      ) : settingsFailed ? (
+        <AdminReadError title={['系统设置加载失败', 'Could not load system settings']} retry={fetchSystemSettings} />
       ) : readOnly ? (
         <section>
           <h1>系统设置</h1>
@@ -1602,7 +1607,10 @@ export default function SettingsPage() {
             </div>
           </TabsContent>
 
-          <TabsContent value="announcements">
+          <TabsContent value="announcements" aria-busy={announcementLoading}>
+            {announcementFailed ? (
+              <AdminReadError title={['公告加载失败', 'Could not load announcements']} retry={announcementLoading ? undefined : fetchAnnouncements} />
+            ) : (
             <div className="space-y-6">
               <Card>
                 <CardHeader>
@@ -1617,6 +1625,7 @@ export default function SettingsPage() {
                         id="announcement-rotation"
                         type="number"
                         min={1000}
+                        disabled={announcementLoading}
                         value={announcementConfig.rotationInterval}
                         onChange={(e) =>
                           setAnnouncementConfig({
@@ -1630,7 +1639,7 @@ export default function SettingsPage() {
                     </div>
                     <Button
                       onClick={handleSaveAnnouncementConfig}
-                      disabled={announcementConfigSaving || announcementConfig.rotationInterval < 1000}
+                      disabled={announcementLoading || announcementConfigSaving || announcementConfig.rotationInterval < 1000}
                     >
                       {announcementConfigSaving ? (
                         <>
@@ -1652,7 +1661,7 @@ export default function SettingsPage() {
                     <p className="text-sm text-muted-foreground">
                       公告内容会在前台顶部居中展示，可配置背景色、文字色、图片及点击行为。
                     </p>
-                    <Button onClick={openCreateAnnouncement}>
+                    <Button disabled={announcementLoading} onClick={openCreateAnnouncement}>
                       <Plus className="mr-2 h-4 w-4" />
                       新增公告
                     </Button>
@@ -1764,6 +1773,7 @@ export default function SettingsPage() {
                 </CardContent>
               </Card>
             </div>
+            )}
 
             <Dialog open={announcementDialogOpen} onOpenChange={closeAnnouncementDialog}>
               <DialogContent className="max-w-3xl">

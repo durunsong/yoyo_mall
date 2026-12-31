@@ -1,4 +1,5 @@
 'use client';
+import { AdminFormSkeleton } from '@/components/admin/admin-skeleton';
 import { useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -118,6 +119,7 @@ export function ShippingLanes() {
       wait(false);
     }
   }
+  if (!data && !notice) return <AdminFormSkeleton />;
   return (
     <section aria-label="国际配送" className="space-y-3 border-t pt-5">
       <h3 className="font-semibold">国际配送</h3>
