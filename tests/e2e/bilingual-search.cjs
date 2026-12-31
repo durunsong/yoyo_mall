@@ -75,7 +75,12 @@ module.exports = async (db, base, browser) => {
       new URL(r.request().url()).origin === base ? r.continue() : r.abort(),
     );
     const main = page.locator('main');
-    const go = path => page.goto(path, { waitUntil: 'domcontentloaded' });
+    const go = async path => {
+      // Match variant-selection: don't fill the SSR textbox before hydration.
+      const ready = page.waitForResponse(r => r.url().endsWith('/api/auth/session'));
+      await page.goto(path, { waitUntil: 'domcontentloaded' });
+      await ready;
+    };
     const action = locator => (mobile ? locator.tap() : locator.press('Enter'));
     const path = (id, zh) => `/${zh ? 'zh-CN' : 'en-US'}/products/${[book, similar].find(p=>p.id===id).slug}`;
     const card = (id, zh) => main.locator(`a[href="${path(id,zh)}"]`).first();
