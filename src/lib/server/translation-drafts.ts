@@ -1,3 +1,4 @@
+import { isAdmin } from '../admin-access';
 import { z } from 'zod';
 import type { Prisma, TranslationTask } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
@@ -83,6 +84,11 @@ export async function startDrafts(
   }, serial);
 }
 async function current(db: Prisma.TransactionClient, task: TranslationTask) {
+  const actor = await db.user.findUnique({
+    where: { id: task.operator },
+    select: { role: true },
+  });
+  if (!isAdmin(actor?.role)) return null;
   const row = (await inventory(db, task.locale as Locale)).rows.find(
     r => r.key === task.key,
   );
@@ -189,6 +195,8 @@ export async function runDraft(
         operator,
         draft: result.draft,
         state: 'pending',
+        origin: 'machine',
+        locked: row.locked,
       };
       await db.translationWork.upsert({
         where: { resource_field_locale: id },

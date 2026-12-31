@@ -1,3 +1,8 @@
+import {
+  catalogLanguages,
+  catalogProtection,
+  rememberCatalogEdit,
+} from '@/lib/server/translation-protection';
 import { localeCode } from '@/lib/i18n/publication';
 import { requireTranslationLocale } from '@/lib/server/translation-locale';
 import { tracked } from '@/lib/server/audit-route';
@@ -10,6 +15,7 @@ import { storefrontFields } from '@/lib/server/storefront-fields';
 import { getSystemSettings } from '@/lib/server/system-settings';
 import {
   editableFields,
+  sourceRevision,
   indexTranslations,
   version,
 } from '@/lib/server/catalog-content';
@@ -69,7 +75,17 @@ async function handle(request: Request, write: boolean) {
           where: { resource: { in: resources } },
           orderBy: [{ resource: 'asc' }, { field: 'asc' }, { locale: 'asc' }],
         });
-        const revision = version([fields, rows]);
+        const languages = await catalogLanguages(tx);
+        const language = languages.find(l => l.code === locale);
+        if (!language) fail(409, '该语言已停用');
+        const protection = await catalogProtection(tx, resources, locale);
+        const revision = version([
+          fields,
+          rows,
+          locale,
+          language.source,
+          protection,
+        ]);
         if (payload) {
           if (payload.revision !== revision)
             fail(409, '内容已变化，请重新打开译文');
@@ -83,6 +99,28 @@ async function handle(request: Request, write: boolean) {
               fail(400, '无效字段、资源或长度');
             allowed.delete(key);
             const identity = { resource, field, locale };
+            const before = rows.find(
+              t =>
+                t.resource === resource &&
+                t.field === field &&
+                t.locale === locale,
+            );
+            const sourceVersion = sourceRevision(
+              current.original,
+              language.source,
+            );
+            await rememberCatalogEdit(
+              tx,
+              user.id,
+              {
+                ...identity,
+                text,
+                published: !!text && payload.published,
+                sourceVersion,
+              },
+              before,
+              'manual',
+            );
             if (!text) {
               // Clearing the last managed name must not restore legacy bilingual indexing.
               if (field === 'name' && /^(product|category):/.test(resource)) {
@@ -92,7 +130,7 @@ async function handle(request: Request, write: boolean) {
                     text: '',
                     published: false,
                     source: false,
-                    sourceVersion: version(current.original),
+                    sourceVersion,
                   },
                 });
               } else {
@@ -103,7 +141,7 @@ async function handle(request: Request, write: boolean) {
                 text,
                 source: false,
                 published: payload.published,
-                sourceVersion: version(current.original),
+                sourceVersion,
               };
               await tx.catalogTranslation.upsert({
                 where: { resource_field_locale: identity },
@@ -134,6 +172,10 @@ async function handle(request: Request, write: boolean) {
         const lookup = indexTranslations(rows);
         return {
           revision,
+          languages: languages.map(l => ({
+            code: l.code,
+            displayName: l.displayName,
+          })),
           fields: fields.map(f => {
             const translations = lookup(f);
             const row = translations[locale];
@@ -153,7 +195,14 @@ async function handle(request: Request, write: boolean) {
               text: row?.text ?? '',
               published: row?.published ?? false,
               source: row?.source ?? false,
-              stale: !!row && row.sourceVersion !== version(f.original),
+              locked:
+                protection.find(
+                  t => t.resource === f.resource && t.field === f.field,
+                )?.locked ?? Boolean(row?.text),
+              stale:
+                !!row &&
+                row.sourceVersion !==
+                  sourceRevision(f.original, language.source),
               fallback: other.value,
             };
           }),

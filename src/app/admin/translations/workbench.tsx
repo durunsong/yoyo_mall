@@ -128,6 +128,20 @@ export function Workbench({ id, locale }: { id: string; locale: Locale }) {
           <h2 className="font-semibold break-all">
             {row.resource} · {row.field} · {locale}
           </h2>
+          {row.locked && (
+            <strong>
+              {zh ? '已保护' : 'Protected'} · {row.origin}
+            </strong>
+          )}
+          {(row.stale ||
+            row.status === 'stale' ||
+            row.status === 'unverified') && (
+            <p>
+              {zh
+                ? '请核对原文并重新确认'
+                : 'Check the source and confirm again'}
+            </p>
+          )}
           <div className="grid gap-4 sm:grid-cols-2">
             <p className="break-all">
               {zh ? '原文' : 'Source'}: {row.original || '—'}
@@ -156,6 +170,9 @@ export function Workbench({ id, locale }: { id: string; locale: Locale }) {
             />
           </label>
           <div className="flex flex-wrap gap-3">
+            <Button variant="outline" disabled={busy} onClick={reload}>
+              {zh ? '重新加载最新版本' : 'Reload latest version'}
+            </Button>
             <Button
               disabled={busy || !draft?.trim()}
               onClick={() => submit('draft')}
@@ -174,17 +191,14 @@ export function Workbench({ id, locale }: { id: string; locale: Locale }) {
                   {zh ? '核对并发布' : 'Review and publish'}
                 </Button>
               )}
-            {!row.catalog &&
-              row.published &&
-              row.original &&
-              !row.candidate && (
-                <Button
-                  disabled={busy || draft !== undefined}
-                  onClick={() => submit('verify')}
-                >
-                  {zh ? '确认当前译文来源' : 'Verify live translation'}
-                </Button>
-              )}
+            {!scope && row.published && row.original && !row.candidate && (
+              <Button
+                disabled={busy || draft !== undefined}
+                onClick={() => submit('verify')}
+              >
+                {zh ? '确认当前译文来源' : 'Verify live translation'}
+              </Button>
+            )}
           </div>
         </>
       ) : null}

@@ -16,7 +16,14 @@ import {
 const hash = z.string().regex(/^[0-9a-f]{64}$/);
 const command = z
   .object({
-    action: z.enum(['approve', 'reject', 'publish', 'restore']),
+    action: z.enum([
+      'approve',
+      'reject',
+      'publish',
+      'restore',
+      'unlock',
+      'recover',
+    ]),
     locale: localeCode,
     fields: z
       .array(
@@ -44,14 +51,88 @@ async function apply(
       if (!row || row.revision !== revision) throw new FieldError('STALE');
       const { resource, field, sourceVersion } = row;
       let decision;
-      if (action === 'restore') {
+      if (action === 'unlock') {
+        if (!row.locked) throw new FieldError('STALE');
+        const ref = { resource, field, locale };
+        await db.translationWork.upsert({
+          where: { resource_field_locale: ref },
+          create: {
+            ...ref,
+            sourceVersion,
+            liveVersion: row.liveVersion,
+            operator,
+            state: 'saved',
+            origin: row.origin,
+            locked: false,
+          },
+          update: { locked: false, revision: { increment: 1 }, operator },
+        });
+        decision = await recordDecision(
+          db,
+          row,
+          operator,
+          action,
+          row.candidate || row.text,
+        );
+      } else if (action === 'recover') {
+        // Historical text with unknown or outdated source is never restored live.
+        if (!row.catalog || row.candidate || !version)
+          throw new FieldError('REVIEW');
+        const prior = await db.translationDecision.findFirst({
+          where: {
+            id: version,
+            key,
+            resource,
+            field,
+            locale,
+            action: {
+              in: [
+                'publish',
+                'restore',
+                'prior',
+                'prior-draft',
+                'save',
+                'verify',
+              ],
+            },
+          },
+        });
+        if (!prior?.text || prior.text === row.text)
+          throw new FieldError('STALE');
+        const ref = { resource, field, locale };
+        const values = {
+          sourceVersion,
+          liveVersion: row.liveVersion,
+          operator,
+          state: 'draft',
+          origin: 'manual',
+          locked: true,
+          draft: prior.text,
+        };
+        await db.translationWork.upsert({
+          where: { resource_field_locale: ref },
+          create: { ...ref, ...values },
+          update: { ...values, revision: { increment: 1 } },
+        });
+        decision = await recordDecision(
+          db,
+          { ...row, origin: 'manual' },
+          operator,
+          action,
+          prior.text,
+          prior.id,
+        );
+      } else if (action === 'restore') {
         if (!version || row.candidate) throw new FieldError('REVIEW');
         const previous = await db.translationDecision.findFirst({
           where: {
             key,
+            resource,
+            field,
+            locale,
             sourceVersion,
             id: version,
-            action: { in: ['publish', 'restore', 'prior'] },
+            action: { in: ['publish', 'restore', 'prior', 'verify'] },
           },
         });
         if (!previous || previous.text === row.text)

@@ -33,6 +33,9 @@ const labels = {
 export function version(value: unknown) {
   return createHash('sha256').update(JSON.stringify(value)).digest('hex');
 }
+export function sourceRevision(original: string, source?: string) {
+  return version(source ? [source, original] : original);
+}
 export function collectFields(kind: Kind, nodes: Node[]) {
   const fields: {
     resource: string;

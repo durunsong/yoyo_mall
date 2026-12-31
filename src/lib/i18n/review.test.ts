@@ -24,3 +24,14 @@ it('requires a separate live business approval for the same policy copy', () => 
   ).toBe('POLICY');
   expect(reviewFailure({ ...policy, text: 'Oak' }, 'publish')).toBeNull();
 });
+it('requires an explicit unlock before a reviewed machine candidate can replace protected copy', () => {
+  const machine = {
+    ...row,
+    review: 'approved',
+    origin: 'machine',
+    locked: true,
+  };
+  expect(reviewFailure(machine, 'publish')).toBe('LOCKED');
+  expect(reviewFailure({ ...machine, locked: false }, 'publish')).toBeNull();
+  expect(reviewFailure({ ...machine, origin: 'manual' }, 'publish')).toBeNull();
+});

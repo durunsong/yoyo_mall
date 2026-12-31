@@ -1,3 +1,4 @@
+import { version } from '@/lib/server/catalog-content';
 import { scanQuery } from '@/lib/server/catalog-inventory';
 import { localeCode } from '@/lib/i18n/publication';
 import { requireTranslationLocale } from '@/lib/server/translation-locale';
@@ -72,6 +73,7 @@ async function handle(req: Request) {
             !row.catalog ||
             row.stale ||
             !row.candidate ||
+            row.origin !== 'manual' ||
             row.review !== 'draft'
           )
             fail(409);
@@ -83,7 +85,7 @@ async function handle(req: Request) {
             (!row.original.trim() ||
               !row.published ||
               row.candidate ||
-              row.catalog)
+              !row.text.trim())
           )
             fail(409);
           if (
@@ -92,11 +94,43 @@ async function handle(req: Request) {
               (row.catalog && field !== 'description' && cmd.text.length > 500))
           )
             fail(400);
+          let verified = liveVersion;
+          if (cmd.action === 'verify' && row.catalog) {
+            await db.catalogTranslation.update({
+              where: { resource_field_locale: id },
+              data: { sourceVersion },
+            });
+            verified = version([row.text, true, sourceVersion]);
+          }
+          if (row.candidate)
+            await recordDecision(
+              db,
+              {
+                ...row,
+                sourceVersion: (
+                  await db.translationWork.findUniqueOrThrow({
+                    where: { resource_field_locale: id },
+                  })
+                ).sourceVersion,
+              },
+              user.id,
+              'prior-draft',
+              row.candidate,
+            );
+          await recordDecision(
+            db,
+            { ...row, origin: 'manual' },
+            user.id,
+            cmd.action,
+            cmd.action === 'verify' ? row.text : cmd.text!,
+          );
           const values = {
+            locked: true,
+            origin: 'manual',
             sourceVersion,
-            liveVersion,
+            liveVersion: verified,
             ...(cmd.action === 'verify'
-              ? { verifiedSource: sourceVersion, verifiedLive: liveVersion }
+              ? { verifiedSource: sourceVersion, verifiedLive: verified }
               : {}),
             operator: user.id,
             state: cmd.action === 'draft' ? 'draft' : 'verified',

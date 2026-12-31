@@ -1374,6 +1374,8 @@ model AdminAudit {
 
 // The work queue never replaces a published translation or stores a copy of user data.
 model TranslationWork {
+  locked         Boolean  @default(true)
+  origin         String   @default("legacy")
   resource       String
   field          String
   locale         String
@@ -1411,6 +1413,7 @@ model TranslationTask {
 }
 
 model TranslationDecision {
+  origin        String   @default("legacy")
   id            Int      @id @default(autoincrement())
   key           String
   resource      String

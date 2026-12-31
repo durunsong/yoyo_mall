@@ -130,6 +130,18 @@ def check_upgrade(container, base, env, create):
            VALUES ('t','o','CREDIT_CARD','stripe',12,'USD','COMPLETED',now(),1200,now());''')
     snapshot(target, baseline)
     docker('exec', container, 'pg_dump', '-U', 'postgres', '-Fc', '-f', '/tmp/legacy.dump', target)
+    # Exercise the actual additive protection migration on populated legacy tables.
+    with tempfile.TemporaryDirectory() as directory:
+        partial = Path(directory)
+        shutil.copyfile('prisma/schema.prisma', partial / 'schema.prisma')
+        shutil.copytree(migrations, partial / 'migrations',
+                        ignore=lambda _, files: [f for f in files if f in history and f >= '20261231004000'])
+        sp.run(['pnpm', 'exec', 'prisma', 'migrate', 'deploy', '--schema', str(partial / 'schema.prisma')],
+               env=local, check=True, stdout=sp.DEVNULL)
+    sql('''INSERT INTO translation_work(resource,field,locale,"sourceVersion","liveVersion",draft,state,operator,"updatedAt")
+           VALUES ('product:old-shelf','name','ja-JP','v1','v2','旧稿','draft','legacy',now());
+           INSERT INTO translation_decisions(key,resource,field,locale,"sourceVersion",text,action,operator)
+           VALUES ('legacy','product:old-shelf','name','ja-JP','v1','旧版','publish','legacy');''')
     for iteration in range(2):
         sp.run(['pnpm', 'db:migrate:deploy'], env=local, check=True, stdout=sp.DEVNULL)
         result = sp.check_output(['node', '--require', 'tsx/cjs', 'scripts/confirm-catalog-source.ts',
@@ -139,6 +151,9 @@ def check_upgrade(container, base, env, create):
             raise RuntimeError('Unexpected backfill count')
         print('PASS source confirmation', count, flush=True)
         snapshot(target, history)
+        assert sql("SELECT draft, locked, origin FROM translation_work WHERE operator='legacy'") == '旧稿|t|legacy'
+        assert sql("SELECT text, origin FROM translation_decisions WHERE operator='legacy'") == '旧版|legacy'
+        print('PASS protected legacy draft and history', flush=True)
     create(restored)
     docker('exec', container, 'pg_restore', '-U', 'postgres', '--exit-on-error', '-d', restored, '/tmp/legacy.dump')
     snapshot(restored, baseline)

@@ -4,7 +4,7 @@ const { createServer } = require('node:http');
 const adminSession = require('./admin-session.cjs');
 const endpoint = '/api/admin/translations/tasks';
 module.exports = async (db, base) =>
-  adminSession(db, base, async ({ a, ctx, id }) => {
+  adminSession(db, base, async ({ a, ctx, id, login, localOnly }) => {
     const p = await db.product.update({
       where: { id },
       data: {
@@ -213,13 +213,23 @@ module.exports = async (db, base) =>
           /IKEA|BILLY|Acme|case-oak|count|<|>|Live|Human|@/,
         );
       }
-      for (const action of ['approve', 'publish']) {
+      for (const action of ['approve', 'publish', 'unlock', 'publish']) {
         const { key, revision } = (await list()).find(r => r.field === 'name');
         const response = await ctx.request.post(
           '/api/admin/translations/review',
           { data: { locale: 'en-US', action, fields: [{ key, revision }] } },
         );
-        assert.deepEqual((await response.json()).results, [{ key }]);
+        const results = (await response.json()).results;
+        if (
+          action === 'publish' &&
+          (await list()).find(r => r.field === 'name').candidate
+        ) {
+          assert.deepEqual(results, [{ key, error: 'LOCKED' }]);
+          assert.equal(
+            (await list()).find(r => r.field === 'name').text,
+            'Live',
+          );
+        } else assert.deepEqual(results, [{ key }]);
       }
       assert.equal(
         (await list()).find(r => r.field === 'name').text,
@@ -228,6 +238,19 @@ module.exports = async (db, base) =>
       await a.goto('/en-US/products');
       await a.goto('/zh-CN/products/' + id);
       assert.equal(captured.length, 8);
+      await require('./translation-protection.cjs')({
+        db,
+        base,
+        a,
+        ctx,
+        id,
+        login,
+        localOnly,
+        post,
+        interrupt: fn => {
+          interrupt = fn;
+        },
+      });
       console.log(
         'AI drafts: single product and category, two locales, masked only, no storefront calls, recovery, replay, 429, format, timeout, human edit, stale response and access OK',
       );

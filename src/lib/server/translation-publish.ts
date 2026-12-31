@@ -188,7 +188,10 @@ async function writeField(
 }
 export async function recordDecision(
   db: DB,
-  row: ReviewRow,
+  row: Pick<
+    ReviewRow,
+    'key' | 'resource' | 'field' | 'locale' | 'sourceVersion' | 'origin'
+  >,
   operator: string,
   action: string,
   text: string,
@@ -198,6 +201,7 @@ export async function recordDecision(
   return db.translationDecision.create({
     data: {
       key,
+      origin: row.origin,
       resource,
       field,
       locale,
@@ -217,18 +221,26 @@ export async function publishTranslation(
   restoredFrom?: number,
 ) {
   const { resource, field, locale, sourceVersion } = row;
-  if (row.status === 'published' && row.text !== text) {
+  if (!restoredFrom && row.locked && row.origin !== 'manual')
+    throw new FieldError('LOCKED');
+  if (row.published && row.text && row.text !== text) {
     const last = await db.translationDecision.findFirst({
       where: { key: row.key, action: { in: ['publish', 'restore', 'prior'] } },
       orderBy: { id: 'desc' },
     });
     if (last?.text !== row.text || last.sourceVersion !== sourceVersion)
-      await recordDecision(db, row, operator, 'prior', row.text);
+      await recordDecision(
+        db,
+        { ...row, sourceVersion: row.translatedFrom ?? '' },
+        operator,
+        'prior',
+        row.text,
+      );
   }
   await writeField(db, row, text, operator);
   const decision = await recordDecision(
     db,
-    row,
+    restoredFrom ? { ...row, origin: 'restore' } : row,
     operator,
     restoredFrom ? 'restore' : 'publish',
     text,
@@ -240,18 +252,21 @@ export async function publishTranslation(
     true,
     row.catalog ? sourceVersion : undefined,
   ]);
-  await db.translationWork.update({
+  const data = {
+    locked: true,
+    origin: restoredFrom ? 'restore' : row.origin,
+    operator,
+    liveVersion,
+    sourceVersion,
+    verifiedSource: sourceVersion,
+    verifiedLive: liveVersion,
+    draft: null,
+    state: 'verified',
+  };
+  await db.translationWork.upsert({
     where: { resource_field_locale: ref },
-    data: {
-      operator,
-      liveVersion,
-      sourceVersion,
-      verifiedSource: sourceVersion,
-      verifiedLive: liveVersion,
-      draft: null,
-      state: 'verified',
-      revision: { increment: 1 },
-    },
+    create: { ...ref, ...data },
+    update: { ...data, revision: { increment: 1 } },
   });
   return decision;
 }

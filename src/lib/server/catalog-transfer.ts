@@ -1,8 +1,18 @@
+import {
+  catalogLanguages,
+  catalogProtection,
+  rememberCatalogEdit,
+} from './translation-protection';
 import { audit } from '@/lib/server/admin-audit';
 import { randomUUID } from 'node:crypto';
 import type { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
-import { collectFields, editableFields, version } from './catalog-content';
+import {
+  collectFields,
+  editableFields,
+  sourceRevision,
+  version,
+} from './catalog-content';
 import { readRows, type TransferRow } from './catalog-template';
 import { priceEdit } from './market-prices';
 import { eligibleCurrency } from './sales-market';
@@ -47,7 +57,15 @@ async function snapshot(db: DB, id: string): Promise<TransferRow> {
   return {
     key: id,
     operation: 'update',
-    revision: version([p, translations, prices]),
+    revision: version([
+      p,
+      translations,
+      prices,
+      await catalogProtection(
+        db,
+        fields.map(f => f.resource),
+      ),
+    ]),
     ...base(p),
     categoryId: p.categoryId,
     currency: p.currency,
@@ -288,6 +306,7 @@ async function apply(
     }
   }
   const fields = await editableFields(db, 'product', p.id);
+  const languages = await catalogLanguages(db);
   for (const t of r.translations) {
     if (!t.text) continue;
     const resource = keys.get(t.resource)!;
@@ -305,12 +324,29 @@ async function apply(
       (t.published === undefined || prev.published === t.published)
     )
       continue;
+    const language = languages.find(l => l.code === t.locale);
+    if (!language) reject('translations');
+    const before = await db.catalogTranslation.findUnique({
+      where: { resource_field_locale: identity },
+    });
+    const work = await db.translationWork.findUnique({
+      where: { resource_field_locale: identity },
+    });
+    if (work?.draft || (work?.locked ?? Boolean(before?.text)))
+      reject('translations.locked');
     const values = {
       text: t.text,
       published: t.published ?? false,
       source: false,
-      sourceVersion: version(field.original),
+      sourceVersion: sourceRevision(field.original, language.source),
     };
+    await rememberCatalogEdit(
+      db,
+      operator,
+      { ...identity, ...values },
+      before ?? undefined,
+      'import',
+    );
     await db.catalogTranslation.upsert({
       where: { resource_field_locale: identity },
       create: { ...identity, ...values },

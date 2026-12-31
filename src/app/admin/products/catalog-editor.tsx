@@ -36,9 +36,14 @@ type Field = {
   published: boolean;
   source: boolean;
   stale: boolean;
+  locked: boolean;
   fallback: string | null;
 };
-type Snapshot = { revision: string; fields: Field[] };
+type Snapshot = {
+  languages: { code: string; displayName?: string }[];
+  revision: string;
+  fields: Field[];
+};
 export function CatalogEditor({
   kind,
   id,
@@ -114,8 +119,11 @@ export function CatalogEditor({
               disabled={busy || dirty}
               onChange={e => request(e.target.value as Locale)}
             >
-              <option value="en-US">English</option>
-              <option value="zh-CN">简体中文</option>
+              {snapshot.languages.map(l => (
+                <option key={l.code} value={l.code}>
+                  {l.displayName ?? l.code}
+                </option>
+              ))}
             </select>
           </div>
           <p className="text-muted-foreground text-sm">
@@ -143,7 +151,8 @@ export function CatalogEditor({
                       : f.text
                         ? '草稿'
                         : '待翻译'}
-                  {f.stale ? ' · 原文已变更' : ''}
+                  {f.locked ? ' · 已保护' : ''}
+                  {f.stale ? ' · 原文已变更，待确认' : ''}
                 </p>
                 <p className="text-muted-foreground break-words">
                   原文：{f.original || '—'}

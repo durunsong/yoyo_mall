@@ -1,6 +1,11 @@
 import type { Prisma } from '@prisma/client';
 import { z } from 'zod';
-import { collectFields, version, type CatalogField } from './catalog-content';
+import {
+  collectFields,
+  version,
+  sourceRevision,
+  type CatalogField,
+} from './catalog-content';
 import type { Field } from '../i18n/coverage';
 
 const id = z.string().regex(/^[\w-]{1,128}$/);
@@ -46,9 +51,7 @@ export function describeFields(
       editor: owner.editor,
       context: f.label,
       sourceLocale: source ?? null,
-      sourceVersion: source
-        ? version([source, f.original])
-        : version(f.original),
+      sourceVersion: sourceRevision(f.original, source),
       required: true,
       risk: f.field === 'description' ? 'formatted' : 'plain',
       protectedTokens: ['brand', 'sku', 'variables'],

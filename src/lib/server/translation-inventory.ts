@@ -390,6 +390,8 @@ async function withWork(
         ...f,
         translatedFrom,
         liveVersion,
+        locked: task?.locked ?? Boolean(f.text),
+        origin: task?.origin ?? (f.text ? 'legacy' : 'missing'),
         candidate,
         review,
         stale,
