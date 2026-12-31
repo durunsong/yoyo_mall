@@ -1,4 +1,5 @@
 'use client';
+import { AdminReadError } from '@/components/admin/read-error';
 
 import { CampaignEditor } from '@/components/admin/campaign-editor';
 
@@ -173,8 +174,12 @@ export default function HomeBannersPage() {
     }
   }, [session, status, router]);
 
+  const [failed, setFailed] = useState(false);
   const [revision, setRevision] = useState(0);
-  const fetchBanners = () => setRevision(n => n + 1);
+  const fetchBanners = () => {
+    setLoading(true);
+    setRevision(n => n + 1);
+  };
   useEffect(() => {
     if (status !== 'authenticated') return;
     const controller = new AbortController();
@@ -183,12 +188,14 @@ export default function HomeBannersPage() {
       try {
         const response = await fetch('/api/admin/home-banners', { signal });
         const result = await response.json();
-        if (!response.ok || !result.success) throw new Error('加载轮播图失败');
-        if (!signal.aborted) setBanners(result.data);
+        if (signal.aborted) return;
+        if (!response.ok || !result.success || !Array.isArray(result.data)) throw new Error('加载轮播图失败');
+        setFailed(false);
+        setBanners(result.data);
       } catch (error) {
         if (signal.aborted) return;
         console.error('加载轮播图失败:', error);
-        toast.error('加载轮播图失败');
+        setFailed(true);
       } finally {
         if (!signal.aborted) setLoading(false);
       }
@@ -343,10 +350,11 @@ export default function HomeBannersPage() {
   };
 
   if (loading) return <BannersSkeleton />;
+  if (failed) return <AdminReadError title={['轮播图加载失败', 'Could not load banners']} retry={fetchBanners} />;
 
   return (
     <>
-      <div className="container mx-auto space-y-5 sm:space-y-6">
+      <div className="space-y-6">
       {/* 页面头部 */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">

@@ -5,6 +5,7 @@
  */
 
 'use client';
+import { AdminReadError } from '@/components/admin/read-error';
 
 import { useEffect, useState } from 'react';
 import { SearchSummary, type SearchReport } from './search-summary';
@@ -44,7 +45,6 @@ import {
   ArrowUpRight,
   ArrowDownRight,
 } from 'lucide-react';
-import { toast } from 'sonner';
 import { LineChart, BarChart, PieChart } from '@/components/admin/charts';
 import { AnalyticsSkeleton } from '@/components/admin/admin-skeleton';
 
@@ -98,6 +98,7 @@ interface AnalyticsData {
 }
 
 export default function AnalyticsPage() {
+  const [revision, reload] = useState(0);
   const [loading, setLoading] = useState(true);
   const [period, setPeriod] = useState('30'); // 默认30天
   const [data, setData] = useState<AnalyticsData | null>(null);
@@ -111,15 +112,12 @@ export default function AnalyticsPage() {
       const result = await response.json();
 
       if (signal.aborted) return;
-      if (result.success) {
+      if (response.ok && result.success) {
         setData(result.data);
-      } else {
-        toast.error(result.error || '加载数据失败');
       }
     } catch (error) {
       if (signal.aborted) return;
       console.error('Failed to fetch analytics:', error);
-      toast.error('加载数据失败');
     } finally {
       if (!signal.aborted) setLoading(false);
     }
@@ -129,7 +127,7 @@ export default function AnalyticsPage() {
     const controller = new AbortController();
     fetchAnalytics(controller.signal);
     return () => controller.abort();
-  }, [period]);
+  }, [period, revision]);
 
   // 格式化日期
   const formatDate = (dateString: string) => {
@@ -168,7 +166,7 @@ export default function AnalyticsPage() {
     );
   };
 
-  if (!loading && !data) return <><div role="alert">统计加载失败，<button className="underline" onClick={() => window.location.reload()}>重新加载</button></div></>;
+  if (!loading && !data) return <AdminReadError title={['统计数据加载失败', 'Could not load statistics']} retry={() => reload(n => n + 1)} />;
   if (loading || !data) {
     return (
       <>
@@ -324,7 +322,8 @@ export default function AnalyticsPage() {
             </CardHeader>
             <CardContent>
               <div className="space-y-4">
-                {data.latestOrders.slice(0, 5).map((order) => (
+                {!data.latestOrders.length && <p className="text-muted-foreground py-4 text-sm">暂无订单</p>}
+              {data.latestOrders.slice(0, 5).map((order) => (
                   <div key={order.id} className="flex items-center justify-between">
                     <div className="flex-1 min-w-0">
                       <p className="font-medium truncate">{order.orderNumber}</p>

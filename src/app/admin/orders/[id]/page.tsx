@@ -4,6 +4,7 @@
  */
 
 'use client';
+import { AdminReadError } from '@/components/admin/read-error';
 import { OrderReturns, type ReturnView } from '@/components/order-returns';
 
 import { Fulfillment, type ShipmentView } from './fulfillment';
@@ -11,7 +12,8 @@ import { RefundForm } from './refund-form';
 import type { refundSummary } from '@/lib/payments/refund-ledger';
 import { formatCurrency } from '@/lib/currency';
 
-import { use, useEffect, useState } from 'react';
+import Link from 'next/link';
+import { use, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import {
   Card,
@@ -132,32 +134,39 @@ export default function OrderDetailPage({
   const [loading, setLoading] = useState(true);
   const [updating, setUpdating] = useState(false);
 
-  // 加载订单详情
+  const [failure, setFailure] = useState<'missing' | 'unavailable'>();
+  const current = useRef<AbortController | null>(null);
+
   useEffect(() => {
-    fetchOrderDetail();
+    void fetchOrderDetail();
+    return () => current.current?.abort();
   }, [id]);
 
   const fetchOrderDetail = async () => {
+    current.current?.abort();
+    const request = new AbortController();
+    current.current = request;
+    const { signal } = request;
+    setLoading(true);
+    setFailure(undefined);
     try {
-      setLoading(true);
-      const response = await fetch(`/api/admin/orders/${id}`);
-      const data = await response.json();
-
-      if (data.success) {
-        setOrder({
-          ...data.data,
-          payment: data.data.payments?.[0] ?? null,
-        });
-      } else {
-        toast.error('加载订单详情失败');
-        router.push('/admin/orders');
+      const response = await fetch(`/api/admin/orders/${encodeURIComponent(id)}`, { signal });
+      if (signal.aborted) return;
+      if (response.status === 404) {
+        setFailure('missing');
+        return;
       }
-    } catch (error) {
-      console.error('Failed to fetch order:', error);
-      toast.error('加载订单详情失败');
-      router.push('/admin/orders');
+      const data = await response.json();
+      if (signal.aborted) return;
+      if (!response.ok || !data.success || data.data?.id !== id || !Array.isArray(data.data.items)) {
+        setFailure('unavailable');
+        return;
+      }
+      setOrder({ ...data.data, payment: data.data.payments?.[0] ?? null });
+    } catch {
+      if (!signal.aborted) setFailure('unavailable');
     } finally {
-      setLoading(false);
+      if (!signal.aborted) setLoading(false);
     }
   };
 
@@ -249,13 +258,15 @@ export default function OrderDetailPage({
     );
   }
 
-  if (!order) {
+  if (failure || !order) {
+    const missing = failure === 'missing';
     return (
-      <>
-        <div className="py-12 text-center">
-          <p className="text-gray-500">订单不存在</p>
-        </div>
-      </>
+      <AdminReadError
+        title={missing ? ['订单不存在', 'Order not found'] : ['订单详情加载失败', 'Could not load order details']}
+        retry={missing ? undefined : fetchOrderDetail}
+      >
+        <Link className="text-sm underline underline-offset-4" href="/admin/orders">返回订单列表</Link>
+      </AdminReadError>
     );
   }
 
@@ -263,8 +274,8 @@ export default function OrderDetailPage({
     <>
       <div className="space-y-6">
         {/* 页面头部 */}
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex min-w-0 items-center gap-4 wrap-anywhere">
             <Button
               variant="ghost"
               size="icon"
