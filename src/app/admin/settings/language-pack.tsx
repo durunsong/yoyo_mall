@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
-import type { validatePack } from '@/lib/i18n/language-pack';
+import { validatePack } from '@/lib/i18n/language-pack';
 
 type Snapshot = {
   versions: { id: string; createdAt: string }[];
@@ -15,6 +15,31 @@ type Snapshot = {
 
 export function LanguagePack({ code }: { code: string }) {
   const [data, setData] = useState<Snapshot>();
+  const [template, setTemplate] =
+    useState<Parameters<typeof validatePack>[0]>();
+  const [draft, edit] = useState('');
+  const [preview, check] = useState<ReturnType<typeof validatePack>>();
+  async function prepare() {
+    setBusy(true);
+    try {
+      const res = await fetch(path + '&template=1', { cache: 'no-store' });
+      if (!res.ok) throw Error();
+      const reference = await res.json();
+      setTemplate(reference);
+      edit(
+        JSON.stringify(
+          reference,
+          (_, v) => (typeof v === 'string' ? '' : v),
+          2,
+        ),
+      );
+      check(undefined);
+    } catch {
+      setErrors(['无法读取基准键集，请重试。']);
+    } finally {
+      setBusy(false);
+    }
+  }
   const [busy, setBusy] = useState(false);
   const [errors, setErrors] = useState<string[]>([]);
   const path = `/api/admin/settings/language-packs?locale=${encodeURIComponent(code)}`;
@@ -87,6 +112,68 @@ export function LanguagePack({ code }: { code: string }) {
           >
             下载英文模板
           </a>
+          {!template ? (
+            <Button
+              type="button"
+              variant="outline"
+              className="justify-self-start"
+              disabled={busy}
+              onClick={prepare}
+            >
+              生成待补键集 {code}
+            </Button>
+          ) : (
+            <>
+              <label>
+                候选语言包 {code}
+                <textarea
+                  rows={8}
+                  className="block w-full rounded border p-2 font-mono"
+                  value={draft}
+                  onChange={e => {
+                    edit(e.target.value);
+                    check(undefined);
+                  }}
+                />
+              </label>
+              <Button
+                type="button"
+                disabled={busy}
+                className="justify-self-start"
+                onClick={() => {
+                  try {
+                    setErrors([]);
+                    check(validatePack(template, JSON.parse(draft)));
+                  } catch {
+                    setErrors(['文件不是有效的 JSON。']);
+                  }
+                }}
+              >
+                校验并预览候选
+              </Button>
+              {preview && (
+                <>
+                  <p role="status">
+                    候选覆盖 {preview.covered} / {preview.total} · 待修正{' '}
+                    {preview.errors.length} · {preview.dictionaries.cart.empty}
+                  </p>
+                  <pre className="max-h-44 overflow-auto whitespace-pre-wrap">
+                    {preview.errors.join('\n')}
+                  </pre>
+                  <Button
+                    type="button"
+                    className="justify-self-start"
+                    disabled={busy || !!preview.errors.length}
+                    onClick={() =>
+                      load('import', new File([draft], code + '.json'))
+                    }
+                  >
+                    保存候选版本
+                  </Button>
+                </>
+              )}
+            </>
+          )}
           <label>
             导入语言包 {code}
             <input

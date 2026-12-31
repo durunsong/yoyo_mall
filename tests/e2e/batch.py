@@ -33,6 +33,7 @@ CASES = {
     'promotions': (35026, 'market-promotions'),
     'legacy': (35056, 'legacy-catalog'),
     'visibility': (35055, 'published-products'),
+    'backfill': (35057, 'translation-backfill'),
 }
 # Every segment has its own two-market sample plus the responsible feature's
 # existing recovery/denial cases. The complete batch runs each case only once.
@@ -217,7 +218,7 @@ def browser(db, env):
             time.sleep(.15)
         else:
             raise RuntimeError(f'{db}: startup timeout')
-        preload = ['--require', 'tsx/cjs'] if db in ('reserve', 'variant', 'promotions') else []
+        preload = ['--require', 'tsx/cjs'] if db in ('reserve', 'variant', 'promotions', 'backfill') else []
         # Catalog also runs the independent worker, interruption and recovery scenarios.
         timeout = 300 if db == 'catalog' else 160
         sp.run(['node', *preload, f'tests/e2e/{script}.cjs'], env=env, check=True, timeout=timeout)
@@ -284,6 +285,8 @@ def run(only, early_paid):
                 docker('exec', container, 'dropdb', '-U', 'postgres', f'yoyo_{db}_test')
         if only:
             only = set(only).union(*(SEGMENTS.get(key, '').split() for key in only))
+        if only and 'catalog' in only:
+            only.add('backfill')
         cases = [key for key in CASES if not only or key in only]
         with concurrent.futures.ThreadPoolExecutor(2) as pool:
             jobs = {key: pool.submit(browser, key, prepare(key, key in ('home', 'catalog', 'indexing'))) for key in cases}

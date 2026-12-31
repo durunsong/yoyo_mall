@@ -1,3 +1,4 @@
+import { advanceBackfill } from './translation-backfill';
 import { randomUUID } from 'node:crypto';
 import { Prisma, type TranslationTask } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
@@ -139,7 +140,10 @@ export async function claim(batch?: string) {
 }
 export async function drain(max = 10, batch?: string) {
   const deadline = Date.now() + 12000;
-  if (!batch) await expandIntents();
+  if (!batch) {
+    await expandIntents();
+    await advanceBackfill();
+  }
   let processed = 0;
   while (processed < max && Date.now() < deadline) {
     const task = await claim(batch);

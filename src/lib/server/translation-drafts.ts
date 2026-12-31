@@ -48,7 +48,7 @@ const serial = { isolationLevel: 'Serializable' as const };
 function conflict(): never {
   throw Object.assign(Error('STALE'), { status: 409 });
 }
-type Mode = 'start' | 'automatic' | 'retranslate';
+type Mode = 'backfill' | 'start' | 'automatic' | 'retranslate';
 function preparation(id: string): Scan {
   return { kind: 'product', id, scope: 'preparation', limit: 1 };
 }
@@ -65,7 +65,7 @@ export async function startDrafts(
     serial,
   );
 }
-async function enqueue(
+export async function enqueue(
   db: Prisma.TransactionClient,
   operator: string,
   batch: string,
@@ -108,7 +108,7 @@ async function enqueue(
     if (
       !row ||
       row.revision !== revision ||
-      !(productId
+      !(productId || triggerMode === 'backfill'
         ? prepareCopy(row, triggerMode === 'retranslate')
         : allowedDraft(row))
     )
@@ -132,7 +132,14 @@ async function enqueue(
       triggerMode,
       strategyRevision,
       lane,
-      priority: fields.length === 1 ? 10 : 0,
+      priority:
+        triggerMode === 'backfill'
+          ? field === 'name'
+            ? -1
+            : -2
+          : fields.length === 1
+            ? 10
+            : 0,
       batch,
       key,
       operator,
@@ -251,11 +258,19 @@ async function current(db: Prisma.TransactionClient, task: TranslationTask) {
   )
     return null;
   const [kind, id] = task.resource.split(':');
-  const query: Scan | undefined = task.productId
-    ? preparation(task.productId)
-    : kind === 'category' || kind === 'product'
-      ? { kind, id, scope: 'published' as const, limit: 1 }
-      : undefined;
+  const query: Scan | undefined =
+    task.triggerMode === 'backfill'
+      ? {
+          kind: task.productId ? 'product' : 'category',
+          id: task.productId ?? id,
+          scope: 'published',
+          limit: 1,
+        }
+      : task.productId
+        ? preparation(task.productId)
+        : kind === 'category' || kind === 'product'
+          ? { kind, id, scope: 'published' as const, limit: 1 }
+          : undefined;
   const snapshot = await inventory(db, task.locale as Locale, query).catch(
     e => {
       if (e instanceof Error && e.message === 'LANGUAGE') return null;
@@ -266,7 +281,7 @@ async function current(db: Prisma.TransactionClient, task: TranslationTask) {
   return row &&
     row.revision === task.revision &&
     row.sourceVersion === task.sourceVersion &&
-    (task.productId
+    (task.productId || task.triggerMode === 'backfill'
       ? prepareCopy(row, task.triggerMode === 'retranslate')
       : allowedDraft(row))
     ? row
@@ -463,7 +478,10 @@ export async function executeDraft(task: TranslationTask) {
           update: { ...data, revision: { increment: 1 } },
         });
         // Only an explicitly enabled, missing alt on an already public image can pass.
-        if (automaticAlt(row, process.env.YOYO_AUTO_RELEASE_IMAGE_ALT)) {
+        if (
+          task.triggerMode !== 'backfill' &&
+          automaticAlt(row, process.env.YOYO_AUTO_RELEASE_IMAGE_ALT)
+        ) {
           const live = (await inventory(db, locale)).rows.find(
             r => r.key === key,
           );
