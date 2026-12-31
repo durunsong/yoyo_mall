@@ -236,7 +236,24 @@ module.exports = async (db, base) => {
     const change = await fresh.request.patch('/api/products/' + id, {
       data: { shortDesc: '冬季', autoTranslate: false },
     });
-    assert.equal(change.status(), 200, await change.text());
+    assert.equal(change.status(), 409, await change.text());
+    assert.equal((await change.json()).error, 'REVIEW_COPY');
+    const copyUrl = root + '/product-copy?id=' + id;
+    const releaseUrl = root + '/product-release?id=' + id;
+    const copy = await (await fresh.request.get(copyUrl)).json();
+    const saved = await fresh.request.post(copyUrl, {
+      data: { ...copy, shortDesc: '冬季' },
+    });
+    assert.equal(saved.status(), 200, await saved.text());
+    const preview = await (await fresh.request.get(releaseUrl)).json();
+    const published = await fresh.request.post(releaseUrl, {
+      data: { revision: preview.revision, groups: [] },
+    });
+    assert.equal(published.status(), 200, await published.text());
+    assert.equal(
+      (await db.product.findUniqueOrThrow({ where: { id } })).shortDesc,
+      '冬季',
+    );
     assert.equal(
       (await legacy(before.revision, 'shortDesc', 'Summer')).status(),
       409,

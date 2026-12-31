@@ -274,7 +274,7 @@ module.exports = async (db, base) => {
       .first()
       .waitFor();
     assert(p.url().includes(black.id));
-    await p.reload();
+    await go(p.url());
     await p
       .getByRole('heading', { name: jp.name, exact: true })
       .first()
@@ -307,6 +307,7 @@ module.exports = async (db, base) => {
     await prepare(fr, 2);
     const reopen = async () => {
       await a.goto('/admin/products?id=' + id);
+      await press(a, '编辑商品 棉质短袖');
       await form.locator('#edit-name').waitFor();
     };
     await reopen();
@@ -343,14 +344,33 @@ module.exports = async (db, base) => {
     );
     await press(form, '取消');
     await a.getByRole('checkbox', { name: '选择商品 棉质短袖' }).click();
+    await press(a, '批量操作');
     const [bulk] = await Promise.all([
       a.waitForResponse(
         r => r.url() === base + item && r.request().method() === 'PATCH',
       ),
-      press(a, '批量发布'),
+      a.getByRole('menuitem', { name: '批量发布' }).press('Enter'),
     ]);
     assert.equal(bulk.status(), 409);
     await reopen();
+    // A previous manual translation in the source slot must not silently hide the new original.
+    const ref = { resource: 'product:' + id, locale: zh, field: 'name' };
+    await db.catalogTranslation.create({
+      data: {
+        ...ref,
+        text: '旧人工名称',
+        published: true,
+        sourceVersion: 'legacy',
+      },
+    });
+    assert.equal((await (await api.get(url)).json()).error, 'SOURCE_CONFLICT');
+    await db.catalogTranslation.delete({
+      where: { resource_field_locale: ref },
+    });
+    await db.systemSettings.update({
+      where: { id: 'global' },
+      data: { defaultLanguage: en },
+    });
     const revised = await preview();
     assert(revised.groups.every(g => !g.ready));
     await publish();

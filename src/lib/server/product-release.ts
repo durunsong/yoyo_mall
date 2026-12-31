@@ -88,6 +88,30 @@ async function loadProduct(db: DB, id: string) {
     (sources.size && !sources.has(source))
   )
     throw new FieldError('LANGUAGE');
+  // An explicit manual override in the source language would mask the saved draft.
+  const sourceCopy = draft ?? product;
+  const originals = new Map([
+    ['name', sourceCopy.name],
+    ['shortDesc', sourceCopy.shortDesc ?? ''],
+    ['description', sourceCopy.description ?? ''],
+  ]);
+  const sourceRows = await db.catalogTranslation.findMany({
+    where: {
+      resource: 'product:' + id,
+      locale: source,
+      field: { in: [...originals.keys()] },
+    },
+  });
+  if (
+    sourceRows.some(
+      r =>
+        !r.source &&
+        r.published &&
+        r.text.trim() &&
+        r.text !== originals.get(r.field),
+    )
+  )
+    throw new FieldError('SOURCE_CONFLICT');
   const disabled = new Set(
     product.variants
       .filter(v => !v.isActive)
@@ -105,8 +129,18 @@ async function loadProduct(db: DB, id: string) {
     product.status,
     draft,
     source,
+    sourceRows.sort((a, b) => a.field.localeCompare(b.field)),
   ]);
-  return { product, draft, languages, source, disabled, revision };
+  return {
+    product,
+    draft,
+    languages,
+    source,
+    disabled,
+    revision,
+    originals,
+    sourceRows,
+  };
 }
 type Snapshot = Awaited<ReturnType<typeof loadProduct>>;
 async function group(db: DB, snapshot: Snapshot, locale: string) {
@@ -204,6 +238,25 @@ export async function releaseProduct(
     where: { id, updatedAt: product.updatedAt },
     data: { ...copy, status: 'PUBLISHED' },
   });
+  // With a different store default, keep an explicit source mirror so fallback cannot eclipse it.
+  if (source !== snapshot.languages.defaultLanguage) {
+    for (const [field, text] of snapshot.originals) {
+      const prior = snapshot.sourceRows.find(r => r.field === field);
+      if (!text.trim() || (prior && !prior.source)) continue;
+      const ref = { resource: 'product:' + id, field, locale: source };
+      const value = {
+        text,
+        source: true,
+        published: true,
+        sourceVersion: version(text),
+      };
+      await db.catalogTranslation.upsert({
+        where: { resource_field_locale: ref },
+        create: { ...ref, ...value },
+        update: value,
+      });
+    }
+  }
   if (draft)
     await db.productCopyDraft.delete({
       where: { productId: id, revision: draft.revision },

@@ -47,7 +47,9 @@ export function ProductRelease({
       const result = await response.json();
       if (!response.ok) {
         setError(
-          `无法发布（${result.error}），请检查在售条件、必填译文和最新修订后重新预览。`,
+          result.error === 'SOURCE_CONFLICT'
+            ? '来源语存在不同的已发布译文，请先在翻译中心核对或撤回，再重新预览。'
+            : `无法发布（${result.error}），请检查在售条件、必填译文和最新修订后重新预览。`,
         );
         setData(undefined);
         return;
