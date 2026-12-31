@@ -1,4 +1,5 @@
 'use client';
+import { ArrowRight } from 'lucide-react';
 import { useState } from 'react';
 import { useI18n } from '@/hooks/use-i18n';
 import type { summarizeSearch } from '@/lib/products/search-outcomes';
@@ -59,10 +60,10 @@ export function SearchSummary({ report }: { report: SearchReport }) {
         {rows.map(g => (
           <li
             key={JSON.stringify([g.market, g.locale, g.term])}
-            className="flex flex-wrap justify-between gap-2 py-3"
+            className="flex flex-wrap items-center justify-between gap-2 py-3"
           >
             <strong className="break-all">{g.term}</strong>
-            <span>
+            <span className="text-muted-foreground [overflow-wrap:anywhere]">
               {g.market} · {g.locale} ·{' '}
               {zh ? '零结果 / 提交' : 'Empty / submitted'} {g.empty} / {g.total}{' '}
               · {zh ? '累计命中' : 'Hits'} {g.hits} · {zh ? '点击' : 'Clicks'}{' '}
@@ -70,10 +71,11 @@ export function SearchSummary({ report }: { report: SearchReport }) {
             </span>
             {g.empty > 0 && (
               <a
-                className="underline"
+                className="hover:bg-muted inline-flex min-h-9 items-center gap-1.5 rounded-md px-2 font-medium"
                 href={`/admin/settings?${new URLSearchParams({ alias: g.term, language: g.locale, market: g.market })}#search-prompts`}
               >
                 {zh ? '补充同义词' : 'Add synonym'}
+                <ArrowRight aria-hidden="true" className="size-3.5" />
               </a>
             )}
           </li>

@@ -1,6 +1,8 @@
 'use client';
 import { useState } from 'react';
-import Link from 'next/link';
+import { ArrowLeftRight } from 'lucide-react';
+import { LedgerRow } from './ledger-row';
+import { UtcTime } from '@/components/ui/utc-time';
 import type { CommerceReport } from '@/lib/server/commerce-report';
 import {
   fromStripeMinorUnits,
@@ -87,15 +89,25 @@ export function ReportingCurrency({
     net,
   };
   return (
-    <details className="rounded-xl border p-4 text-sm" data-testid="reporting">
-      <summary className="cursor-pointer font-semibold">
+    <details
+      className="px-3 py-1 text-sm open:pb-4 sm:px-4"
+      data-testid="reporting"
+    >
+      <summary className="flex items-center gap-2 font-semibold">
+        <ArrowLeftRight
+          aria-hidden="true"
+          className="text-muted-foreground size-4 shrink-0"
+        />
         市场流水与报表币折算
       </summary>
-      <p className="my-3">
+      <p className="text-muted-foreground my-3 leading-relaxed">
         沿用上方 UTC
         区间，按所选时区的事件日分组。仅使用核准的直接历史率，每笔按目标币最小单位四舍五入。仅供经营分析，非结算或法定账。
       </p>
-      <fieldset className="flex flex-wrap items-end gap-3" disabled={busy}>
+      <fieldset
+        className="flex min-w-0 flex-wrap items-end gap-3 [&>label]:grid [&>label]:min-w-0 [&>label]:gap-1.5"
+        disabled={busy}
+      >
         <label>
           报表币
           <select
@@ -137,7 +149,7 @@ export function ReportingCurrency({
         </datalist>
         <Button onClick={() => load()}>核对折算</Button>
       </fieldset>
-      <details className="my-3">
+      <details className="mt-4 border-t">
         <summary>登记已核准的历史汇率</summary>
         <form
           onSubmit={e => {
@@ -146,7 +158,10 @@ export function ReportingCurrency({
           }}
           key={target + timeZone}
         >
-          <fieldset disabled={busy} className="grid gap-3 py-3 sm:grid-cols-2">
+          <fieldset
+            disabled={busy}
+            className="grid min-w-0 gap-3 py-3 sm:grid-cols-2"
+          >
             <label>
               原币代码
               <Input name="base" pattern="[A-Z]{3}" required />
@@ -203,27 +218,28 @@ export function ReportingCurrency({
                 {g.day} · {g.country ?? g.market ?? '旧单无市场'} · 原币净收{' '}
                 {money(g.net, g.currency)} · 折算 {money(g.coveredNet, target)}
               </summary>
-              <p>
+              <p className="text-muted-foreground mb-3 leading-relaxed [overflow-wrap:anywhere]">
                 收款 {money(g.received, g.currency)} / 退款{' '}
                 {money(g.refunded, g.currency)} · 未覆盖收款{' '}
                 {money(g.uncoveredReceived, g.currency)} / 未覆盖退款{' '}
                 {money(g.uncoveredRefunded, g.currency)}
               </p>
-              {g.entries.map(e => (
-                <p key={e.type + e.id} className="break-all">
-                  <Link
-                    className="underline"
-                    href={`/admin/orders/${e.orderId}`}
+              <ul className="max-h-80 divide-y overflow-y-auto rounded-lg border">
+                {g.entries.map(e => (
+                  <LedgerRow
+                    key={e.type + e.id}
+                    orderId={e.orderId}
+                    orderNumber={e.orderNumber}
+                    kind={e.type === 'payment' ? '收款' : '退款'}
+                    amount={`${money(e.amount, g.currency)} → ${money(e.converted, target)}`}
                   >
-                    {e.orderNumber}
-                  </Link>{' '}
-                  · {e.type === 'payment' ? '收款' : '退款'}{' '}
-                  {money(e.amount, g.currency)} → {money(e.converted, target)} ·{' '}
-                  {e.rate ?? '缺率'} {e.version} {e.source} · {e.time}
-                </p>
-              ))}
+                    {e.rate ?? '缺率'} {e.version} {e.source} ·{' '}
+                    <UtcTime value={e.time} /> UTC
+                  </LedgerRow>
+                ))}
+              </ul>
             </details>
-          ))}{' '}
+          ))}
         </div>
       )}
     </details>

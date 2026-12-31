@@ -2,8 +2,12 @@
 
 import { LoadingRegion, Skeleton } from '@/components/ui/skeleton';
 
+import { ArrowRight, Mail, Phone } from 'lucide-react';
 import Link from 'next/link';
-import { useFooterConfig, useServiceNavigation } from '@/hooks/use-footer-config';
+import {
+  useFooterConfig,
+  useServiceNavigation,
+} from '@/hooks/use-footer-config';
 import { useStaticTranslations, type Locale } from '@/hooks/use-i18n';
 import type { StoreInfoSlug } from '@/lib/navigation/support';
 import { Button } from '@/components/ui/button';
@@ -37,7 +41,7 @@ function ServiceDetails({
   );
   if (slug === 'contact')
     return data.contacts?.length ? (
-      <ul>
+      <ul className="divide-y">
         {data.contacts.map(({ id, type, value }) => {
           const href =
             type === 'email'
@@ -45,14 +49,19 @@ function ServiceDetails({
               : type === 'phone'
                 ? `tel:${value.replace(/[^+\d]/g, '')}`
                 : null;
+          const Icon = type === 'email' ? Mail : Phone;
           return (
             <li key={id}>
               {href ? (
-                <a className="underline" href={href}>
+                <a className="record-link justify-start" href={href}>
+                  <Icon
+                    aria-hidden="true"
+                    className="text-muted-foreground size-4 shrink-0"
+                  />
                   {value}
                 </a>
               ) : (
-                value
+                <span className="block px-3 py-2.5">{value}</span>
               )}
             </li>
           );
@@ -94,21 +103,21 @@ export function StoreInfoPage({ slug }: { slug: StoreInfoSlug }) {
         </div>
       )}
       <nav
-        className="mt-8 grid gap-2 border-t pt-5"
+        className="mt-8 grid divide-y border-t"
         aria-label={title('support')}
       >
         {items
           .filter(link => link.href !== `/${slug}`)
           .map(link => (
-            <Link
-              className="py-2 underline underline-offset-4"
-              key={link.href}
-              href={link.href}
-            >
+            <Link className="record-link" key={link.href} href={link.href}>
               {link.name}
+              <ArrowRight
+                aria-hidden="true"
+                className="text-muted-foreground size-4 shrink-0"
+              />
             </Link>
           ))}
-        <Link className="text-muted-foreground py-2" href="/products">
+        <Link className="record-link text-muted-foreground" href="/products">
           {zh ? '返回商品列表' : 'Back to products'}
         </Link>
       </nav>
