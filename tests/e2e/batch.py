@@ -159,7 +159,7 @@ def check_upgrade(container, base, env, create):
                      FROM catalog_translations t CROSS JOIN search_prompt_configs s
                      JOIN products p ON p.id=(s.config#>>'{items,0,target}') CROSS JOIN orders o
                      WHERE t.resource='category:cat' AND t.locale='en-US' AND t.field='name'
-                     AND s.id='global' AND o.id='o'''', name)
+                     AND s.id='global' AND o.id='o' ''', name)
         assert row == 'Furniture|manual-v1|t|2|旧书架|Shelf|Books|legacy-shelf|CONFIRMED', row
         print('PASS legacy manual copy, search and order', name, row, flush=True)
 
