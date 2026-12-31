@@ -35,11 +35,45 @@ test('折叠后仍能访问当前订单与分组子菜单，展开时保留原�
   });
   const email = await screen.findByRole('menuitem', { name: '邮件订阅' });
   expect(email.getAttribute('href')).toBe('/admin/newsletter');
+  const first = screen.getByRole('menuitem', { name: '营销中心' });
+  expect(document.activeElement).toBe(first);
+  fireEvent.keyDown(first, { key: 'ArrowDown' });
+  expect(document.activeElement).toBe(email);
   fireEvent.keyDown(email, { key: 'Escape' });
   fireEvent.click(screen.getByRole('button', { name: '展开侧栏' }));
   expect(
     nav.getByRole('button', { name: '商品' }).getAttribute('aria-expanded'),
   ).toBe('false');
+});
+
+test('折叠分组只显示主图标，悬停可进入右侧菜单，离开后关闭', async () => {
+  render(<AdminLayout role="ADMIN">订单详情</AdminLayout>);
+  fireEvent.click(screen.getByRole('button', { name: '折叠侧栏' }));
+  const marketing = screen.getByRole('button', { name: '营销' });
+  fireEvent.mouseEnter(marketing);
+  const menu = await screen.findByRole('menu', { name: '营销' });
+  expect(marketing.querySelectorAll('svg')).toHaveLength(1);
+  fireEvent.mouseLeave(marketing);
+  fireEvent.mouseEnter(menu);
+  expect(within(menu).getByRole('menuitem', { name: '营销中心' })).toBeTruthy();
+  fireEvent.mouseLeave(menu);
+  await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
+});
+
+test('悬停不抢搜索焦点，点击预览可固定菜单，再点一次关闭', async () => {
+  render(<AdminLayout role="ADMIN">订单详情</AdminLayout>);
+  fireEvent.click(screen.getByRole('button', { name: '折叠侧栏' }));
+  const input = screen.getByRole('textbox', { name: '后台搜索' });
+  const trigger = screen.getByRole('button', { name: '店铺装修' });
+  input.focus();
+  fireEvent.mouseEnter(trigger);
+  await screen.findByRole('menu', { name: '店铺装修' });
+  expect(document.activeElement).toBe(input);
+  fireEvent.click(trigger);
+  fireEvent.mouseLeave(trigger);
+  expect(trigger.getAttribute('aria-expanded')).toBe('true');
+  fireEvent.click(trigger);
+  await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
 });
 
 test('搜索请求返回时不重开已关闭的浮层，重新聚焦可查看并清空结果', async () => {
