@@ -113,3 +113,14 @@ it('identifies partially overlapping rules instead of silently dropping one', ()
     ),
   ).toThrow('CONFLICT:4,5');
 });
+
+it('does not let a provider change single digits, fractional values or percentages', () => {
+  const mask = protect('容量 5 升，升级 2.5%，现有 3 件', []);
+  expect(mask.text).not.toContain('5');
+  expect(mask.restore(mask.text)).toEqual('容量 5 升，升级 2.5%，现有 3 件');
+  expect(() => mask.restore(mask.text + ' 7')).toThrow('FORMAT');
+});
+
+it('protects a digit-leading SKU as a whole, not just its prefix', () => {
+  expect(protect('9X-WOOD', ['9X-WOOD']).text).toBe('⟦0⟧');
+});

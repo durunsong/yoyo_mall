@@ -1406,7 +1406,20 @@ model TranslationWork {
   @@map("translation_work")
 }
 
+model TranslationService {
+  locale String
+  scope String
+  mode String
+  revision Int @default(1)
+
+  @@id([locale,scope])
+  @@map("translation_services")
+}
+
 model TranslationTask {
+  provider String?
+  usageUnits Int?
+  receipt String?
   matchReason String?
   decisionId Int?
   batch         String

@@ -15,6 +15,9 @@ type Task = {
   attempts: number;
   state: string;
   error: string | null;
+  receipt: string | null;
+  provider: string | null;
+  usageUnits: number | null;
 };
 const url = '/api/admin/translations/tasks';
 async function send(data: unknown): Promise<Task[]> {
@@ -26,7 +29,14 @@ async function send(data: unknown): Promise<Task[]> {
   if (!r.ok) throw Error();
   return r.json();
 }
-const resumable = (t: Task) => t.state !== 'done' && t.error !== 'STALE';
+const resumable = (t: Task) =>
+  t.state !== 'done' &&
+  t.error !== 'STALE' &&
+  t.receipt !== 'unknown' &&
+  (!t.provider ||
+    t.provider === 'fixture' ||
+    !t.error ||
+    t.error === 'RATE_LIMIT');
 export function DraftActions({
   locale,
   rows,
@@ -126,6 +136,10 @@ export function DraftActions({
                   {failed.map(t => (
                     <p key={t.key} className="break-all text-amber-900">
                       {t.resource} · {t.field} · {t.error}
+                      {t.receipt === 'unknown' &&
+                        (zh
+                          ? ' · 回执待核实，禁止重发'
+                          : ' · Unknown receipt; do not resend')}
                       {t.error === 'STALE' &&
                         (zh ? ' · 请重新扫描' : ' · Rescan')}
                     </p>

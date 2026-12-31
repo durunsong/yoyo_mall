@@ -39,10 +39,33 @@ module.exports = async (db, base) =>
     }
     const captured = [];
     let interrupt;
+    const serviceCalls = [];
     const server = createServer(async (req, res) => {
       let body = '';
       for await (const chunk of req) body += chunk;
       const input = JSON.parse(body);
+      if (req.url !== '/') {
+        assert(['/fast', '/refine'].includes(req.url));
+        assert(!req.headers.authorization);
+        serviceCalls.push({ path: req.url, input });
+        const { rows, target } = input;
+        const { text, id } = rows[0];
+        if (text.includes('限流')) {
+          res.writeHead(429);
+          return res.end();
+        }
+        if (text.includes('超时')) return setTimeout(() => res.end('{}'), 2200);
+        const copy = text.includes('损坏')
+          ? text.replace('⟦0⟧', '')
+          : 'Translated ' + text;
+        return res.end(
+          JSON.stringify({
+            target: text.includes('错语') ? 'ja-JP' : target,
+            rows: text.includes('缺行') ? [] : [{ id, text: copy }],
+            units: 12,
+          }),
+        );
+      }
       captured.push(input);
       const { text, locale } = input;
       const first = captured.filter(c => c.text === text).length === 1;
@@ -277,6 +300,15 @@ module.exports = async (db, base) =>
         captured,
         login,
         localOnly,
+      });
+      await require('./translation-services.cjs')({
+        db,
+        base,
+        ctx,
+        login,
+        localOnly,
+        post,
+        serviceCalls,
       });
       console.log(
         'AI drafts: single product and category, two locales, masked only, no storefront calls, recovery, replay, 429, format, timeout, human edit, stale response and access OK',

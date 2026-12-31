@@ -84,6 +84,7 @@ export async function inventory(
       locale,
       original,
       text,
+      sourceLocale: /^(search|prompt|page):/.test(resource) ? other : undefined,
       sourceVersion: version(original),
       required: !!original.trim(),
       published: published && !!text.trim(),

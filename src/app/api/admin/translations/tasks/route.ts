@@ -45,6 +45,9 @@ async function items(operator: string, batch: string) {
       state: true,
       error: true,
       attempts: true,
+      receipt: true,
+      provider: true,
+      usageUnits: true,
     },
     orderBy: { key: 'asc' },
   });
@@ -57,7 +60,7 @@ async function handle(req: Request) {
     if (req.method === 'GET') {
       const params = new URL(req.url).searchParams;
       const language = locale.parse(params.get('locale'));
-    await requireTranslationLocale(language);
+      await requireTranslationLocale(language);
       const recent = await prisma.translationTask.groupBy({
         by: ['batch'],
         where: {

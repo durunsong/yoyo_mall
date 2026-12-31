@@ -1,4 +1,5 @@
 'use client';
+import { Services } from './services';
 import { Terms } from './terms';
 import { ReviewPanel } from './review-panel';
 import { DraftActions } from '../translations/draft-actions';
@@ -40,6 +41,7 @@ export default function Translations({
       <h1 className="text-2xl font-semibold">
         {zh ? '翻译中心' : 'Translation center'}
       </h1>
+      <Services key={'service-' + locale} locale={locale} />
       <Terms key={locale} locale={locale} />
       <div className="flex flex-wrap items-end gap-3 text-sm">
         <label>

@@ -42,7 +42,10 @@ module.exports = async function adminSession(prisma, base, run) {
       });
       assert.equal(registration.status(), 201);
       if (admin)
-        await prisma.user.update({ where: { email }, data: { role: 'ADMIN' } });
+        await prisma.user.update({
+          where: { email },
+          data: { role: admin === 'SUPER_ADMIN' ? 'SUPER_ADMIN' : 'ADMIN' },
+        });
       await page.goto(product, { waitUntil: 'domcontentloaded' });
       await page
         .getByRole('button', { name: /^Login$|^登录$/ })

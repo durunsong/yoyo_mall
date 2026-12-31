@@ -8,14 +8,20 @@ import type { Locale } from '../i18n/locale';
 import { inventory } from './translation-inventory';
 import { audit } from './admin-audit';
 
-// No provider has been authorized. This is a loopback-only transport for the isolated catalog tests.
+import {
+  choose,
+  deliver,
+  endpoints,
+  isolated,
+  sensitive,
+  serviceScope,
+} from './translation-providers';
 export function draftingEnabled() {
-  if (process.env.YOYO_CATALOG_TEST !== '1') return false;
-  const url = new URL(process.env.DATABASE_URL!);
-  return url.hostname === '127.0.0.1' && url.pathname === '/yoyo_catalog_test';
+  return !!Object.keys(endpoints()).length;
 }
+// Legacy fixture is never a fallback for a configured or real transport.
 async function translate(text: string, locale: string) {
-  if (!draftingEnabled()) throw Error('DISABLED');
+  if (!isolated()) throw Error('DISABLED');
   const response = await fetch('http://127.0.0.1:35084/', {
     method: 'POST',
     redirect: 'error',
@@ -74,6 +80,14 @@ export async function startDrafts(
         revision,
       };
     });
+    const uncertain = await db.translationTask.findFirst({
+      where: {
+        receipt: 'unknown',
+        OR: data.map(({ key, sourceVersion }) => ({ key, sourceVersion })),
+      },
+      select: { key: true },
+    });
+    if (uncertain) conflict();
     await db.translationTask.createMany({ data });
     await audit(
       db,
@@ -101,14 +115,58 @@ async function current(db: Prisma.TransactionClient, task: TranslationTask) {
     : null;
 }
 async function generate(task: TranslationTask) {
+  const usage: {
+    provider?: string;
+    usageUnits?: number;
+    receipt?: string;
+    serviceRevision?: number;
+  } = {};
   try {
     const row = await prisma.$transaction(db => current(db, task), {
       isolationLevel: 'RepeatableRead',
     });
     if (!row) return { error: 'STALE' };
     const { mask, key, match, reason } = await plan(prisma, row);
-    const draft =
-      match?.text ?? mask.restore(await translate(mask.text, row.locale));
+    let draft = match?.text;
+    if (!draft) {
+      const kind = row.resource.split(':')[0],
+        scope = serviceScope(kind);
+      const service = await prisma.translationService.findUnique({
+        where: { locale_scope: { locale: row.locale, scope } },
+      });
+      if (!service && isolated()) {
+        usage.provider = 'fixture';
+        draft = mask.restore(await translate(mask.text, row.locale));
+      } else {
+        const provider = choose(service?.mode ?? 'manual', kind, row.field);
+        if (!provider || !service || !endpoints()[provider])
+          return { error: 'DISABLED' };
+        if (!row.sourceLocale || sensitive(row.original))
+          return { error: 'INPUT' };
+        usage.serviceRevision = service.revision;
+        usage.provider = provider;
+        // Mark the send boundary before IO. A crash after this point needs reconciliation.
+        const sent = await prisma.translationTask.updateMany({
+          where: {
+            batch: task.batch,
+            key: task.key,
+            attempts: task.attempts,
+            state: 'running',
+          },
+          data: { receipt: 'unknown', provider },
+        });
+        if (!sent.count) return { error: 'STALE' };
+        const result = await deliver(provider, {
+          source: row.sourceLocale,
+          target: row.locale,
+          context: kind + '.' + row.field,
+          rows: [{ id: task.key, text: mask.text }],
+        });
+        usage.usageUnits = result.units;
+        usage.receipt = 'accepted';
+        draft = mask.restore(result.rows[0].text);
+      }
+    }
     if (
       draft.length >
       (row.field === 'description' || row.field === 'body'
@@ -117,17 +175,22 @@ async function generate(task: TranslationTask) {
           ? 500
           : 1000)
     )
-      return { error: 'FORMAT' };
-    return { draft, preparationKey: key, decisionId: match?.id, reason };
+      return { error: 'FORMAT', usage };
+    return { usage, draft, preparationKey: key, decisionId: match?.id, reason };
   } catch (e) {
     if (e instanceof Error && e.name === 'TimeoutError')
       return { error: 'TIMEOUT' };
-    return {
-      error:
-        e instanceof Error && /^(RATE_LIMIT$|FORMAT$|CONFLICT:)/.test(e.message)
-          ? e.message
-          : 'UNAVAILABLE',
-    };
+    const error =
+      e instanceof Error &&
+      /^(RATE_LIMIT$|FORMAT$|CONFLICT:|UNKNOWN$|DENIED$|INPUT$|DISABLED$)/.test(
+        e.message,
+      )
+        ? e.message
+        : 'UNAVAILABLE';
+    if (usage.provider && usage.provider !== 'fixture' && !usage.receipt)
+      usage.receipt =
+        error === 'UNKNOWN' || error === 'FORMAT' ? 'unknown' : 'rejected';
+    return { error, usage };
   }
 }
 export async function runDraft(
@@ -144,6 +207,11 @@ export async function runDraft(
       t.attempts !== attempts ||
       t.state === 'done' ||
       t.error === 'STALE' ||
+      t.receipt === 'unknown' ||
+      (t.provider &&
+        t.provider !== 'fixture' &&
+        t.error &&
+        t.error !== 'RATE_LIMIT') ||
       (t.state === 'running' && Date.now() - t.updatedAt.getTime() < 30000)
     )
       return null;
@@ -171,6 +239,14 @@ export async function runDraft(
     let error = row ? result.error : 'STALE';
     if (row && result.draft) {
       try {
+        if (result.usage?.serviceRevision) {
+          const scope = serviceScope(row.resource.split(':')[0]);
+          const settings = await db.translationService.findUnique({
+            where: { locale_scope: { locale: task.locale, scope } },
+          });
+          if (settings?.revision !== result.usage.serviceRevision)
+            error = 'STALE';
+        }
         const currentInput = result.decisionId
           ? await plan(db, row)
           : await policy(db, row);
@@ -212,6 +288,9 @@ export async function runDraft(
         state: error ? 'failed' : 'done',
         error: error ?? null,
         matchReason: error ?? result.reason,
+        provider: result.usage?.provider ?? null,
+        usageUnits: result.usage?.usageUnits ?? null,
+        receipt: result.usage?.receipt ?? null,
         decisionId: error ? null : result.decisionId,
       },
     });

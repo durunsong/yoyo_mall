@@ -11,6 +11,9 @@ const copy: Record<string, string[]> = {
   link: ['name'],
   page: ['title', 'body', 'alt'],
 };
+export function allowedCopy(kind: string, field: string) {
+  return Object.hasOwn(copy, kind) && copy[kind].includes(field);
+}
 export function allowedDraft(f: {
   resource: string;
   field: string;
@@ -23,8 +26,7 @@ export function allowedDraft(f: {
 }) {
   const kind = f.resource.split(':')[0];
   return (
-    Object.hasOwn(copy, kind) &&
-    copy[kind].includes(f.field) &&
+    allowedCopy(kind, f.field) &&
     f.required &&
     !f.locked &&
     !f.candidate &&
@@ -43,11 +45,12 @@ function tokens(names: string[]) {
   return new RegExp(
     [
       structure.source,
-      code.source,
       ...[...new Set(names)]
         .filter(Boolean)
         .sort((a, b) => b.length - a.length)
         .map(escape),
+      /[+-]?\d+(?:[.,]\d+)*[%％]?/.source,
+      code.source,
     ].join('|'),
     'gi',
   );
