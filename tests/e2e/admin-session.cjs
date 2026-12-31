@@ -42,8 +42,17 @@ module.exports = async function adminSession(prisma, base, run) {
       });
       assert.equal(registration.status(), 201);
       if (admin)
-        await prisma.user.update({ where: { email }, data: { role: 'ADMIN' } });
-      await page.goto(product, { waitUntil: 'domcontentloaded' });
+        await prisma.user.update({
+          where: { email },
+          data: { role: admin === 'SUPER_ADMIN' ? 'SUPER_ADMIN' : 'ADMIN' },
+        });
+      // The SSR login button is visible before its dialog handler is attached.
+      await Promise.all([
+        page.waitForResponse(
+          r => r.url() === base + '/api/auth/session' && r.ok(),
+        ),
+        page.goto(product, { waitUntil: 'domcontentloaded' }),
+      ]);
       await page
         .getByRole('button', { name: /^Login$|^登录$/ })
         .first()

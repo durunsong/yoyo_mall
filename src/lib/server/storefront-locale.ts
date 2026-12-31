@@ -1,3 +1,4 @@
+import { regionalLocale } from '../regional';
 import { storefrontFields } from './storefront-fields';
 import { browserLanguage, preferenceKeys } from '@/lib/shopping-preferences';
 import { cache } from 'react';
@@ -20,10 +21,23 @@ export const storefrontLocale = cache(async () => {
   const owner = await storefrontOwner();
   const choice =
     jar.get(preferenceKeys(owner).locale)?.value ?? jar.get('locale')?.value;
-  return requestLanguage(
+  const selected = await requestLanguage(
     choice,
     request.get('accept-language'),
     request.get('x-storefront-home') ?? undefined,
+  );
+  if (
+    request.has('x-storefront-home') ||
+    !jar.get(preferenceKeys(owner).market)
+  )
+    return selected;
+  const { shoppingPreferences } = await import('./shopping-preferences');
+  const prefs = await shoppingPreferences().catch(() => null);
+  return regionalLocale(
+    selected,
+    prefs?.confirmed
+      ? prefs.markets.find(m => m.country === prefs.country)
+      : undefined,
   );
 });
 

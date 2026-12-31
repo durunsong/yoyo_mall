@@ -1,3 +1,4 @@
+import { pricingMarket } from '@/lib/server/market-draft';
 import { tracked } from '@/lib/server/audit-route';
 import { audit } from '@/lib/server/admin-audit';
 import { Prisma } from '@prisma/client';
@@ -39,10 +40,12 @@ export async function GET(request: Request) {
   try {
     await requireAdmin();
     const params = new URL(request.url).searchParams;
-    const rows = await prisma.marketConfig.findMany({
-      include: { shippingZones: true },
-      orderBy: { countryCode: 'asc' },
-    });
+    const rows = (
+      await prisma.marketConfig.findMany({
+        include: { shippingZones: true },
+        orderBy: { countryCode: 'asc' },
+      })
+    ).map(pricingMarket);
     const markets = rows
       .map(m => ({
         id: m.id,
@@ -102,7 +105,7 @@ async function handlePUT(request: Request) {
           where: { id: marketId },
           include: { shippingZones: true },
         });
-        if (!market || !eligibleCurrency(market, currency))
+        if (!market || !eligibleCurrency(pricingMarket(market), currency))
           return fail('INVALID_MARKET');
         const p = await productFor(db, productId);
         if (!p || !units(p).some(v => v.unit === unit))

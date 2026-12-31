@@ -25,6 +25,7 @@ export type Destination = {
   countryCode: string;
   countryName: string;
   requiresPostalCode: boolean;
+  region?: import('./regional').Region;
 };
 export const deliverable = {
   salesEnabled: true,

@@ -1,7 +1,8 @@
 import 'server-only';
 import { cache } from 'react';
-import type { Locale } from '@/lib/i18n/locale';
+import { isLocale, type Locale } from '@/lib/i18n/locale';
 import { prisma } from '@/lib/prisma';
+import { readPages } from './store-pages';
 import { storefrontSettings } from './storefront-locale';
 import { storefrontFields } from './storefront-fields';
 import { version } from './catalog-content';
@@ -37,7 +38,7 @@ export async function catalogLanguages(resources: string[]) {
   }
   return (resource: string, original: string) => {
     const managed = names.get(resource);
-    if (!managed) return enabled;
+    if (!managed) return enabled.filter(code => isLocale(code));
     return enabled.filter(locale =>
       managed.some(
         row =>
@@ -80,6 +81,12 @@ export const articleLanguages = cache(async () => {
     const locales = result.get(page.slug) ?? [];
     locales.push(page.locale as Locale);
     result.set(page.slug, locales);
+  }
+  for (const code of enabled.filter(code => !isLocale(code))) {
+    for (const page of await readPages('store', code))
+      result.set(page.slug, [
+        ...new Set([...(result.get(page.slug) ?? []), code]),
+      ]);
   }
   return result;
 });

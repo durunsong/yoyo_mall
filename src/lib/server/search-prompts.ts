@@ -1,5 +1,6 @@
+import { projectPrompts } from './prompt-copy';
 import { identifyPrompts } from './prompt-identity';
-import { catalogScope } from './catalog-prices';
+import { catalogScope, rankedRows } from './catalog-prices';
 import { forSale } from '@/lib/server/product-operations';
 import 'server-only';
 import { cache } from 'react';
@@ -16,7 +17,10 @@ export async function readPrompts() {
     where: { id: 'global' },
   });
   return row
-    ? { revision: row.revision, config: identifyPrompts(configSchema.parse(row.config)) }
+    ? {
+        revision: row.revision,
+        config: identifyPrompts(configSchema.parse(row.config)),
+      }
     : { revision: 0, config: emptyPrompts };
 }
 // Only the authorized editor requests the complete target picker. Storefront requests check the configured IDs.
@@ -26,7 +30,9 @@ export async function targets(config?: PromptConfig) {
   const [product, category] = await Promise.all([
     prisma.product.findMany({
       where: {
-        ...(config ? forSale((await catalogScope())?.market?.countryCode) : { status: 'PUBLISHED' as const }),
+        ...(config
+          ? forSale((await catalogScope())?.market?.countryCode)
+          : { status: 'PUBLISHED' as const }),
         category: { isActive: true },
         id: { in: ids('product') },
       },
@@ -44,6 +50,23 @@ export async function targets(config?: PromptConfig) {
 export async function visiblePrompts(config: PromptConfig) {
   if (!config.items.some(i => i.enabled && i.kind !== 'keyword')) return config;
   const available = await targets(config);
+  const scope = await catalogScope();
+  if (scope) {
+    const allowed = await rankedRows(scope, {
+      ...forSale(scope.market?.countryCode),
+      id: { in: available.product.map(p => p.id) },
+    });
+    available.product = available.product.filter(p =>
+      allowed.some(r => r.id === p.id),
+    );
+    available.category = available.category.filter(
+      c =>
+        scope.market?.salesEnabled &&
+        ![c.id, c.name, c.slug].some(v =>
+          scope.market?.restrictedCategories.includes(v),
+        ),
+    );
+  }
   return {
     ...config,
     items: config.items.filter(
@@ -55,5 +78,11 @@ export async function visiblePrompts(config: PromptConfig) {
 }
 export const storefrontPrompts = cache(async () => {
   if (!(await storefrontFields()).searchPrompts) return emptyPrompts;
-  return visiblePrompts((await readPrompts()).config);
+  const config = await visiblePrompts((await readPrompts()).config);
+  const schema = await storefrontFields();
+  return schema.settings.languageDirectory &&
+    schema.catalogTranslations &&
+    (config.items.length || config.zh || config.en)
+    ? projectPrompts(prisma, config)
+    : config;
 });

@@ -29,16 +29,26 @@ export const shoppingPreferences = cache(
     ]);
     const markets = rows
       .map(m => {
-        const { preferred, currencies } = marketOptions(m);
+        const { preferred, currencies, region } = marketOptions(m);
+        const languages = region
+          ? m.languages.filter(l =>
+              (settings.availableLanguages ?? ['en-US', 'zh-CN']).includes(l),
+            )
+          : undefined;
         return {
           country: m.countryCode,
           name: m.countryName,
+          languages,
+          defaultLanguage: region?.language,
+          format: region?.format,
           preferred,
           currencies: currencies.filter(c => eligibleCurrency(m, c)),
           revision: m.salesRevision,
         };
       })
-      .filter(m => m.currencies.includes(m.preferred));
+      .filter(
+        m => m.currencies.includes(m.preferred) && m.languages?.length !== 0,
+      );
     return {
       owner,
       markets,

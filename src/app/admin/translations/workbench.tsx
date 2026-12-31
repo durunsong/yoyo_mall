@@ -1,8 +1,10 @@
 'use client';
+import Link from 'next/link';
 import { AdminFormSkeleton } from '@/components/admin/admin-skeleton';
 import { DraftActions } from '../translations/draft-actions';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useI18n } from '@/hooks/use-i18n';
+import { useSearchParams } from 'next/navigation';
 import { Button } from '@/components/ui/button';
 import type { Locale } from '@/lib/i18n/locale';
 import type { inventory } from '@/lib/server/translation-inventory';
@@ -16,13 +18,26 @@ export const labels: Record<string, [string, string]> = {
   unverified: ['待确认', 'Unverified'],
   published: ['已发布', 'Published'],
 };
-type Report = Awaited<ReturnType<typeof inventory>> & { dictionary: boolean };
+type Report = Awaited<ReturnType<typeof inventory>> & {
+  dictionary: boolean;
+  scan?: { next?: string | null };
+};
 const endpoint = (locale: Locale) => `/api/admin/translations?locale=${locale}`;
-export function useInventory(locale: Locale, key?: string) {
-  const [data, setData] = useState<{ url: string; report?: Report }>();
+export function useInventory(
+  locale: Locale,
+  key?: string,
+  scope = '',
+  keep = false,
+) {
+  const [data, setData] = useState<{
+    url: string;
+    report?: Report;
+    failed?: boolean;
+  }>();
   const [attempt, setAttempt] = useState(0);
   const url =
     endpoint(locale) +
+    scope +
     (key ? '&key=' + encodeURIComponent(key) : '') +
     '&scan=' +
     attempt;
@@ -36,19 +51,30 @@ export function useInventory(locale: Locale, key?: string) {
         if (!signal.aborted) setData({ url, report });
       })
       .catch(() => {
-        if (!signal.aborted) setData({ url });
+        if (!signal.aborted)
+          setData(old => ({
+            url,
+            report: keep ? old?.report : undefined,
+            failed: true,
+          }));
       });
     return () => controller.abort();
   }, [url]);
   return {
-    result: data?.url === url ? data.report : undefined,
-    error: data?.url === url && !data.report,
-    reload: () => setAttempt(n => n + 1),
+    result: data?.url === url || keep ? data?.report : undefined,
+    error: data?.url === url && (!data.report || !!data.failed),
+    reload: useCallback(() => setAttempt(n => n + 1), []),
   };
 }
 export function Workbench({ id, locale }: { id: string; locale: Locale }) {
   const zh = useI18n().locale === 'zh-CN';
-  const { result, error, reload } = useInventory(locale, id);
+  const owner = useSearchParams()?.get('owner');
+  const [kind, resourceId] = owner?.split(':') ?? [];
+  const scope =
+    kind && resourceId
+      ? `&scope=preparation&kind=${encodeURIComponent(kind)}&id=${encodeURIComponent(resourceId)}`
+      : '';
+  const { result, error, reload } = useInventory(locale, id, scope);
   const row = result?.rows[0];
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
@@ -58,7 +84,7 @@ export function Workbench({ id, locale }: { id: string; locale: Locale }) {
     setBusy(true);
     setMessage('');
     try {
-      const res = await fetch(endpoint(locale), {
+      const res = await fetch(endpoint(locale) + scope, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -106,9 +132,9 @@ export function Workbench({ id, locale }: { id: string; locale: Locale }) {
       className="mb-5 space-y-3 rounded-lg border bg-white p-4 text-sm"
       aria-label={zh ? '字段翻译' : 'Field translation'}
     >
-      <a className="underline" href="/admin/translations">
+      <Link className="underline" href="/admin/translations">
         {zh ? '返回翻译中心' : 'Back to translation center'}
-      </a>
+      </Link>
       {error || (result && !row) ? (
         <p role="alert">
           {zh ? '未找到可译字段，请重新扫描' : 'Field unavailable. Rescan.'}
@@ -118,6 +144,20 @@ export function Workbench({ id, locale }: { id: string; locale: Locale }) {
           <h2 className="font-semibold break-all">
             {row.resource} · {row.field} · {locale}
           </h2>
+          {row.locked && (
+            <strong>
+              {zh ? '已保护' : 'Protected'} · {row.origin}
+            </strong>
+          )}
+          {(row.stale ||
+            row.status === 'stale' ||
+            row.status === 'unverified') && (
+            <p>
+              {zh
+                ? '请核对原文并重新确认'
+                : 'Check the source and confirm again'}
+            </p>
+          )}
           <div className="grid gap-4 sm:grid-cols-2">
             <p className="break-all">
               {zh ? '原文' : 'Source'}: {row.original || '—'}
@@ -126,13 +166,15 @@ export function Workbench({ id, locale }: { id: string; locale: Locale }) {
               {zh ? '当前译文' : 'Current translation'}: {row.text || '—'}
             </p>
           </div>
-          <DraftActions
-            key={row.key}
-            locale={locale}
-            rows={[row]}
-            refresh={reload}
-            disabled={busy || draft !== undefined}
-          />
+          {!scope && (
+            <DraftActions
+              key={row.key}
+              locale={locale}
+              rows={[row]}
+              refresh={reload}
+              disabled={busy || draft !== undefined}
+            />
+          )}
           <label className="block">
             {zh ? '人工译文' : 'Manual translation'}
             <textarea
@@ -144,13 +186,17 @@ export function Workbench({ id, locale }: { id: string; locale: Locale }) {
             />
           </label>
           <div className="flex flex-wrap gap-3">
+            <Button variant="outline" disabled={busy} onClick={reload}>
+              {zh ? '重新加载最新版本' : 'Reload latest version'}
+            </Button>
             <Button
               disabled={busy || !draft?.trim()}
               onClick={() => submit('draft')}
             >
               {zh ? '保存候选' : 'Save candidate'}
             </Button>
-            {row.catalog &&
+            {!scope &&
+              row.catalog &&
               row.candidate &&
               row.review === 'draft' &&
               !row.stale && (
@@ -161,17 +207,14 @@ export function Workbench({ id, locale }: { id: string; locale: Locale }) {
                   {zh ? '核对并发布' : 'Review and publish'}
                 </Button>
               )}
-            {!row.catalog &&
-              row.published &&
-              row.original &&
-              !row.candidate && (
-                <Button
-                  disabled={busy || draft !== undefined}
-                  onClick={() => submit('verify')}
-                >
-                  {zh ? '确认当前译文来源' : 'Verify live translation'}
-                </Button>
-              )}
+            {!scope && row.published && row.original && !row.candidate && (
+              <Button
+                disabled={busy || draft !== undefined}
+                onClick={() => submit('verify')}
+              >
+                {zh ? '确认当前译文来源' : 'Verify live translation'}
+              </Button>
+            )}
           </div>
         </>
       ) : (

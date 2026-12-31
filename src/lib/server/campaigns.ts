@@ -1,3 +1,4 @@
+import { approvedMail } from './offer-copy';
 import { Prisma } from '@prisma/client';
 import { prisma } from '../prisma';
 import { isLocale } from '../i18n/locale';
@@ -8,6 +9,7 @@ import {
   cleanBody,
   edition,
   languages,
+  template,
   release,
   renderCampaign,
   type Edition,
@@ -121,15 +123,35 @@ async function details(db: DB, input: Edition) {
       settings?.contactEmail || (testMailbox() ? 'shop@example.invalid' : '');
   if (!contact) fail('CONTACT_REQUIRED');
   const catalog = directory(settings?.languageDirectory);
-  const allowed = languages.filter(
+  const extra = Object.keys(input.templates)
+    .filter(l => !isLocale(l))
+    .sort();
+  const allowed = [...languages, ...extra].filter(
     l =>
       market.languages.includes(l) &&
       catalog.available.includes(l) &&
       (!filter.locale || filter.locale === l),
   );
-  for (const l of languages) {
+  const titles: Record<string, string> = {
+    'zh-CN': parsed.data.promotion['zh-CN'].title,
+    'en-US': parsed.data.promotion['en-US'].title,
+  };
+  const bindings: string[] = [];
+  for (const l of Object.keys(input.templates).sort()) {
     if (input.templates[l] && !allowed.includes(l))
       fail(l + ': LANGUAGE_MISMATCH');
+    if (!isLocale(l)) {
+      const entry = catalog.editable.find(e => e.code === l);
+      const translated = entry && (await approvedMail(db, coupon, entry));
+      if (
+        !translated ||
+        translated.copy.subject !== input.templates[l].subject ||
+        translated.copy.body !== input.templates[l].body
+      )
+        fail(l + ': REVIEW_REQUIRED');
+      titles[l] = translated.title;
+      bindings.push(l, translated.revision);
+    }
   }
   const stamp = version([
     parsed.data,
@@ -140,13 +162,13 @@ async function details(db: DB, input: Edition) {
     origin,
     site,
     contact,
+    ...bindings,
   ]);
   const snapshot = release.parse({
     ...input,
-    titles: {
-      'zh-CN': parsed.data.promotion['zh-CN'].title,
-      'en-US': parsed.data.promotion['en-US'].title,
-    },
+    titles,
+    amount: String(value) + (type === 'PERCENTAGE' ? '%' : ''),
+    date: expiresAt.toISOString(),
     stamp,
     origin,
     site,
@@ -155,18 +177,18 @@ async function details(db: DB, input: Edition) {
     country: market.countryCode,
     currency,
   });
-  return { snapshot, filter, copy: parsed.data.promotion };
+  return { snapshot, filter };
 }
 export async function prepare(operator: string, id: string, input: Edition) {
-  for (const l of languages) {
+  for (const l of Object.keys(input.templates).sort()) {
     const template = input.templates[l];
     if (template) template.body = cleanBody(template.body);
   }
   return prisma.$transaction(async db => {
-    const { snapshot, filter, copy } = await details(db, input);
-    const previews = languages.flatMap(l =>
+    const { snapshot, filter } = await details(db, input);
+    const previews = Object.keys(input.templates).flatMap(l =>
       input.templates[l]
-        ? [{ locale: l, ...renderCampaign(snapshot, l, copy[l].title) }]
+        ? [{ locale: l, ...renderCampaign(snapshot, l, snapshot.titles[l]) }]
         : [],
     );
     if (!previews.length) fail('TEMPLATE_REQUIRED');
@@ -174,7 +196,7 @@ export async function prepare(operator: string, id: string, input: Edition) {
     if (!recipients.length || recipients.length > 500)
       fail('AUDIENCE_1_TO_500');
     const targets = recipients.map(p => {
-      if (!isLocale(p.locale) || !input.templates[p.locale])
+      if (!p.locale || !Object.hasOwn(input.templates, p.locale))
         fail(`${p.locale ?? 'unknown'}: TEMPLATE_REQUIRED`);
       return {
         customerId: p.id,
@@ -250,7 +272,7 @@ async function claim(
   attempt: number,
 ) {
   return prisma.$transaction(async db => {
-    const { row, snapshot, filter, copy } = await current(db, campaignId);
+    const { row, snapshot, filter } = await current(db, campaignId);
     if (!row.reviewedAt || !row.reviewedBy) fail('REVIEW_REQUIRED');
     const item = await db.campaignDelivery.findFirst({
       where: {
@@ -276,7 +298,7 @@ async function claim(
       version(person.email) !== item.addressKey ||
       person.subscriberId !== item.subscriberId ||
       locale !== person.locale ||
-      !isLocale(locale) ||
+      !Object.hasOwn(snapshot.templates, locale) ||
       !sub?.unsubscribeToken ||
       (duplicate && duplicate.id !== id)
     ) {
@@ -290,7 +312,7 @@ async function claim(
     const message = renderCampaign(
       snapshot,
       locale,
-      copy[locale].title,
+      snapshot.titles[locale],
       sub.unsubscribeToken,
     );
     // Commit the claim before the network call. A crash leaves an unknown outcome, never a retryable failure.
@@ -438,12 +460,12 @@ export async function campaignLogs() {
       const snapshot = release.parse(raw);
       const { country, code, currency, templates, couponId, groupId } =
         snapshot;
-      const previews = languages.flatMap(l =>
+      const previews = Object.keys(templates).flatMap(l =>
         templates[l]
           ? [{ locale: l, ...renderCampaign(snapshot, l, snapshot.titles[l]) }]
           : [],
       );
-      const summary = languages
+      const summary = Object.keys(templates)
         .map(locale => {
           const items = deliveries.filter(d => d.locale === locale);
           return {
@@ -475,4 +497,93 @@ export async function campaignLogs() {
       };
     }),
   };
+}
+
+// Only templates, never recipients or filled-in messages, are used as sources.
+export async function mailOptions(couponId: string) {
+  return prisma.$transaction(
+    async db => {
+      const coupon = await db.coupon.findUniqueOrThrow({
+        where: { id: couponId },
+      });
+      const source = await db.offerTemplate.findUnique({ where: { couponId } });
+      const published: Edition['templates'] = {};
+      if (source && coupon.promotion && coupon.isActive && coupon.marketId) {
+        const market = await db.marketConfig.findUnique({
+          where: { id: coupon.marketId },
+        });
+        const entries = directory(
+          (
+            await db.systemSettings.findUnique({
+              where: { id: 'global' },
+              select: { languageDirectory: true },
+            })
+          )?.languageDirectory,
+        ).editable;
+        for (const entry of entries) {
+          if (
+            isLocale(entry.code) ||
+            entry.source !== source.locale ||
+            entry.state !== 'published' ||
+            !market?.languages.includes(entry.code)
+          )
+            continue;
+          const active = await approvedMail(db, coupon, entry);
+          if (active) published[entry.code] = active.copy;
+        }
+      }
+      return { source, published };
+    },
+    { isolationLevel: 'RepeatableRead' },
+  );
+}
+export async function saveMailSource(
+  operator: string,
+  source: {
+    couponId: string;
+    locale: string;
+    revision: number;
+    body: string;
+    subject: string;
+  },
+) {
+  const { couponId, revision, locale } = source;
+  const { subject, body } = template.parse({
+    subject: source.subject,
+    body: cleanBody(source.body),
+  });
+  if (/@|https?:|token=|\d{7}/i.test(subject + body)) fail('TEMPLATE_ONLY');
+  const text = subject + ' ' + body;
+  for (const key of [
+    'title',
+    'code',
+    'amount',
+    'currency',
+    'date',
+    'unsubscribe',
+  ])
+    if (text.split('{{' + key + '}}').length !== 2) fail('MISSING: ' + key);
+  if (
+    !body.includes('{{unsubscribe}}') ||
+    /[{}]/.test(
+      text.replace(
+        /\{\{(title|code|amount|currency|date|unsubscribe)\}\}/g,
+        '',
+      ),
+    )
+  )
+    fail('INVALID_VARIABLE');
+  return prisma.$transaction(async db => {
+    const coupon = await db.coupon.findUnique({ where: { id: couponId } });
+    if (!coupon?.promotion) fail('INVALID_SELECTION');
+    const data = { subject, body, locale };
+    const saved = revision
+      ? await db.offerTemplate.update({
+          where: { couponId, revision },
+          data: { ...data, revision: { increment: 1 } },
+        })
+      : await db.offerTemplate.create({ data: { couponId, ...data } });
+    await audit(db, operator, 'campaign-source', couponId, saved.revision);
+    return { revision: saved.revision };
+  }, serial);
 }

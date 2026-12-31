@@ -6,6 +6,7 @@
 
 'use client';
 
+import type { Destination } from '@/lib/shipping-address';
 import { LoadingRegion, Skeleton } from '@/components/ui/skeleton';
 
 import { useEffect, useState } from 'react';
@@ -71,6 +72,7 @@ interface Address {
 export default function AddressesPage() {
   const { data: session } = useSession();
   const { t } = useStaticTranslations('account');
+  const { t: checkout } = useStaticTranslations('checkout');
   const [addresses, setAddresses] = useState<Address[]>([]);
   const [loading, setLoading] = useState(true);
   const [isAddDialogOpen, setIsAddDialogOpen] = useState(false);
@@ -91,6 +93,7 @@ export default function AddressesPage() {
   });
   const [submitting, setSubmitting] = useState(false);
 
+  const [destinations,setDestinations]=useState<Destination[]>([]);
   const [revision, setRevision] = useState(0);
   const fetchAddresses = () => setRevision(n => n + 1);
   useEffect(() => {
@@ -102,7 +105,7 @@ export default function AddressesPage() {
         const response = await fetch('/api/user/addresses', { signal });
         const data = await response.json();
         if (!response.ok || !data.success) throw new Error('Address lookup failed');
-        if (!signal.aborted) setAddresses(data.data);
+        if (!signal.aborted) { setAddresses(data.data); setDestinations(data.destinations ?? []); }
       } catch (error) {
         if (signal.aborted) return;
         console.error('Failed to fetch addresses:', error);
@@ -190,7 +193,7 @@ export default function AddressesPage() {
         resetForm();
         fetchAddresses();
       } else {
-        toast.error(data.error || t('addresses.toasts.addFailed'));
+        toast.error(data.error === 'INVALID_REGION' ? `${checkout('shipping.' + data.field)}: ${checkout('shipping.invalid')}` : data.error || t('addresses.toasts.addFailed'));
       }
     } catch (error) {
       console.error('Failed to add address:', error);
@@ -222,7 +225,7 @@ export default function AddressesPage() {
         resetForm();
         fetchAddresses();
       } else {
-        toast.error(data.error || t('addresses.toasts.updateFailed'));
+        toast.error(data.error === 'INVALID_REGION' ? `${checkout('shipping.' + data.field)}: ${checkout('shipping.invalid')}` : data.error || t('addresses.toasts.updateFailed'));
       }
     } catch (error) {
       console.error('Failed to update address:', error);
@@ -524,18 +527,15 @@ export default function AddressesPage() {
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="US">美国</SelectItem>
-                    <SelectItem value="CN">中国</SelectItem>
-                    <SelectItem value="GB">英国</SelectItem>
-                    <SelectItem value="CA">加拿大</SelectItem>
-                    <SelectItem value="AU">澳大利亚</SelectItem>
+                    {destinations.map(d=><SelectItem key={d.countryCode} value={d.countryCode}>{d.countryName} ({d.countryCode})</SelectItem>)}
+                    {formData.country&&!destinations.some(d=>d.countryCode===formData.country)&&<SelectItem value={formData.country}>{formData.country}</SelectItem>}
                   </SelectContent>
                 </Select>
               </div>
             </div>
 
             <div className="grid gap-2">
-              <Label htmlFor="phone">{t('addresses.fields.phone')}</Label>
+              <Label htmlFor="phone">{destinations.find(d => d.countryCode === formData.country)?.region ? checkout('shipping.phone') + ' *' : t('addresses.fields.phone')}</Label>
               <Input
                 id="phone"
                 type="tel"
@@ -696,18 +696,15 @@ export default function AddressesPage() {
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="US">United States</SelectItem>
-                    <SelectItem value="CN">China</SelectItem>
-                    <SelectItem value="GB">United Kingdom</SelectItem>
-                    <SelectItem value="CA">Canada</SelectItem>
-                    <SelectItem value="AU">Australia</SelectItem>
+                    {destinations.map(d=><SelectItem key={d.countryCode} value={d.countryCode}>{d.countryName} ({d.countryCode})</SelectItem>)}
+                    {formData.country&&!destinations.some(d=>d.countryCode===formData.country)&&<SelectItem value={formData.country}>{formData.country}</SelectItem>}
                   </SelectContent>
                 </Select>
               </div>
             </div>
 
             <div className="grid gap-2">
-              <Label htmlFor="edit-phone">{t('addresses.fields.phone')}</Label>
+              <Label htmlFor="edit-phone">{destinations.find(d => d.countryCode === formData.country)?.region ? checkout('shipping.phone') + ' *' : t('addresses.fields.phone')}</Label>
               <Input
                 id="edit-phone"
                 type="tel"

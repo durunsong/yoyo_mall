@@ -1,14 +1,26 @@
+import {
+  catalogPage,
+  describeFields,
+  loadCatalogCopy,
+  productCopy,
+  categoryCopy,
+  liveProducts,
+  type Scan,
+} from './catalog-inventory';
 import { Prisma } from '@prisma/client';
 import { promotion } from '../promotion';
 import { reviewedRelease } from '@/lib/server/release-copy';
-import { identifyPrompts } from './prompt-identity';
+import { merchFields, merchandisingKind } from './merchandising';
+import { noticeFields } from './notice-copy';
+import { marketingFields } from './offer-copy';
+import { serviceFields, serviceKind } from './service-copy';
+import { promptFields } from './prompt-copy';
 import { z } from 'zod';
 import { coverage, type Field } from '../i18n/coverage';
 import { directory } from '../i18n/publication';
-import type { Locale } from '../i18n/locale';
+import { isLocale, type Locale } from '../i18n/locale';
 import { fields, translationsSchema } from '../i18n/campaign';
 import { editableTopics } from '../navigation/support';
-import { configSchema } from '../products/prompts';
 import { collectFields, version } from './catalog-content';
 
 const moduleSchema = z.object({
@@ -27,7 +39,11 @@ const identity = (resource: string, field: string) =>
   JSON.stringify([resource, field]);
 
 // Enumerate known copy only. Never walk arbitrary JSON, customer records or notification history.
-export async function inventory(db: Prisma.TransactionClient, locale: Locale) {
+export async function inventory(
+  db: Prisma.TransactionClient,
+  locale: Locale,
+  query?: Scan,
+) {
   const now = new Date();
   const store = await db.systemSettings.findUnique({
     where: { id: 'global' },
@@ -41,7 +57,117 @@ export async function inventory(db: Prisma.TransactionClient, locale: Locale) {
   const language = directory(
     store?.languageDirectory,
     store?.defaultLanguage,
-  ).entries.find(e => e.code === locale);
+  ).editable.find(e => e.code === locale);
+  if (!language) throw Object.assign(new Error('LANGUAGE'), { status: 400 });
+  if (query?.kind === 'notice') {
+    const roots = (!query.id || query.id === 'global') && !query.after ? ['global'] : [];
+    return {
+      ...(await withWork(db, locale, roots.length ? await noticeFields(db, language) : [], true)),
+      scan: { ...query, roots, next: null },
+    };
+  }
+  if (query?.kind === 'marketing') {
+    const { fields, roots, next } = await marketingFields(db, language, query);
+    return {
+      ...(await withWork(db, locale, fields, true)),
+      scan: { ...query, roots, next },
+    };
+  }
+  if (query?.kind === 'service') {
+    const roots =
+      (!query.id || query.id === 'global') && !query.after ? ['global'] : [];
+    const result = isLocale(locale)
+      ? await legacyServices(db, locale)
+      : await withWork(db, locale, await serviceFields(db, language), true);
+    return {
+      ...coverage(
+        roots.length
+          ? result.rows.map(r => ({ ...r, owner: 'service:global' }))
+          : [],
+      ),
+      scan: { ...query, roots, next: null },
+    };
+  }
+  if (query?.kind === 'search') {
+    const roots =
+      (!query.id || query.id === 'global') && !query.after ? ['global'] : [];
+    const fields = roots.length
+      ? await promptFields(db, locale, language.source)
+      : [];
+    return {
+      ...(await withWork(db, locale, fields, true)),
+      scan: { ...query, roots, next: null },
+    };
+  }
+  if (query?.kind === 'merch') {
+    const list = query.id
+      ? [query.id]
+      : [
+          ...(!query.after ? ['global'] : []),
+          ...(
+            await db.homeRelease.findMany({
+              where: {
+                id:
+                  query.after && query.after !== 'global'
+                    ? { gt: query.after }
+                    : undefined,
+                publishedAt: { not: null },
+                withdrawnAt: null,
+                endsAt: { gt: now },
+              },
+              orderBy: { id: 'asc' },
+              select: { id: true },
+              take: query.limit + 1,
+            })
+          ).map(r => r.id),
+        ];
+    const roots = list.slice(0, query.limit);
+    const scan = {
+      ...query,
+      roots,
+      next: list.length > roots.length ? (roots.at(-1) ?? null) : null,
+    };
+    if (isLocale(locale))
+      return { ...(await inventoryLegacyMerch(db, locale, roots)), scan };
+    const items = await merchFields(db, locale, language.source, roots);
+    if (store && roots.includes('global'))
+      for (const field of ['siteName', 'description'] as const) {
+        const original =
+            (field === 'siteName' ? store.siteName : store.siteDescription) ??
+            '',
+          text = language[field] ?? '';
+        if (original || text)
+          items.push({
+            field,
+            resource: 'settings:global',
+            locale,
+            sourceLocale: language.source,
+            original,
+            text,
+            sourceVersion: version(original),
+            published: language.state === 'published' && !!text,
+            editor: settings,
+            required: !!original,
+          });
+      }
+    const rows = items.flatMap(f => {
+      const root = /^(release|hero):/.test(f.resource)
+        ? f.resource.split(':')[1]
+        : 'global';
+      return roots.includes(root) ? [{ ...f, owner: 'merch:' + root }] : [];
+    });
+    return {
+      ...(await withWork(db, locale, rows, true)),
+      scan,
+    };
+  }
+  if (query) {
+    const page = await catalogPage(db, locale, language.source, query);
+    return {
+      ...(await withWork(db, locale, page.entries, true)),
+      scan: page.scan,
+    };
+  }
   const other = locale === 'en-US' ? 'zh-CN' : 'en-US';
   const entries: Field[] = [];
   function add(
@@ -63,6 +189,12 @@ export async function inventory(db: Prisma.TransactionClient, locale: Locale) {
       locale,
       original,
       text,
+      sourceLocale:
+        resource === 'settings:global'
+          ? language?.source
+          : /^(search|prompt|page):/.test(resource)
+            ? other
+            : undefined,
       sourceVersion: version(original),
       required: !!original.trim(),
       published: published && !!text.trim(),
@@ -89,90 +221,43 @@ export async function inventory(db: Prisma.TransactionClient, locale: Locale) {
   }
   const categories = await db.category.findMany({
     where: { isActive: true },
-    select: { id: true, name: true, description: true },
+    select: categoryCopy,
   });
   const products = await db.product.findMany({
-    where: {
-      status: 'PUBLISHED',
-      category: { isActive: true },
-      AND: [
-        { OR: [{ saleFrom: null }, { saleFrom: { lte: now } }] },
-        { OR: [{ saleUntil: null }, { saleUntil: { gt: now } }] },
-      ],
-    },
-    select: {
-      id: true,
-      name: true,
-      shortDesc: true,
-      description: true,
-      metaTitle: true,
-      metaDesc: true,
-      images: { select: { id: true, alt: true } },
-      variants: {
-        where: { isActive: true },
-        select: {
-          id: true,
-          name: true,
-          attributes: { select: { id: true, name: true, value: true } },
-        },
-      },
-    },
+    where: liveProducts(now),
+    select: productCopy(true),
   });
-  const translated = new Map(
-    (await db.catalogTranslation.findMany({ where: { locale } })).map(t => [
-      identity(t.resource, t.field),
-      t,
-    ]),
+  const catalog = (
+    [
+      ['product', products],
+      ['category', categories],
+    ] as const
+  ).flatMap(([kind, roots]) =>
+    roots.flatMap(row =>
+      describeFields(
+        { editor: productEditor, kind, id: row.id },
+        collectFields(kind, [row]),
+        locale,
+        language.source,
+      ),
+    ),
   );
-  for (const f of [
-    ...collectFields('product', products),
-    ...collectFields('category', categories),
-  ]) {
-    const t = translated.get(identity(f.resource, f.field));
-    add(
-      productEditor,
-      f.resource,
-      f.field,
-      f.original,
-      t?.text,
-      t?.published,
-      t?.sourceVersion,
-    );
+  for (const field of await loadCatalogCopy(db, locale, catalog)) {
+    // Only preparation links use the restricted editor. Keep public review actions.
+    entries.push({ ...field, owner: undefined });
   }
-  const prompts = await db.searchPromptConfig.findUnique({
-    where: { id: 'global' },
-  });
-  const config = configSchema.safeParse(prompts?.config);
-  if (config.success) {
-    const [source, target] =
-      locale === 'en-US' ? (['zh', 'en'] as const) : (['en', 'zh'] as const);
-    add(
-      settings,
-      'search:global',
-      'placeholder',
-      config.data[source],
-      config.data[target],
-    );
-    const visible = {
-      product: new Set(products.map(p => p.id)),
-      category: new Set(categories.map(c => c.id)),
-    };
-    for (const item of identifyPrompts(config.data).items) {
-      if (
-        !item.enabled ||
-        (item.kind !== 'keyword' && !visible[item.kind].has(item.target))
-      )
-        continue;
-      const resource = 'prompt:' + item.id;
-      add(settings, resource, 'label', item[source], item[target]);
-      add(
-        settings,
-        resource,
-        'aliases',
-        item[`${source}Aliases`],
-        item[`${target}Aliases`],
-      );
-    }
+  entries.push(
+    ...(await promptFields(db, locale, language.source)).map(f => ({
+      ...f,
+      owner: undefined,
+    })),
+  );
+  if (!isLocale(locale)) {
+    entries.push(...await noticeFields(db, language));
+    entries.push(...(await marketingFields(db, language)).fields);
+    entries.push(...(await serviceFields(db, language)));
+    entries.push(...(await merchFields(db, locale, language.source)));
+    return withWork(db, locale, entries);
   }
   const active = await db.homeConfig.findFirst({
     where: { isActive: true },
@@ -237,6 +322,7 @@ export async function inventory(db: Prisma.TransactionClient, locale: Locale) {
       translationsSchema.safeParse(r.translations).data,
     ]),
   );
+  const campaignLocale = locale;
   function campaign(
     kind: 'banner' | 'announcement' | 'detail' | 'brand',
     editor: string,
@@ -251,7 +337,7 @@ export async function inventory(db: Prisma.TransactionClient, locale: Locale) {
           resource,
           field,
           str(raw[field]) || copy?.[other]?.[field],
-          copy?.[locale]?.[field],
+          copy?.[campaignLocale]?.[field],
         );
   }
   for (const b of await db.homeBanner.findMany({
@@ -353,11 +439,54 @@ export async function inventory(db: Prisma.TransactionClient, locale: Locale) {
         copy[locale][field],
       );
   }
+  return withWork(db, locale, entries);
+}
+
+async function legacyServices(
+  db: Prisma.TransactionClient,
+  locale: string,
+): Promise<Awaited<ReturnType<typeof withWork>>> {
+  const result = await inventory(db, locale);
+  return coverage(result.rows.filter(r => serviceKind.test(r.resource)));
+}
+async function inventoryLegacyMerch(
+  db: Prisma.TransactionClient,
+  locale: string,
+  roots: string[],
+): Promise<Awaited<ReturnType<typeof withWork>>> {
+  // The legacy inventory already includes live verification and work revisions.
+  const { rows } = await inventory(db, locale);
+  return coverage(
+    rows.flatMap(r => {
+      if (
+        !merchandisingKind.test(r.resource) &&
+        r.resource !== 'settings:global'
+      )
+        return [];
+      const root = /^(release|hero):/.test(r.resource)
+        ? r.resource.split(':')[1]
+        : 'global';
+      return roots.includes(root) ? [{ ...r, owner: 'merch:' + root }] : [];
+    }),
+  );
+}
+async function withWork(
+  db: Prisma.TransactionClient,
+  locale: Locale,
+  entries: Field[],
+  scoped = false,
+) {
   const work = new Map(
-    (await db.translationWork.findMany({ where: { locale } })).map(t => [
-      identity(t.resource, t.field),
-      t,
-    ]),
+    (
+      await db.translationWork.findMany({
+        where: {
+          locale,
+          resource: scoped
+            ? { in: [...new Set(entries.map(f => f.resource))] }
+            : undefined,
+        },
+      })
+    ).map(t => [identity(t.resource, t.field), t]),
   );
   return coverage(
     entries.map(f => {
@@ -376,6 +505,10 @@ export async function inventory(db: Prisma.TransactionClient, locale: Locale) {
         ...f,
         translatedFrom,
         liveVersion,
+        pendingMachine: task?.state === 'pending',
+        preparationKey: task?.preparationKey,
+        locked: task?.locked ?? Boolean(f.text),
+        origin: task?.origin ?? (f.text ? 'legacy' : 'missing'),
         candidate,
         review,
         stale,

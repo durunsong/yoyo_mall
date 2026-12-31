@@ -24,10 +24,11 @@ export function formatCurrency(
   value: number,
   currency?: string,
   options: Intl.NumberFormatOptions = {},
+  locale = 'en',
 ) {
   const normalized = normalizeCurrency(currency);
   if (!/^[A-Z]{3}$/.test(normalized)) return `${normalized} ${value}`;
-  const formatter = new Intl.NumberFormat('en', {
+  const formatter = new Intl.NumberFormat(locale, {
     style: 'currency',
     currency: normalized,
     ...(normalized === 'JPY' && !Number.isInteger(value) ? { maximumFractionDigits: 2 } : {}),

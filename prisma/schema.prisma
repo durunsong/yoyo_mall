@@ -166,6 +166,8 @@ model ProductImage {
 }
 
 model Announcement {
+  startsAt        DateTime?
+  endsAt          DateTime?
   id              String                 @id @default(cuid())
   title           String?
   content         String?
@@ -303,6 +305,7 @@ model MarketConfig {
   restrictedProducts   String[]          @default([])
   salesRevision        Int               @default(0)
   salesDraft           Json?
+  regionalRules        Json?
   id                   String            @id @default(cuid())
   countryCode          String            @unique
   countryName          String
@@ -1243,6 +1246,10 @@ model ServiceRelease {
   approved         String[] @default([])
   source           String   @default("")
   publishedVersion Int?
+  draftFrom        String?
+  draftRevision    String?
+  approvedFrom     String?
+  approvedRevision String?
 
   @@id([scope, locale, slug])
   @@map("service_releases")
@@ -1373,7 +1380,22 @@ model AdminAudit {
 }
 
 // The work queue never replaces a published translation or stores a copy of user data.
+model TranslationTerm {
+  id       Int @id @default(autoincrement())
+  locale   String
+  term     String
+  target   String
+  enabled  Boolean @default(true)
+  revision Int @default(1)
+
+  @@unique([locale, term])
+  @@map("translation_terms")
+}
+
 model TranslationWork {
+  preparationKey String?
+  locked         Boolean  @default(true)
+  origin         String   @default("legacy")
   resource       String
   field          String
   locale         String
@@ -1391,7 +1413,62 @@ model TranslationWork {
   @@map("translation_work")
 }
 
+model TranslationService {
+  locale String
+  scope String
+  mode String
+  revision Int @default(1)
+
+  @@id([locale,scope])
+  @@map("translation_services")
+}
+
+model ProductCopyDraft {
+  productId String @id
+  revision Int @default(1)
+  original String
+  name String
+  shortDesc String
+  description String
+  operator String
+  updatedAt DateTime @updatedAt
+
+  @@map("product_copy_drafts")
+}
+
+model TranslationIntent {
+  id String @id @default(uuid())
+  operator String
+  productId String
+  source String
+  locale String
+  changes Json
+  createdAt DateTime @default(now())
+  completedAt DateTime?
+  retryAt DateTime @default(now())
+  failures Int @default(0)
+
+  @@index([completedAt, retryAt])
+  @@index([productId, locale])
+  @@map("translation_intents")
+}
+
 model TranslationTask {
+  productId String?
+  triggerMode String @default("start")
+  businessKey String? @unique
+  strategyRevision Int @default(0)
+  lane String @default("legacy")
+  paused Boolean @default(false)
+  priority Int @default(0)
+  nextAttempt DateTime @default(now())
+  lease String?
+  expires DateTime?
+  provider String?
+  usageUnits Int?
+  receipt String?
+  matchReason String?
+  decisionId Int?
   batch         String
   key           String
   operator      String
@@ -1407,10 +1484,14 @@ model TranslationTask {
 
   @@id([batch, key])
   @@index([operator, locale, updatedAt])
+  @@index([state, paused, nextAttempt])
+  @@index([state, lane, expires])
   @@map("translation_tasks")
 }
 
 model TranslationDecision {
+  memoryKey     String?
+  origin        String   @default("legacy")
   id            Int      @id @default(autoincrement())
   key           String
   resource      String
@@ -1423,6 +1504,7 @@ model TranslationDecision {
   restoredFrom  Int?
   createdAt     DateTime @default(now())
 
+  @@index([memoryKey, id])
   @@index([key, id])
   @@index([resource, action])
   @@map("translation_decisions")
@@ -1480,4 +1562,95 @@ model ReportingRate {
   createdAt DateTime @default(now())
   @@unique([timeZone,target,day,base])
   @@map("reporting_rates")
+}
+
+model TranslationBudget {
+  id          String @id
+  daily       Int
+  monthly     Int
+  concurrency Int
+  revision    Int @default(1)
+
+  @@map("translation_budgets")
+}
+
+model TranslationUsage {
+  id       String   @id
+  batch    String
+  key      String
+  lane     String
+  locale   String
+  resource String
+  reserved Int
+  actual   Int?
+  state    String
+  period   DateTime
+  expires  DateTime
+
+  @@index([period, state])
+  @@index([batch, key])
+  @@map("translation_usage")
+}
+
+// The id hashes the authenticated action and the exact accepted revisions.
+model TranslationRefresh {
+  id        String    @id
+  locale    String
+  resources String[]
+  createdAt DateTime  @default(now())
+  flushedAt DateTime?
+
+  @@index([flushedAt, createdAt])
+  @@map("translation_refreshes")
+}
+
+// Content is immutable. Publishing and restoring only advance the head revision.
+model LanguagePack {
+  id        String   @id @default(cuid())
+  locale    String
+  content   Json
+  createdAt DateTime @default(now())
+  live      LanguagePackHead?
+
+  @@index([locale, createdAt])
+  @@map("language_packs")
+}
+
+model LanguagePackHead {
+  locale   String       @id
+  packId   String       @unique
+  revision Int          @default(1)
+  pack     LanguagePack @relation(fields: [packId], references: [id], onDelete: Restrict)
+
+  @@map("language_pack_heads")
+}
+
+// One resumable scan for each operator / language / public inventory module.
+model TranslationBackfill {
+  id       String @id @default(uuid())
+  operator String
+  locale   String
+  kind     String
+  source   String
+  mode     String
+  phase    String
+  paused   Boolean @default(false)
+  after    String?
+  totals   Json
+  revision Int @default(1)
+  updatedAt DateTime @updatedAt
+
+  @@unique([operator, locale, kind])
+  @@index([paused, phase, updatedAt])
+  @@map("translation_backfills")
+}
+
+// Translation source only. Never store audience or delivery data here.
+model OfferTemplate {
+  couponId String @id
+  revision Int @default(1)
+  locale String
+  subject String
+  body String
+  @@map("offer_templates")
 }

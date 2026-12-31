@@ -5,6 +5,7 @@ import { auth } from '@/lib/auth';
 import { isAdmin } from '@/lib/admin-access';
 import { prisma } from '@/lib/prisma';
 import { shoppingPreferences } from '@/lib/server/shopping-preferences';
+import { storefrontSettings } from '@/lib/server/storefront-locale';
 import { changeRelease, ReleaseError } from '@/lib/server/home-release-store';
 import { revalidateHome } from '@/lib/server/revalidate';
 
@@ -24,7 +25,11 @@ export async function GET() {
   const releases = await prisma.homeRelease.findMany({
     orderBy: { updatedAt: 'desc' },
   });
-  return json({ markets, releases });
+  return json({
+    markets,
+    releases,
+    languages: (await storefrontSettings()).availableLanguages,
+  });
 }
 async function handlePOST(request: Request) {
   const session = await auth();

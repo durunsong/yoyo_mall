@@ -263,6 +263,17 @@ async function run() {
       ).json();
       assert.equal(duplicate.data.excluded, 2);
       assert.equal(calls.length, 4);
+      await require('./localized-mail.cjs')({
+        db,
+        a,
+        ctx,
+        coupon,
+        post,
+        url,
+        calls,
+        inbox,
+        campaign,
+      });
       const second = randomUUID();
       assert.equal((await post({ ...draft, id: second })).status(), 200);
       await db.coupon.update({ where: { id: coupon.id }, data: { value: 6 } });
@@ -276,7 +287,7 @@ async function run() {
         ).status(),
         409,
       );
-      assert.equal(calls.length, 4);
+      assert.equal(calls.length, 5);
       console.log(
         'Campaign email: bilingual review, stale and missing variables rejected, unsubscribe, duplicate, receipt after timeout, one retry, 3 delivered, 1 excluded, mobile and log access OK',
       );

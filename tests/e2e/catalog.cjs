@@ -155,9 +155,22 @@ const base = 'http://127.0.0.1:35014';
     }
     await require('./rates.cjs')(prisma, base);
     await require('./catalog-transfer.cjs')(prisma, base);
+    await prisma.translationBudget.create({
+      data: { id: 'global', daily: 100000, monthly: 100000, concurrency: 4 },
+    });
     await require('./translation-drafts.cjs')(prisma, base);
     await require('./market-discovery.cjs')(prisma, base);
     await require('./search-outcomes.cjs')(prisma, base);
+    await require('./translation-jobs.cjs')(prisma, base);
+    await require('./translation-changes.cjs')(prisma, base);
+    await require('./translation-usage.cjs')(prisma, base);
+    await require('./translation-inline.cjs')(prisma, base);
+    await require('./translation-release.cjs')(prisma, base);
+    await require('./product-release.cjs')(prisma, base);
+    await require('./localized-search.cjs')(prisma, base);
+    await require('./merchandising-worker.cjs')(prisma, base);
+    await require('./service-worker.cjs')(prisma, base);
+    await require('./offer-worker.cjs')(prisma, base);
   } finally {
     await browser.close();
   }

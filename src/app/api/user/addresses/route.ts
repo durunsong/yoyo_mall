@@ -1,3 +1,4 @@
+import { addressError } from '@/lib/server/address-region';
 import { checkoutDestinations } from '@/lib/server/checkout-quote';
 import { missingCheckoutSchema } from '@/lib/server/checkout-availability';
 /**
@@ -95,6 +96,8 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    const field = await addressError(country, postalCode, phone);
+    if (field) return NextResponse.json({ success: false, error: 'INVALID_REGION', field }, { status: 400 });
     // 检查是否有默认地址
     const existingAddresses = await prisma.address.findMany({
       where: { userId: user.id },

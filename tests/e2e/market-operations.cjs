@@ -25,11 +25,11 @@ async function fixture(id, adminId) {
       description: '双层',
       metaTitle: '家具新品',
       price: 100,
-      sku: 'BIRCH',
+      sku: 'BIRCH-01',
       slug: 'birch-shelf',
       category: { update: { name: '家具' } },
       variants: {
-        create: ['WHITE', 'OAK'].map((sku, i) => ({
+        create: ['WHITE-01', 'OAK-02'].map((sku, i) => ({
           sku,
           name: i ? '原木' : '白色',
           price: i ? 110 : 100,
@@ -53,7 +53,7 @@ async function fixture(id, adminId) {
       'zh-CN',
       '--apply',
     ]);
-  const white = shelf.variants.find(v => v.sku === 'WHITE');
+  const white = shelf.variants.find(v => v.sku === 'WHITE-01');
   const market = (countryCode, currency, allowedCurrencies) =>
     db.marketConfig.create({
       data: {
@@ -209,6 +209,30 @@ require('./admin-session.cjs')(
       });
       assert.equal(r.status(), 200, await r.text());
     };
+    // Publish the reviewed name before optional fields (D2 identity gate).
+    const endpoint = '/api/admin/translations?locale=en-US';
+    const scan = async () =>
+      (await (await api.get(endpoint)).json()).rows.filter(
+        r => r.resource === resource,
+      );
+    const row = async () => (await scan()).find(r => r.field === 'name');
+    const review = async action => {
+      const { key, revision } = await row();
+      const r = await api.post('/api/admin/translations/review', {
+        data: { action, locale: 'en-US', fields: [{ key, revision }] },
+      });
+      assert.equal(r.status(), 200);
+      assert.equal((await r.json()).results[0].error, undefined);
+    };
+    const { key, revision } = await row();
+    const draftResponse = await api.post(endpoint, {
+      data: { key, revision, action: 'draft', text: 'Birch Bookcase' },
+    });
+    assert.equal(draftResponse.status(), 200, await draftResponse.text());
+    await review('approve');
+    assert.notEqual((await fetchData(detail)).name, 'Birch Bookcase');
+    await review('publish');
+    assert.equal((await row()).status, 'published');
     await a.goto('/admin/products');
     await a.getByRole('button', { name: '编辑商品 白桦书架' }).press('Enter');
     await a
@@ -250,33 +274,6 @@ require('./admin-session.cjs')(
         },
       ]),
     );
-    const endpoint = '/api/admin/translations?locale=en-US';
-    const scan = async () =>
-      (await (await api.get(endpoint)).json()).rows.filter(
-        r => r.resource === resource,
-      );
-    const row = async () => (await scan()).find(r => r.field === 'name');
-    const review = async action => {
-      const { key, revision } = await row();
-      const r = await api.post('/api/admin/translations/review', {
-        data: { action, locale: 'en-US', fields: [{ key, revision }] },
-      });
-      assert.equal(r.status(), 200);
-      assert.equal((await r.json()).results[0].error, undefined);
-    };
-    const { key, revision } = await row();
-    assert.equal(
-      (
-        await api.post(endpoint, {
-          data: { key, revision, action: 'draft', text: 'Birch Bookcase' },
-        })
-      ).status(),
-      200,
-    );
-    await review('approve');
-    assert.notEqual((await fetchData(detail)).name, 'Birch Bookcase');
-    await review('publish');
-    assert.equal((await row()).status, 'published');
     if (segment === 'translation') {
       await a.goto('/admin/translations');
       await a

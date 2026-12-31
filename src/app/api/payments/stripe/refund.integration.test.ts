@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { NextRequest } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { sendEmail } from '@/lib/resend';
+import { noticeFields } from '@/lib/server/notice-copy';
 import { deliverMessage } from '@/lib/server/order-messages';
 jest.mock('@/lib/resend', () => ({
   sendEmail: jest.fn().mockResolvedValue({ success: true }),
@@ -94,6 +95,68 @@ suite('refund ledger via admin and webhook', () => {
       });
     return { pi, id, send, notify, read };
   }
+  it('freezes preferred refund text and original currency independently of later locale withdrawal', async () => {
+    const { send, read } = await seed();
+    const { order } = await read();
+    const target = {
+      code: 'ja-JP',
+      source: 'en-US',
+      state: 'published' as const,
+    };
+    const languageDirectory = [{ code: 'en-US', state: 'published' }, target];
+    const settings = { languageDirectory, defaultLanguage: 'en-US' };
+    await prisma.systemSettings.upsert({
+      where: { id: 'global' },
+      create: { id: 'global', ...settings },
+      update: settings,
+    });
+    await prisma.userProfile.create({
+      data: { userId: order.userId, notificationLocale: target.code },
+    });
+    const rows = await noticeFields(prisma, target, 'notice:refund');
+    for (const { field, resource, locale, sourceVersion, original } of rows)
+      await prisma.catalogTranslation.create({
+        data: {
+          field,
+          resource,
+          locale,
+          sourceVersion,
+          published: true,
+          text:
+            field === 'title' ? '返金済み' : original.replace('Order', '注文'),
+        },
+      });
+    const op = randomUUID();
+    await send(20, op);
+    await prisma.systemSettings.update({
+      where: { id: 'global' },
+      data: {
+        languageDirectory: [
+          languageDirectory[0],
+          { ...target, state: 'disabled' },
+        ],
+      },
+    });
+    await send(20, op);
+    await send(10);
+    const messages = await prisma.userNotification.findMany({
+      where: { userId: order.userId },
+    });
+    expect(messages).toHaveLength(2);
+    expect(messages).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          messageLocale: 'ja-JP',
+          title: '返金済み',
+          message: expect.stringMatching(/注文 #.+ · 返金済み · USD\s*20\.00/),
+        }),
+        expect.objectContaining({
+          messageLocale: 'en-US',
+          message: expect.stringMatching(/USD\s*10\.00/),
+        }),
+      ]),
+    );
+  });
   it('ties each approved return refund to the original payment and resolves the first attempt before any balance', async () => {
     const { read, pi, notify } = await seed();
     const { order } = await read();

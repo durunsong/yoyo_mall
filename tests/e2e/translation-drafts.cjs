@@ -1,10 +1,11 @@
 const assert = require('node:assert/strict');
-const { randomUUID } = require('node:crypto');
+const { randomUUID, createHash } = require('node:crypto');
 const { createServer } = require('node:http');
 const adminSession = require('./admin-session.cjs');
+const { run: work } = require('./translation-worker.cjs');
 const endpoint = '/api/admin/translations/tasks';
 module.exports = async (db, base) =>
-  adminSession(db, base, async ({ a, ctx, id }) => {
+  adminSession(db, base, async ({ a, ctx, id, login, localOnly }) => {
     const p = await db.product.update({
       where: { id },
       data: {
@@ -24,6 +25,10 @@ module.exports = async (db, base) =>
         f => f.resource === resource,
       );
     const post = async (data, code = 200) => {
+      if (data.action === 'run') {
+        await work(data.batch);
+        return db.translationTask.findMany({ where: { batch: data.batch } });
+      }
       const r = await ctx.request.post(endpoint, { data });
       assert.equal(r.status(), code, await r.text());
       return r.json();
@@ -39,10 +44,33 @@ module.exports = async (db, base) =>
     }
     const captured = [];
     let interrupt;
+    const serviceCalls = [];
     const server = createServer(async (req, res) => {
       let body = '';
       for await (const chunk of req) body += chunk;
       const input = JSON.parse(body);
+      if (req.url !== '/') {
+        assert(['/fast', '/refine'].includes(req.url));
+        assert(!req.headers.authorization);
+        serviceCalls.push({ path: req.url, input });
+        const { rows, target } = input;
+        const { text, id } = rows[0];
+        if (text.includes('限流')) {
+          res.writeHead(429);
+          return res.end();
+        }
+        if (text.includes('超时')) return setTimeout(() => res.end('{}'), 2200);
+        const copy = text.includes('损坏')
+          ? text.replace('⟦0⟧', '')
+          : 'Translated ' + text;
+        return res.end(
+          JSON.stringify({
+            target: text.includes('错语') ? 'ja-JP' : target,
+            rows: text.includes('缺行') ? [] : [{ id, text: copy }],
+            units: 12,
+          }),
+        );
+      }
       captured.push(input);
       const { text, locale } = input;
       const first = captured.filter(c => c.text === text).length === 1;
@@ -74,11 +102,23 @@ module.exports = async (db, base) =>
           resource,
           field: 'name',
           locale: 'en-US',
-          sourceVersion: 'old',
+          sourceVersion: createHash('sha256')
+            .update(JSON.stringify('旧书架'))
+            .digest('hex'),
           text: 'Live',
           published: true,
         },
       });
+      const locked = (await list()).find(r => r.field === 'name');
+      assert(locked.locked);
+      const unlock = await ctx.request.post('/api/admin/translations/review', {
+        data: {
+          locale: 'en-US',
+          action: 'unlock',
+          fields: [{ key: locked.key, revision: locked.revision }],
+        },
+      });
+      assert.deepEqual((await unlock.json()).results, [{ key: locked.key }]);
       await a.goto('/admin/products?id=' + id);
       const btn = name => a.getByRole('button', { name, exact: true });
       await btn('编辑商品 ' + p.name).press('Enter');
@@ -90,8 +130,18 @@ module.exports = async (db, base) =>
       const creation = a.waitForRequest(
         r => r.url().endsWith(endpoint) && r.method() === 'POST',
       );
+      const accepted = () =>
+        a.waitForResponse(
+          r =>
+            r.url().endsWith(endpoint) &&
+            r.request().method() === 'POST' &&
+            r.ok(),
+        );
+      const started = accepted();
       await generate().press('Enter');
       const command = (await creation).postDataJSON();
+      await started;
+      await work(command.batch);
       await a.getByText(/1 succeeded · 3 failed|成功 1 · 失败 3/).waitFor();
       const tasks = () =>
         db.translationTask.findMany({ where: { batch: command.batch } });
@@ -125,7 +175,8 @@ module.exports = async (db, base) =>
         200,
       );
       await a.goto('/admin/translations');
-      await btn(/Retry failed|重试失败/).click();
+      await Promise.all([accepted(), btn(/Retry failed|重试失败/).click()]);
+      await work(command.batch);
       await a.getByText(/3 succeeded · 1 failed|成功 3 · 失败 1/).waitFor();
       assert.equal(captured.length, 6);
       const rows = await list();
@@ -161,7 +212,11 @@ module.exports = async (db, base) =>
       await a
         .getByRole('combobox', { name: /目标语言|Target language/ })
         .selectOption('zh-CN');
-      await btn(/zh-CN.*1/).click();
+      const [submitted] = await Promise.all([
+        accepted(),
+        btn(/zh-CN.*1/).click(),
+      ]);
+      await work(submitted.request().postDataJSON().batch);
       await a.getByText(/1 succeeded · 0 failed|成功 1 · 失败 0/).waitFor();
       assert.equal(captured.at(-1).locale, 'zh-CN');
       assert(
@@ -211,13 +266,30 @@ module.exports = async (db, base) =>
           /IKEA|BILLY|Acme|case-oak|count|<|>|Live|Human|@/,
         );
       }
-      for (const action of ['approve', 'publish']) {
+      // A protected machine candidate created before lock-first preparation was introduced.
+      await db.translationWork.update({
+        where: {
+          resource_field_locale: { resource, field: 'name', locale: 'en-US' },
+        },
+        data: { locked: true, revision: { increment: 1 } },
+      });
+      for (const action of ['approve', 'publish', 'unlock', 'publish']) {
         const { key, revision } = (await list()).find(r => r.field === 'name');
         const response = await ctx.request.post(
           '/api/admin/translations/review',
           { data: { locale: 'en-US', action, fields: [{ key, revision }] } },
         );
-        assert.deepEqual((await response.json()).results, [{ key }]);
+        const results = (await response.json()).results;
+        if (
+          action === 'publish' &&
+          (await list()).find(r => r.field === 'name').candidate
+        ) {
+          assert.deepEqual(results, [{ key, error: 'LOCKED' }]);
+          assert.equal(
+            (await list()).find(r => r.field === 'name').text,
+            'Live',
+          );
+        } else assert.deepEqual(results, [{ key }]);
       }
       assert.equal(
         (await list()).find(r => r.field === 'name').text,
@@ -226,6 +298,38 @@ module.exports = async (db, base) =>
       await a.goto('/en-US/products');
       await a.goto('/zh-CN/products/' + id);
       assert.equal(captured.length, 8);
+      await require('./translation-protection.cjs')({
+        db,
+        base,
+        a,
+        ctx,
+        id,
+        login,
+        localOnly,
+        post,
+        interrupt: fn => {
+          interrupt = fn;
+        },
+      });
+      await require('./translation-memory.cjs')({
+        db,
+        base,
+        a,
+        ctx,
+        post,
+        captured,
+        login,
+        localOnly,
+      });
+      await require('./translation-services.cjs')({
+        db,
+        base,
+        ctx,
+        login,
+        localOnly,
+        post,
+        serviceCalls,
+      });
       console.log(
         'AI drafts: single product and category, two locales, masked only, no storefront calls, recovery, replay, 429, format, timeout, human edit, stale response and access OK',
       );

@@ -18,19 +18,31 @@ export const LANGUAGES: Language[] = [
 ];
 export const StorefrontContext = createContext<{
   available?: Locale[];
+  languageNames?: Record<string, string>;
   preferences?: ShoppingPreferences;
   locale: Locale;
   dictionaries: Record<string, TranslationDictionary>;
 }>({ locale: 'en-US', dictionaries: {} });
 
+function confirmedLanguages(preferences?: ShoppingPreferences) {
+  return preferences?.confirmed
+    ? preferences.markets.find(m => m.country === preferences.country)?.languages
+    : undefined;
+}
+
 export function useI18n() {
-  const { locale, available, preferences } = useContext(StorefrontContext);
-  const languages = available?.flatMap(code => LANGUAGES.filter(lang => lang.code === code)) ?? LANGUAGES;
+  const { locale, available, languageNames, preferences } = useContext(StorefrontContext);
+  const allLanguages = available?.map(code => {
+    const builtin = LANGUAGES.find(lang => lang.code === code);
+    return { code, name: languageNames?.[code] ?? builtin?.name ?? code, flag: builtin?.flag ?? '' };
+  }) ?? LANGUAGES;
+  const allowed = confirmedLanguages(preferences);
+  const languages = allowed ? allLanguages.filter(l => allowed.includes(l.code)) : allLanguages;
   const router = useRouter();
   const changeLocale = useCallback(
     (next: Locale) => {
-      if (!isLocale(next) || next === locale) return;
-      if (available && !available.includes(next)) return;
+      const permitted = confirmedLanguages(preferences);
+      if (!isLocale(next, available) || (permitted && !permitted.includes(next)) || next === locale) return;
       document.cookie = `${preferenceKeys(preferences?.owner ?? null).locale}=${next}; Path=/; Max-Age=31536000; SameSite=Lax`;
       try {
         if (!preferences?.owner) localStorage.setItem('locale', next);
@@ -39,7 +51,7 @@ export function useI18n() {
         /* Cookie remains authoritative. */
       }
       const { pathname, search, hash } = window.location;
-      const target = switchTarget(pathname, search, next);
+      const target = switchTarget(pathname, search, next, available);
       if (target !== pathname + search) window.location.assign(target + hash);
       else router.refresh(); // Preserve mounted forms, the selected product and cart.
     },
@@ -48,10 +60,10 @@ export function useI18n() {
   return {
     locale,
     preferences,
-    language: LANGUAGES.find(lang => lang.code === locale)!,
-    languages,
+    language: languages.find(lang => lang.code === locale) ?? { code: locale, name: locale, flag: '' },
+    languages, allLanguages,
     changeLocale,
-    toggleLocale: () => changeLocale(locale === 'en-US' ? 'zh-CN' : 'en-US'),
+    toggleLocale: () => changeLocale(languages[(languages.findIndex(lang => lang.code === locale) + 1) % languages.length]?.code ?? locale),
   };
 }
 

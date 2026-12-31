@@ -1,11 +1,39 @@
 import { z } from 'zod';
-import { isLocale, resolveLocale, type Locale } from './locale';
+import { resolveLocale, type Locale } from './locale';
 
-export const languageEntries = z
+const languages = new Intl.DisplayNames('en', {
+  type: 'language',
+  fallback: 'none',
+});
+const regions = new Intl.DisplayNames('en', {
+  type: 'region',
+  fallback: 'none',
+});
+export const localeCode = z
+  .string()
+  .transform(code => legacyLocale(code) ?? code)
+  .refine(code => {
+    if (!/^[a-z]{2,3}(?:-[A-Z]{2})?$/.test(code)) return false;
+    const [language, region] = code.split('-');
+    return Boolean(
+      languages.of(language) &&
+        (!region || regions.of(region)) &&
+        Intl.getCanonicalLocales(code)[0] === code,
+    );
+  });
+
+const storedEntries = z
   .array(
     z
       .object({
-        code: z.string().regex(/^[a-z]{2,3}(?:-[A-Z]{2})?$/),
+        code: z
+          .string()
+          .transform(code => legacyLocale(code) ?? code)
+          .pipe(z.string().regex(/^[a-z]{2,3}(?:-[A-Z]{2})?$/)),
+        displayName: z.string().trim().min(1).max(64).optional(),
+        source: localeCode.optional(),
+        fallback: localeCode.optional(),
+        autoTranslate: z.boolean().optional(),
         siteName: z.string().trim().max(100).optional(),
         description: z.string().max(500).optional(),
         state: z.enum(['published', 'draft', 'disabled']),
@@ -14,6 +42,11 @@ export const languageEntries = z
   )
   .min(1)
   .max(100);
+// A legacy draft could contain a syntactically valid but unknown code. Never
+// reopen a disabled locale by replacing its entire directory with defaults.
+export const languageEntries = storedEntries.refine(entries =>
+  entries.every(entry => localeCode.safeParse(entry.code).success),
+);
 export type Entry = z.infer<typeof languageEntries>[number];
 const initial: Entry[] = [
   { code: 'zh-CN', state: 'published' },
@@ -27,19 +60,47 @@ export function legacyLocale(code?: string) {
 }
 
 export function directory(raw: unknown, preferred?: string) {
-  const parsed = languageEntries.safeParse(raw);
+  const parsed = storedEntries.safeParse(raw);
   const entries = parsed.success ? parsed.data : initial;
-  const available = entries
+  const editable = entries.filter(
+    e => e.state !== 'disabled' && localeCode.safeParse(e.code).success,
+  );
+  const available = editable
     .filter(e => e.state === 'published')
-    .map(e => e.code)
-    .filter(isLocale);
+    .map(e => e.code);
   const defaultLanguage = resolveLocale(
     undefined,
     undefined,
     legacyLocale(preferred),
     available,
   );
-  return { entries, available, defaultLanguage };
+  const names = Object.fromEntries(
+    editable
+      .filter(e => e.state === 'published' && e.displayName)
+      .map(e => [e.code, e.displayName!]),
+  );
+  function targets(source: string) {
+    const original = legacyLocale(source);
+    if (
+      !entries.some(
+        e => e.code === original && localeCode.safeParse(e.code).success,
+      )
+    )
+      return [];
+    return [
+      ...new Set(
+        editable
+          .filter(
+            e =>
+              e.code !== original &&
+              (!e.source || e.source === original) &&
+              (e.autoTranslate ?? e.state === 'published'),
+          )
+          .map(e => e.code),
+      ),
+    ];
+  }
+  return { entries, editable, available, defaultLanguage, names, targets };
 }
 
 export async function validDirectory(
@@ -48,15 +109,34 @@ export async function validDirectory(
   ready: (locale: Locale) => Promise<boolean>,
 ) {
   const result = languageEntries.safeParse(raw);
-  if (!result.success || !isLocale(preferred)) return false;
+  if (!result.success || typeof preferred !== 'string') return false;
   const entries = result.data;
   if (new Set(entries.map(e => legacyLocale(e.code))).size !== entries.length)
     return false;
-  if (!entries.some(e => e.code === preferred && e.state === 'published'))
+  if (
+    !entries.some(
+      e => e.code === legacyLocale(preferred) && e.state === 'published',
+    )
+  )
     return false;
+  const byCode = new Map(entries.map(e => [e.code, e]));
+  for (const entry of entries) {
+    if (
+      entry.source &&
+      (!byCode.has(entry.source) || entry.source === entry.code)
+    )
+      return false;
+    const seen = new Set([entry.code]);
+    let next = entry.fallback;
+    while (next) {
+      if (!byCode.has(next) || seen.has(next)) return false;
+      seen.add(next);
+      next = byCode.get(next)?.fallback;
+    }
+  }
   for (const entry of entries) {
     if (entry.state !== 'published') continue;
-    if (!isLocale(entry.code) || !(await ready(entry.code))) return false;
+    if (!(await ready(entry.code))) return false;
   }
   return true;
 }
@@ -115,7 +195,9 @@ export function translationReport(inputs: FieldInput[]) {
   return {
     fields,
     missing: fields.filter(f => f.missing),
-    blocked: fields.filter((f, i) => rows[i].required && !hasFieldValue(f.value)),
+    blocked: fields.filter(
+      (f, i) => rows[i].required && !hasFieldValue(f.value),
+    ),
   };
 }
 
@@ -135,7 +217,12 @@ export function describeStore(
       resource: 'settings:global',
       field: key === 'description' ? 'siteDescription' : 'siteName',
       target,
-      fallback: catalog.defaultLanguage,
+      fallback: resolveLocale(
+        catalog.entries.find(e => e.code === target)?.fallback,
+        undefined,
+        catalog.defaultLanguage,
+        catalog.available,
+      ),
       version: original ?? '',
       original,
       translations,

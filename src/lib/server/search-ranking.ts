@@ -1,3 +1,4 @@
+import { storefrontSettings } from '@/lib/server/storefront-locale';
 import { prisma } from '@/lib/prisma';
 import { verifiedPayment } from './verified-payment';
 import { storefrontFields } from './storefront-fields';
@@ -63,7 +64,7 @@ export async function searchScores(
       for (const t of await prisma.catalogTranslation.findMany({
         where: {
           resource: { in: batch.map(id => 'product:' + id) },
-          locale: { in: ['zh-CN', 'en-US'] },
+          locale: { in: (await storefrontSettings()).availableLanguages },
           field: { in: ['name', 'aliases'] },
           published: true,
           source: false,

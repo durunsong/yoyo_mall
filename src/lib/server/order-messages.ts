@@ -2,7 +2,7 @@ import { audit } from '@/lib/server/admin-audit';
 import type { Prisma } from '@prisma/client';
 import { orderMessageTemplate } from '@/lib/email-templates';
 import { directory } from '@/lib/i18n/publication';
-import { resolveLocale } from '@/lib/i18n/locale';
+import { resolveNotice } from './notice-copy';
 import { prisma } from '@/lib/prisma';
 import { sendEmail } from '@/lib/resend';
 
@@ -27,15 +27,13 @@ export async function recordMessage(
     where: { id: 'global' },
     select: { languageDirectory: true, defaultLanguage: true },
   });
-  const { available, defaultLanguage } = directory(
-    settings?.languageDirectory,
-    settings?.defaultLanguage,
-  );
-  const locale = resolveLocale(
-    order.user.profile?.notificationLocale ?? undefined,
-    order.transactionLocale ?? undefined,
-    defaultLanguage,
-    available,
+  const notice = await resolveNotice(
+    tx,
+    directory(settings?.languageDirectory, settings?.defaultLanguage),
+    order.user.profile?.notificationLocale ?? null,
+    order.transactionLocale,
+    order.orderNumber,
+    event,
   );
   const category = {
     paid: 'PAYMENT_SUCCESS',
@@ -52,10 +50,20 @@ export async function recordMessage(
       link: `/account/orders/${orderId}`,
       type: 'ORDER',
       category: category[event.kind],
-      messageLocale: locale,
-      ...orderMessageTemplate(locale, order.orderNumber, event),
+      messageLocale: notice?.locale ?? null,
+      title: notice?.title ?? 'Order update',
+      message: notice?.message ?? `#${order.orderNumber}`,
+      metadata: notice
+        ? notice.skipped.length
+          ? { unavailableTemplates: notice.skipped }
+          : undefined
+        : { reason: 'NO_APPROVED_TEMPLATE' },
       // Shipment.notification remains the single delivery lock for shipping.
-      emailState: event.kind === 'shipped' ? null : 'PENDING',
+      emailState: !notice
+        ? 'BLOCKED'
+        : event.kind === 'shipped'
+          ? null
+          : 'PENDING',
     },
   });
   return id;
@@ -65,12 +73,13 @@ export async function sendMessage(id: string) {
   const row = await prisma.userNotification.findUniqueOrThrow({
     where: { id },
     select: {
+      emailState: true,
       title: true,
       message: true,
       user: { select: { email: true } },
     },
   });
-  if (!row.user.email) return 'FAILED';
+  if (row.emailState === 'BLOCKED' || !row.user.email) return 'FAILED';
   const text = row.message;
   const result = await sendEmail({
     to: row.user.email,

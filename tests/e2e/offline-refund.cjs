@@ -6,7 +6,13 @@ module.exports = function offlineRefund(orderId, userId, currency = 'usd') {
   const segment = new URL(process.env.DATABASE_URL).pathname.match(
     /^\/yoyo_market_(journey|currency|fulfillment)_test$/,
   )?.[1];
-  if (segment) {
+  if (process.env.YOYO_L10N_JOURNEY_TEST === '1') {
+    const url = new URL(process.env.DATABASE_URL);
+    assert.equal(url.hostname, '127.0.0.1');
+    assert.equal(url.pathname, '/yoyo_catalog_test');
+    assert.equal(process.env.YOYO_CATALOG_TEST, '1');
+    assert.equal(process.env.AUTH_URL, 'http://127.0.0.1:35058');
+  } else if (segment) {
     assert.equal(new URL(process.env.DATABASE_URL).hostname, '127.0.0.1');
     assert.equal(process.env[`YOYO_MARKET_${segment.toUpperCase()}_TEST`], '1');
   } else if (process.env.YOYO_CONVERSION_TEST === '1') {

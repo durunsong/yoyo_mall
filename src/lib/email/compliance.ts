@@ -111,7 +111,7 @@ export function escapeMail(text: string) {
     .replace(/'/g, '&#39;');
 }
 export function campaignFooter(
-  locale: 'en-US' | 'zh-CN',
+  locale: string,
   site: string,
   contact: string,
   url: string,

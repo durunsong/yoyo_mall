@@ -1,8 +1,10 @@
 'use client';
+import { MemoryPreview } from './memory-preview';
 import { AdminFormSkeleton } from '@/components/admin/admin-skeleton';
 import { DraftActions } from '../translations/draft-actions';
 import { useInventory } from '../translations/workbench';
-import { useState } from 'react';
+import { InlineCandidates } from '../translations/inline-candidates';
+import { useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import type { Locale } from '@/lib/i18n/locale';
@@ -11,19 +13,106 @@ function SavedDrafts({
   locale,
   resource,
   disabled,
+  onDirty,
 }: {
   locale: Locale;
   resource: string;
   disabled: boolean;
+  onDirty: (value: boolean) => void;
 }) {
-  const { result, reload } = useInventory(locale);
+  const productId = resource.startsWith('product:')
+    ? resource.split(':')[1]
+    : undefined;
+  const [kind, id] = resource.split(':');
+  const scope =
+    '&scope=preparation&kind=' + kind + '&id=' + encodeURIComponent(id);
+  const { result, reload, error } = useInventory(
+    locale,
+    undefined,
+    scope,
+    true,
+  );
+  const [editing, setEditing] = useState(false);
+  const [progress, setProgress] = useState<string[]>([]);
+  useEffect(() => {
+    if (!productId) return;
+    const ctrl = new AbortController();
+    let timer: ReturnType<typeof setTimeout>;
+    let previous = '';
+    async function load() {
+      try {
+        const res = await fetch(
+          '/api/admin/translations/tasks?locale=' +
+            locale +
+            '&productId=' +
+            encodeURIComponent(id) +
+            '&summary=1',
+          { signal: ctrl.signal, cache: 'no-store' },
+        );
+        if (!res.ok) throw Error();
+        const { summary } = (await res.json()) as {
+          summary: { locale: string; state: string; count: number }[];
+        };
+        if (ctrl.signal.aborted) return;
+        const value = summary.map(x => `${x.locale} · ${x.state} ${x.count}`);
+        const next = value.join('/');
+        setProgress(value);
+        if (previous && previous !== next) reload();
+        previous = next;
+        if (
+          summary.some(t => ['queued', 'running', 'waiting'].includes(t.state))
+        )
+          timer = setTimeout(load, 2500);
+      } catch {
+        if (!ctrl.signal.aborted) setProgress(['进度加载失败，请刷新']);
+      }
+    }
+    void load();
+    return () => {
+      ctrl.abort();
+      clearTimeout(timer);
+    };
+  }, [productId, id, locale, reload]);
   return (
-    <DraftActions
-      locale={locale}
-      rows={result?.rows.filter(r => r.resource === resource) ?? []}
-      refresh={reload}
-      disabled={disabled || !result}
-    />
+    <>
+      <p role="status" className="text-sm break-words">
+        {progress.join(' / ')}
+      </p>
+      <MemoryPreview
+        query={new URLSearchParams({
+          locale,
+          kind: resource.split(':')[0],
+          id: resource.split(':')[1],
+        }).toString()}
+        disabled={disabled || editing}
+        refresh={reload}
+      />
+      <DraftActions
+        locale={locale}
+        productId={productId}
+        rows={
+          result?.rows.filter(r => productId || r.resource === resource) ?? []
+        }
+        refresh={reload}
+        disabled={disabled || editing || !result}
+      />
+      <Button type="button" variant="outline" onClick={reload}>
+        刷新候选
+      </Button>
+      {error && <p role="alert">{locale} · 读取候选失败，请刷新</p>}
+      {result && (
+        <InlineCandidates
+          rows={result.rows}
+          url={'/api/admin/translations?locale=' + locale + scope}
+          refresh={reload}
+          dirty={value => {
+            setEditing(value);
+            onDirty(value);
+          }}
+          disabled={disabled}
+        />
+      )}
+    </>
   );
 }
 
@@ -37,16 +126,24 @@ type Field = {
   published: boolean;
   source: boolean;
   stale: boolean;
+  locked: boolean;
   fallback: string | null;
 };
-type Snapshot = { revision: string; fields: Field[] };
+type Snapshot = {
+  languages: { code: string; displayName?: string }[];
+  revision: string;
+  fields: Field[];
+};
 export function CatalogEditor({
   kind,
   id,
+  onDirty,
 }: {
   kind: 'product' | 'category';
   id: string;
+  onDirty?: (v: boolean) => void;
 }) {
+  const [pending, setPending] = useState(false);
   const [locale, setLocale] = useState<Locale>('en-US');
   const [snapshot, setSnapshot] = useState<Snapshot>();
   const [changes, setChanges] = useState<Record<number, string>>({});
@@ -56,6 +153,16 @@ export function CatalogEditor({
     '/api/admin/catalog-translations?' +
     new URLSearchParams({ kind, id, locale: lang });
   const dirty = Object.keys(changes).length > 0;
+  useEffect(() => {
+    onDirty?.(pending || dirty);
+    if (!pending && !dirty) return;
+    const warn = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = true;
+    };
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [pending, dirty, onDirty]);
   async function request(lang: Locale, published?: boolean) {
     setBusy(true);
     setMessage('');
@@ -113,11 +220,14 @@ export function CatalogEditor({
               aria-label="译文语言"
               className="rounded border p-2"
               value={locale}
-              disabled={busy || dirty}
+              disabled={busy || dirty || pending}
               onChange={e => request(e.target.value as Locale)}
             >
-              <option value="en-US">English</option>
-              <option value="zh-CN">简体中文</option>
+              {snapshot.languages.map(l => (
+                <option key={l.code} value={l.code}>
+                  {l.displayName ?? l.code}
+                </option>
+              ))}
             </select>
           </div>
           <p className="text-muted-foreground text-sm">
@@ -128,6 +238,7 @@ export function CatalogEditor({
             locale={locale}
             resource={`${kind}:${id}`}
             disabled={dirty || busy}
+            onDirty={setPending}
           />
           {snapshot.fields.map((f, i) => {
             const text = changes[i] ?? f.text;
@@ -145,14 +256,15 @@ export function CatalogEditor({
                       : f.text
                         ? '草稿'
                         : '待翻译'}
-                  {f.stale ? ' · 原文已变更' : ''}
+                  {f.locked ? ' · 已保护' : ''}
+                  {f.stale ? ' · 原文已变更，待确认' : ''}
                 </p>
                 <p className="text-muted-foreground break-words">
                   原文：{f.original || '—'}
                 </p>
                 <Textarea
                   aria-label={`${f.label} · ${locale}`}
-                  disabled={busy}
+                  disabled={busy || pending}
                   value={text}
                   onChange={e =>
                     setChanges({ ...changes, [i]: e.target.value })
@@ -193,7 +305,7 @@ export function CatalogEditor({
             <Button
               type="button"
               variant="ghost"
-              disabled={busy}
+              disabled={busy || pending}
               onClick={() => {
                 setChanges({});
                 setSnapshot(undefined);

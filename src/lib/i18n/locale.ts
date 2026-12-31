@@ -1,6 +1,21 @@
-export type Locale = 'zh-CN' | 'en-US';
-export function isLocale(value: unknown): value is Locale {
-  return value === 'zh-CN' || value === 'en-US';
+export type Locale = string;
+export const packagedLocales = ['zh-CN', 'en-US'] as const;
+// Syntax alone is never authority to select a storefront locale.
+export type PackagedLocale = (typeof packagedLocales)[number];
+export function isLocale(value: unknown): value is PackagedLocale;
+export function isLocale(
+  value: unknown,
+  available: readonly Locale[] | undefined,
+): value is Locale;
+export function isLocale(
+  value: unknown,
+  available: readonly Locale[] = packagedLocales,
+): value is Locale {
+  return typeof value === 'string' && available.includes(value);
+}
+// Existing two-language templates must not write an unknown locale into a Chinese field.
+export function packagedLocale(value: Locale): PackagedLocale {
+  return isLocale(value) ? value : 'en-US';
 }
 export function resolveLocale(
   route?: string,
@@ -9,24 +24,29 @@ export function resolveLocale(
   available: readonly Locale[] = ['en-US', 'zh-CN'],
 ): Locale {
   for (const candidate of [route, choice, fallback]) {
-    if (isLocale(candidate) && available.includes(candidate)) return candidate;
+    if (isLocale(candidate, available)) return candidate;
   }
   return available.includes('en-US') ? 'en-US' : (available[0] ?? 'en-US');
 }
-export function switchTarget(path: string, query: string, next: Locale) {
+export function switchTarget(
+  path: string,
+  query: string,
+  next: Locale,
+  available: readonly Locale[] = packagedLocales,
+) {
+  const prefix = path.split('/')[1];
+  const localized = isLocale(prefix, available);
+  const bare = localized ? path.slice(prefix.length + 1) : path;
+  if (bare === '/' || (localized && !bare)) return `/${next}${query}`;
+  const params = new URLSearchParams(query);
   if (
-    /^\/(en-US|zh-CN)\/(products|categories|pages|deals)(?:\/|$)/.test(path) ||
-    (/^\/(products|categories|pages)(?:\/|$)/.test(path) &&
-      new URLSearchParams(query).has('lang'))
+    /^\/(products|categories|pages|deals)(?:\/|$)/.test(bare) &&
+    (localized || params.has('lang'))
   ) {
-    const params = new URLSearchParams(query);
     params.delete('lang');
-    const target = path.endsWith('/deals')
-      ? `/${next}/deals`
-      : localLink(next, path.replace(/^\/(en-US|zh-CN)\//, '/'));
-    return params.toString() ? `${target}?${params}` : target;
+    return `/${next}${bare}` + (params.toString() ? `?${params}` : '');
   }
-  return (path === '/' || isLocale(path.slice(1)) ? `/${next}` : path) + query;
+  return path + query;
 }
 
 export function catalogPath(
@@ -46,7 +66,7 @@ export function catalogPath(
 
 export function localLink(locale: Locale, href: string) {
   if (href === '/') return `/${locale}`;
-  return /^\/(products|categories|pages)(?:[/?#]|$)/.test(href)
+  return /^\/(products|categories|pages|deals)(?:[/?#]|$)/.test(href)
     ? `/${locale}${href}`
     : href;
 }

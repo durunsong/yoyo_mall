@@ -4,6 +4,15 @@
  */
 
 import { NextRequest, NextResponse } from 'next/server';
+import { isLocale } from '@/lib/i18n/locale';
+import {
+  storefrontLocale,
+  storefrontSettings,
+} from '@/lib/server/storefront-locale';
+import {
+  serviceLanguages,
+  translatedNavigation,
+} from '@/lib/server/service-copy';
 import { publicPages } from '@/lib/server/store-pages';
 import { servicePublication } from '@/lib/server/store-service';
 import { serviceReleases } from '@/lib/server/service-releases';
@@ -43,10 +52,39 @@ export async function GET(request: NextRequest) {
       publicPages(),
     ]);
 
-    const published = servicePublication(contacts, undefined, releases);
+    const locale = await storefrontLocale();
+    const settings = await storefrontSettings();
+    const languages = settings.availableLanguages?.some(l => !isLocale(l))
+      ? (await serviceLanguages(prisma)).filter(e => e.state === 'published')
+      : [];
+    const target = languages.find(e => e.code === locale && !isLocale(locale));
+    const published = servicePublication(
+      contacts,
+      undefined,
+      releases,
+      'store',
+      languages,
+    );
+    const navigation = target
+      ? await translatedNavigation(prisma, target, sections)
+      : sections;
+    // Read an explicitly configured, still approved fallback only. This never clears a launch blocker.
+    if (
+      target?.fallback &&
+      settings.availableLanguages?.includes(target.fallback)
+    ) {
+      const policies = published.policies;
+      policies[locale] = { ...policies[target.fallback], ...policies[locale] };
+    }
+    for (const code of Object.keys(published.policies))
+      if (
+        settings.availableLanguages &&
+        !settings.availableLanguages.includes(code)
+      )
+        delete published.policies[code];
     return NextResponse.json(
       {
-        sections: sections
+        sections: navigation
           .map(section => ({
             ...section,
             links: section.links.filter(link => footerDestination(link.href)),

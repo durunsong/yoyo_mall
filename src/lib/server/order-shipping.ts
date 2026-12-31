@@ -1,3 +1,4 @@
+import { regionalError } from '../regional';
 import type { Address, Order, Prisma, ShippingZone } from '@prisma/client';
 import {
   deliverable,
@@ -48,6 +49,8 @@ export async function resolveShipping(
       throw new InvalidShipping('savedAddress');
   }
   const market = await resolveMarket(db, shippingAddress.country);
+  const error = regionalError(market.regionalRules, shippingAddress);
+  if (error) throw new InvalidShipping(error);
   if (market.requiresPostalCode && !shippingAddress.postalCode)
     throw new InvalidShipping('postalCode');
   return { market };

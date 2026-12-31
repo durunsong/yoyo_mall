@@ -21,7 +21,7 @@ import {
   Youtube,
 } from 'lucide-react';
 import { useStaticTranslations } from '@/hooks/use-i18n';
-import { serviceNavigation, footerName } from '@/lib/navigation/support';
+import { serviceNavigation, footerName, footerTitle } from '@/lib/navigation/support';
 import { filterUsableSocialLinks } from '@/lib/footer/social';
 
 import { useFooterConfig } from '@/hooks/use-footer-config';
@@ -73,7 +73,7 @@ export function Footer({ brand = 'Yobuy', introduction }: { brand?: string; intr
   const { items: services, title } = serviceNavigation(locale, footerConfig);
   const sections = footerConfig?.sections.map(section => ({
     ...section,
-    title: (locale === 'en-US' ? section.titleEn : section.titleZh) || section.title,
+    title: footerTitle(section,locale),
     links: section.links.filter(link => link.href !== '/faq' && !services.some(service => service.href === link.href)),
   })).filter(section => section.links.length) ?? [];
 

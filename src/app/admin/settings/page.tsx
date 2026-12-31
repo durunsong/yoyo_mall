@@ -4,6 +4,8 @@
  */
 
 'use client';
+import { MerchTranslations } from '../translations/resource-translations';
+import Link from 'next/link';
 import { AdminReadError } from '@/components/admin/read-error';
 import { LandedCost } from './landed-cost';
 import { ShippingLanes } from './shipping-lanes';
@@ -78,6 +80,8 @@ import { v4 as uuidv4 } from 'uuid';
 type AnnouncementActionType = 'NONE' | 'URL' | 'OPEN_LOGIN_MODAL' | 'OPEN_REGISTER_MODAL';
 
 interface AnnouncementItem {
+  startsAt?: string | null;
+  endsAt?: string | null;
   id: string;
   title: string | null;
   content: string | null;
@@ -95,6 +99,8 @@ interface AnnouncementItem {
 }
 
 interface AnnouncementFormState {
+  startsAt: string;
+  endsAt: string;
   title: string;
   content: string;
   imageUrl: string;
@@ -207,6 +213,7 @@ export default function SettingsPage() {
       sortOrder: '0',
       actionType: 'NONE',
       linkUrl: '',
+      startsAt: '', endsAt: '',
       openInNewTab: false,
     }),
     [],
@@ -355,6 +362,7 @@ export default function SettingsPage() {
       sortOrder: String(item.sortOrder),
       actionType: item.actionType,
       linkUrl: item.linkUrl ?? '',
+      startsAt: item.startsAt?.replace(/Z$/, '') ?? '', endsAt: item.endsAt?.replace(/Z$/, '') ?? '',
       openInNewTab: item.openInNewTab,
     });
     setAnnouncementDialogOpen(true);
@@ -426,6 +434,8 @@ export default function SettingsPage() {
           announcementForm.actionType === 'URL'
             ? announcementForm.linkUrl.trim() || null
             : null,
+        startsAt: announcementForm.startsAt ? new Date(announcementForm.startsAt + 'Z').toISOString() : null,
+        endsAt: announcementForm.endsAt ? new Date(announcementForm.endsAt + 'Z').toISOString() : null,
         openInNewTab:
           announcementForm.actionType === 'URL' ? announcementForm.openInNewTab : false,
       };
@@ -775,7 +785,7 @@ export default function SettingsPage() {
         {/* 页面标题 */}
         <div className="border-b border-slate-200/80 pb-5">
           <h1 className="text-3xl font-bold tracking-tight text-slate-950">系统设置</h1>
-          <p className="mt-1 text-slate-600">配置网站参数和系统选项 · <a className="underline" href="/admin/footer-config#store-pages">自定义页面、导航与素材</a></p>
+          <p className="mt-1 text-slate-600">配置网站参数和系统选项 · <Link className="underline" href="/admin/footer-config#store-pages">自定义页面、导航与素材</Link></p>
         </div>
 
         {/* 设置标签页 */}
@@ -943,11 +953,12 @@ export default function SettingsPage() {
                   </Button>
                 </div>
                 <SalesMarkets />
-                <ShippingLanes />
-                <LandedCost />
+                <div id="market-shipping"><ShippingLanes /></div>
+                <div id="market-fees"><LandedCost /></div>
                 <ExchangeRates />
               </CardContent>
             </Card>
+            <MerchTranslations group="站点" />
             <SearchPrompts />
           </TabsContent>
 
@@ -1615,6 +1626,7 @@ export default function SettingsPage() {
               <Card>
                 <CardHeader>
                   <CardTitle>公告管理</CardTitle>
+                  <MerchTranslations group="公告" />
                   <CardDescription>配置前台顶部公告条的展示内容与跳转行为</CardDescription>
                 </CardHeader>
                 <CardContent className="space-y-6">
@@ -1886,6 +1898,13 @@ export default function SettingsPage() {
                         }
                       />
                     </div>
+                    {(['startsAt', 'endsAt'] as const).map(key => (
+                      <label className="grid min-w-0 max-w-md gap-2" key={key}>
+                        {key === 'startsAt' ? '开始时间' : '结束时间'}（UTC，均留空则不限时）
+                        <Input className="min-w-0" type="datetime-local" step={0.001} value={announcementForm[key]}
+                          onChange={e => setAnnouncementForm({ ...announcementForm, [key]: e.target.value })} />
+                      </label>
+                    ))}
                     <div className="grid gap-2">
                       <Label htmlFor="announcement-sort-input">排序值</Label>
                       <Input

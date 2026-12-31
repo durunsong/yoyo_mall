@@ -1,4 +1,5 @@
 'use client';
+import { OfferMail } from './offer-mail';
 import { useState, useEffect, useRef, useContext } from 'react';
 import { StorefrontContext } from '@/hooks/use-i18n';
 import { EmailSkeleton } from '@/components/admin/admin-skeleton';
@@ -51,7 +52,10 @@ export default function AdminEmailPage() {
       ].map(url => fetch(url, { signal })),
     );
     if (!list.ok || !older.ok) throw Error('UNAVAILABLE');
-    const [campaigns, previous] = await Promise.all([list.json(), older.json()]);
+    const [campaigns, previous] = await Promise.all([
+      list.json(),
+      older.json(),
+    ]);
     if (signal?.aborted) return;
     history(previous.data.logs);
     show(campaigns);
@@ -151,7 +155,17 @@ export default function AdminEmailPage() {
           <select
             name="offer"
             value={edition.couponId}
-            onChange={e => change({ ...edition, couponId: e.target.value })}
+            onChange={e =>
+              change({
+                ...edition,
+                couponId: e.target.value,
+                templates: Object.fromEntries(
+                  locales.flatMap(l =>
+                    edition.templates[l] ? [[l, edition.templates[l]]] : [],
+                  ),
+                ),
+              })
+            }
           >
             <option value="">—</option>
             {data.offers.map(o => (
@@ -186,11 +200,12 @@ export default function AdminEmailPage() {
         </p>
         {locales.map(l => {
           const copy = edition.templates[l];
-          const update = (value: typeof copy) =>
-            change({
-              ...edition,
-              templates: { ...edition.templates, [l]: value },
-            });
+          const update = (value: typeof copy | undefined) => {
+            const templates = { ...edition.templates };
+            if (value) templates[l] = value;
+            else delete templates[l];
+            change({ ...edition, templates });
+          };
           return (
             <section key={l} className="min-w-0 space-y-3">
               <label>
@@ -226,6 +241,9 @@ export default function AdminEmailPage() {
             </section>
           );
         })}
+        {edition.couponId && (
+          <OfferMail key={edition.couponId} edition={edition} change={change} />
+        )}
         <Button onClick={() => command('preview')}>
           {label('保存并预览', 'Save and preview')}
         </Button>
@@ -356,10 +374,7 @@ export default function AdminEmailPage() {
           </>
         )}
       </section>
-      <SendHistoryTable
-        data={logs}
-        onRefresh={() => command('reload')}
-      />
+      <SendHistoryTable data={logs} onRefresh={() => command('reload')} />
     </div>
   );
 }

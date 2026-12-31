@@ -11,6 +11,15 @@ const commands = {
   publish: ['发布所选', 'Publish selected'],
 };
 const errors: Record<string, string[]> = {
+  ALIAS: ['同一市场的搜索别名已被其他目标使用', 'Search alias in use in this market'],
+  REQUIRED: [
+    '请先补齐名称或属性值',
+    'Missing required name or attribute value',
+  ],
+  LOCKED: [
+    '译文已保护，请先解除保护',
+    'Unlock the protected translation first',
+  ],
   POLICY: ['须先通过业务审批', 'Business approval required'],
   STALE: ['内容已变，请重新核对', 'Changed. Review again.'],
   REVIEW: ['请先核对候选稿和审核状态', 'Check candidate and approval'],
@@ -53,6 +62,24 @@ export function ReviewPanel({
       setBusy(false);
     }
   }
+  async function refresh() {
+    setBusy(true);
+    try {
+      const response = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'refresh' }),
+      });
+      if (!response.ok) throw Error();
+      const { pending } = await response.json();
+      setMessage(`${zh ? '待刷新' : 'Refresh pending'}: ${pending}`);
+      reload();
+    } catch {
+      setMessage(zh ? '刷新失败，请重试' : 'Refresh failed. Retry.');
+    } finally {
+      setBusy(false);
+    }
+  }
   async function submit(
     action: string,
     targets: ReviewRow[],
@@ -72,7 +99,10 @@ export function ReviewPanel({
         body: JSON.stringify({ locale, fields, action }),
       });
       if (!response.ok) throw Error();
-      const { results }: { results: { key: string; error?: string }[] } =
+      const {
+        results,
+        pending,
+      }: { pending: number; results: { key: string; error?: string }[] } =
         await response.json();
       const failed = results.flatMap(({ error }, i) =>
         error
@@ -87,6 +117,9 @@ export function ReviewPanel({
           zh
             ? `处理成功 ${n}，失败 ${failed.length}`
             : `Processed ${n}, failed ${failed.length}`,
+          ...(pending
+            ? [zh ? '已提交，缓存待刷新' : 'Committed, refresh pending']
+            : []),
           ...failed,
         ].join(' · '),
       );
@@ -117,13 +150,22 @@ export function ReviewPanel({
             {t[label]}
           </Button>
         ))}
+        <Button variant="outline" disabled={busy} onClick={refresh}>
+          {zh ? '补偿缓存刷新' : 'Retry cache refresh'}
+        </Button>
         <span>{picked.length} / 30</span>
       </div>
       <p role="status" className="break-all">
         {message}
       </p>
       {rows
-        .filter(r => r.candidate || r.published)
+        .filter(
+          r =>
+            r.candidate ||
+            r.published ||
+            r.locked ||
+            (r.catalog && r.origin !== 'missing'),
+        )
         .map(r => {
           const checked = selected[r.key] === r.revision;
           return (
@@ -150,6 +192,22 @@ export function ReviewPanel({
                   />
                   {r.resource} · {r.field}
                 </label>
+                {r.locked && (
+                  <Button
+                    variant="outline"
+                    disabled={busy}
+                    onClick={() => submit('unlock', [r])}
+                  >
+                    {zh ? '解除保护' : 'Unlock translation'}
+                  </Button>
+                )}
+                {r.stale && r.locked && (
+                  <strong>
+                    {zh
+                      ? '原文已更改，待确认'
+                      : 'Source changed. Confirm again.'}
+                  </strong>
+                )}
                 <button
                   disabled={busy}
                   className="underline"
@@ -185,12 +243,32 @@ export function ReviewPanel({
                   history.entries.map(h => (
                     <div className="rounded bg-slate-50 p-2" key={h.id}>
                       <p>
-                        #{h.id} · {h.action} · {h.operator} ·{' '}
+                        #{h.id} · {h.action} · {h.origin} · {h.operator} ·{' '}
                         {new Date(h.createdAt).toLocaleString()}
                         {h.restoredFrom && ` ← #${h.restoredFrom}`}
                       </p>
                       <p>{h.text}</p>
-                      {['publish', 'restore', 'prior'].includes(h.action) &&
+                      {r.catalog &&
+                        !r.candidate &&
+                        h.text &&
+                        h.text !== r.text &&
+                        (['prior-draft', 'save'].includes(h.action) ||
+                          (['publish', 'restore', 'prior', 'verify'].includes(
+                            h.action,
+                          ) &&
+                            r.sourceVersion !== h.sourceVersion)) && (
+                          <Button
+                            variant="outline"
+                            disabled={busy}
+                            onClick={() => submit('recover', [r], h.id)}
+                          >
+                            {zh ? '恢复为待核对草稿' : 'Recover for review'} #
+                            {h.id}
+                          </Button>
+                        )}
+                      {['publish', 'restore', 'prior', 'verify'].includes(
+                        h.action,
+                      ) &&
                         h.text !== r.text &&
                         r.sourceVersion === h.sourceVersion &&
                         !r.candidate && (

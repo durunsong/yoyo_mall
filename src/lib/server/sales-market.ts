@@ -1,3 +1,4 @@
+import { region } from '../regional';
 import type { MarketConfig, ShippingZone, Prisma } from '@prisma/client';
 import {
   isCheckoutAmount,
@@ -13,6 +14,7 @@ export function marketOptions(market: MarketConfig) {
       ? market.allowedCurrencies
       : [market.currency.toUpperCase()],
     languages: market.languages,
+    region: region(market.regionalRules),
     restrictedCategories: market.restrictedCategories,
     restrictedProducts: market.restrictedProducts,
   };
@@ -101,6 +103,7 @@ export function eligibleCurrency(market: Market, currency: string) {
   const { preferred, currencies } = marketOptions(market);
   return (
     market.salesEnabled &&
+    (market.regionalRules == null || !!region(market.regionalRules)) &&
     !market.requiresNationalId &&
     currencies.includes(preferred) &&
     Object.hasOwn(SUPPORTED_CURRENCIES, preferred) &&

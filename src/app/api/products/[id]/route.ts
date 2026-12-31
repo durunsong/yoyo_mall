@@ -1,3 +1,6 @@
+import { guardLegacyRelease } from '@/lib/server/product-release';
+import { recordChanges } from '@/lib/server/translation-intents';
+import { editableFields } from '@/lib/server/catalog-content';
 import { verifyDraft } from '@/lib/server/catalog-transfer';
 import { isAdmin } from '@/lib/authz';
 import { operations, operationFailure, writeOptions, saveQuantity, forSale } from '@/lib/server/product-operations';
@@ -20,6 +23,7 @@ const productImageSchema = z.object({
 
 // 商品更新验证
 const updateProductSchema = z.object({
+  autoTranslate: z.boolean().default(true),
   slug: z.string().trim().min(1).max(255).regex(/^[\p{L}\p{N}_-]+$/u).optional(),
   operations: operations.optional(),
   previousQuantity: z.number().int().nonnegative().nullable().optional(),
@@ -229,7 +233,7 @@ async function updateProduct(
       }
     }
 
-    const { operations: draft, expectedUpdate, previousQuantity, images, comparePrice, inventoryQuantity, lowStockThreshold, trackInventory, ...rest } = data;
+    const { autoTranslate, operations: draft, expectedUpdate, previousQuantity, images, comparePrice, inventoryQuantity, lowStockThreshold, trackInventory, ...rest } = data;
     if (draft && (!expectedUpdate || (inventoryQuantity !== undefined && previousQuantity === undefined))) throw Error('STALE');
     const { variants, ...publication } = draft ?? {};
     const updateData = { ...rest, ...publication, trackInventory, comparePrice };
@@ -244,6 +248,7 @@ async function updateProduct(
       return NextResponse.json({ success: false, error: 'SLUG_EXISTS', message: 'URL 标识已使用' }, { status: 409 });
     }
     await prisma.$transaction(async (tx) => {
+      const before = await editableFields(tx, 'product', id);
       const product = await tx.product.update({
         where: { id, updatedAt: expectedUpdate ?? existingProduct.updatedAt },
         data: updateData,
@@ -296,6 +301,16 @@ async function updateProduct(
       if (variants) await writeOptions(tx, product, variants);
       else if (rest.sku && await tx.productVariant.findFirst({ where: { sku: product.sku } })) throw Error('SKU');
       if (rest.status === 'PUBLISHED' && existingProduct.status !== 'PUBLISHED') await verifyDraft(tx, id);
+      if (product.status === 'PUBLISHED') {
+        const after = await editableFields(tx, 'product', id);
+        const changed = before.length !== after.length || before.some((f, i) =>
+          f.original !== after[i].original || f.resource !== after[i].resource || f.field !== after[i].field);
+        if (existingProduct.status !== 'PUBLISHED' || changed || product.categoryId !== existingProduct.categoryId)
+          await guardLegacyRelease(tx, id);
+        if (rest.status === 'PUBLISHED' && await tx.productCopyDraft.findUnique({ where: { productId: id } }))
+          throw Error('REVIEW_COPY');
+      }
+      if (autoTranslate) await recordChanges(tx, id, user.id!, before);
     }, { isolationLevel: 'Serializable' });
 
     const product = await prisma.product.findUnique({

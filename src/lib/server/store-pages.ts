@@ -1,5 +1,7 @@
 import { audit } from '@/lib/server/admin-audit';
 import 'server-only';
+import { isLocale } from '../i18n/locale';
+import { serviceLanguages, translatedPages } from './service-copy';
 import { z } from 'zod';
 import { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
@@ -98,11 +100,25 @@ export async function readPages(
   slug?: string,
 ) {
   try {
-    return await prisma.$queryRaw<(PageInput & { id: string })[]>`
-     SELECT DISTINCT ON (p.slug) p.id,p.slug,p.scope,p.locale,v.title,v.body,v.image,v.alt,v.header,v.footer,v."order"
+    const target = isLocale(locale)
+      ? undefined
+      : (await serviceLanguages(prisma)).find(
+          e => e.code === locale && e.state === 'published',
+        );
+    if (!isLocale(locale) && !isLocale(target?.source)) return [];
+    const source = target?.source ?? locale;
+    const rows = await prisma.$queryRaw<
+      (Omit<PageInput, 'locale'> & {
+        id: string;
+        locale: string;
+        published: number;
+      })[]
+    >`
+     SELECT DISTINCT ON (p.slug) p.id,p.published,p.slug,p.scope,p.locale,v.title,v.body,v.image,v.alt,v.header,v.footer,v."order"
      FROM store_pages p JOIN store_page_versions v ON v."pageId"=p.id AND v.version=p.published
-     WHERE p.scope IN ('store',${country}) AND p.locale=${locale} ${slug ? Prisma.sql`AND p.slug=${slug}` : Prisma.empty}
+     WHERE p.scope IN ('store',${country}) AND p.locale=${source} ${slug ? Prisma.sql`AND p.slug=${slug}` : Prisma.empty}
      ORDER BY p.slug, (p.scope=${country}) DESC`;
+    return target ? await translatedPages(prisma, target, rows) : rows;
   } catch (e) {
     if (
       e instanceof Prisma.PrismaClientKnownRequestError &&

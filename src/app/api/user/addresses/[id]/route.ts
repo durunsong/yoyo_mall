@@ -4,6 +4,7 @@
  * DELETE: 删除地址
  */
 
+import { addressError } from '@/lib/server/address-region';
 import { NextRequest, NextResponse } from 'next/server';
 import { auth } from '@/lib/auth';
 import prisma from '@/lib/prisma';
@@ -56,6 +57,8 @@ export async function PATCH(
       phone,
     } = body;
 
+    const field = await addressError(country || address.country, postalCode || address.postalCode, phone === undefined ? address.phone : phone);
+    if (field) return NextResponse.json({ success: false, error: 'INVALID_REGION', field }, { status: 400 });
     // 更新地址
     const updatedAddress = await prisma.address.update({
       where: { id: addressId },

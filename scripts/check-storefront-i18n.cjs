@@ -101,3 +101,53 @@ if (missing.size || !keys.length) {
   console.error([...missing].join('\n'));
   process.exitCode = 1;
 }
+
+// Pin individual legacy conditionals, not entire files or line ranges. Editing
+// or copying an exempt branch requires moving that text to a dictionary.
+const { createHash } = require('node:crypto');
+function branches(file, text) {
+  const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true);
+  const found = [];
+  function visit(node) {
+    if (ts.isConditionalExpression(node) || ts.isIfStatement(node)) {
+      const test = (node.condition ?? node.expression).getText(source);
+      if (
+        /\b(?:zh|isZh|isChinese|isEnglish|isEn)\b|['"](?:zh-CN|en-US)['"]/i.test(
+          test,
+        )
+      ) {
+        const id = createHash('sha256')
+          .update(node.getText(source).replace(/\s+/g, ' '))
+          .digest('hex')
+          .slice(0, 16);
+        const line =
+          source.getLineAndCharacterOfPosition(node.getStart()).line + 1;
+        found.push({ id, line });
+      }
+    }
+    ts.forEachChild(node, visit);
+  }
+  visit(source);
+  return found;
+}
+const legacy = require('./storefront-legacy-branches.json');
+for (const file of ['src/app', 'src/components'].flatMap(files)) {
+  if (/^src\/(?:app|components)\/(admin|api)\//.test(file)) continue;
+  const allowed = [...(legacy[file] ?? [])];
+  const sample =
+    process.argv.includes('--simulate-hardcoded') &&
+    file === 'src/app/layout.tsx'
+      ? `\nconst bad = locale === 'zh-CN' ? '新商品' : 'New item';`
+      : '';
+  for (const { id, line } of branches(
+    file,
+    fs.readFileSync(file, 'utf8') + sample,
+  )) {
+    const index = allowed.indexOf(id);
+    if (index !== -1) allowed.splice(index, 1);
+    else {
+      console.error(`${file}:${line}: hardcoded locale branch ${id}`);
+      process.exitCode = 1;
+    }
+  }
+}

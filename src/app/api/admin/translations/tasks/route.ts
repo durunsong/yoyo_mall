@@ -1,33 +1,37 @@
+import { localeCode } from '@/lib/i18n/publication';
+import { requireTranslationLocale } from '@/lib/server/translation-locale';
 import { z } from 'zod';
 import { requireAdmin } from '@/lib/authz';
 import { prisma } from '@/lib/prisma';
 import { tracked } from '@/lib/server/audit-route';
-import {
-  draftingEnabled,
-  runDraft,
-  startDrafts,
-} from '@/lib/server/translation-drafts';
-const locale = z.enum(['en-US', 'zh-CN']);
+import { draftingEnabled, startDrafts } from '@/lib/server/translation-drafts';
+import { ceiling } from '@/lib/server/translation-budget';
+import { controlTasks } from '@/lib/server/translation-jobs';
+const locale = localeCode;
 const batch = z.string().uuid();
 const key = z.string().regex(/^[0-9a-f]{64}$/);
-const command = z.discriminatedUnion('action', [
+const command = z.union([
   z
     .object({
       action: z.literal('start'),
+      productId: z
+        .string()
+        .regex(/^[\w-]{1,128}$/)
+        .optional(),
+      retranslate: z.boolean().optional(),
       batch,
       locale,
       fields: z
         .array(z.object({ key, revision: key }).strict())
         .min(1)
-        .max(30),
+        .max(5000),
     })
     .strict(),
   z
     .object({
-      action: z.literal('run'),
+      action: z.enum(['pause', 'resume', 'retry', 'priority']),
+      key: key.optional(),
       batch,
-      key,
-      attempts: z.number().int().nonnegative(),
     })
     .strict(),
 ]);
@@ -43,6 +47,14 @@ async function items(operator: string, batch: string) {
       state: true,
       error: true,
       attempts: true,
+      paused: true,
+      lane: true,
+      receipt: true,
+      provider: true,
+      usageUnits: true,
+      priority: true,
+      decisionId: true,
+      updatedAt: true,
     },
     orderBy: { key: 'asc' },
   });
@@ -55,13 +67,61 @@ async function handle(req: Request) {
     if (req.method === 'GET') {
       const params = new URL(req.url).searchParams;
       const language = locale.parse(params.get('locale'));
+      await requireTranslationLocale(language);
+      const productId = params.get('productId') ?? undefined;
+      if (productId && params.get('summary') === '1') {
+        const where = { productId, operator: id };
+        const [jobs, intents] = await prisma.$transaction([
+          prisma.translationTask.groupBy({
+            by: ['locale', 'state'],
+            where,
+            _count: true,
+            orderBy: [{ locale: 'asc' }, { state: 'asc' }],
+          }),
+          prisma.translationIntent.groupBy({
+            by: ['locale'],
+            where: { ...where, completedAt: null },
+            _count: true,
+            orderBy: { locale: 'asc' },
+          }),
+        ]);
+        return Response.json(
+          {
+            summary: [
+              ...jobs.map(({ locale, state, _count }) => ({
+                locale,
+                state,
+                count: _count,
+              })),
+              ...intents.map(({ locale, _count }) => ({
+                locale,
+                state: 'waiting',
+                count: _count,
+              })),
+            ],
+          },
+          { headers: { 'Cache-Control': 'private, no-store' } },
+        );
+      }
+      const pending = productId
+        ? await prisma.translationIntent.aggregate({
+            where: {
+              productId,
+              operator: id,
+              locale: language,
+              completedAt: null,
+            },
+            _count: true,
+            _sum: { failures: true },
+          })
+        : null;
       const recent = await prisma.translationTask.groupBy({
         by: ['batch'],
         where: {
           operator: id,
+          productId,
           locale: language,
-          state: { not: 'done' },
-          OR: [{ error: null }, { error: { not: 'STALE' } }],
+          batch: params.get('batch') ?? undefined,
         },
         _max: { updatedAt: true },
         orderBy: { _max: { updatedAt: 'desc' } },
@@ -70,17 +130,32 @@ async function handle(req: Request) {
       return Response.json(
         {
           enabled: draftingEnabled(),
+          maximum: ceiling(),
+          pendingIntents: pending?._count,
+          failedAttempts: pending?._sum.failures ?? 0,
           batches: await Promise.all(recent.map(r => items(id, r.batch))),
         },
         { headers: { 'Cache-Control': 'private, no-store' } },
       );
     }
-    if (!draftingEnabled())
+    const input = await req.json();
+    if (input?.action !== 'pause' && !draftingEnabled())
       return Response.json({ error: 'DISABLED' }, { status: 503 });
-    const cmd = command.parse(await req.json());
-    if (cmd.action === 'start')
-      await startDrafts(id, cmd.batch, cmd.locale, cmd.fields);
-    else await runDraft(id, cmd.batch, cmd.key, cmd.attempts);
+    const cmd = command.parse(input);
+    if (cmd.action === 'start') {
+      await requireTranslationLocale(cmd.locale);
+      if (cmd.retranslate && !cmd.productId)
+        return Response.json({ error: 'PRODUCT_REQUIRED' }, { status: 400 });
+      const actual = await startDrafts(
+        id,
+        cmd.batch,
+        cmd.locale,
+        cmd.fields,
+        cmd.productId,
+        cmd.retranslate ? 'retranslate' : 'start',
+      );
+      return Response.json(await items(id, actual));
+    } else await controlTasks(id, cmd.batch, cmd.action, cmd.key);
     return Response.json(await items(id, cmd.batch));
   } catch (e) {
     const status =

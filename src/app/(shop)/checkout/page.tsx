@@ -5,6 +5,7 @@
 
 'use client';
 
+import { regionalError } from '@/lib/regional';
 import { LoadingRegion } from '@/components/ui/skeleton';
 
 import { CartSkeleton, ShippingFieldsSkeleton } from '@/components/cart/cart-skeleton';
@@ -94,6 +95,7 @@ export default function CheckoutPage() {
 function Checkout({ resumeOrderId }: { resumeOrderId: string | null }) {
   const router = useRouter();
   const { preferences } = useI18n();
+  const format = preferences?.markets.find(m => m.country === preferences.country)?.format;
   const { openModal } = useAuthModal();
   const { t } = useStaticTranslations('checkout');
   const { data: session, status } = useSession();
@@ -177,7 +179,7 @@ function Checkout({ resumeOrderId }: { resumeOrderId: string | null }) {
       reportShopping('checkout', currency, undefined, undefined, analyticsAttempt.current);
     }
   }, [cartReady, items.length, currency, pendingOrderId, resumeOrderId]);
-  const money = (amount: number) => currency ? formatCurrency(amount, currency) : '—';
+  const money = (amount: number) => currency ? formatCurrency(amount, currency, {}, format) : '—';
 
   useEffect(() => {
     if (!resumeOrderId || status !== 'authenticated') return;
@@ -264,6 +266,8 @@ function Checkout({ resumeOrderId }: { resumeOrderId: string | null }) {
       if (!destination || (preferences?.confirmed && destination.countryCode !== preferences.country)) return reportInvalid('country');
       const parsed = shippingSchema.safeParse(shippingAddress);
       if (!parsed.success) return reportInvalid(String(parsed.error.issues[0].path[0]));
+      const regionalField = regionalError(destination.region, parsed.data);
+      if (regionalField) return reportInvalid(regionalField);
       if (destination.requiresPostalCode && !parsed.data.postalCode) return reportInvalid('postalCode');
     }
 
@@ -519,7 +523,7 @@ function Checkout({ resumeOrderId }: { resumeOrderId: string | null }) {
 
                   {quote && <div role="status" className="space-y-1 rounded-lg border p-4">
                     {review?.previous !== undefined && <p className="font-medium">{t('quote.changed', { amount: money(review.previous) })}</p>}
-                    <p>{quote.delivery} · {t('quote.expires', { time: new Date(quote.expiresAt).toLocaleTimeString() })}</p>
+                    <p>{quote.delivery} · {t('quote.expires', { time: format ? new Date(quote.expiresAt).toLocaleString(format) : new Date(quote.expiresAt).toLocaleTimeString() })}</p>
                     <QuoteBreakdown totals={quote} />
                   </div>}
                   <Button
@@ -597,7 +601,7 @@ function Checkout({ resumeOrderId }: { resumeOrderId: string | null }) {
                             {t('summary.quantityLabel', { count: item.quantity })}
                           </p>
                           <p className="text-sm font-medium">
-                            {item.currency ? formatCurrency((quote?.prices[index]?.unitPrice ?? item.price) * item.quantity, item.currency) : '—'}
+                            {item.currency ? formatCurrency((quote?.prices[index]?.unitPrice ?? item.price) * item.quantity, item.currency, {}, format) : '—'}
                           </p>
                         </div>
                       </div>

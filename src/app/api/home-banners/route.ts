@@ -1,3 +1,5 @@
+import { prisma } from '@/lib/prisma';
+import { reviewedMerch } from '@/lib/server/merchandising';
 import { publishedHome } from '@/lib/server/home-content';
 import { frozenBanners } from '@/lib/server/home-release-store';
 import { campaignLanguages } from '@/lib/server/campaign';
@@ -12,8 +14,9 @@ export async function GET() {
   try {
     const { release } = await publishedHome();
     const { locale, fallback } = await campaignLanguages();
+    const overlay = release && await reviewedMerch(prisma, locale, { modules: [], release });
     const banners = release
-      ? frozenBanners(release, locale, fallback)
+      ? frozenBanners(release, locale, fallback).map(b => ({ ...b, ...overlay?.get(`hero:${release.id}:${b.id}`) }))
       : await activeHomeBanners(locale);
 
     return NextResponse.json(

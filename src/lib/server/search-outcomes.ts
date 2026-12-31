@@ -1,3 +1,4 @@
+import { localeCode } from '../i18n/publication';
 import { liveOffer } from './visit-dimensions';
 import { z } from 'zod';
 import { prisma } from '@/lib/prisma';
@@ -18,7 +19,7 @@ const event = z.discriminatedUnion('kind', [
         .string()
         .regex(/^[A-Z0-9_-]{3,40}$/)
         .optional(),
-      locale: z.enum(['en-US', 'zh-CN']).optional(),
+      locale: localeCode.optional(),
       action,
       term: z.string().max(48),
       hits: z.number().int().nonnegative(),

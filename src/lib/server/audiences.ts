@@ -1,7 +1,7 @@
 import type { Prisma } from '@prisma/client';
 import { z } from 'zod';
 const tag = z.string().trim().min(1).max(40);
-const locale = z.enum(['zh-CN', 'en-US']);
+import { localeCode as locale } from '../i18n/publication';
 const country = z.string().regex(/^[A-Z]{2}$/);
 export const traits = z
   .object({

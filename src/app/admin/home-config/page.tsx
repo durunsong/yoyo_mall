@@ -1,4 +1,5 @@
 'use client';
+import { MerchTranslations } from '../translations/resource-translations';
 import { AdminReadError } from '@/components/admin/read-error';
 
 import { ReleasePanel } from './release-panel';
@@ -740,6 +741,7 @@ export default function HomeConfigPage() {
           </div>
         </div>
 
+        <MerchTranslations group="首页" />
         <ReleasePanel modules={modules} load={setModules} scheduled={scheduled} start={() => setScheduled(true)} />
         {/* 提示信息 */}
         {modules.length === 0 && (

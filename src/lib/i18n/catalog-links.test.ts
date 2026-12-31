@@ -24,7 +24,11 @@ test('shared product and category retain variant and filters across languages', 
     );
 });
 test('localized list price filters expire on currency change only', () => {
-  for (const pathname of ['/en-US/products', '/zh-CN/categories/bags']) {
+  for (const pathname of [
+    '/en-US/products',
+    '/zh-CN/categories/bags',
+    '/ja-JP/products',
+  ]) {
     const location = { pathname, search: '?search=abc&minPrice=3&page=2' };
     expect(resetPriceFilters(location, 'IE.EUR', 'USD')).toBe('?search=abc');
     expect(resetPriceFilters(location, 'IE.EUR', 'EUR')).toBe(location.search);

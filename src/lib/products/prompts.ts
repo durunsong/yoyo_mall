@@ -32,12 +32,30 @@ const itemSchema = z
       (i.kind === 'keyword' ||
         (i.target !== 'all' && /^[a-zA-Z0-9_-]+$/.test(i.target))),
   );
-export type PromptItem = z.infer<typeof itemSchema>;
+export type PromptItem = z.infer<typeof itemSchema> & {
+  localized?: Record<string, { label?: string; aliases?: string }>;
+};
 function aliases(i: PromptItem) {
-  return [i.zhAliases, i.enAliases]
+  return [
+    i.zhAliases,
+    i.enAliases,
+    ...Object.values(i.localized ?? {}).map(v => v.aliases ?? ''),
+  ]
     .flatMap(t => t.toLowerCase().split(/[,，\n]/))
     .map(v => v.trim())
     .filter(Boolean);
+}
+export function ambiguous(items: PromptItem[]) {
+  const active = items.filter(i => i.enabled && !i.recommend);
+  return active.some((i, index) =>
+    active
+      .slice(index + 1)
+      .some(
+        j =>
+          (!i.country || !j.country || i.country === j.country) &&
+          aliases(i).some(t => aliases(j).includes(t)),
+      ),
+  );
 }
 export const configSchema = z
   .object({
@@ -50,18 +68,13 @@ export const configSchema = z
   .refine(config => {
     const ids = config.items.flatMap(i => (i.id ? [i.id] : []));
     if (new Set(ids).size !== ids.length) return false;
-    const active = config.items.filter(i => i.enabled && !i.recommend);
-    return active.every((i, index) =>
-      active
-        .slice(index + 1)
-        .every(
-          j =>
-            (i.country && j.country && i.country !== j.country) ||
-            !aliases(i).some(t => aliases(j).includes(t)),
-        ),
-    );
+    return !ambiguous(config.items);
   });
-export type PromptConfig = z.infer<typeof configSchema>;
+// Only the server can attach reviewed projections. The legacy write schema stays strict.
+export type PromptConfig = Omit<z.infer<typeof configSchema>, 'items'> & {
+  items: PromptItem[];
+  localized?: Record<string, { placeholder?: string }>;
+};
 export const emptyPrompts: PromptConfig = { zh: '', en: '', items: [] };
 export function matchingAlias(
   config: PromptConfig,
@@ -83,28 +96,32 @@ export function presentPrompts(
   mode: 'hot' | 'recommend' | 'prefix' = 'hot',
   term = '',
 ) {
-  const lang = locale === 'zh-CN' ? 'zh' : 'en';
+  const lang = locale === 'zh-CN' ? 'zh' : locale === 'en-US' ? 'en' : null;
+  const text = (i: PromptItem) =>
+    lang ? i[lang] : (i.localized?.[locale]?.label ?? '');
   return {
     ...(config.suggestions ? { suggestions: true } : {}),
-    placeholder: config[lang],
+    placeholder: lang
+      ? config[lang]
+      : (config.localized?.[locale]?.placeholder ?? ''),
     items: config.items
       .filter(
         i =>
           i.enabled &&
-          i[lang] &&
+          text(i) &&
           (!i.country || i.country === country) &&
           !!i.recommend === (mode === 'recommend'),
       )
       .filter(
         i =>
           mode !== 'prefix' ||
-          [i[lang], ...aliases(i)].some(t =>
+          [text(i), ...aliases(i)].some(t =>
             t.toLowerCase().startsWith(term.toLowerCase()),
           ),
       )
       .sort((a, b) => a.order - b.order)
       .map(i => ({
-        label: i[lang],
+        label: text(i),
         href:
           i.kind === 'product'
             ? `/products/${i.target}`

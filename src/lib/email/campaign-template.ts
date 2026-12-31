@@ -1,9 +1,10 @@
+import { localeCode } from '../i18n/publication';
 import sanitize from 'sanitize-html';
 import { z } from 'zod';
-import type { Locale } from '../i18n/locale';
+import { isLocale, type Locale } from '../i18n/locale';
 import { campaignFooter, escapeMail } from './compliance';
 export const languages = ['zh-CN', 'en-US'] as const;
-const template = z
+export const template = z
   .object({
     subject: z
       .string()
@@ -18,13 +19,13 @@ export const edition = z
   .object({
     groupId: z.string().min(1),
     couponId: z.string().min(1),
-    templates: z
-      .object({ 'zh-CN': template.optional(), 'en-US': template.optional() })
-      .strict(),
+    templates: z.record(localeCode, template),
   })
   .strict();
 export const release = edition.extend({
-  titles: z.object({ 'zh-CN': z.string(), 'en-US': z.string() }),
+  titles: z.record(localeCode, z.string()),
+  amount: z.string().optional(),
+  date: z.string().optional(),
   stamp: z.string(),
   country: z.string(),
   currency: z.string(),
@@ -61,6 +62,11 @@ export function renderCampaign(
   title: string,
   token?: string,
 ) {
+  if (
+    !localeCode.safeParse(locale).success ||
+    !Object.hasOwn(r.templates, locale)
+  )
+    throw new CampaignError(`${locale}: TEMPLATE_REQUIRED`);
   const copy = r.templates[locale];
   if (!copy) throw new CampaignError(`${locale}: TEMPLATE_REQUIRED`);
   const body = cleanBody(copy.body);
@@ -71,15 +77,38 @@ export function renderCampaign(
     currency: r.currency,
     code: r.code,
   };
+  if (!isLocale(locale)) {
+    if (!r.amount || !r.date) throw new CampaignError('OFFER_REQUIRED');
+    values.amount = r.amount;
+    values.date = r.date;
+    // The protected marker reserves the mandatory, server-generated compliance footer.
+    if (
+      !body.includes('{{unsubscribe}}') ||
+      body.split('{{unsubscribe}}').length !== 2 ||
+      copy.subject.includes('{{unsubscribe}}')
+    )
+      throw new CampaignError('unsubscribe');
+    values.unsubscribe = '';
+  }
   const source = copy.subject + ' ' + body;
   for (const key of Object.keys(values))
     if (!source.includes('{{' + key + '}}'))
       throw new CampaignError(`${locale}: {{${key}}}`);
-  if (/[{}]/.test(source.replace(/\{\{(title|currency|code)\}\}/g, '')))
+  if (
+    /[{}]/.test(
+      source.replace(
+        /\{\{(title|currency|code|amount|date|unsubscribe)\}\}/g,
+        '',
+      ),
+    )
+  )
     throw new CampaignError(`${locale}: INVALID_VARIABLE`);
+  if (isLocale(locale) && /\{\{(?:amount|date|unsubscribe)\}\}/.test(source))
+    throw new CampaignError('INVALID_VARIABLE');
   const replace = (text: string, html: boolean) =>
-    text.replace(/\{\{(title|currency|code)\}\}/g, (_, key: string) =>
-      html ? escapeMail(values[key]) : values[key],
+    text.replace(
+      /\{\{(title|currency|code|amount|date|unsubscribe)\}\}/g,
+      (_, key: string) => (html ? escapeMail(values[key]) : values[key]),
     );
   const subject = replace(copy.subject, false);
   if (/[\r\n]/.test(subject) || subject.length > 200)

@@ -1,14 +1,17 @@
 'use client';
+import { MerchTranslations } from '../translations/resource-translations';
 import { useState, type FormEvent } from 'react';
 import type { Campaign } from '@/lib/promotion';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 const locales = ['zh-CN', 'en-US'] as const;
 export function PromotionEditor({
+  ids,
   records,
   options,
   products,
 }: {
+  ids: Record<string, string>;
   records: Campaign[];
   options: { key: string; label: string }[];
   products: { id: string; sku: string; name: string }[];
@@ -111,7 +114,7 @@ export function PromotionEditor({
       >
         <fieldset
           disabled={busy}
-          className="grid min-w-0 max-w-4xl gap-4 sm:grid-cols-2 [&_select]:block [&_select]:w-full [&_select]:rounded [&_select]:border [&_select]:p-2"
+          className="grid max-w-4xl min-w-0 gap-4 sm:grid-cols-2 [&_select]:block [&_select]:w-full [&_select]:rounded [&_select]:border [&_select]:p-2"
         >
           <label>
             券码
@@ -251,6 +254,13 @@ export function PromotionEditor({
         </div>
         <p role="status">{message}</p>
       </form>
+      {current && (
+        <MerchTranslations
+          key={current.code}
+          group="活动"
+          root={ids[current.code]}
+        />
+      )}
     </section>
   );
 }

@@ -89,10 +89,21 @@ export function homePlan(
   raw: unknown,
   locale: Locale = 'en-US',
   fallback: Locale = locale,
+  reviewed?: Map<string, import('../i18n/campaign').Copy>,
 ) {
   const modules = localizedModules(raw, locale, fallback).sort(
     (a, b) => a.order - b.order,
   );
+  for (const m of modules) {
+    const copy = m.id && reviewed?.get(m.id);
+    if (
+      copy &&
+      m.config &&
+      typeof m.config === 'object' &&
+      !Array.isArray(m.config)
+    )
+      m.config = { ...m.config, ...copy };
+  }
   const blocks: Block[] = [];
   // Absent singleton modules retain the original homepage defaults. Disabled ones do not.
   for (const type of ['banner', 'category-nav']) {
@@ -216,7 +227,10 @@ export async function activeHomeBanners(locale?: Locale) {
       sortOrder: true,
     },
   });
-  const copies = await campaignCopies(banners.map(b => 'banner:' + b.id), locale);
+  const copies = await campaignCopies(
+    banners.map(b => 'banner:' + b.id),
+    locale,
+  );
   return banners.flatMap(b => {
     const copy = copies.get('banner:' + b.id);
     const imageUrl = copy?.imageUrl || safeHomeUrl(b.imageUrl);

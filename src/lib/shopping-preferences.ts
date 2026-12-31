@@ -6,6 +6,9 @@ export type MarketOption = {
   preferred: string;
   currencies: string[];
   revision: number;
+  languages?: string[];
+  defaultLanguage?: string;
+  format?: string;
 };
 export function preferenceKeys(owner: string | null) {
   const suffix = owner ? `-${encodeURIComponent(owner)}` : '';
@@ -23,12 +26,12 @@ export function browserLanguage(
         .toLowerCase()
         .split(/\s*;\s*/);
       const q = weight === undefined ? 1 : Number(weight.replace(/^q=/, ''));
-      return { language: tag.split('-')[0], q };
+      return { tag, language: tag.split('-')[0], q };
     })
     .filter(c => c.q > 0 && c.q <= 1)
     .sort((a, b) => b.q - a.q);
-  for (const { language } of choices) {
-    const match = available.find(locale => locale.startsWith(language + '-'));
+  for (const { tag, language } of choices) {
+    const match = available.find(locale => locale.toLowerCase() === tag) ?? available.find(locale => locale.split('-')[0] === language);
     if (match) return match;
   }
 }
@@ -69,7 +72,7 @@ export function resetPriceFilters(
 ) {
   if (
     !currency ||
-    !/^\/(?:(?:zh-CN|en-US)\/)?(?:products|categories\/[^/]+)$/.test(
+    !/^\/(?:(?:[a-z]{2,3}(?:-[A-Z]{2})?)\/)?(?:products|categories\/[^/]+)$/.test(
       pathname,
     ) ||
     previous.split('.')[1] === currency

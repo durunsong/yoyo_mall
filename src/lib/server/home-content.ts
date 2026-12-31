@@ -7,6 +7,8 @@ import { catalogScope, type CatalogView } from './catalog-prices';
 import { eligibleCurrency } from './sales-market';
 
 import { destination } from '@/lib/home-feature';
+import { prisma } from '@/lib/prisma';
+import { reviewedMerch } from './merchandising';
 import { campaignLanguages } from './campaign';
 import { getHomepageProducts } from './products';
 import { getTopCategories, getActiveCategories } from './categories';
@@ -34,6 +36,7 @@ export async function homeContent(
     scope: CatalogView['scope'];
     release?: HomeRelease;
     locale?: Locale;
+    preview?: boolean;
   },
 ) {
   const { locale, fallback } = await campaignLanguages(options?.locale);
@@ -41,11 +44,32 @@ export async function homeContent(
     scope: options.scope,
     language: { target: locale, fallback },
   };
-  const plan = homePlan(raw, locale, fallback);
+  const release = options?.release;
+  const overlay = await reviewedMerch(prisma, locale, {
+    modules: raw,
+    release,
+    preview: options?.preview,
+  });
+  const prefix = release ? 'release:' + release.id + ':' : 'module:';
+  const plan = homePlan(
+    raw,
+    locale,
+    fallback,
+    new Map(
+      [...overlay].flatMap(([key, copy]) =>
+        key.startsWith(prefix)
+          ? [[key.slice(prefix.length), copy] as const]
+          : [],
+      ),
+    ),
+  );
   const banners = !plan.banner
     ? []
     : options?.release
-      ? frozenBanners(options.release, locale, fallback)
+      ? frozenBanners(options.release, locale, fallback).map(b => ({
+          ...b,
+          ...overlay.get(`hero:${options.release!.id}:${b.id}`),
+        }))
       : await activeHomeBanners(locale);
   const targets = [
     ...banners.map(b => b.linkUrl),

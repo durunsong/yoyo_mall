@@ -54,6 +54,11 @@ export default async function Promotions() {
     })),
   );
   return (
-    <PromotionEditor records={records} options={options} products={products} />
+    <PromotionEditor
+      ids={Object.fromEntries(coupons.map(c => [c.code, c.id]))}
+      records={records}
+      options={options}
+      products={products}
+    />
   );
 }

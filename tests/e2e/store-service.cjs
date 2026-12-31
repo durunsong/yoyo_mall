@@ -172,6 +172,11 @@ async function login(page, context) {
     fixture = false;
     await require('./service-releases.cjs')(prisma, a, page);
     await require('./store-pages.cjs')(prisma, a, page);
+    const reviewer=await browser.newContext({baseURL:base,locale:'en-US'});
+    await reviewer.route('**/*',route);
+    const manager=await reviewer.newPage();
+    await login(manager,reviewer);
+    await require('./localized-store-pages.cjs')(prisma,a,page,manager);
   } finally {
     await browser.close();
     await prisma.$disconnect();

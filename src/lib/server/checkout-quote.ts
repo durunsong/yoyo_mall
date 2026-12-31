@@ -1,3 +1,4 @@
+import { region } from '../regional';
 import { forSale } from '@/lib/server/product-operations';
 import { priceBooks, restricted } from './market-prices';
 import { optionImage } from './variants';
@@ -58,8 +59,8 @@ export async function checkoutDestinations(db: Client) {
   });
   return markets.filter(market =>
     eligibleCurrency(market, marketOptions(market).preferred),
-  ).map(({ countryCode, countryName, requiresPostalCode }) => ({
-    countryCode, countryName, requiresPostalCode,
+  ).map(({ countryCode, countryName, requiresPostalCode, regionalRules }) => ({
+    countryCode, countryName, requiresPostalCode, region: region(regionalRules),
   }));
 }
 

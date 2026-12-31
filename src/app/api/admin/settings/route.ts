@@ -14,6 +14,8 @@ import { storefrontFields } from '@/lib/server/storefront-fields';
 import {
   directory,
   hasFieldValue,
+  languageEntries,
+  legacyLocale,
   validDirectory,
 } from '@/lib/i18n/publication';
 import { hasDictionaries } from '@/lib/server/translations';
@@ -170,7 +172,7 @@ async function handlePUT(request: NextRequest) {
         return NextResponse.json(
           {
             success: false,
-            error: '请检查重复代码、默认语言及已发布语言的完整词典',
+            error: '请检查语言代码、来源、回退循环、默认语言及已发布语言的完整词典',
           },
           { status: 400 },
         );
@@ -187,9 +189,9 @@ async function handlePUT(request: NextRequest) {
           );
         }
         where.updatedAt = new Date(body.updatedAt);
-        updateData.languageDirectory = entries;
+        updateData.languageDirectory = languageEntries.parse(entries);
       }
-      updateData.defaultLanguage = body.defaultLanguage;
+      updateData.defaultLanguage = legacyLocale(body.defaultLanguage);
     }
     if (body.defaultCurrency !== undefined) {
       if (
@@ -269,7 +271,7 @@ async function handlePUT(request: NextRequest) {
           siteUrl: body.siteUrl || null,
           contactEmail: body.contactEmail || null,
           contactPhone: body.contactPhone || null,
-          defaultLanguage: body.defaultLanguage || 'en-US',
+          defaultLanguage: legacyLocale(body.defaultLanguage) || 'en-US',
           defaultCurrency: body.defaultCurrency || 'CNY',
           productDetailConfig: updateData.productDetailConfig
             ? updateData.productDetailConfig

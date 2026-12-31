@@ -1,3 +1,4 @@
+import { windowInput } from '@/lib/i18n/announcement-window';
 import { safeHomeUrl } from '@/lib/i18n/campaign';
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
@@ -100,6 +101,7 @@ export async function PATCH(
     const announcement = await prisma.announcement.update({
       where: { id },
       data: {
+        ...windowInput(body),
         ...(payload.title !== undefined ? { title: payload.title?.trim() || null } : {}),
         ...(payload.content !== undefined ? { content: payload.content?.trim() || null } : {}),
         ...(payload.imageUrl !== undefined ? { imageUrl: payload.imageUrl?.trim() || null } : {}),

@@ -65,6 +65,8 @@ import { toast } from 'sonner';
 import Image from 'next/image';
 import { SkuEditor, draftFields, openDraft, type EditorData } from './sku-editor';
 import { MarketPriceEditor } from './market-price-editor';
+import { ProductRelease } from './product-release';
+import { ProductCopy } from './product-copy';
 import { CatalogEditor } from './catalog-editor';
 import { ImageUpload } from '@/components/admin/image-upload';
 import { CatalogTransfer } from './catalog-transfer';
@@ -206,7 +208,7 @@ function ProductList({ id }: { id: string }) {
     price: '',
     comparePrice: '',
     categoryId: '',
-    status: 'PUBLISHED',
+    status: 'DRAFT',
     inventoryQuantity: '',
     lowStockThreshold: '10',
     trackInventory: true,
@@ -215,6 +217,19 @@ function ProductList({ id }: { id: string }) {
   const [draft, setDraft] = useState(() => openDraft());
   const [imageUrls, setImageUrls] = useState<string[]>([]);
   const [selectedProducts, setSelectedProducts] = useState<string[]>([]);
+  const [autoTranslate, setAutoTranslate] = useState(true);
+  const [translationDirty, setTranslationDirty] = useState(false);
+  const allowClose = () => {
+    if (translationDirty && !window.confirm('译文尚未保存，确定放弃改动？')) return false;
+    setTranslationDirty(false);
+    return true;
+  };
+  const translationOption = (
+    <label className="flex items-center gap-2 py-2 text-sm">
+      <Switch checked={autoTranslate} onCheckedChange={setAutoTranslate} />
+      本次保存后自动翻译已启用的目标语言
+    </label>
+  );
   const [submitting, setSubmitting] = useState(false);
   const [bulkProcessing, setBulkProcessing] = useState(false);
   const [isCategoryDialogOpen, setIsCategoryDialogOpen] = useState(false);
@@ -368,6 +383,7 @@ function ProductList({ id }: { id: string }) {
 
   // 重置表单
   const resetForm = () => {
+    setAutoTranslate(true);
     setDraft(openDraft());
     setFormData({
       name: '',
@@ -377,7 +393,7 @@ function ProductList({ id }: { id: string }) {
       price: '',
       comparePrice: '',
       categoryId: '',
-      status: 'PUBLISHED',
+      status: 'DRAFT',
       inventoryQuantity: '',
       lowStockThreshold: '10',
       trackInventory: true,
@@ -394,6 +410,7 @@ function ProductList({ id }: { id: string }) {
 
   // 打开编辑对话框
   const handleOpenEditDialog = (product: Product) => {
+    setAutoTranslate(true);
     setSelectedProduct(product);
     setDraft(openDraft(product));
     setFormData({
@@ -591,6 +608,7 @@ function ProductList({ id }: { id: string }) {
   };
 
   const handleSaveCategory = async () => {
+    if (translationDirty) return toast.error('请先保存或放弃译文改动');
     if (!categoryForm.name.trim()) {
       toast.error('请输入分类名称');
       return;
@@ -990,7 +1008,8 @@ function ProductList({ id }: { id: string }) {
     );
   };
 
-  const handleAddProduct = async () => {
+  const handleAddProduct = async (saveDraft = false, translate = autoTranslate) => {
+    if (submitting) return;
     try {
       setSubmitting(true);
 
@@ -1032,7 +1051,8 @@ function ProductList({ id }: { id: string }) {
             price: priceValue,
             comparePrice: normalizedComparePrice,
             categoryId: formData.categoryId,
-            status: formData.status,
+            status: saveDraft ? 'DRAFT' : formData.status,
+            autoTranslate: translate,
             images: imagesPayload.filter((image) => image.url && image.url.trim()),
             trackInventory: formData.trackInventory,
             allowOutOfStock: formData.allowOutOfStock,
@@ -1046,7 +1066,16 @@ function ProductList({ id }: { id: string }) {
       toast.success('商品添加成功');
       setIsAddDialogOpen(false);
       resetForm();
-      fetchProducts();
+      if (saveDraft) {
+        // Reopen from the persisted editor snapshot (variant IDs and previous stock).
+        const created = await requestJson<ApiResponse<Product[]>>(
+          `/api/products?scope=admin&id=${encodeURIComponent(response.data.id)}`,
+          { cache: 'no-store' }, '草稿已保存，请从列表重开',
+        );
+        if (created.data[0]) handleOpenEditDialog(created.data[0]);
+        else toast.error('草稿已保存，请从列表重开');
+      }
+      fetchProducts(true);
     } catch (error) {
       console.error('Failed to add product:', error);
       toast.error(error instanceof Error ? error.message : '添加商品失败');
@@ -1058,6 +1087,7 @@ function ProductList({ id }: { id: string }) {
   // 更新商品
   const handleUpdateProduct = async () => {
     if (!selectedProduct) return;
+    if (translationDirty) return toast.error('请先保存或放弃译文改动');
 
     // 验证必填字段
     if (!formData.name?.trim()) {
@@ -1108,6 +1138,7 @@ function ProductList({ id }: { id: string }) {
             comparePrice: normalizedComparePrice,
             categoryId: formData.categoryId,
             status: formData.status,
+            autoTranslate,
             images: imagesPayload.filter((image) => image.url && image.url.trim()),
             trackInventory: formData.trackInventory,
             allowOutOfStock: formData.allowOutOfStock,
@@ -1699,6 +1730,7 @@ function ProductList({ id }: { id: string }) {
       <Dialog
         open={isCategoryDialogOpen}
         onOpenChange={(open) => {
+          if (!open && !allowClose()) return;
           setIsCategoryDialogOpen(open);
           if (!open) {
             resetCategoryForm();
@@ -1714,7 +1746,7 @@ function ProductList({ id }: { id: string }) {
           </DialogHeader>
           <div className="space-y-4 py-2">
             <div className="grid gap-2">
-              {editingCategory && <CatalogEditor key={editingCategory.id} kind="category" id={editingCategory.id} />}
+              {editingCategory && <CatalogEditor key={editingCategory.id} kind="category" id={editingCategory.id} onDirty={setTranslationDirty} />}
               <Label htmlFor="category-name">分类名称 *</Label>
               <Input
                 id="category-name"
@@ -1816,6 +1848,7 @@ function ProductList({ id }: { id: string }) {
             <Button
               variant="outline"
               onClick={() => {
+                if (!allowClose()) return;
                 setIsCategoryDialogOpen(false);
                 resetCategoryForm();
               }}
@@ -1888,6 +1921,8 @@ function ProductList({ id }: { id: string }) {
           </DialogHeader>
           <div className="py-2">
             {renderProductForm('add')}
+            {translationOption}
+            <Button variant="outline" onClick={() => handleAddProduct(true, true)} disabled={submitting}>保存草稿并一键翻译</Button>
           </div>
           <DialogFooter>
             <Button
@@ -1897,7 +1932,8 @@ function ProductList({ id }: { id: string }) {
             >
               取消
             </Button>
-            <Button onClick={handleAddProduct} disabled={submitting}>
+            <Button variant="outline" onClick={() => handleAddProduct(true)} disabled={submitting}>保存草稿</Button>
+            <Button onClick={() => handleAddProduct()} disabled={submitting}>
               {submitting ? (
                 <>
                   <Loader2 className="mr-2 h-4 w-4 animate-spin" />
@@ -1912,25 +1948,33 @@ function ProductList({ id }: { id: string }) {
       </Dialog>
 
       {/* 编辑商品对话框 */}
-      <Dialog open={isEditDialogOpen} onOpenChange={setIsEditDialogOpen}>
+      <Dialog open={isEditDialogOpen} onOpenChange={open => { if (open || allowClose()) setIsEditDialogOpen(open); }}>
         <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-4xl">
           <DialogHeader>
             <DialogTitle>编辑商品</DialogTitle>
             <DialogDescription>修改商品信息</DialogDescription>
           </DialogHeader>
           <div className="py-2">
-            {selectedProduct && <CatalogEditor key={selectedProduct.id} kind="product" id={selectedProduct.id} />}
+            {selectedProduct?.status === 'PUBLISHED' && <ProductCopy key={`copy:${selectedProduct.id}`} id={selectedProduct.id} />}
+            {selectedProduct && <CatalogEditor key={selectedProduct.id} kind="product" id={selectedProduct.id} onDirty={setTranslationDirty} />}
+            {selectedProduct && <ProductRelease key={`release:${selectedProduct.id}`} id={selectedProduct.id} dirty={translationDirty} onPublished={() => {
+              setIsEditDialogOpen(false);
+              setSelectedProduct(null);
+              fetchProducts(true);
+            }} />}
             {selectedProduct && <MarketPriceEditor key={`price:${selectedProduct.id}`} productId={selectedProduct.id} />}
             {renderProductForm('edit')}
+            {translationOption}
           </div>
           <DialogFooter>
             <Button
               variant="outline"
-              onClick={() => setIsEditDialogOpen(false)}
+              onClick={() => { if (allowClose()) setIsEditDialogOpen(false); }}
               disabled={submitting}
             >
               取消
             </Button>
+            {selectedProduct?.status === 'DRAFT' && formData.status === 'DRAFT' && <Button variant="outline" onClick={handleUpdateProduct} disabled={submitting}>保存草稿</Button>}
             <Button onClick={handleUpdateProduct} disabled={submitting}>
               {submitting ? (
                 <>

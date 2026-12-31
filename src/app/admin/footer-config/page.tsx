@@ -6,6 +6,7 @@
 'use client';
 import { AdminReadError } from '@/components/admin/read-error';
 
+import { MerchTranslations } from '../translations/resource-translations';
 import { StorePageEditor } from './store-page-editor';
 import { ServiceEditor, VerifyContact } from './service-editor';
 import { useState, useEffect } from 'react';
@@ -428,6 +429,7 @@ export default function FooterConfigPage() {
 
       <ServiceEditor refresh={refreshReview} />
       <StorePageEditor />
+      <MerchTranslations group="服务" />
 
       {/* 标签页导航 */}
       <Tabs value={activeTab} onValueChange={setActiveTab} aria-busy={refreshing} inert={refreshing}>

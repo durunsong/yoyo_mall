@@ -78,6 +78,7 @@ async function run() {
           else assert.equal(await page.getByText(product.name, { exact: true }).count(), 0);
         }
       }
+      await require('./draft-inventory.cjs')({prisma,page,get,role,products});
       console.log('PASS product reads', role ?? 'anonymous');
       await ctx.close();
     }

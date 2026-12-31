@@ -23,6 +23,7 @@ interface RootProvidersProps {
   authEnabled: boolean;
   locale: Locale;
   available?: Locale[];
+  languageNames?: Record<string, string>;
   preferences?: ShoppingPreferences;
   dictionaries: Record<string, TranslationDictionary>;
 }
@@ -55,6 +56,7 @@ export function RootProviders({
   authEnabled,
   locale,
   available,
+  languageNames,
   preferences,
   dictionaries,
 }: RootProvidersProps) {
@@ -63,16 +65,16 @@ export function RootProviders({
     // Existing browsers may have only the pre-cookie preference. Never override an explicit URL.
     if (
       preferences?.owner ||
-      isLocale(window.location.pathname.split('/')[1]) ||
-      isLocale(new URLSearchParams(window.location.search).get('lang')) ||
+      isLocale(window.location.pathname.split('/')[1], available) ||
+      isLocale(new URLSearchParams(window.location.search).get('lang'), available) ||
       document.cookie
         .split('; ')
-        .some(item => /^locale=(en-US|zh-CN)$/.test(item))
+        .some(item => item.startsWith('locale=') && isLocale(item.slice(7), available))
     )
       return;
     try {
       const saved = localStorage.getItem('locale');
-      if (!isLocale(saved) || (available && !available.includes(saved))) return;
+      if (!isLocale(saved, available)) return;
       document.cookie = `locale=${saved}; Path=/; Max-Age=31536000; SameSite=Lax`;
       if (
         saved !== locale &&
@@ -84,7 +86,7 @@ export function RootProviders({
     }
   }, [router, locale, available, preferences?.owner]);
   return (
-    <StorefrontContext.Provider value={{ locale, dictionaries, available, preferences }}>
+    <StorefrontContext.Provider value={{ locale, dictionaries, available, languageNames, preferences }}>
       <AuthProvider authEnabled={authEnabled}>
         {preferences && <PreferenceSync owner={preferences.owner} previous={preferences.previous} />}
         {children}

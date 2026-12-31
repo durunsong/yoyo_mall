@@ -22,6 +22,7 @@ type Profile = {
 };
 type Options = {
   countries: string[];
+  languages: string[];
   groups?: Group[];
   profile?: Profile | null;
 };
@@ -83,6 +84,7 @@ export function AudienceEditor({ userId }: { userId?: string }) {
         if (!cancel.signal.aborted) {
           setOptions({
             countries: data.countries,
+            languages: data.languages ?? ['zh-CN', 'en-US'],
             groups: Array.isArray(data.groups) ? data.groups : [],
             profile: data.profile ?? null,
           });
@@ -267,8 +269,9 @@ export function AudienceEditor({ userId }: { userId?: string }) {
               defaultValue={profile?.locale ?? group?.filter.locale ?? ''}
             >
               <option value="">—</option>
-              <option>zh-CN</option>
-              <option>en-US</option>
+              {options.languages.map(l => (
+                <option key={l}>{l}</option>
+              ))}
             </select>
           </label>
           <div className="flex flex-wrap gap-2 sm:col-span-2">

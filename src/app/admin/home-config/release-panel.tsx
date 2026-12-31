@@ -1,4 +1,5 @@
 'use client';
+import { MerchTranslations } from '../translations/resource-translations';
 import { AdminFormSkeleton } from '@/components/admin/admin-skeleton';
 import { UtcTime } from '@/components/ui/utc-time';
 import { useState, useEffect } from 'react';
@@ -97,6 +98,8 @@ export function ReleasePanel({
   const [width, setWidth] = useState(390);
   const [from, setFrom] = useState('');
   const [until, setUntil] = useState('');
+  const [languages, setLanguages] = useState<string[]>([]);
+  const [at, setAt] = useState('');
   const [preview, setPreview] = useState<Preview>();
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
@@ -110,6 +113,7 @@ export function ReleasePanel({
         if (controller.signal.aborted) return;
         setRows(data.releases);
         setMarkets(data.markets);
+        setLanguages(data.languages ?? []);
       })
       .catch(() => {
         if (controller.signal.aborted) return;
@@ -148,6 +152,8 @@ export function ReleasePanel({
             scope,
             country,
             locale,
+            ...(action === 'preview' &&
+              at && { at: new Date(at + 'Z').toISOString() }),
             modules: action === 'save' ? modules : undefined,
             ...(timed && {
               startsAt: new Date(from + 'Z').toISOString(),
@@ -279,7 +285,21 @@ export function ReleasePanel({
           >
             <option value="en-US">English</option>
             <option value="zh-CN">中文</option>
+            {languages
+              .filter(code => !['en-US', 'zh-CN'].includes(code))
+              .map(code => (
+                <option key={code}>{code}</option>
+              ))}
           </select>
+        </label>
+        <label>
+          预览时间 UTC（选填）
+          <input
+            className={field}
+            type="datetime-local"
+            value={at}
+            onChange={e => setAt(e.target.value)}
+          />
         </label>
         <label>
           设备宽度
@@ -301,6 +321,9 @@ export function ReleasePanel({
             data-release={row.id}
             className="space-y-2 border-t py-3 break-all"
           >
+            {row.publishedBy && !row.withdrawnBy && (
+              <MerchTranslations group="快照" root={row.id} />
+            )}
             <strong>
               {row.scope} ·{' '}
               {row.withdrawnBy ? '已撤回' : row.publishedBy ? '已发布' : '草稿'}{' '}

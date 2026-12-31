@@ -3,6 +3,7 @@ import { OfferLink } from './offer-link';
 import { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
 import { promotion } from '@/lib/promotion';
+import { offerTexts } from '@/lib/server/offer-copy';
 import { catalogPath, type Locale } from '@/lib/i18n/locale';
 import {
   catalogScope,
@@ -41,6 +42,7 @@ export async function MarketOffers({ locale }: { locale: Locale }) {
     orderBy: { expiresAt: 'asc' },
   });
   if (!offers.length) return null;
+  const texts = await offerTexts(prisma, offers, locale);
   const campaigns = offers.map(c => ({
     ...c,
     promotion: promotion.parse(c.promotion),
@@ -73,8 +75,8 @@ export async function MarketOffers({ locale }: { locale: Locale }) {
       <h2 className="text-xl font-semibold">
         {zh ? '市场优惠券' : 'Market coupons'}
       </h2>
-      {campaigns.map(c => {
-        const copy = c.promotion[locale];
+      {campaigns.map((c, index) => {
+        const copy = texts[index];
         const products = available.filter(p =>
           c.promotion.products.includes(p.id),
         );

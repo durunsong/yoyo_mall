@@ -1,4 +1,5 @@
 import 'server-only';
+import { reviewedMerch } from './merchandising';
 import prisma from '@/lib/prisma';
 import { copyFor, translationsSchema, type Copy } from '@/lib/i18n/campaign';
 import { resolveLocale, type Locale } from '@/lib/i18n/locale';
@@ -6,7 +7,12 @@ import { storefrontLocale, storefrontSettings } from './storefront-locale';
 
 export async function campaignLanguages(requested?: string) {
   const settings = await storefrontSettings();
-  const fallback = resolveLocale(settings.defaultLanguage);
+  const fallback = resolveLocale(
+    undefined,
+    undefined,
+    settings.defaultLanguage,
+    settings.availableLanguages,
+  );
   const locale = resolveLocale(
     requested,
     await storefrontLocale(),
@@ -38,5 +44,9 @@ export async function campaignCopies(resources: string[], requested?: Locale) {
     if (parsed.success)
       result.set(row.resource, copyFor(parsed.data, locale, fallback));
   }
+  for (const [resource, copy] of await reviewedMerch(prisma, locale, {
+    resources,
+  }))
+    result.set(resource, { ...result.get(resource), ...copy });
   return result;
 }

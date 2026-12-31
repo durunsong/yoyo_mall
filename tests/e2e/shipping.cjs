@@ -155,6 +155,17 @@ const base = 'http://127.0.0.1:35004';
     await proceed.click();
     await confirm.waitFor();
     await a.getByText(/\$109/).first().waitFor();
+    const quotes = await prisma.checkoutQuote.count();
+    for (const [name, item, locale] of [['Change language', /中文/, 'zh-CN'], ['切换语言', /English/, 'en-US']]) {
+      await a.getByRole('button', { name, exact: true }).press('Enter');
+      await a.getByRole('menuitem', { name: item }).press('Enter');
+      await a.locator(`html[lang="${locale}"]`).waitFor();
+      assert.equal(await a.locator('#addressLine2').inputValue(), 'Suite C');
+      assert.equal(await a.locator('#checkoutCoupon').inputValue(), code);
+      await a.getByText(/\$109/).first().waitFor();
+      assert.equal(await prisma.checkoutQuote.count(), quotes);
+    }
+    console.log('Language only: quote count, Suite C, coupon and USD 109 unchanged');
     await a.locator('#checkoutCoupon').fill('');
     await proceed.click();
     await confirm.waitFor();

@@ -172,6 +172,7 @@ export async function saveQuantity(
 }
 export function operationFailure(error: unknown) {
   const messages: Record<string, string> = {
+    REVIEW_COPY: '请从编辑页预览已保存的多语言版本，再确认发布',
     CHECK_DRAFT: '请核对新 SKU，启用库存跟踪并为每个在售规格补充可售库存',
     HELD: '库存不得低于已预留量',
     MARKET: '请核对可售市场',

@@ -58,3 +58,26 @@ it('identifies missing variables and never falls back across languages', () => {
     ),
   ).toThrow('en-US: {{currency}}');
 });
+it('renders only the exact dynamic template and protects each offer variable', () => {
+  const body =
+    '<p>{{code}} · {{amount}} {{currency}} · {{date}} · {{unsubscribe}}</p>';
+  const draft = (text: string) => ({
+    ...input,
+    amount: '25',
+    date: '2027-01-31',
+    templates: { 'ja-JP': { subject: '本日：{{title}}', body: text } },
+  });
+  const mail = renderCampaign(draft(body), 'ja-JP', '限定価格', 'one/two');
+  expect(mail.subject).toBe('本日：限定価格');
+  expect(mail.text).toContain('SALE · 25 USD · 2027-01-31');
+  expect(mail.html).toContain('/ja-JP/deals');
+  expect(mail.html.match(/token=one%2Ftwo/g)).toHaveLength(1);
+  for (const key of ['amount', 'date', 'code', 'currency', 'unsubscribe'])
+    expect(() =>
+      renderCampaign(
+        draft(body.replace('{{' + key + '}}', '')),
+        'ja-JP',
+        '限定価格',
+      ),
+    ).toThrow(key);
+});
