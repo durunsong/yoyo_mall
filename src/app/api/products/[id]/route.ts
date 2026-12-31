@@ -22,6 +22,7 @@ const productImageSchema = z.object({
 
 // 商品更新验证
 const updateProductSchema = z.object({
+  autoTranslate: z.boolean().default(true),
   slug: z.string().trim().min(1).max(255).regex(/^[\p{L}\p{N}_-]+$/u).optional(),
   operations: operations.optional(),
   previousQuantity: z.number().int().nonnegative().nullable().optional(),
@@ -231,7 +232,7 @@ async function updateProduct(
       }
     }
 
-    const { operations: draft, expectedUpdate, previousQuantity, images, comparePrice, inventoryQuantity, lowStockThreshold, trackInventory, ...rest } = data;
+    const { autoTranslate, operations: draft, expectedUpdate, previousQuantity, images, comparePrice, inventoryQuantity, lowStockThreshold, trackInventory, ...rest } = data;
     if (draft && (!expectedUpdate || (inventoryQuantity !== undefined && previousQuantity === undefined))) throw Error('STALE');
     const { variants, ...publication } = draft ?? {};
     const updateData = { ...rest, ...publication, trackInventory, comparePrice };
@@ -299,7 +300,7 @@ async function updateProduct(
       if (variants) await writeOptions(tx, product, variants);
       else if (rest.sku && await tx.productVariant.findFirst({ where: { sku: product.sku } })) throw Error('SKU');
       if (rest.status === 'PUBLISHED' && existingProduct.status !== 'PUBLISHED') await verifyDraft(tx, id);
-      await recordChanges(tx, id, user.id!, before);
+      if (autoTranslate) await recordChanges(tx, id, user.id!, before);
     }, { isolationLevel: 'Serializable' });
 
     const product = await prisma.product.findUnique({

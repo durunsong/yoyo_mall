@@ -1,6 +1,6 @@
 'use client';
 import { DraftActions } from '../translations/draft-actions';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useI18n } from '@/hooks/use-i18n';
 import { useSearchParams } from 'next/navigation';
 import { Button } from '@/components/ui/button';
@@ -21,8 +21,17 @@ type Report = Awaited<ReturnType<typeof inventory>> & {
   scan?: { next?: string | null };
 };
 const endpoint = (locale: Locale) => `/api/admin/translations?locale=${locale}`;
-export function useInventory(locale: Locale, key?: string, scope = '') {
-  const [data, setData] = useState<{ url: string; report?: Report }>();
+export function useInventory(
+  locale: Locale,
+  key?: string,
+  scope = '',
+  keep = false,
+) {
+  const [data, setData] = useState<{
+    url: string;
+    report?: Report;
+    failed?: boolean;
+  }>();
   const [attempt, setAttempt] = useState(0);
   const url =
     endpoint(locale) +
@@ -40,14 +49,19 @@ export function useInventory(locale: Locale, key?: string, scope = '') {
         if (!signal.aborted) setData({ url, report });
       })
       .catch(() => {
-        if (!signal.aborted) setData({ url });
+        if (!signal.aborted)
+          setData(old => ({
+            url,
+            report: keep ? old?.report : undefined,
+            failed: true,
+          }));
       });
     return () => controller.abort();
   }, [url]);
   return {
-    result: data?.url === url ? data.report : undefined,
-    error: data?.url === url && !data.report,
-    reload: () => setAttempt(n => n + 1),
+    result: data?.url === url || keep ? data?.report : undefined,
+    error: data?.url === url && (!data.report || !!data.failed),
+    reload: useCallback(() => setAttempt(n => n + 1), []),
   };
 }
 export function Workbench({ id, locale }: { id: string; locale: Locale }) {

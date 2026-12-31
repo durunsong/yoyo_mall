@@ -112,6 +112,8 @@ module.exports = async (db, base, browser) =>
       when,
     );
     await form.getByLabel('上架时间').fill(local);
+    await form.locator('#add-status').click();
+    await a.getByRole('option', { name: '已发布', exact: true }).click();
     const { data: product } = await submit('添加商品', 201);
     const id = product.id;
     const detail = '/products/' + id;

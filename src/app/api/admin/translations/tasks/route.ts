@@ -64,6 +64,40 @@ async function handle(req: Request) {
       const language = locale.parse(params.get('locale'));
       await requireTranslationLocale(language);
       const productId = params.get('productId') ?? undefined;
+      if (productId && params.get('summary') === '1') {
+        const where = { productId, operator: id };
+        const [jobs, intents] = await prisma.$transaction([
+          prisma.translationTask.groupBy({
+            by: ['locale', 'state'],
+            where,
+            _count: true,
+            orderBy: [{ locale: 'asc' }, { state: 'asc' }],
+          }),
+          prisma.translationIntent.groupBy({
+            by: ['locale'],
+            where: { ...where, completedAt: null },
+            _count: true,
+            orderBy: { locale: 'asc' },
+          }),
+        ]);
+        return Response.json(
+          {
+            summary: [
+              ...jobs.map(({ locale, state, _count }) => ({
+                locale,
+                state,
+                count: _count,
+              })),
+              ...intents.map(({ locale, _count }) => ({
+                locale,
+                state: 'waiting',
+                count: _count,
+              })),
+            ],
+          },
+          { headers: { 'Cache-Control': 'private, no-store' } },
+        );
+      }
       const pending = productId
         ? await prisma.translationIntent.aggregate({
             where: {

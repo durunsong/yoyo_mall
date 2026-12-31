@@ -43,6 +43,7 @@ const productImageSchema = z.object({
 
 // 商品创建验证
 const createProductSchema = z.object({
+  autoTranslate: z.boolean().default(true),
   operations: operations.optional(),
   name: z.string().min(1, '商品名称不能为空').max(255, '商品名称过长'),
   slug: z.string().optional(),
@@ -280,6 +281,7 @@ export async function POST(request: NextRequest) {
 
     // 创建商品
     const {
+      autoTranslate,
       operations: draft,
       images = [],
       comparePrice,
@@ -344,7 +346,7 @@ export async function POST(request: NextRequest) {
 
       if (variants) await writeOptions(tx, product, variants);
       else if (await tx.productVariant.findFirst({ where: { sku: product.sku } })) throw Error('SKU');
-      await recordChanges(tx, product.id, user.id!);
+      if (autoTranslate) await recordChanges(tx, product.id, user.id!);
       return product;
     }, { isolationLevel: 'Serializable' });
 
