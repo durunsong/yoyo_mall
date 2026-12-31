@@ -3,7 +3,7 @@ import { Terms } from './terms';
 import { ReviewPanel } from './review-panel';
 import { DraftActions } from '../translations/draft-actions';
 import { useState } from 'react';
-import { RefreshCw, Search } from 'lucide-react';
+import { ArrowRight, RefreshCw, Search } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { useI18n } from '@/hooks/use-i18n';
@@ -209,30 +209,35 @@ export default function Translations({
           <p role="status">
             {zh ? '筛选结果' : 'Matching fields'} · {filtered.length}
           </p>
-          <ul className="divide-y rounded-lg border bg-white">
+          <ul className="bg-card divide-y overflow-hidden rounded-lg border empty:hidden">
             {filtered.map(row => (
-              <li
-                key={row.key}
-                className="flex items-start justify-between gap-3 p-4 text-sm"
-              >
-                <div className="min-w-0">
-                  <p className="mb-1 text-xs break-all text-slate-500">
-                    {row.resource} · {row.field}
-                    {!row.required && (zh ? ' · 选填' : ' · Optional')}
-                  </p>
-                  <a
-                    className="line-clamp-2 font-medium break-all text-blue-800 underline underline-offset-4"
-                    href={`${row.editor}?translate=${row.key}&target=${locale}${row.owner ? `&owner=${encodeURIComponent(row.owner)}` : ''}`}
-                  >
-                    {row.original || row.text}
-                  </a>
-                </div>
-                <span className="shrink-0">
-                  {label(row.status)}
-                  {row.review &&
-                    row.review !== row.status &&
-                    ` · ${label(row.review)}`}
-                </span>
+              <li key={row.key}>
+                <a
+                  className="record-link group text-sm sm:px-4 sm:py-3"
+                  href={`${row.editor}?translate=${row.key}&target=${locale}${row.owner ? `&owner=${encodeURIComponent(row.owner)}` : ''}`}
+                >
+                  <span className="flex min-w-0 flex-1 flex-col gap-1.5 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
+                    <span className="min-w-0">
+                      <span className="text-muted-foreground mb-1 block text-xs">
+                        {row.resource} · {row.field}
+                        {!row.required && (zh ? ' · 选填' : ' · Optional')}
+                      </span>
+                      <span className="line-clamp-2 font-medium group-hover:underline group-hover:underline-offset-4">
+                        {row.original || row.text}
+                      </span>
+                    </span>
+                    <span className="text-muted-foreground text-xs sm:shrink-0">
+                      {label(row.status)}
+                      {row.review &&
+                        row.review !== row.status &&
+                        ` · ${label(row.review)}`}
+                    </span>
+                  </span>
+                  <ArrowRight
+                    aria-hidden="true"
+                    className="text-muted-foreground size-4 shrink-0"
+                  />
+                </a>
               </li>
             ))}
           </ul>

@@ -1,5 +1,7 @@
 'use client';
 import { useState } from 'react';
+import { ArrowUpRight, ChartNoAxesColumn } from 'lucide-react';
+import { LedgerRow } from './ledger-row';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { useI18n } from '@/hooks/use-i18n';
@@ -58,27 +60,32 @@ export function MarketConversion({ from, to }: { from: string; to: string }) {
   return (
     <section
       data-testid="conversion"
-      className="space-y-3 rounded-xl border p-4 text-sm"
+      className="space-y-3 px-3 py-1 text-sm sm:px-4"
     >
-      <Button
-        variant="outline"
+      <button
+        type="button"
+        className="disclosure-trigger flex w-full items-center gap-2 font-semibold"
         aria-expanded={open}
         onClick={() => {
           toggle(!open);
           if (!open && !report) void run();
         }}
       >
+        <ChartNoAxesColumn
+          aria-hidden="true"
+          className="text-muted-foreground size-4 shrink-0"
+        />
         {t('市场转化与异常', 'Market conversion and issues')}
-      </Button>
+      </button>
       {open && (
         <>
-          <p>
+          <p className="text-muted-foreground leading-relaxed">
             {t(
               'UTC 左闭右开；同一市场和币种内按事件键去重。加购率为先看同商品再加购的访问数 / 查看访问数；完成率为已支付尝试 / 结算尝试。— 表示无分母。',
               'UTC [from,to). Event keys deduplicate within a market and currency. Add rate: visits adding a viewed product / detail visits. Completion: paid attempts / checkout attempts. — means no denominator.',
             )}
           </p>
-          <p>
+          <p className="text-muted-foreground leading-relaxed">
             {t(
               '活动指同标签页已同意跟踪后点击的有效活动，非广告归因。商品筛选展示命中订单的完整原币账、所选商品件数，不分摊退款。缺少来源单列。缺价与线路为当前快照，待审核按申请时间；无行为维度不作推断。',
               'Offers indicate consented clicks in this tab, not ad attribution. Product filters count selected units but show whole matching orders and refunds. Unknown sources are separate. Prices and lanes are current; pending returns use request time.',
@@ -135,7 +142,7 @@ export function MarketConversion({ from, to }: { from: string; to: string }) {
                 </fieldset>
               </form>
               <div
-                className="space-y-2 break-words"
+                className="space-y-3 pb-3 [overflow-wrap:anywhere]"
                 data-testid="conversion-results"
               >
                 <p>
@@ -182,7 +189,7 @@ export function MarketConversion({ from, to }: { from: string; to: string }) {
                 ))}
                 {report.disabled && <p>{t('账务已停用', 'Ledger disabled')}</p>}
                 {report.ledger.map(g => (
-                  <details key={g.market + g.currency}>
+                  <details key={g.market + g.currency} className="border-t">
                     <summary>
                       {g.market} · {g.currency} · {t('实收', 'Received')}{' '}
                       {money(g.received, g.currency)} · {t('已退', 'Refunded')}{' '}
@@ -191,33 +198,47 @@ export function MarketConversion({ from, to }: { from: string; to: string }) {
                       {t('单', 'orders')} / {g.units} {t('件', 'units')} ·{' '}
                       {t('来源未知', 'Unknown source')} {g.unknownSource}
                     </summary>
-                    {g.rows.map((r, i) => (
-                      <p key={i}>
+                    <ul className="max-h-72 divide-y overflow-y-auto rounded-lg border">
+                      {g.rows.map((r, i) => (
+                        <LedgerRow
+                          key={i}
+                          orderId={r.id}
+                          orderNumber={r.number}
+                          newTab
+                          kind={
+                            r.type === 'payment'
+                              ? t('收款', 'Payment')
+                              : t('退款', 'Refund')
+                          }
+                          amount={money(r.amount, g.currency)}
+                        />
+                      ))}
+                    </ul>
+                  </details>
+                ))}
+                {report.issues.length > 0 && (
+                  <ul className="max-h-80 divide-y overflow-y-auto rounded-lg border">
+                    {report.issues.map((r, i) => (
+                      <li key={i}>
                         <a
                           target="_blank"
                           rel="noreferrer"
-                          href={`/admin/orders/${r.id}`}
-                          className="underline"
+                          href={r.href}
+                          className="record-link"
                         >
-                          {r.number}
-                        </a>{' '}
-                        · {r.type} {money(r.amount, g.currency)}
-                      </p>
+                          <span>
+                            {kinds[r.kind]} · {r.market} {r.currency} ·{' '}
+                            {r.label}
+                          </span>
+                          <ArrowUpRight
+                            aria-hidden="true"
+                            className="text-muted-foreground size-4 shrink-0"
+                          />
+                        </a>
+                      </li>
                     ))}
-                  </details>
-                ))}
-                {report.issues.map((r, i) => (
-                  <p key={i}>
-                    <a
-                      target="_blank"
-                      rel="noreferrer"
-                      className="underline"
-                      href={r.href}
-                    >
-                      {kinds[r.kind]} · {r.market} {r.currency} · {r.label}
-                    </a>
-                  </p>
-                ))}
+                  </ul>
+                )}
               </div>
             </>
           )}
