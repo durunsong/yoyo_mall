@@ -40,6 +40,11 @@ module.exports = async (db, base) => {
       ],
     },
   });
+  // B3 exercises a later glossary revision in the shared catalog database.
+  await db.translationTerm.updateMany({
+    where: { locale: en, term: '黑色' },
+    data: { target: 'Black', revision: { increment: 1 } },
+  });
   const category = await db.category.create({
     data: { slug: 'shirts-' + randomUUID(), name: '夏季短袖' },
   });
