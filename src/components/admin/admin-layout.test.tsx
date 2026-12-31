@@ -1,0 +1,84 @@
+import {
+  act,
+  waitFor,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from '@testing-library/react';
+import { AdminLayout } from './admin-layout';
+
+jest.mock('next-auth/react', () => ({ useSession: () => ({ data: null }) }));
+jest.mock('next/navigation', () => ({
+  usePathname: () => '/admin/orders/42',
+  useSearchParams: () => new URLSearchParams(),
+  useRouter: () => ({ push: jest.fn() }),
+}));
+jest.mock('@/hooks/use-i18n', () => ({ useI18n: () => ({ locale: 'zh-CN' }) }));
+jest.mock('@/app/admin/translations/workbench', () => ({
+  Workbench: () => null,
+}));
+jest.mock('./admin-notifications', () => ({ AdminNotifications: () => null }));
+
+test('折叠后仍能访问当前订单与分组子菜单，展开时保留原来的分组状态', async () => {
+  render(<AdminLayout role="ADMIN">订单详情</AdminLayout>);
+  const nav = within(screen.getByRole('navigation', { name: '后台导航' }));
+  fireEvent.click(nav.getByRole('button', { name: '商品' }));
+  fireEvent.click(screen.getByRole('button', { name: '折叠侧栏' }));
+  expect(
+    nav
+      .getByRole('link', { name: '订单管理', current: 'page' })
+      .getAttribute('href'),
+  ).toBe('/admin/orders');
+  fireEvent.keyDown(nav.getByRole('button', { name: '营销' }), {
+    key: 'Enter',
+  });
+  const email = await screen.findByRole('menuitem', { name: '邮件订阅' });
+  expect(email.getAttribute('href')).toBe('/admin/newsletter');
+  fireEvent.keyDown(email, { key: 'Escape' });
+  fireEvent.click(screen.getByRole('button', { name: '展开侧栏' }));
+  expect(
+    nav.getByRole('button', { name: '商品' }).getAttribute('aria-expanded'),
+  ).toBe('false');
+});
+
+test('搜索请求返回时不重开已关闭的浮层，重新聚焦可查看并清空结果', async () => {
+  const original = global.fetch;
+  let finish!: (response: Response) => void;
+  const request = new Promise<Response>(resolve => {
+    finish = resolve;
+  });
+  global.fetch = jest.fn().mockReturnValue(request);
+  try {
+    render(<AdminLayout role="ADMIN">订单详情</AdminLayout>);
+    const input = screen.getByRole('textbox', { name: '后台搜索' });
+    fireEvent.focus(input);
+    fireEvent.change(input, { target: { value: '15' } });
+    await waitFor(() => expect(global.fetch).toHaveBeenCalled());
+    fireEvent.mouseDown(screen.getByRole('main'));
+    await act(async () =>
+      finish({
+        json: async () => ({
+          success: true,
+          results: [
+            {
+              id: '1',
+              type: 'product',
+              title: '手机 15',
+              subtitle: 'SKU: A15',
+              url: '/admin/products?id=1',
+            },
+          ],
+        }),
+      } as Response),
+    );
+    expect(screen.queryByText('手机 15')).toBeNull();
+    fireEvent.focus(input);
+    expect(screen.getByText('SKU: A15')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: '清空输入' }));
+    expect(screen.queryByText('手机 15')).toBeNull();
+    expect((input as HTMLInputElement).value).toBe('');
+  } finally {
+    global.fetch = original;
+  }
+});
