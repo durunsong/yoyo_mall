@@ -31,6 +31,7 @@ function SavedDrafts({
     scope,
     true,
   );
+  const [editing, setEditing] = useState(false);
   const [progress, setProgress] = useState<string[]>([]);
   useEffect(() => {
     if (!productId) return;
@@ -82,7 +83,7 @@ function SavedDrafts({
           kind: resource.split(':')[0],
           id: resource.split(':')[1],
         }).toString()}
-        disabled={disabled}
+        disabled={disabled || editing}
         refresh={reload}
       />
       <DraftActions
@@ -92,7 +93,7 @@ function SavedDrafts({
           result?.rows.filter(r => productId || r.resource === resource) ?? []
         }
         refresh={reload}
-        disabled={disabled || !result}
+        disabled={disabled || editing || !result}
       />
       <Button type="button" variant="outline" onClick={reload}>
         刷新候选
@@ -103,7 +104,10 @@ function SavedDrafts({
           rows={result.rows}
           url={'/api/admin/translations?locale=' + locale + scope}
           refresh={reload}
-          dirty={onDirty}
+          dirty={value => {
+            setEditing(value);
+            onDirty(value);
+          }}
           disabled={disabled}
         />
       )}

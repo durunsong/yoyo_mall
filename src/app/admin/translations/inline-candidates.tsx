@@ -75,7 +75,7 @@ export function InlineCandidates({
             <p>原文：{row.original}</p>
             <p>已发布：{row.published ? row.text : '—'}</p>
             <Textarea
-              aria-label={'候选 · ' + label}
+              aria-label={`候选 · ${row.locale} · ${row.context ?? row.field}`}
               disabled={busy || disabled}
               value={edit?.text ?? row.candidate ?? ''}
               onChange={e =>

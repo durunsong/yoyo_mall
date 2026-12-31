@@ -35,7 +35,7 @@ test('category shares inline editing: incoming candidates never replace focused 
     const view = render(<CatalogEditor kind="category" id="tea" />);
     fireEvent.click(screen.getByRole('button', { name: '编辑译文' }));
     const input = await screen.findByRole('textbox', {
-      name: '候选 · 分类名称 · en-US',
+      name: '候选 · en-US · 分类名称',
     });
     expect((input as HTMLTextAreaElement).value).toBe('Cup');
     input.focus();

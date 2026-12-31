@@ -20,7 +20,10 @@ if (require.main === module) {
   const batch = process.argv[2] || undefined,
     mode = process.argv[3];
   (async () => {
-    if (mode === 'hold') {
+    if (mode === 'expand') {
+      const { expandIntents } = require('../../src/lib/server/translation-drafts');
+      await expandIntents();
+    } else if (mode === 'hold') {
       const task = await claim(batch);
       assert(task);
       process.send({ key: task.key });
