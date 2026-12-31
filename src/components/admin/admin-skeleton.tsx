@@ -283,7 +283,7 @@ export function AdminNotificationsSkeleton() {
 
 export function HomeConfigSkeleton() {
   return (
-    <LoadingRegion className="container mx-auto space-y-5 sm:space-y-6">
+    <LoadingRegion className="space-y-6">
       <Heading action="w-52" />
       <div className="grid gap-6 lg:grid-cols-3">
         <div className="lg:col-span-2">
@@ -314,7 +314,7 @@ export function HomeConfigSkeleton() {
 
 export function BannersSkeleton() {
   return (
-    <LoadingRegion className="container mx-auto space-y-5 sm:space-y-6">
+    <LoadingRegion className="space-y-6">
       <Heading action="w-32" back />
       <Panel description>
         {[0, 1, 2].map(i => (
@@ -339,14 +339,18 @@ export function BannersSkeleton() {
 
 export function FooterConfigSkeleton() {
   return (
-    <LoadingRegion className="container mx-auto space-y-6 p-6">
-      <Card className="p-4">
-        <Heading action="w-28" />
-      </Card>
+    <LoadingRegion className="space-y-6">
+      <Heading action="w-28" />
       <div className="space-y-3 rounded-lg border p-4">
         <Skeleton className="h-6 w-36" />
         <Skeleton className="h-5 w-3/4" />
       </div>
+      <Panel description>
+        <FormFields />
+      </Panel>
+      <Panel description>
+        <FormFields />
+      </Panel>
       <div className="grid grid-cols-3 gap-1">
         {[0, 1, 2].map(i => (
           <Skeleton key={i} className="h-10" />
@@ -363,6 +367,118 @@ export function FooterConfigSkeleton() {
           </div>
         ))}
       </Panel>
+    </LoadingRegion>
+  );
+}
+
+function FieldSkeleton() {
+  return (
+    <div className="min-w-0 space-y-1">
+      <Skeleton className="h-5 w-24" />
+      <Skeleton className="h-10" />
+    </div>
+  );
+}
+
+export function EmailSkeleton() {
+  return (
+    <LoadingRegion className="space-y-6">
+      <Skeleton className="h-8 w-36" />
+      <Skeleton className="h-6 w-3/4" />
+      <div className="grid gap-4 sm:grid-cols-2">
+        <FieldSkeleton />
+        <FieldSkeleton />
+        <Skeleton className="h-6 w-2/3 sm:col-span-2" />
+        {[0, 1].map(i => (
+          <div key={i} className="min-w-0 space-y-3">
+            <Skeleton className="h-5 w-20" />
+            <div className="max-w-md">
+              <FieldSkeleton />
+            </div>
+            <Skeleton className="h-72" />
+          </div>
+        ))}
+        <Skeleton className="h-10" />
+      </div>
+    </LoadingRegion>
+  );
+}
+
+function FormFields() {
+  return (
+    <div className="grid gap-4 sm:grid-cols-2">
+      {[0, 1, 2, 3].map(i => (
+        <FieldSkeleton key={i} />
+      ))}
+    </div>
+  );
+}
+
+export function AdminFormSkeleton() {
+  return (
+    <LoadingRegion className="space-y-4 rounded-lg border p-4">
+      <Skeleton className="h-6 w-40" />
+      <FormFields />
+    </LoadingRegion>
+  );
+}
+
+export function PromotionsSkeleton() {
+  return (
+    <LoadingRegion className="space-y-6">
+      <Skeleton className="h-8 w-36" />
+      <Skeleton className="h-6 w-3/4" />
+      <Skeleton className="h-10 w-60" />
+      <div className="max-w-4xl space-y-4">
+        <FormFields />
+        <FormFields />
+        <Skeleton className="h-32" />
+      </div>
+    </LoadingRegion>
+  );
+}
+
+export function NewsletterSkeleton() {
+  return (
+    <LoadingRegion className="space-y-6">
+      <Heading />
+      <Panel>
+        <FormFields />
+      </Panel>
+      <Metrics count={4} className="md:grid-cols-4" />
+      <Skeleton className="h-10 w-60" />
+      <ManagementTable cols={5} filters={1} />
+    </LoadingRegion>
+  );
+}
+
+export function TranslationsSkeleton({
+  resultsOnly = false,
+}: {
+  resultsOnly?: boolean;
+}) {
+  return (
+    <LoadingRegion className="@container space-y-6">
+      {!resultsOnly && (
+        <>
+          <Skeleton className="h-8 w-36" />
+          <div className="grid items-end gap-4 @xs:grid-cols-2 @2xl:grid-cols-[10rem_minmax(0,28rem)_11rem_max-content]">
+            <FieldSkeleton />
+            <FieldSkeleton />
+            <FieldSkeleton />
+            <Skeleton className="h-10 w-28" />
+          </div>
+          <Skeleton className="h-12" />
+          <Skeleton className="h-14" />
+        </>
+      )}
+      <div className="space-y-2 rounded-lg border p-5">
+        <Skeleton className="h-5 w-44" />
+        <Skeleton className="h-9 w-28" />
+      </div>
+      <Skeleton className="h-5 w-3/4" />
+      <Skeleton className="h-6 w-32" />
+      <TableRowsSkeleton cols={2} header={false} />
     </LoadingRegion>
   );
 }

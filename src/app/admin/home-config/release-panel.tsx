@@ -1,4 +1,5 @@
 'use client';
+import { AdminFormSkeleton } from '@/components/admin/admin-skeleton';
 import { UtcTime } from '@/components/ui/utc-time';
 import { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
@@ -88,7 +89,7 @@ export function ReleasePanel({
   start: () => void;
 }) {
   const [rows, setRows] = useState<Row[]>([]);
-  const [markets, setMarkets] = useState<MarketOption[]>([]);
+  const [markets, setMarkets] = useState<MarketOption[]>();
   const [draft, setDraft] = useState<Row>();
   const [scope, setScope] = useState('store');
   const [country, setCountry] = useState('store');
@@ -111,7 +112,9 @@ export function ReleasePanel({
         setMarkets(data.markets);
       })
       .catch(() => {
-        if (!controller.signal.aborted) setMessage('读取版本失败，请刷新重试');
+        if (controller.signal.aborted) return;
+        setMarkets([]);
+        setMessage('读取版本失败，请刷新重试');
       });
     return () => controller.abort();
   }, [scheduled]);
@@ -176,10 +179,11 @@ export function ReleasePanel({
       setBusy(false);
     }
   }
+  if (scheduled && !markets) return <AdminFormSkeleton />;
   const choices = (
     <>
       <option value="store">通用</option>
-      {markets.map(m => (
+      {markets?.map(m => (
         <option key={m.country} value={m.country}>
           {m.name} · {m.country}
         </option>

@@ -9,8 +9,9 @@ import { CustomerTags } from '@/components/admin/audiences';
 import { AuditPanel } from './audit-panel';
 
 import { useSearchParams } from 'next/navigation';
-import { useEffect, useState } from 'react';
-import { UserManagementSkeleton } from '@/components/admin/admin-skeleton';
+import { useEffect, useRef, useState } from 'react';
+import { LoadingRegion } from '@/components/ui/skeleton';
+import { TableRowsSkeleton, UserManagementSkeleton } from '@/components/admin/admin-skeleton';
 import {
   Card,
   CardContent,
@@ -94,7 +95,8 @@ export default function UsersPage() {
 }
 
 function UserList({ id }: { id: string }) {
-  const [users, setUsers] = useState<User[]>([]);
+  const [users, setUsers] = useState<User[]>();
+  const latestRequest = useRef(0);
   const [loading, setLoading] = useState(true);
   const [pagination, setPagination] = useState<Pagination>({
     page: 1,
@@ -140,6 +142,7 @@ function UserList({ id }: { id: string }) {
 
   // 加载用户列表
   const fetchUsers = async () => {
+    const request = ++latestRequest.current;
     try {
       setLoading(true);
 
@@ -155,6 +158,7 @@ function UserList({ id }: { id: string }) {
 
       const response = await fetch(`/api/admin/users?${params}`);
       const data = await response.json();
+      if (request !== latestRequest.current) return;
 
       if (data.success) {
         setUsers(data.data.users);
@@ -172,13 +176,16 @@ function UserList({ id }: { id: string }) {
           activeUsers: totalUsers,
         });
       } else {
+        setUsers([]);
         toast.error(data.error || '加载用户列表失败');
       }
     } catch (error) {
+      if (request !== latestRequest.current) return;
+      setUsers([]);
       console.error('Failed to fetch users:', error);
       toast.error('加载用户列表失败');
     } finally {
-      setLoading(false);
+      if (request === latestRequest.current) setLoading(false);
     }
   };
 
@@ -319,7 +326,7 @@ function UserList({ id }: { id: string }) {
 
   return (
     <>
-      {loading ? (
+      {!users ? (
         <UserManagementSkeleton />
       ) : (
         <>
@@ -421,7 +428,11 @@ function UserList({ id }: { id: string }) {
                 </div>
 
                 {/* 用户表格 */}
-                {users.length === 0 ? (
+                {loading ? (
+                  <LoadingRegion>
+                    <TableRowsSkeleton cols={5} />
+                  </LoadingRegion>
+                ) : users.length === 0 ? (
                   <div className="text-center py-12 text-gray-500">
                     <Users className="mx-auto h-12 w-12 text-gray-400" />
                     <p className="mt-4">暂无用户数据</p>
