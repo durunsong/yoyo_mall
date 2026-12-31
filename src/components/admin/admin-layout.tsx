@@ -2,7 +2,7 @@
 
 import { localeCode } from '@/lib/i18n/publication';
 import { Workbench } from '@/app/admin/translations/workbench';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useSession, signOut } from 'next-auth/react';
 import { useI18n } from '@/hooks/use-i18n';
 import {
@@ -23,6 +23,7 @@ import {
   BarChart3,
   Settings,
   Menu,
+  PanelLeft,
   ChevronDown,
   LogOut,
   User,
@@ -42,10 +43,36 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from '@/components/ui/popover';
+import { AdminBackToTop } from '@/components/admin/admin-back-to-top';
 import { AdminSearch } from '@/components/admin/admin-search';
 import { AdminNotifications } from '@/components/admin/admin-notifications';
 
-function Navigation({ role, close }: { role: string; close?: () => void }) {
+function navigateFlyout(event: React.KeyboardEvent<HTMLDivElement>) {
+  const { key, currentTarget, target } = event;
+  if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(key)) return;
+  event.preventDefault();
+  const links = Array.from(currentTarget.querySelectorAll('a'));
+  const index = links.indexOf(target as HTMLAnchorElement);
+  if (key === 'Home') links[0]?.focus();
+  else if (key === 'End') links.at(-1)?.focus();
+  else
+    links.at((index + (key === 'ArrowDown' ? 1 : -1)) % links.length)?.focus();
+}
+
+function Navigation({
+  role,
+  close,
+  compact = false,
+}: {
+  role: string;
+  close?: () => void;
+  compact?: boolean;
+}) {
   const { locale } = useI18n();
   const zh = locale === 'zh-CN';
   const entries = adminEntries(role, locale);
@@ -53,6 +80,32 @@ function Navigation({ role, close }: { role: string; close?: () => void }) {
   const params = useSearchParams();
   const active = currentEntry(entries, `${path}?${params}`);
   const [collapsed, setCollapsed] = useState<string[]>([]);
+  const [flyout, setFlyout] = useState<{
+    group: string;
+    pinned: boolean;
+  } | null>(null);
+  const firstItem = useRef<HTMLAnchorElement>(null);
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const cancelTimer = () => clearTimeout(timer.current);
+  useEffect(() => cancelTimer, [compact]);
+
+  function preview(group: string) {
+    cancelTimer();
+    if (flyout?.group !== group) {
+      timer.current = setTimeout(
+        () => setFlyout({ group, pinned: false }),
+        100,
+      );
+    }
+  }
+
+  function leave() {
+    cancelTimer();
+    if (flyout && !flyout.pinned) {
+      timer.current = setTimeout(() => setFlyout(null), 200);
+    }
+  }
+
   const icons = {
     desk: LayoutDashboard,
     products: Package,
@@ -66,31 +119,143 @@ function Navigation({ role, close }: { role: string; close?: () => void }) {
   };
   return (
     <>
-      <div className="flex h-16 shrink-0 items-center gap-3 border-b px-5">
-        <Image
-          src="/icons/web-logo.svg"
-          alt="Yobuy"
-          width={100}
-          height={32}
-          className="h-7 w-auto"
-        />
-        <span className="text-sm font-semibold">
-          {zh ? '管理后台' : 'Admin'}
-        </span>
+      <div
+        className={`flex h-16 shrink-0 items-center overflow-hidden border-b whitespace-nowrap ${compact ? 'justify-center px-2' : 'gap-3 px-5'}`}
+        title={compact ? (zh ? '管理后台' : 'Admin') : undefined}
+      >
+        {compact ? (
+          <Image
+            src="/icons/web-icon.svg"
+            alt="Yobuy"
+            width={32}
+            height={32}
+            className="size-8 object-contain"
+          />
+        ) : (
+          <>
+            <Image
+              src="/icons/web-logo.svg"
+              alt="Yobuy"
+              width={100}
+              height={32}
+              className="h-7 w-auto"
+            />
+            <span className="text-sm font-semibold">
+              {zh ? '管理后台' : 'Admin'}
+            </span>
+          </>
+        )}
       </div>
       <nav
-        className="flex-1 overflow-y-auto px-3 py-3"
+        className={`flex-1 overflow-x-hidden overflow-y-auto py-3 ${compact ? 'px-2' : 'px-3'}`}
         aria-label={zh ? '后台导航' : 'Admin navigation'}
       >
         {Array.from(new Set(entries.map(e => e.group))).map(group => {
           const items = entries.filter(e => e.group === group);
           const Icon = icons[group];
+          if (compact) {
+            const first = items[0];
+            const iconClass = `mx-auto mb-1 flex size-11 items-center justify-center rounded-lg transition-colors hover:bg-muted data-[state=open]:bg-muted ${active?.group === group ? 'bg-emerald-600/10 text-emerald-800 dark:text-emerald-300' : 'text-muted-foreground hover:text-foreground'}`;
+            if (items.length === 1) {
+              return (
+                <Link
+                  key={group}
+                  href={first.url}
+                  prefetch={false}
+                  title={first.title}
+                  aria-label={first.title}
+                  aria-current={first === active ? 'page' : undefined}
+                  className={iconClass}
+                >
+                  <Icon className="size-5" />
+                </Link>
+              );
+            }
+            const open = flyout?.group === group;
+            function pin() {
+              cancelTimer();
+              setFlyout({ group, pinned: true });
+            }
+            return (
+              <Popover
+                key={group}
+                open={open}
+                onOpenChange={next => {
+                  if (next) pin();
+                  else if (open) setFlyout(null);
+                }}
+              >
+                <PopoverTrigger
+                  className={iconClass}
+                  aria-label={first.parent}
+                  aria-haspopup="menu"
+                  onMouseEnter={() => preview(group)}
+                  onMouseLeave={leave}
+                  onClick={event => {
+                    if (open && !flyout.pinned) {
+                      event.preventDefault();
+                      pin();
+                    }
+                  }}
+                  onKeyDown={event => {
+                    if (['ArrowDown', 'Enter', ' '].includes(event.key)) {
+                      event.preventDefault();
+                      pin();
+                      if (open) firstItem.current?.focus();
+                    }
+                  }}
+                >
+                  <Icon className="size-5" />
+                </PopoverTrigger>
+                <PopoverContent
+                  role="menu"
+                  aria-label={first.parent}
+                  side="right"
+                  align="start"
+                  sideOffset={24}
+                  collisionPadding={8}
+                  className="relative hidden w-44 p-0 before:absolute before:inset-y-0 before:right-full before:w-6 lg:block"
+                  onMouseEnter={cancelTimer}
+                  onMouseLeave={leave}
+                  onOpenAutoFocus={event => {
+                    event.preventDefault();
+                    if (flyout?.pinned) firstItem.current?.focus();
+                  }}
+                  onCloseAutoFocus={event => {
+                    if (document.activeElement !== document.body)
+                      event.preventDefault();
+                  }}
+                  onKeyDown={navigateFlyout}
+                >
+                  <div className="max-h-[var(--radix-popover-content-available-height)] overflow-y-auto p-1">
+                    <div className="text-muted-foreground px-2 py-1.5 text-xs font-semibold">
+                      {first.parent}
+                    </div>
+                    {items.map(item => (
+                      <Link
+                        key={item.id}
+                        ref={open && item === first ? firstItem : undefined}
+                        role="menuitem"
+                        href={item.url}
+                        prefetch={false}
+                        onClick={() => setFlyout(null)}
+                        aria-current={item === active ? 'page' : undefined}
+                        className="hover:bg-accent focus-visible:bg-accent flex min-h-9 items-center rounded-md px-2.5 py-2 text-sm focus-visible:-outline-offset-2 aria-[current=page]:bg-emerald-600/10 aria-[current=page]:text-emerald-700 dark:aria-[current=page]:text-emerald-300"
+                      >
+                        {item.title}
+                      </Link>
+                    ))}
+                  </div>
+                </PopoverContent>
+              </Popover>
+            );
+          }
           const expanded = !collapsed.includes(group);
           return (
             <div key={group} className="mb-1">
               <button
                 type="button"
-                className="hover:bg-muted flex min-h-10 w-full items-center gap-3 rounded-md px-3 text-sm font-semibold"
+                className="hover:bg-muted flex min-h-10 w-full items-center gap-3 rounded-lg px-3 text-sm font-semibold whitespace-nowrap transition-colors"
                 aria-expanded={expanded}
                 onClick={() =>
                   setCollapsed(old =>
@@ -98,10 +263,10 @@ function Navigation({ role, close }: { role: string; close?: () => void }) {
                   )
                 }
               >
-                <Icon className="size-4" />
+                <Icon className="size-4 shrink-0" />
                 {items[0].parent}
                 <ChevronDown
-                  className={`ml-auto size-4 ${expanded ? '' : '-rotate-90'}`}
+                  className={`ml-auto size-4 motion-safe:transition-transform ${expanded ? '' : '-rotate-90'}`}
                 />
               </button>
               <ul hidden={!expanded}>
@@ -112,7 +277,7 @@ function Navigation({ role, close }: { role: string; close?: () => void }) {
                       prefetch={false}
                       aria-current={item === active ? 'page' : undefined}
                       onClick={close}
-                      className={`block rounded-md py-2 pr-2 pl-10 text-sm ${item === active ? 'bg-emerald-600/10 font-medium text-emerald-800 dark:text-emerald-300' : 'text-muted-foreground hover:bg-muted hover:text-foreground'}`}
+                      className={`block rounded-lg py-2 pr-2 pl-10 text-sm whitespace-nowrap transition-colors ${item === active ? 'bg-emerald-600/10 font-medium text-emerald-800 dark:text-emerald-300' : 'text-muted-foreground hover:bg-muted hover:text-foreground'}`}
                     >
                       {item.title}
                     </Link>
@@ -123,11 +288,22 @@ function Navigation({ role, close }: { role: string; close?: () => void }) {
           );
         })}
       </nav>
-      <div className="shrink-0 border-t p-4">
-        <Button variant="outline" asChild className="w-full justify-start">
-          <Link href="/" target="_blank" rel="noopener">
+      <div className={`shrink-0 border-t ${compact ? 'p-3' : 'p-4'}`}>
+        <Button
+          variant="outline"
+          asChild
+          className={`w-full ${compact ? 'mx-auto flex size-11 px-0' : 'justify-start gap-2'}`}
+        >
+          <Link
+            href="/"
+            target="_blank"
+            rel="noopener"
+            title={zh ? '返回前台' : 'View store'}
+          >
             <Home className="size-4" />
-            {zh ? '返回前台' : 'View store'}
+            <span className={compact ? 'sr-only' : ''}>
+              {zh ? '返回前台' : 'View store'}
+            </span>
           </Link>
         </Button>
       </div>
@@ -150,6 +326,14 @@ export function AdminLayout({
   const target = localeCode.safeParse(params?.get('target') ?? 'en-US');
   const active = currentEntry(adminEntries(role, locale), `${path}?${params}`);
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const toggleLabel = sidebarCollapsed
+    ? zh
+      ? '展开侧栏'
+      : 'Expand sidebar'
+    : zh
+      ? '折叠侧栏'
+      : 'Collapse sidebar';
   const handleLogout = async () => {
     await signOut({
       callbackUrl: typeof window !== 'undefined' ? window.location.origin : '/',
@@ -162,15 +346,20 @@ export function AdminLayout({
 
   return (
     <div className="bg-muted/60 min-h-screen">
-      <aside className="bg-card fixed inset-y-0 left-0 z-40 hidden w-64 flex-col border-r lg:flex">
-        <Navigation key={active?.id} role={role} />
+      <aside
+        className={`bg-card fixed inset-y-0 left-0 z-40 hidden flex-col overflow-hidden border-r duration-200 ease-out motion-safe:transition-[width] lg:flex ${sidebarCollapsed ? 'w-20' : 'w-64'}`}
+        id="admin-sidebar"
+      >
+        <Navigation key={active?.id} role={role} compact={sidebarCollapsed} />
       </aside>
       {/* 主内容区域 */}
-      <div className="lg:pl-64">
+      <div
+        className={`duration-200 ease-out motion-safe:transition-[padding] ${sidebarCollapsed ? 'lg:pl-20' : 'lg:pl-64'}`}
+      >
         {/* 顶部导航栏 */}
-        <header className="border-border bg-card border-b shadow-[0_4px_20px_rgba(15,23,42,0.08)]">
-          <div className="flex h-16 shrink-0 items-center justify-between px-6">
-            <div className="mr-2 flex min-w-0 flex-1 items-center gap-2">
+        <header className="border-border bg-card border-b shadow-[0_2px_10px_rgba(15,23,42,0.04)]">
+          <div className="grid h-16 grid-cols-[5rem_minmax(0,1fr)_5rem] items-center px-2 sm:grid-cols-[6rem_minmax(0,1fr)_6rem] sm:px-5">
+            <div className="flex shrink-0 items-center gap-2">
               <Sheet open={sidebarOpen} onOpenChange={setSidebarOpen}>
                 <SheetTrigger asChild>
                   <Button
@@ -193,10 +382,22 @@ export function AdminLayout({
                   <Navigation role={role} close={() => setSidebarOpen(false)} />
                 </SheetContent>
               </Sheet>
-              <AdminSearch />
+              <Button
+                variant="ghost"
+                size="icon"
+                aria-label={toggleLabel}
+                title={toggleLabel}
+                aria-expanded={!sidebarCollapsed}
+                aria-controls="admin-sidebar"
+                onClick={() => setSidebarCollapsed(value => !value)}
+                className="text-muted-foreground hover:text-foreground hidden rounded-lg lg:inline-flex"
+              >
+                <PanelLeft className="size-5" />
+              </Button>
             </div>
+            <AdminSearch />
             {/* 右侧：通知和用户菜单 */}
-            <div className="flex items-center space-x-2">
+            <div className="flex items-center justify-end gap-1 sm:gap-2">
               {/* 通知中心 */}
               <AdminNotifications key={session?.user?.id} />
 
@@ -206,7 +407,8 @@ export function AdminLayout({
                   <DropdownMenuTrigger asChild>
                     <Button
                       variant="ghost"
-                      className="relative h-8 w-8 rounded-full"
+                      aria-label={zh ? '用户菜单' : 'User menu'}
+                      className="relative size-8 rounded-full p-0"
                     >
                       <Avatar className="h-8 w-8">
                         <AvatarImage
@@ -267,7 +469,10 @@ export function AdminLayout({
         </header>
 
         {/* 页面内容 */}
-        <main className="min-w-0 p-3 sm:p-6">
+        <main
+          tabIndex={-1}
+          className="min-w-0 px-3 pt-3 pb-[calc(5rem+env(safe-area-inset-bottom))] outline-none sm:px-6 sm:pt-6"
+        >
           {active && (
             <nav
               aria-label={zh ? '面包屑' : 'Breadcrumb'}
@@ -298,6 +503,7 @@ export function AdminLayout({
             />
           )}
           {children}
+          <AdminBackToTop label={zh ? '返回顶部' : 'Back to top'} />
         </main>
       </div>
     </div>

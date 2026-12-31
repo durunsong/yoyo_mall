@@ -1,4 +1,5 @@
 'use client';
+import { AdminFormSkeleton } from '@/components/admin/admin-skeleton';
 import { ArrowUpRight } from 'lucide-react';
 import { useState, useEffect } from 'react';
 import { Button } from '@/components/ui/button';
@@ -118,6 +119,13 @@ export function StorePageEditor() {
       setBusy(false);
     }
   }
+  if (!library && !message) {
+    return (
+      <div id="store-pages" className="scroll-mt-20">
+        <AdminFormSkeleton />
+      </div>
+    );
+  }
   const select = 'block w-full rounded-md border bg-background p-2';
   return (
     <section
@@ -149,7 +157,7 @@ export function StorePageEditor() {
             ))}
           </select>
         </label>
-        <div className="grid gap-3 sm:grid-cols-3">
+        <div className="grid max-w-5xl gap-3 sm:grid-cols-3">
           <label>
             页面市场
             <select
@@ -190,7 +198,7 @@ export function StorePageEditor() {
             />
           </label>
         </div>
-        <label className="block">
+        <label className="block max-w-2xl">
           页面标题与导航名称
           <Input
             value={data.title}
@@ -204,7 +212,7 @@ export function StorePageEditor() {
             onChange={e => update({ body: e.target.value })}
           />
         </label>
-        <div className="grid gap-4 sm:grid-cols-2">
+        <div className="grid max-w-4xl gap-4 sm:grid-cols-2">
           <div>
             <ImageUpload
               value={data.image ? [data.image] : []}
@@ -241,6 +249,7 @@ export function StorePageEditor() {
             导航排序
             <Input
               type="number"
+              className="max-w-32"
               min={0}
               max={9999}
               value={data.order}

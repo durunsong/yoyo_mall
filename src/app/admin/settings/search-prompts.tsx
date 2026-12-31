@@ -1,4 +1,5 @@
 'use client';
+import { AdminFormSkeleton } from '@/components/admin/admin-skeleton';
 
 import { useSearchParams } from 'next/navigation';
 import { publicTerm } from '@/lib/products/search-outcomes';
@@ -43,7 +44,7 @@ export function SearchPrompts() {
         const result = await res.json();
         if (signal.aborted) return;
         if (res.ok) setData(result);
-        else setError(result.error);
+        else setError(result.error || '搜索配置加载失败。');
       })
       .catch(() => {
         if (!signal.aborted) setError('搜索配置加载失败。');
@@ -65,7 +66,9 @@ export function SearchPrompts() {
         </Button>
       </div>
     ) : (
-      <p>正在加载搜索配置…</p>
+      <div id="search-prompts" className="mt-6">
+        <AdminFormSkeleton />
+      </div>
     );
   const { config, revision, targets, countries = [] } = data;
   function patch(change: Partial<PromptConfig>) {
@@ -154,7 +157,7 @@ export function SearchPrompts() {
       <p className="text-muted-foreground mt-1 mb-4 text-sm">
         顶栏和商品列表共用。提示留空时使用默认文案，缺少名称的语言不显示该项。
       </p>
-      <fieldset disabled={saving} className="min-w-0 space-y-5 text-sm">
+      <fieldset disabled={saving} className="min-w-0 max-w-4xl space-y-5 text-sm">
         <label className="flex items-center gap-2">
           <input
             type="checkbox"

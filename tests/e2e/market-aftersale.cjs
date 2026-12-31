@@ -13,6 +13,7 @@ module.exports = async function afterSale({
     api = '/api/admin/orders/' + orderId;
   const trackingNumber = 'BIRCH-' + randomUUID();
   await a.goto('/admin/orders');
+  await require('./list-filters.cjs')(a, /搜索订单号/, true);
   await click(
     a.getByRole('row').filter({ hasText: order.orderNumber }),
     '开始备货',

@@ -319,7 +319,7 @@ export default function CartPage() {
                       </Button>
                     </div>
                   ) : (
-                    <div className="flex gap-2">
+                    <div className="flex max-w-md gap-2">
                       <Input
                         aria-label={t('couponCode')}
                         value={couponInput}

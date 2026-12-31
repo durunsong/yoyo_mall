@@ -1,5 +1,6 @@
 'use client';
 
+import { AdminReadError } from './read-error';
 import { useNotificationFeed } from '@/hooks/use-notification-feed';
 import { Bell, Package, ShoppingCart, Users, AlertCircle, CheckCircle, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -38,7 +39,7 @@ interface Notification {
  */
 export function AdminNotifications() {
   const router = useRouter();
-  const { notifications, updateNotifications, open, onOpenChange } = useNotificationFeed<Notification>('admin');
+  const { notifications, updateNotifications, open, onOpenChange, loading, failed, retry } = useNotificationFeed<Notification>('admin');
 
   // 标记为已读
   const markAsRead = async (notificationId: string) => {
@@ -166,6 +167,8 @@ export function AdminNotifications() {
 
         {/* 通知列表 */}
         <div className="max-h-96 overflow-y-auto">
+          {loading && <p role="status" className="p-4 text-sm">正在加载通知…</p>}
+          {failed && !loading && <AdminReadError title={['通知加载失败', 'Could not load notifications']} retry={retry} />}
           {notifications.length > 0 ? (
             <div className="divide-y">
               {notifications.map((notification) => (
@@ -212,7 +215,7 @@ export function AdminNotifications() {
                 </div>
               ))}
             </div>
-          ) : (
+          ) : !failed && !loading && (
             <div className="px-4 py-12 text-center">
               <CheckCircle className="h-12 w-12 text-muted-foreground mx-auto mb-3" />
               <p className="text-sm text-muted-foreground">暂无通知</p>

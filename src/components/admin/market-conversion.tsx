@@ -1,4 +1,5 @@
 'use client';
+import { QuerySkeleton } from '@/components/ui/skeleton';
 import { useState } from 'react';
 import { ArrowUpRight, ChartNoAxesColumn } from 'lucide-react';
 import { LedgerRow } from './ledger-row';
@@ -91,7 +92,7 @@ export function MarketConversion({ from, to }: { from: string; to: string }) {
               'Offers indicate consented clicks in this tab, not ad attribution. Product filters count selected units but show whole matching orders and refunds. Unknown sources are separate. Prices and lanes are current; pending returns use request time.',
             )}
           </p>
-          {busy && <p role="status">…</p>}
+          {busy && <QuerySkeleton />}
           {error && (
             <Button onClick={() => run()}>
               {t('重试分析', 'Retry analysis')}
@@ -107,7 +108,7 @@ export function MarketConversion({ from, to }: { from: string; to: string }) {
               >
                 <fieldset
                   disabled={busy}
-                  className="grid min-w-0 gap-3 sm:grid-cols-3"
+                  className="grid min-w-0 max-w-5xl gap-3 sm:grid-cols-3"
                 >
                   {(Object.keys(labels) as (keyof typeof labels)[]).map(k => (
                     <label key={k}>
