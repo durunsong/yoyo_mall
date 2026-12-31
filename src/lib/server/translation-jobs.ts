@@ -2,40 +2,51 @@ import { randomUUID } from 'node:crypto';
 import { Prisma, type TranslationTask } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
 import { audit } from './admin-audit';
-import { executeDraft, expandIntents } from './translation-drafts';
+import { reserve } from './translation-budget';
+import { executeDraft, expandIntents, canReuse } from './translation-drafts';
 
 const limit = 3;
 export async function controlTasks(
   operator: string,
   batch: string,
-  action: 'pause' | 'resume' | 'retry',
+  action: 'pause' | 'resume' | 'retry' | 'priority',
+  key?: string,
 ) {
   await prisma.$transaction(async db => {
     const where = { operator, batch, businessKey: { not: null } };
     const changed =
-      action === 'retry'
+      action === 'priority'
         ? await db.translationTask.updateMany({
-            where: {
-              ...where,
-              paused: false,
-              state: 'failed',
-              attempts: { lt: limit },
-              OR: [
-                { receipt: 'rejected', error: 'RATE_LIMIT' },
-                {
-                  provider: 'fixture',
-                  error: {
-                    in: ['FORMAT', 'RATE_LIMIT', 'TIMEOUT', 'UNAVAILABLE'],
-                  },
-                },
-              ],
-            },
-            data: { state: 'queued', error: null },
+            where: { ...where, state: 'queued' },
+            data: { priority: 20 },
           })
-        : await db.translationTask.updateMany({
-            where: { ...where, state: { in: ['queued', 'running', 'failed'] } },
-            data: { paused: action === 'pause' },
-          });
+        : action === 'retry'
+          ? await db.translationTask.updateMany({
+              where: {
+                ...where,
+                key,
+                paused: false,
+                state: 'failed',
+                attempts: { lt: limit },
+                OR: [
+                  { receipt: 'rejected', error: 'RATE_LIMIT' },
+                  {
+                    provider: 'fixture',
+                    error: {
+                      in: ['FORMAT', 'RATE_LIMIT', 'TIMEOUT', 'UNAVAILABLE'],
+                    },
+                  },
+                ],
+              },
+              data: { state: 'queued', error: null },
+            })
+          : await db.translationTask.updateMany({
+              where: {
+                ...where,
+                state: { in: ['queued', 'running', 'failed'] },
+              },
+              data: { paused: action === 'pause' },
+            });
     if (!changed.count) throw Object.assign(Error('STALE'), { status: 409 });
     await audit(db, operator, 'translation.' + action, batch, changed.count);
   });
@@ -90,11 +101,35 @@ export async function claim(batch?: string) {
       });
       return null;
     }
+    const lease = randomUUID(),
+      expires = new Date(now.getTime() + 30000);
+    if (row.lane === 'fast' || row.lane === 'refine') {
+      if (row.lease)
+        await db.translationUsage.updateMany({
+          where: { id: row.lease, state: 'reserved' },
+          data: { state: 'released', actual: 0 },
+        });
+      const blocked = await reserve(db, row, lease, now, expires);
+      if (blocked && !(await canReuse(db, row))) {
+        if (blocked === 'BUDGET')
+          await db.translationTask.update({
+            where,
+            data: {
+              state: 'queued',
+              lease: null,
+              expires: null,
+              paused: true,
+              error: 'BUDGET',
+            },
+          });
+        return null;
+      }
+    }
     return db.translationTask.update({
       where,
       data: {
-        lease: randomUUID(),
-        expires: new Date(Date.now() + 30000),
+        lease,
+        expires,
         state: 'running',
         attempts: { increment: 1 },
         error: null,

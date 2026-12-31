@@ -1556,3 +1556,31 @@ model ReportingRate {
   @@unique([timeZone,target,day,base])
   @@map("reporting_rates")
 }
+
+model TranslationBudget {
+  id          String @id
+  daily       Int
+  monthly     Int
+  concurrency Int
+  revision    Int @default(1)
+
+  @@map("translation_budgets")
+}
+
+model TranslationUsage {
+  id       String   @id
+  batch    String
+  key      String
+  lane     String
+  locale   String
+  resource String
+  reserved Int
+  actual   Int?
+  state    String
+  period   DateTime
+  expires  DateTime
+
+  @@index([period, state])
+  @@index([batch, key])
+  @@map("translation_usage")
+}

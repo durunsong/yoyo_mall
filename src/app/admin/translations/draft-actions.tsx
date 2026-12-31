@@ -19,6 +19,9 @@ type Task = {
   receipt: string | null;
   provider: string | null;
   usageUnits: number | null;
+  priority: number;
+  decisionId: number | null;
+  updatedAt: string;
 };
 const url = '/api/admin/translations/tasks';
 async function send(data: unknown): Promise<Task[]> {
@@ -55,6 +58,7 @@ export function DraftActions({
   disabled?: boolean;
 }) {
   const zh = useI18n().locale === 'zh-CN';
+  const [maximum, setMaximum] = useState<number | null>();
   const [enabled, setEnabled] = useState<boolean>();
   const [groups, setGroups] = useState<Task[][]>([]);
   const [pending, setPending] = useState(0);
@@ -75,6 +79,7 @@ export function DraftActions({
         const data = await r.json();
         if (signal.aborted) return;
         setEnabled(data.enabled);
+        setMaximum(data.maximum);
         setPending(data.pendingIntents ?? 0);
         if (center || productId) setGroups(data.batches);
       })
@@ -120,6 +125,7 @@ export function DraftActions({
     action = 'start',
     batch = crypto.randomUUID() as string,
     selected?: Rows,
+    key?: string,
   ) {
     if (busy) return;
     setBusy(true);
@@ -146,7 +152,7 @@ export function DraftActions({
               fields: targets.slice(i, i + 500),
             }),
           );
-      } else show(await send({ action, batch }));
+      } else show(await send({ action, batch, key }));
     } catch {
       setError(true);
     } finally {
@@ -170,6 +176,11 @@ export function DraftActions({
       ) : (
         enabled && (
           <>
+            <p>
+              {zh ? '本次范围' : 'Selection'} · {locale} · {fields.length} ·{' '}
+              {zh ? '首次调用预估上限' : 'First attempt estimate up to'}{' '}
+              {maximum ? maximum * fields.length : '—'} units
+            </p>
             <Button
               type="button"
               disabled={disabled || busy || !fields.length}
@@ -225,9 +236,84 @@ export function DraftActions({
                       ? `成功 ${done} · 失败 ${failed.length} · 共 ${tasks.length}`
                       : `${done} succeeded · ${failed.length} failed · ${tasks.length} total`}
                   </p>
+                  {Array.from(
+                    new Set(tasks.map(t => t.resource.split(':')[0])),
+                  ).map(kind => {
+                    const rows = tasks.filter(
+                      t => t.resource.split(':')[0] === kind,
+                    );
+                    const count = (state: string) =>
+                      rows.filter(t => t.state === state).length;
+                    const reused = rows.filter(t => t.decisionId).length;
+                    const stale = rows.filter(t => t.error === 'STALE').length;
+                    const unknown = rows.filter(
+                      t =>
+                        t.receipt === 'unknown' ||
+                        (!t.decisionId &&
+                          t.usageUnits === null &&
+                          t.receipt !== 'rejected' &&
+                          !active(t) &&
+                          t.error !== 'STALE'),
+                    ).length;
+                    return (
+                      <p key={kind} className="break-words">
+                        {locale} · {kind} · {zh ? '共' : 'Total'} {rows.length}{' '}
+                        · {zh ? '队列' : 'Queued'} {count('queued')} ·{' '}
+                        {zh ? '执行' : 'Running'} {count('running')} ·{' '}
+                        {zh ? '成功' : 'Done'} {count('done')} ·{' '}
+                        {zh ? '其中复用' : 'Reused'} {reused} ·{' '}
+                        {zh ? '过期' : 'Stale'} {stale} ·{' '}
+                        {zh ? '其他失败' : 'Other failures'}{' '}
+                        {count('failed') - stale} · {zh ? '实耗' : 'Actual'}{' '}
+                        {rows.reduce((n, t) => n + (t.usageUnits ?? 0), 0)}{' '}
+                        units · {zh ? '未知' : 'Unknown'} {unknown}
+                      </p>
+                    );
+                  })}
+                  {tasks.some(t => t.error === 'BUDGET' && t.paused) && (
+                    <p>
+                      {zh
+                        ? '额度不足或缺少上限，请核对额度后恢复。'
+                        : 'Budget unavailable. Check limits before resuming.'}
+                    </p>
+                  )}
+                  {tasks.some(
+                    t =>
+                      active(t) &&
+                      !t.paused &&
+                      Date.now() - Date.parse(t.updatedAt) > 300000,
+                  ) && (
+                    <p>
+                      {zh
+                        ? '任务停滞，请检查执行器。'
+                        : 'Task stalled. Check the worker.'}
+                    </p>
+                  )}
+                  {tasks.some(t => t.state === 'queued' && t.priority < 20) && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      disabled={busy || disabled}
+                      onClick={() => run('priority', tasks[0].batch)}
+                    >
+                      {zh ? '提高优先级' : 'Raise priority'}
+                    </Button>
+                  )}
                   {failed.map(t => (
                     <p key={t.key} className="break-all text-amber-900">
                       {t.resource} · {t.field} · {t.error}
+                      {resumable(t) && (
+                        <Button
+                          type="button"
+                          variant="outline"
+                          disabled={busy || disabled}
+                          onClick={() =>
+                            run('retry', t.batch, undefined, t.key)
+                          }
+                        >
+                          {zh ? '重试此项' : 'Retry this field'}
+                        </Button>
+                      )}
                       {t.receipt === 'unknown' &&
                         (zh
                           ? ' · 回执待核实，禁止重发'

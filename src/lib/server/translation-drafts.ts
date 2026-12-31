@@ -1,3 +1,4 @@
+import { markSent, settle } from './translation-budget';
 import { isAdmin } from '../admin-access';
 import { z } from 'zod';
 import type { Prisma, TranslationTask } from '@prisma/client';
@@ -269,12 +270,17 @@ async function current(db: Prisma.TransactionClient, task: TranslationTask) {
     ? row
     : null;
 }
-async function reserveUsage(
-  _db: Prisma.TransactionClient,
+export async function canReuse(
+  db: Prisma.TransactionClient,
   task: TranslationTask,
-  units: number,
 ) {
-  if (!task.businessKey || units <= 0 || units > 8000) throw Error('INPUT');
+  const row = await current(db, task);
+  if (!row) return true; // stale rows are rejected before any IO
+  try {
+    return !!(await plan(db, row)).match;
+  } catch {
+    return false;
+  }
 }
 async function generate(task: TranslationTask) {
   const usage: {
@@ -323,8 +329,9 @@ async function generate(task: TranslationTask) {
             data: { receipt: 'unknown', provider },
           });
           if (!active.count) return false;
-          // C4 reserves units in this transaction. A rejected reservation rolls back the send marker.
-          await reserveUsage(db, task, mask.text.length);
+          if (!task.businessKey || !mask.text.length || mask.text.length > 8000)
+            throw Error('INPUT');
+          await markSent(db, task.lease!);
           return true;
         });
         if (!sent) return { error: 'LEASE_LOST' };
@@ -365,6 +372,16 @@ async function generate(task: TranslationTask) {
     return { error, usage };
   }
 }
+// Prisma exposes a PostgreSQL serialization conflict from raw audit SQL as P2010.
+function isWriteConflict(e: unknown) {
+  if (!(e instanceof Error) || !('code' in e)) return false;
+  return (
+    e.code === 'P2034' ||
+    (e.code === 'P2010' &&
+      'meta' in e &&
+      (e.meta as { code?: string } | null)?.code === '40001')
+  );
+}
 export async function executeDraft(task: TranslationTask) {
   const { batch, key, operator } = task;
   const where = { batch_key: { batch, key } };
@@ -376,16 +393,18 @@ export async function executeDraft(task: TranslationTask) {
     try {
       return await persist();
     } catch (e) {
-      if (
-        retry >= 4 ||
-        !(e instanceof Error && 'code' in e && e.code === 'P2034')
-      )
-        throw e;
+      if (retry >= 4 || !isWriteConflict(e)) throw e;
       await new Promise(resolve => setTimeout(resolve, 10 * 2 ** retry));
     }
   }
   function persist() {
     return prisma.$transaction(async db => {
+      await settle(
+        db,
+        task.lease!,
+        result.usage?.receipt,
+        result.usage?.usageUnits,
+      );
       const active = await db.translationTask.findUnique({ where });
       if (
         !active ||

@@ -1,4 +1,5 @@
 'use client';
+import { Budget } from './budget';
 import { Services } from './services';
 import { Terms } from './terms';
 import { ReviewPanel } from './review-panel';
@@ -44,6 +45,7 @@ export default function Translations({
       <h1 className="text-2xl font-semibold">
         {zh ? '翻译中心' : 'Translation center'}
       </h1>
+      <Budget />
       <Services key={'service-' + locale} locale={locale} />
       <Terms key={locale} locale={locale} />
       <div className="grid grid-cols-1 items-end gap-4 text-sm @xs:grid-cols-2 @4xl:grid-cols-[9rem_12rem_minmax(0,1fr)_10rem_auto]">
