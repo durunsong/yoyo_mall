@@ -818,11 +818,12 @@ export default function SettingsPage() {
                 <CardDescription>配置网站的基本信息和默认设置</CardDescription>
               </CardHeader>
               <CardContent className="space-y-6">
-                <div className="grid gap-4">
+                <div className="grid max-w-4xl gap-4">
                   <div className="grid gap-2">
                     <Label htmlFor="siteName">网站名称</Label>
                     <Input
                       id="siteName"
+                      className="max-w-md"
                       value={siteSettings.siteName}
                       onChange={(e) =>
                         setSiteSettings({ ...siteSettings, siteName: e.target.value })
@@ -849,6 +850,7 @@ export default function SettingsPage() {
                     <Label htmlFor="siteUrl">网站地址</Label>
                     <Input
                       id="siteUrl"
+                      className="max-w-2xl"
                       type="url"
                       value={siteSettings.siteUrl}
                       onChange={(e) =>
@@ -963,7 +965,7 @@ export default function SettingsPage() {
                     />
                   </div>
                 </CardHeader>
-                <CardContent className="space-y-4">
+                <CardContent className="max-w-2xl space-y-4">
                   <div className="grid gap-2">
                     <Label htmlFor="stripePublicKey">Publishable Key</Label>
                     <Input
@@ -1060,7 +1062,7 @@ export default function SettingsPage() {
                 <CardDescription>配置邮件发送服务器</CardDescription>
               </CardHeader>
               <CardContent className="space-y-6">
-                <div className="grid gap-4">
+                <div className="grid max-w-4xl gap-4">
                   <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                     <div className="grid gap-2">
                       <Label htmlFor="smtpHost">SMTP 主机</Label>
@@ -1078,6 +1080,7 @@ export default function SettingsPage() {
                       <Label htmlFor="smtpPort">SMTP 端口</Label>
                       <Input
                         id="smtpPort"
+                        className="max-w-48"
                         value={emailSettings.smtpPort}
                         onChange={(e) =>
                           setEmailSettings({ ...emailSettings, smtpPort: e.target.value })
@@ -1143,7 +1146,7 @@ export default function SettingsPage() {
                   </div>
                 </div>
 
-                <div className="flex justify-end gap-2">
+                <div className="flex max-w-4xl flex-wrap justify-end gap-2">
                   <Button variant="outline">测试连接</Button>
                   <Button onClick={handleSaveEmailSettings} disabled={saving}>
                     {saving ? (
@@ -1309,7 +1312,7 @@ export default function SettingsPage() {
                     />
                   </div>
 
-                  <div className="grid gap-4 md:grid-cols-2">
+                  <div className="grid max-w-4xl gap-4 md:grid-cols-2">
                     <div className="grid gap-2">
                       <Label htmlFor="shareTitle">弹层标题</Label>
                       <Input
@@ -1373,7 +1376,7 @@ export default function SettingsPage() {
                             </div>
                           </div>
 
-                          <div className="grid gap-4 md:grid-cols-2">
+                          <div className="grid max-w-4xl gap-4 md:grid-cols-2">
                             <div className="grid gap-2">
                               <Label>显示名称</Label>
                               <Input
@@ -1441,7 +1444,7 @@ export default function SettingsPage() {
                             </div>
                           </div>
 
-                          <div className="grid gap-2">
+                          <div className="grid max-w-2xl gap-2">
                             <Label>分享链接模板</Label>
                             <Input
                               value={channel.urlTemplate ?? ''}
@@ -1483,7 +1486,7 @@ export default function SettingsPage() {
                     />
                   </div>
 
-                  <div className="grid gap-4 md:grid-cols-2">
+                  <div className="grid max-w-4xl gap-4 md:grid-cols-2">
                     <div className="grid gap-2">
                       <Label htmlFor="recommendTitle">标题</Label>
                       <Input
@@ -1510,6 +1513,7 @@ export default function SettingsPage() {
                       <Label htmlFor="recommendLimit">展示数量</Label>
                       <Input
                         id="recommendLimit"
+                        className="max-w-48"
                         type="number"
                         min={1}
                         max={12}
@@ -1562,7 +1566,7 @@ export default function SettingsPage() {
                     </div>
                   </div>
 
-                  <div className="grid gap-4 md:grid-cols-2">
+                  <div className="grid max-w-4xl gap-4 md:grid-cols-2">
                     <div className="grid gap-2">
                       <Label htmlFor="reviewTitle">标题</Label>
                       <Input
@@ -1607,7 +1611,7 @@ export default function SettingsPage() {
                 </CardHeader>
                 <CardContent className="space-y-6">
                   <div className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
-                    <div className="grid gap-2 md:w-72">
+                    <div className="grid max-w-72 gap-2">
                       <Label htmlFor="announcement-rotation">轮播间隔 (毫秒)</Label>
                       <Input
                         id="announcement-rotation"

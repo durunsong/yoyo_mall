@@ -18,7 +18,7 @@ import {
   CardTitle,
 } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
+import { Input, ListSearch } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
 import { Switch } from '@/components/ui/switch';
 import {
@@ -1397,7 +1397,7 @@ function ProductList({ id }: { id: string }) {
                 </Button>
               </div>
               {/* 新增：分类搜索框 */}
-              <div className="relative mt-3">
+              <div className="relative mt-3 max-w-md">
                 <Search className="absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-gray-400" />
                 <Input
                   placeholder="搜索分类..."
@@ -1422,7 +1422,7 @@ function ProductList({ id }: { id: string }) {
           </Card>
         </div>
 
-        <div className="space-y-5">
+        <div className="min-w-0 space-y-5">
           {/* 页头 */}
           <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
             <div>
@@ -1490,25 +1490,19 @@ function ProductList({ id }: { id: string }) {
             <CardDescription>筛选和管理所有商品</CardDescription>
           </CardHeader>
           <CardContent>
-            <div className="mb-4 flex flex-col gap-4 md:flex-row md:items-center">
+            <div className="mb-4 flex flex-wrap items-center gap-3">
               {/* 搜索框 */}
-              <div className="flex-1">
-                <div className="relative">
-                  <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400 z-10" />
-                  <Input
-                    clearable
-                    placeholder="搜索商品名称或SKU..."
-                    value={searchTerm}
-                    onChange={(e) => setSearchTerm(e.target.value)}
-                    onClear={() => setSearchTerm('')}
-                    className="pl-10 pr-10"
-                  />
-                </div>
-              </div>
+              <ListSearch
+                clearable
+                placeholder="搜索商品名称或SKU..."
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+                onClear={() => setSearchTerm('')}
+              />
 
               {/* 分类筛选 */}
               <Select value={categoryFilter} onValueChange={setCategoryFilter}>
-                <SelectTrigger className="w-full md:w-[200px]">
+                <SelectTrigger aria-label="商品分类" className="max-w-[200px] flex-[1_1_8rem]">
                   <SelectValue placeholder="选择分类" />
                 </SelectTrigger>
                 <SelectContent>
@@ -1523,7 +1517,7 @@ function ProductList({ id }: { id: string }) {
 
               {/* 状态筛选 */}
               <Select value={statusFilter} onValueChange={setStatusFilter}>
-                <SelectTrigger className="w-full md:w-[150px]">
+                <SelectTrigger aria-label="商品状态" className="max-w-40 flex-[1_1_7rem]">
                   <SelectValue placeholder="选择状态" />
                 </SelectTrigger>
                 <SelectContent>

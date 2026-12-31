@@ -107,7 +107,7 @@ export function MarketConversion({ from, to }: { from: string; to: string }) {
               >
                 <fieldset
                   disabled={busy}
-                  className="grid min-w-0 gap-3 sm:grid-cols-3"
+                  className="grid min-w-0 max-w-5xl gap-3 sm:grid-cols-3"
                 >
                   {(Object.keys(labels) as (keyof typeof labels)[]).map(k => (
                     <label key={k}>

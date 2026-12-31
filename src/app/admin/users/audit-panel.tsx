@@ -25,7 +25,7 @@ export function AuditPanel() {
         {zh ? '操作审计' : 'Operation history'}
       </summary>
       <form
-        className="my-4 grid items-end gap-3 sm:grid-cols-[1fr_1fr_auto]"
+        className="my-4 grid max-w-4xl items-end gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]"
         onSubmit={async e => {
           e.preventDefault();
           const form = new FormData(e.currentTarget);

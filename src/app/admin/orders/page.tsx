@@ -17,7 +17,7 @@ import {
   CardTitle,
 } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
+import { ListSearch } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
 import {
   Select,
@@ -43,7 +43,6 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import {
-  Search,
   Eye,
   Package,
   Truck,
@@ -344,21 +343,17 @@ export default function OrdersPage() {
             <CardDescription>查看和管理所有订单</CardDescription>
           </CardHeader>
           <CardContent>
-            <div className="mb-4 flex flex-col gap-4 md:flex-row md:items-center">
+            <div className="mb-4 flex flex-wrap items-center gap-3">
               {/* 搜索框 */}
-              <div className="relative flex-1">
-                <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
-                <Input
-                  placeholder="搜索订单号、客户姓名或邮箱..."
-                  value={searchTerm}
-                  onChange={(e) => setSearchTerm(e.target.value)}
-                  className="pl-10"
-                />
-              </div>
+              <ListSearch
+                placeholder="搜索订单号、客户姓名或邮箱..."
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+              />
 
               {/* 状态筛选 */}
               <Select value={statusFilter} onValueChange={navigate}>
-                <SelectTrigger className="w-full md:w-[180px]">
+                <SelectTrigger aria-label="订单状态" className="max-w-[180px] flex-[1_1_7rem]">
                   <SelectValue placeholder="选择状态" />
                 </SelectTrigger>
                 <SelectContent>
@@ -373,36 +368,34 @@ export default function OrdersPage() {
                   <SelectItem value="REFUNDED">已退款</SelectItem>
                 </SelectContent>
               </Select>
+
+              {filteredOrders.length > 0 && (
+                <ExportButton
+                  data={filteredOrders}
+                  filename="orders"
+                  fields={[
+                    { key: 'orderNumber', label: '订单号' },
+                    { key: 'user.name', label: '客户姓名' },
+                    { key: 'user.email', label: '客户邮箱' },
+                    { key: 'totalAmount', label: '订单金额' },
+                    { key: 'status', label: '订单状态' },
+                    { key: 'createdAt', label: '下单时间' },
+                  ]}
+                />
+              )}
             </div>
 
-            {/* 批量操作和导出 */}
-            {selectedOrders.length > 0 || filteredOrders.length > 0 ? (
-              <div className="mb-4 flex items-center gap-2">
-                {selectedOrders.length > 0 && (
-                  <BulkActions
-                    selectedIds={selectedOrders}
-                    actions={[
-                      { label: '批量取消', value: 'cancel', icon: XCircle, variant: 'destructive' },
-                    ]}
-                    onAction={handleBulkAction}
-                  />
-                )}
-                {filteredOrders.length > 0 && (
-                  <ExportButton
-                    data={filteredOrders}
-                    filename="orders"
-                    fields={[
-                      { key: 'orderNumber', label: '订单号' },
-                      { key: 'user.name', label: '客户姓名' },
-                      { key: 'user.email', label: '客户邮箱' },
-                      { key: 'totalAmount', label: '订单金额' },
-                      { key: 'status', label: '订单状态' },
-                      { key: 'createdAt', label: '下单时间' },
-                    ]}
-                  />
-                )}
+            {selectedOrders.length > 0 && (
+              <div className="mb-4">
+                <BulkActions
+                  selectedIds={selectedOrders}
+                  actions={[
+                    { label: '批量取消', value: 'cancel', icon: XCircle, variant: 'destructive' },
+                  ]}
+                  onAction={handleBulkAction}
+                />
               </div>
-            ) : null}
+            )}
 
             {/* 订单表格 */}
             {filteredOrders.length === 0 ? (

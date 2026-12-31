@@ -5,9 +5,9 @@ import { Terms } from './terms';
 import { ReviewPanel } from './review-panel';
 import { DraftActions } from '../translations/draft-actions';
 import { useState } from 'react';
-import { ArrowRight, RefreshCw, Search } from 'lucide-react';
+import { ArrowRight, RefreshCw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
+import { ListSearch } from '@/components/ui/input';
 import { useI18n } from '@/hooks/use-i18n';
 import { useInventory, labels } from './workbench';
 import type { Locale } from '@/lib/i18n/locale';
@@ -48,7 +48,7 @@ export default function Translations({
       <Budget />
       <Services key={'service-' + locale} locale={locale} />
       <Terms key={locale} locale={locale} />
-      <div className="grid grid-cols-1 items-end gap-4 text-sm @xs:grid-cols-2 @4xl:grid-cols-[9rem_12rem_minmax(0,1fr)_10rem_auto]">
+      <div className="grid grid-cols-1 items-end gap-4 text-sm @xs:grid-cols-2 @4xl:grid-cols-[9rem_12rem_minmax(0,28rem)_10rem_max-content]">
         <label className="grid min-w-0 gap-1.5">
           {zh ? '目标语言' : 'Target language'}
           <select
@@ -93,18 +93,13 @@ export default function Translations({
         </label>
         <label className="grid min-w-0 gap-1.5">
           {zh ? '资源筛选' : 'Filter resources'}
-          <span className="relative min-w-0">
-            <Search
-              aria-hidden="true"
-              className="text-muted-foreground pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2"
-            />
-            <Input
-              type="search"
-              className="pl-9"
-              value={query}
-              onChange={e => setQuery(e.target.value)}
-            />
-          </span>
+          <ListSearch
+            type="search"
+            clearable
+            clearLabel={zh ? '清空输入' : 'Clear search'}
+            value={query}
+            onChange={e => setQuery(e.target.value)}
+          />
         </label>
         <label className="grid min-w-0 gap-1.5">
           {zh ? '状态' : 'Status'}

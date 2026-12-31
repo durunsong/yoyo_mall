@@ -47,6 +47,7 @@ module.exports = async (db, base, browser) =>
     const name = 'Seasonal scarf';
     const sku = 'Timed-Scarf';
     await a.goto('/admin/products');
+    await require('./list-filters.cjs')(a, /搜索商品名称/);
     await button(a, '添加商品').press('Enter');
     await form.locator('#add-name').fill(name);
     await form.locator('#add-sku').fill(sku);

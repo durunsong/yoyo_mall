@@ -280,6 +280,7 @@ function ModuleEditDialog({
                 <Label htmlFor="limit">显示数量</Label>
                 <Input
                   id="limit"
+                  className="max-w-48"
                   type="number"
                   value={config.limit ?? ''}
                   onChange={(e) => setConfig({ ...config, limit: e.target.value ? e.target.valueAsNumber : undefined })}
@@ -405,6 +406,7 @@ function ModuleEditDialog({
               <Label htmlFor="limit">显示数量</Label>
               <Input
                 id="limit"
+                className="max-w-48"
                 type="number"
                 value={config.limit ?? ''}
                 onChange={(e) => setConfig({ ...config, limit: e.target.value ? e.target.valueAsNumber : undefined })}
@@ -452,6 +454,7 @@ function ModuleEditDialog({
               <Label htmlFor="interval">切换间隔（秒）</Label>
               <Input
                 id="interval"
+                className="max-w-48"
                 type="number"
                 value={config.interval ?? ''}
                 onChange={(e) => setConfig({ ...config, interval: e.target.value ? e.target.valueAsNumber : undefined })}

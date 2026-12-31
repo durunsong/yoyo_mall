@@ -140,7 +140,7 @@ export function ShippingLanes() {
       >
         <fieldset
           disabled={busy || !market}
-          className="grid min-w-0 gap-3 sm:grid-cols-2 lg:grid-cols-3"
+          className="grid min-w-0 max-w-5xl gap-3 sm:grid-cols-2 lg:grid-cols-3"
         >
           <label>
             目的市场

@@ -154,7 +154,7 @@ export function SearchPrompts() {
       <p className="text-muted-foreground mt-1 mb-4 text-sm">
         顶栏和商品列表共用。提示留空时使用默认文案，缺少名称的语言不显示该项。
       </p>
-      <fieldset disabled={saving} className="min-w-0 space-y-5 text-sm">
+      <fieldset disabled={saving} className="min-w-0 max-w-4xl space-y-5 text-sm">
         <label className="flex items-center gap-2">
           <input
             type="checkbox"

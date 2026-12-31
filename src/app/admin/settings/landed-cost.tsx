@@ -116,7 +116,7 @@ export function LandedCost() {
               void save(new FormData(e.currentTarget));
             }}
           >
-            <fieldset disabled={busy} className="grid gap-2 sm:grid-cols-3">
+            <fieldset disabled={busy} className="grid min-w-0 max-w-3xl gap-2 sm:grid-cols-3">
               {keys.map(k => (
                 <label key={k}>
                   {labels[k]}
