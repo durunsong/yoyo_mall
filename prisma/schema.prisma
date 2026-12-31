@@ -305,6 +305,7 @@ model MarketConfig {
   restrictedProducts   String[]          @default([])
   salesRevision        Int               @default(0)
   salesDraft           Json?
+  regionalRules        Json?
   id                   String            @id @default(cuid())
   countryCode          String            @unique
   countryName          String

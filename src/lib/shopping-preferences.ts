@@ -6,6 +6,9 @@ export type MarketOption = {
   preferred: string;
   currencies: string[];
   revision: number;
+  languages?: string[];
+  defaultLanguage?: string;
+  format?: string;
 };
 export function preferenceKeys(owner: string | null) {
   const suffix = owner ? `-${encodeURIComponent(owner)}` : '';

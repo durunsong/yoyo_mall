@@ -1,5 +1,6 @@
 'use client';
 
+import { marketLanguage } from '@/lib/regional';
 import { useEffect, useRef, useState } from 'react';
 import { useSession } from 'next-auth/react';
 import { useRouter } from 'next/navigation';
@@ -55,7 +56,7 @@ function PreferenceDialog({
   current: ShoppingPreferences;
   loading: boolean;
 }) {
-  const { locale, languages } = useI18n();
+  const { locale, allLanguages: languages } = useI18n();
   const zh = locale === 'zh-CN';
   const title = zh ? '购物偏好' : 'Shopping preferences';
   const [review, setReview] =
@@ -96,7 +97,16 @@ function PreferenceDialog({
       );
       setCountry(current.country);
       setCurrency(current.currency);
-      setLanguage(locale);
+      const target = current.markets.find(m => m.country === current.country);
+      setLanguage(
+        target?.languages
+          ? marketLanguage(
+              locale,
+              target.languages,
+              target.defaultLanguage ?? '',
+            )
+          : locale,
+      );
       setError('');
     }
     setOpen(next);
@@ -249,6 +259,14 @@ function PreferenceDialog({
                 setForceReview(false);
                 if (next) {
                   setCountry(next.country);
+                  if (next.languages)
+                    setLanguage(
+                      marketLanguage(
+                        language,
+                        next.languages,
+                        next.defaultLanguage ?? '',
+                      ),
+                    );
                   setCurrency(
                     next.country === current.country
                       ? current.currency
@@ -277,11 +295,15 @@ function PreferenceDialog({
               value={language}
               onChange={e => setLanguage(e.target.value as Locale)}
             >
-              {languages.map(l => (
-                <option value={l.code} key={l.code}>
-                  {l.name}
-                </option>
-              ))}
+              {languages
+                .filter(
+                  l => !market?.languages || market.languages.includes(l.code),
+                )
+                .map(l => (
+                  <option value={l.code} key={l.code}>
+                    {l.name}
+                  </option>
+                ))}
             </select>
           </label>
           <label>

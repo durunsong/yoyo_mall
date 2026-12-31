@@ -1,4 +1,5 @@
 'use client';
+import { RegionalEditor } from './regional-editor';
 import { AdminFormSkeleton } from '@/components/admin/admin-skeleton';
 
 import { useEffect, useState } from 'react';
@@ -136,7 +137,7 @@ export function SalesMarkets() {
       <fieldset disabled={busy} className="min-w-0 space-y-4">
         <div className="flex flex-wrap items-end gap-2">
           {market && (
-            <label className="min-w-0 max-w-md flex-[1_1_16rem]">
+            <label className="max-w-md min-w-0 flex-[1_1_16rem]">
               {t('选择市场', 'Market')}
               <select
                 className={selectClass}
@@ -319,6 +320,12 @@ function Editor({
           </select>
         </label>
         {choices('languages', languages, t('市场语言', 'Languages'))}
+        <RegionalEditor
+          value={options.region}
+          languages={options.languages}
+          t={t}
+          change={region => setOptions({ ...options, region })}
+        />
         <div className="grid max-w-4xl gap-3 sm:grid-cols-2">
           <label>
             {t(

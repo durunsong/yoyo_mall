@@ -50,6 +50,7 @@ export default function CartPage() {
     clearCoupon,
   } = useCartStore();
   const { preferences } = useI18n();
+  const format = preferences?.markets.find(m => m.country === preferences.country)?.format;
   const [estimateCountry, setEstimateCountry] = useState('');
   const [couponInput, setCouponInput] = useState('');
   const [applyingCoupon, setApplyingCoupon] = useState(false);
@@ -63,7 +64,7 @@ export default function CartPage() {
   }, [coupon]);
 
   const currency = cartCurrency(items);
-  const money = (amount: number) => currency ? formatCurrency(amount, currency) : '—';
+  const money = (amount: number) => currency ? formatCurrency(amount, currency, {}, format) : '—';
 
   // 计算总价
   const subtotal = items.reduce(
@@ -255,7 +256,7 @@ export default function CartPage() {
 
                               <div className="flex items-center gap-4">
                                 <span className="text-lg font-bold text-blue-600">
-                                  {item.currency ? formatCurrency(item.price * item.quantity, item.currency) : t('guest.unavailable')}
+                                  {item.currency ? formatCurrency(item.price * item.quantity, item.currency, {}, format) : t('guest.unavailable')}
                                 </span>
                                 <Button
                                   variant="ghost"

@@ -1,3 +1,4 @@
+import { regionSchema } from '@/lib/regional';
 import { invalidateShipping } from '@/lib/server/store-service';
 import { tracked } from '@/lib/server/audit-route';
 import { audit } from '@/lib/server/admin-audit';
@@ -18,6 +19,7 @@ const currency = key.refine(c => Object.hasOwn(SUPPORTED_CURRENCIES, c));
 const unique = (keys: string[]) => keys.length === new Set(keys).size;
 const options = z
   .object({
+    region: regionSchema.optional(),
     preferred: currency,
     currencies: z.array(currency).min(1).max(5).refine(unique),
     languages: z.array(key).min(1).max(100).refine(unique),
@@ -25,7 +27,7 @@ const options = z
     restrictedCategories: z.array(key).max(1000).refine(unique),
   })
   .strict()
-  .refine(o => o.currencies.includes(o.preferred));
+  .refine(o => o.currencies.includes(o.preferred) && (!o.region || o.languages.includes(o.region.language)));
 const version = { id: key, revision: z.number().int().nonnegative() };
 const edit = z.discriminatedUnion('action', [
   z
@@ -78,6 +80,7 @@ async function languages(db: Prisma.TransactionClient): Promise<string[]> {
 function changes(o: z.infer<typeof options>) {
   return {
     salesEnabled: true,
+    regionalRules: o.region ?? null,
     tradeCurrency: o.preferred,
     allowedCurrencies: o.currencies,
     languages: o.languages,
@@ -224,6 +227,7 @@ async function handlePUT(request: Request) {
           )
             fail('UNKNOWN_CATEGORY');
           Object.assign(data, changes(saved.data), {
+            regionalRules: saved.data.region ?? Prisma.DbNull,
             salesDraft: Prisma.DbNull,
           });
         }

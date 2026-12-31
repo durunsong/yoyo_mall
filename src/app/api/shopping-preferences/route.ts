@@ -48,6 +48,7 @@ export async function PUT(request: Request) {
     const { availableLanguages } = await storefrontSettings();
     if (
       !market.currencies.includes(currency) ||
+      (market.languages && !market.languages.includes(locale)) ||
       !(availableLanguages ?? ['en-US', 'zh-CN']).includes(locale)
     )
       return fail('INVALID_SELECTION');

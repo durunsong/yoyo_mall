@@ -188,4 +188,12 @@ module.exports = async function salesMarkets(
   console.log(
     'US USD + DE EUR/USD, draft/version and permission gates, live routes, category, original USD 114 and GBP audit OK',
   );
+  await require('./regional.cjs')(prisma, staff, buyer, productId, {
+    region,
+    write,
+    button,
+    current,
+    estimate,
+  });
+  await reporting();
 };
