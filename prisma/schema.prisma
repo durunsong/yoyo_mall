@@ -1416,7 +1416,39 @@ model TranslationService {
   @@map("translation_services")
 }
 
+model ProductCopyDraft {
+  productId String @id
+  revision Int @default(1)
+  original String
+  name String
+  shortDesc String
+  description String
+  operator String
+  updatedAt DateTime @updatedAt
+
+  @@map("product_copy_drafts")
+}
+
+model TranslationIntent {
+  id String @id @default(uuid())
+  operator String
+  productId String
+  source String
+  locale String
+  changes Json
+  createdAt DateTime @default(now())
+  completedAt DateTime?
+  retryAt DateTime @default(now())
+  failures Int @default(0)
+
+  @@index([completedAt, retryAt])
+  @@index([productId, locale])
+  @@map("translation_intents")
+}
+
 model TranslationTask {
+  productId String?
+  triggerMode String @default("start")
   businessKey String? @unique
   strategyRevision Int @default(0)
   lane String @default("legacy")

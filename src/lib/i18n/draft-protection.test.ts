@@ -1,4 +1,4 @@
-import { protect, allowedDraft } from './draft-protection';
+import { protect, allowedDraft, prepareCopy } from './draft-protection';
 const input =
   '<b class="hero">IKEA BILLY acme 木架 case-oak {{size}} {count} %s</b>';
 it('only passes masked copy and restores exact tokens, including the glossary, brand and SKU', () => {
@@ -123,4 +123,31 @@ it('does not let a provider change single digits, fractional values or percentag
 
 it('protects a digit-leading SKU as a whole, not just its prefix', () => {
   expect(protect('9X-WOOD', ['9X-WOOD']).text).toBe('⟦0⟧');
+});
+
+it('only refreshes unreviewed machine copy and skips sizes and model codes', () => {
+  const row = {
+    resource: 'variant:v',
+    field: 'name',
+    required: true,
+    candidate: 'Blue',
+    status: 'stale',
+    origin: 'machine',
+    stale: true,
+    pendingMachine: true,
+    original: '蓝色 XL',
+    text: '',
+    published: false,
+  };
+  expect(prepareCopy(row)).toBe(true);
+  for (const change of [
+    { original: 'XL' },
+    { original: 'M-12' },
+    { origin: 'manual' },
+    { locked: true },
+    { pendingMachine: false },
+  ])
+    expect(prepareCopy({ ...row, ...change }, true)).toBe(false);
+  expect(prepareCopy({ ...row, stale: false })).toBe(false);
+  expect(prepareCopy({ ...row, stale: false }, true)).toBe(true);
 });

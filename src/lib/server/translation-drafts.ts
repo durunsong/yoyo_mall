@@ -3,7 +3,8 @@ import { z } from 'zod';
 import type { Prisma, TranslationTask } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
 import { plan, policy } from './translation-memory';
-import { allowedDraft } from '../i18n/draft-protection';
+import { automaticTargets } from './translation-intents';
+import { allowedDraft, prepareCopy } from '../i18n/draft-protection';
 import type { Locale } from '../i18n/locale';
 import { inventory } from './translation-inventory';
 import type { Scan } from './catalog-inventory';
@@ -44,106 +45,196 @@ const serial = { isolationLevel: 'Serializable' as const };
 function conflict(): never {
   throw Object.assign(Error('STALE'), { status: 409 });
 }
+type Mode = 'start' | 'automatic' | 'retranslate';
+function preparation(id: string): Scan {
+  return { kind: 'product', id, scope: 'preparation', limit: 1 };
+}
 export async function startDrafts(
   operator: string,
   batch: string,
   locale: Locale,
   fields: { key: string; revision: string }[],
+  productId?: string,
+  triggerMode: Mode = 'start',
+) {
+  return prisma.$transaction(
+    db => enqueue(db, operator, batch, locale, fields, productId, triggerMode),
+    serial,
+  );
+}
+async function enqueue(
+  db: Prisma.TransactionClient,
+  operator: string,
+  batch: string,
+  locale: Locale,
+  fields: { key: string; revision: string }[],
+  productId: string | undefined,
+  triggerMode: Mode,
+  snapshot?: Awaited<ReturnType<typeof inventory>>,
 ) {
   if (new Set(fields.map(f => f.key)).size !== fields.length) conflict();
-  return prisma.$transaction(async db => {
-    const existing = await db.translationTask.findMany({ where: { batch } });
-    if (existing.length) {
-      if (
-        existing.length !== fields.length ||
-        !existing.every(
-          t =>
-            t.operator === operator &&
-            t.locale === locale &&
-            fields.some(f => f.key === t.key && f.revision === t.revision),
-        )
-      )
-        conflict();
-      return batch;
-    }
-    const { rows } = await inventory(db, locale);
-    const services = await db.translationService.findMany({
-      where: { locale },
-    });
-    const index = new Map(rows.map(row => [row.key, row]));
-    const data = fields.map(({ key, revision }) => {
-      const row = index.get(key);
-      if (!row || row.revision !== revision || !allowedDraft(row)) conflict();
-      const { field, resource, sourceVersion } = row;
-      const kind = resource.split(':')[0];
-      const strategy = services.find(s => s.scope === serviceScope(kind));
-      const strategyRevision = strategy?.revision ?? 0;
-      const lane = choose(strategy?.mode ?? 'manual', kind, field) ?? 'local';
-      return {
-        businessKey: version([
-          resource,
-          field,
-          sourceVersion,
-          locale,
-          strategyRevision,
-          lane,
-        ]),
-        strategyRevision,
-        lane,
-        priority: fields.length === 1 ? 10 : 0,
-        batch,
-        key,
-        operator,
-        locale,
-        resource,
-        field,
-        sourceVersion,
-        revision,
-      };
-    });
-    const prior = await db.translationTask.findMany({
-      where: { locale, key: { in: fields.map(f => f.key) } },
-      select: {
-        key: true,
-        operator: true,
-        batch: true,
-        receipt: true,
-        sourceVersion: true,
-        businessKey: true,
-        state: true,
-      },
-    });
-    const byKey = new Map(data.map(item => [item.key, item]));
+  const existing = await db.translationTask.findMany({ where: { batch } });
+  if (existing.length) {
     if (
-      prior.some(
+      existing.length !== fields.length ||
+      !existing.every(
         t =>
-          t.sourceVersion === byKey.get(t.key)?.sourceVersion &&
-          (t.receipt === 'unknown' ||
-            (t.state === 'running' &&
-              t.businessKey !== byKey.get(t.key)?.businessKey)),
+          t.operator === operator &&
+          t.productId === (productId ?? null) &&
+          t.triggerMode === triggerMode &&
+          t.locale === locale &&
+          fields.some(f => f.key === t.key && f.revision === t.revision),
       )
     )
       conflict();
-    const duplicates = prior.filter(
-      t => t.businessKey === byKey.get(t.key)?.businessKey,
-    );
-    if (duplicates.length === data.length) {
-      if (duplicates.some(t => t.operator !== operator)) conflict();
-      return duplicates[0].batch;
-    }
-    const count = await db.translationTask.createMany({
-      data,
-      skipDuplicates: true,
-    });
-    await audit(
-      db,
-      operator,
-      `translation.${locale}.start`,
-      batch,
-      count.count,
-    );
     return batch;
-  }, serial);
+  }
+  const { rows } =
+    snapshot ??
+    (await inventory(
+      db,
+      locale,
+      productId ? preparation(productId) : undefined,
+    ));
+  const services = await db.translationService.findMany({
+    where: { locale },
+  });
+  const index = new Map(rows.map(row => [row.key, row]));
+  const data = fields.map(({ key, revision }) => {
+    const row = index.get(key);
+    if (
+      !row ||
+      row.revision !== revision ||
+      !(productId
+        ? prepareCopy(row, triggerMode === 'retranslate')
+        : allowedDraft(row))
+    )
+      conflict();
+    const { field, resource, sourceVersion } = row;
+    const kind = resource.split(':')[0];
+    const strategy = services.find(s => s.scope === serviceScope(kind));
+    const strategyRevision = strategy?.revision ?? 0;
+    const lane = choose(strategy?.mode ?? 'manual', kind, field) ?? 'local';
+    return {
+      businessKey: version([
+        resource,
+        field,
+        sourceVersion,
+        locale,
+        strategyRevision,
+        lane,
+        ...(triggerMode === 'retranslate' ? [batch] : []),
+      ]),
+      productId,
+      triggerMode,
+      strategyRevision,
+      lane,
+      priority: fields.length === 1 ? 10 : 0,
+      batch,
+      key,
+      operator,
+      locale,
+      resource,
+      field,
+      sourceVersion,
+      revision,
+    };
+  });
+  const prior = await db.translationTask.findMany({
+    where: { locale, key: { in: fields.map(f => f.key) } },
+    select: {
+      key: true,
+      operator: true,
+      batch: true,
+      receipt: true,
+      sourceVersion: true,
+      businessKey: true,
+      state: true,
+    },
+  });
+  const byKey = new Map(data.map(item => [item.key, item]));
+  if (
+    prior.some(
+      t =>
+        t.sourceVersion === byKey.get(t.key)?.sourceVersion &&
+        (t.receipt === 'unknown' ||
+          (t.state === 'running' &&
+            t.businessKey !== byKey.get(t.key)?.businessKey)),
+    )
+  )
+    conflict();
+  const duplicates = prior.filter(
+    t => t.businessKey === byKey.get(t.key)?.businessKey,
+  );
+  if (duplicates.length === data.length) {
+    if (
+      triggerMode !== 'automatic' &&
+      duplicates.some(t => t.operator !== operator)
+    )
+      conflict();
+    return duplicates[0].batch;
+  }
+  const count = await db.translationTask.createMany({
+    data,
+    skipDuplicates: true,
+  });
+  await audit(db, operator, `translation.${locale}.start`, batch, count.count);
+  return batch;
+}
+// The transactional outbox and tasks advance together, even if the worker is killed.
+export async function expandIntents() {
+  if (process.env.YOYO_TRANSLATION_AUTOMATIC === 'off') return;
+  const pending = await prisma.translationIntent.findMany({
+    where: { completedAt: null, retryAt: { lte: new Date() } },
+    select: { id: true },
+    orderBy: [{ retryAt: 'asc' }, { id: 'asc' }],
+    take: 10,
+  });
+  for (const { id } of pending) {
+    try {
+      await prisma.$transaction(async db => {
+        const locked = await db.translationIntent.updateMany({
+          where: { id, completedAt: null, retryAt: { lte: new Date() } },
+          data: { completedAt: new Date() },
+        });
+        if (!locked.count) return;
+        const { operator, locale, productId, source, changes } =
+          await db.translationIntent.findUniqueOrThrow({ where: { id } });
+        if (
+          !(await automaticTargets(db)).some(
+            t => t.locale === locale && t.source === source,
+          )
+        )
+          return;
+        const snapshot = await inventory(db, locale, preparation(productId));
+        const hashes = changes as Record<string, string>;
+        const fields = snapshot.rows.filter(
+          row => hashes[row.key] === row.sourceVersion && prepareCopy(row),
+        );
+        if (fields.length)
+          await enqueue(
+            db,
+            operator,
+            id,
+            locale,
+            fields,
+            productId,
+            'automatic',
+            snapshot,
+          );
+      }, serial);
+    } catch (error) {
+      if (error instanceof Error && 'code' in error && error.code === 'P2034')
+        continue;
+      await prisma.translationIntent.updateMany({
+        where: { id, completedAt: null },
+        data: {
+          failures: { increment: 1 },
+          retryAt: new Date(Date.now() + 60000),
+        },
+      });
+    }
+  }
 }
 async function current(db: Prisma.TransactionClient, task: TranslationTask) {
   const actor = await db.user.findUnique({
@@ -151,9 +242,15 @@ async function current(db: Prisma.TransactionClient, task: TranslationTask) {
     select: { role: true },
   });
   if (!isAdmin(actor?.role)) return null;
+  if (
+    task.triggerMode === 'automatic' &&
+    !(await automaticTargets(db)).some(t => t.locale === task.locale)
+  )
+    return null;
   const [kind, id] = task.resource.split(':');
-  const query: Scan | undefined =
-    kind === 'category' || kind === 'product'
+  const query: Scan | undefined = task.productId
+    ? preparation(task.productId)
+    : kind === 'category' || kind === 'product'
       ? { kind, id, scope: 'published' as const, limit: 1 }
       : undefined;
   const snapshot = await inventory(db, task.locale as Locale, query).catch(
@@ -166,7 +263,9 @@ async function current(db: Prisma.TransactionClient, task: TranslationTask) {
   return row &&
     row.revision === task.revision &&
     row.sourceVersion === task.sourceVersion &&
-    allowedDraft(row)
+    (task.productId
+      ? prepareCopy(row, task.triggerMode === 'retranslate')
+      : allowedDraft(row))
     ? row
     : null;
 }

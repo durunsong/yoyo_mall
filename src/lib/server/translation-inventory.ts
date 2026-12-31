@@ -391,6 +391,7 @@ async function withWork(
         ...f,
         translatedFrom,
         liveVersion,
+        pendingMachine: task?.state === 'pending',
         preparationKey: task?.preparationKey,
         locked: task?.locked ?? Boolean(f.text),
         origin: task?.origin ?? (f.text ? 'legacy' : 'missing'),

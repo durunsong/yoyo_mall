@@ -13,6 +13,7 @@ import {
   sourceRevision,
   version,
 } from './catalog-content';
+import { recordChanges } from './translation-intents';
 import { readRows, type TransferRow } from './catalog-template';
 import { priceEdit } from './market-prices';
 import { eligibleCurrency } from './sales-market';
@@ -245,6 +246,7 @@ async function apply(
     currency,
     saleCountries: r.saleCountries?.length ? r.saleCountries : undefined,
   };
+  const before = old ? await editableFields(db, 'product', r.key) : [];
   const p = old
     ? await db.product.update({ where: { id: r.key }, data })
     : await db.product.create({
@@ -384,6 +386,7 @@ async function apply(
       update: { ...values, revision: { increment: 1 } },
     });
   }
+  await recordChanges(db, p.id, operator, before, fields);
   return p.id;
 }
 

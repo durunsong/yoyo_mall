@@ -1,5 +1,7 @@
 const copy: Record<string, string[]> = {
   attribute: ['value'],
+  image: ['alt'],
+  variant: ['name'],
   product: ['name', 'shortDesc', 'description', 'metaTitle', 'metaDesc'],
   category: ['name', 'description'],
   prompt: ['label', 'aliases'],
@@ -32,6 +34,32 @@ export function allowedDraft(f: {
     !f.candidate &&
     (!f.text || f.published) &&
     ['missing', 'stale'].includes(f.status)
+  );
+}
+
+// Only stale, unreviewed machine work may be refreshed automatically.
+export function prepareCopy(
+  row: Parameters<typeof allowedDraft>[0] & {
+    origin: string;
+    stale: boolean;
+    pendingMachine: boolean;
+    original: string;
+  },
+  again = false,
+) {
+  if (
+    /^(variant|attribute):/.test(row.resource) &&
+    !row.original.replace(tokens(glossary), '').match(/\p{L}/u)
+  )
+    return false;
+  if (allowedDraft(row)) return true;
+  return (
+    !row.locked &&
+    row.required &&
+    allowedCopy(row.resource.split(':')[0], row.field) &&
+    ['machine', 'memory'].includes(row.origin) &&
+    row.pendingMachine &&
+    (again || row.stale)
   );
 }
 

@@ -42,6 +42,7 @@ test('single-resource scan reads just that product and its own translation keys'
   const translations = jest.fn().mockResolvedValue([]);
   const db = {
     product: { findMany: product },
+    productCopyDraft: { findMany: jest.fn().mockResolvedValue([]) },
     catalogTranslation: { findMany: translations },
   };
   const page = await catalogPage(db as never, 'en-US', 'zh-CN', {
@@ -99,4 +100,36 @@ test('global and single-owner scans agree on explicit language and unknown legac
     status: 'unverified',
     sourceLocale: 'zh-CN',
   });
+});
+
+test('live scans never use draft copy, and concurrent source edits invalidate the overlay', async () => {
+  const { copyVersion } = await import('./translation-intents');
+  const row = { id: 'p', name: '公开', description: null, shortDesc: null };
+  const draft = {
+    productId: 'p',
+    original: copyVersion(row),
+    name: '暂存',
+    description: '',
+    shortDesc: '',
+  };
+  const read = jest.fn().mockResolvedValue([draft]);
+  const db = {
+    product: { findMany: async () => [row] },
+    productCopyDraft: { findMany: read },
+    catalogTranslation: { findMany: async () => [] },
+  };
+  const scan = async (scope: 'preparation' | 'published') =>
+    (
+      await catalogPage(db as never, 'en-US', 'zh-CN', {
+        kind: 'product',
+        scope,
+        id: 'p',
+        limit: 1,
+      })
+    ).entries[0].original;
+  expect(await scan('published')).toBe('公开');
+  expect(read).not.toHaveBeenCalled();
+  expect(await scan('preparation')).toBe('暂存');
+  row.name = '其他人已改';
+  expect(await scan('preparation')).toBe(row.name);
 });

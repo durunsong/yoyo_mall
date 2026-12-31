@@ -1,3 +1,4 @@
+import { copyVersion, withCopy } from './translation-intents';
 import type { Prisma } from '@prisma/client';
 import { z } from 'zod';
 import {
@@ -153,14 +154,30 @@ export async function catalogPage(
           select: categoryCopy,
         });
   const roots = rows.slice(0, q.limit);
-  const entries = roots.flatMap(row =>
-    describeFields(
+  const drafts =
+    !live && q.kind === 'product'
+      ? await db.productCopyDraft.findMany({
+          where: { productId: { in: roots.map(row => row.id) } },
+        })
+      : [];
+  const entries = roots.flatMap(row => {
+    const fields = collectFields(q.kind, [row]);
+    const draft = drafts.find(d => d.productId === row.id);
+    return describeFields(
       { editor: '/admin/products', kind: q.kind, id: row.id },
-      collectFields(q.kind, [row]),
+      draft &&
+        'shortDesc' in row &&
+        draft.original ===
+          copyVersion({
+            ...row,
+            shortDesc: typeof row.shortDesc === 'string' ? row.shortDesc : null,
+          })
+        ? withCopy(fields, draft)
+        : fields,
       locale,
       source,
-    ),
-  );
+    );
+  });
   await loadCatalogCopy(db, locale, entries);
   return {
     entries,

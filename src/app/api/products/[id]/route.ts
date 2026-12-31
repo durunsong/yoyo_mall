@@ -1,3 +1,5 @@
+import { recordChanges } from '@/lib/server/translation-intents';
+import { editableFields } from '@/lib/server/catalog-content';
 import { verifyDraft } from '@/lib/server/catalog-transfer';
 import { isAdmin } from '@/lib/authz';
 import { operations, operationFailure, writeOptions, saveQuantity, forSale } from '@/lib/server/product-operations';
@@ -244,6 +246,7 @@ async function updateProduct(
       return NextResponse.json({ success: false, error: 'SLUG_EXISTS', message: 'URL 标识已使用' }, { status: 409 });
     }
     await prisma.$transaction(async (tx) => {
+      const before = await editableFields(tx, 'product', id);
       const product = await tx.product.update({
         where: { id, updatedAt: expectedUpdate ?? existingProduct.updatedAt },
         data: updateData,
@@ -296,6 +299,7 @@ async function updateProduct(
       if (variants) await writeOptions(tx, product, variants);
       else if (rest.sku && await tx.productVariant.findFirst({ where: { sku: product.sku } })) throw Error('SKU');
       if (rest.status === 'PUBLISHED' && existingProduct.status !== 'PUBLISHED') await verifyDraft(tx, id);
+      await recordChanges(tx, id, user.id!, before);
     }, { isolationLevel: 'Serializable' });
 
     const product = await prisma.product.findUnique({

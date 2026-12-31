@@ -2,7 +2,7 @@
 import { useState, useEffect } from 'react';
 import { useI18n } from '@/hooks/use-i18n';
 import { Button } from '@/components/ui/button';
-import { allowedDraft } from '@/lib/i18n/draft-protection';
+import { allowedDraft, prepareCopy } from '@/lib/i18n/draft-protection';
 import type { Locale } from '@/lib/i18n/locale';
 import type { inventory } from '@/lib/server/translation-inventory';
 
@@ -43,39 +43,46 @@ export function DraftActions({
   locale,
   rows,
   refresh,
+  productId,
   center = false,
   disabled = false,
 }: {
   locale: Locale;
   rows: Rows;
   refresh: () => void;
+  productId?: string;
   center?: boolean;
   disabled?: boolean;
 }) {
   const zh = useI18n().locale === 'zh-CN';
   const [enabled, setEnabled] = useState<boolean>();
   const [groups, setGroups] = useState<Task[][]>([]);
+  const [pending, setPending] = useState(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(false);
   const fields = rows
-    .filter(allowedDraft)
+    .filter(r => (productId ? prepareCopy(r) : allowedDraft(r)))
     .map(({ key, revision }) => ({ key, revision }));
   useEffect(() => {
     const controller = new AbortController();
     const signal = controller.signal;
-    fetch(`${url}?locale=${locale}`, { signal, cache: 'no-store' })
+    fetch(
+      `${url}?locale=${locale}${productId ? '&productId=' + encodeURIComponent(productId) : ''}`,
+      { signal, cache: 'no-store' },
+    )
       .then(async r => {
         if (!r.ok) throw Error();
         const data = await r.json();
         if (signal.aborted) return;
         setEnabled(data.enabled);
-        if (center) setGroups(data.batches);
+        setPending(data.pendingIntents ?? 0);
+        if (center || productId) setGroups(data.batches);
       })
       .catch(() => {
         if (!signal.aborted) setError(true);
       });
     return () => controller.abort();
-  }, [locale, center]);
+  }, [locale, center, productId]);
   useEffect(() => {
     if (busy) return;
     const batches = groups.filter(group =>
@@ -109,7 +116,11 @@ export function DraftActions({
       clearTimeout(timer);
     };
   }, [groups, locale, busy, refresh]);
-  async function run(action = 'start', batch = crypto.randomUUID() as string) {
+  async function run(
+    action = 'start',
+    batch = crypto.randomUUID() as string,
+    selected?: Rows,
+  ) {
     if (busy) return;
     setBusy(true);
     setError(false);
@@ -122,13 +133,17 @@ export function DraftActions({
         ]);
       };
       if (action === 'start') {
-        for (let i = 0; i < fields.length; i += 500)
+        const targets =
+          selected?.map(({ key, revision }) => ({ key, revision })) ?? fields;
+        for (let i = 0; i < targets.length; i += 500)
           show(
             await send({
               action,
               batch: i ? crypto.randomUUID() : batch,
               locale,
-              fields: fields.slice(i, i + 500),
+              productId,
+              retranslate: !!selected,
+              fields: targets.slice(i, i + 500),
             }),
           );
       } else show(await send({ action, batch }));
@@ -140,6 +155,12 @@ export function DraftActions({
   }
   return (
     <section className="space-y-2 rounded-lg border bg-white p-3 text-sm">
+      {pending > 0 && (
+        <p role="status">
+          {zh ? '待调度的保存记录' : 'Saved changes awaiting scheduling'} ·{' '}
+          {pending}
+        </p>
+      )}
       {enabled === false ? (
         <p>
           {zh
@@ -162,6 +183,37 @@ export function DraftActions({
                 ? '仅处理缺译或过期字段。入队后可关页，不会自动发布。'
                 : 'Missing or outdated fields only. You can leave after submission. Review before publishing.'}
             </p>
+            {productId && (
+              <details>
+                <summary>
+                  {zh
+                    ? '发布前补缺与单项重译'
+                    : 'Prepare before publishing or retranslate'}
+                </summary>
+                <Button
+                  type="button"
+                  disabled={disabled || busy || !fields.length}
+                  onClick={() => run()}
+                >
+                  {zh ? '补齐当前语言缺译' : 'Fill gaps for this language'}
+                </Button>
+                {rows
+                  .filter(r => prepareCopy(r, true))
+                  .map(r => (
+                    <div key={r.key} className="break-words">
+                      {r.context} · {r.original.slice(0, 50)}{' '}
+                      <Button
+                        variant="outline"
+                        type="button"
+                        disabled={disabled || busy}
+                        onClick={() => run('start', crypto.randomUUID(), [r])}
+                      >
+                        {zh ? '重译' : 'Retranslate'} · {locale}
+                      </Button>
+                    </div>
+                  ))}
+              </details>
+            )}
             {groups.map(tasks => {
               const done = tasks.filter(t => t.state === 'done').length;
               const failed = tasks.filter(t => t.state === 'failed');

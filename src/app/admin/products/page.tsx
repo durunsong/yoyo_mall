@@ -63,6 +63,7 @@ import { toast } from 'sonner';
 import Image from 'next/image';
 import { SkuEditor, draftFields, openDraft, type EditorData } from './sku-editor';
 import { MarketPriceEditor } from './market-price-editor';
+import { ProductCopy } from './product-copy';
 import { CatalogEditor } from './catalog-editor';
 import { ImageUpload } from '@/components/admin/image-upload';
 import { CatalogTransfer } from './catalog-transfer';
@@ -979,7 +980,7 @@ function ProductList({ id }: { id: string }) {
     );
   };
 
-  const handleAddProduct = async () => {
+  const handleAddProduct = async (saveDraft = false) => {
     try {
       setSubmitting(true);
 
@@ -1021,7 +1022,7 @@ function ProductList({ id }: { id: string }) {
             price: priceValue,
             comparePrice: normalizedComparePrice,
             categoryId: formData.categoryId,
-            status: formData.status,
+            status: saveDraft ? 'DRAFT' : formData.status,
             images: imagesPayload.filter((image) => image.url && image.url.trim()),
             trackInventory: formData.trackInventory,
             allowOutOfStock: formData.allowOutOfStock,
@@ -1885,7 +1886,8 @@ function ProductList({ id }: { id: string }) {
             >
               取消
             </Button>
-            <Button onClick={handleAddProduct} disabled={submitting}>
+            <Button variant="outline" onClick={() => handleAddProduct(true)} disabled={submitting}>保存草稿</Button>
+            <Button onClick={() => handleAddProduct()} disabled={submitting}>
               {submitting ? (
                 <>
                   <Loader2 className="mr-2 h-4 w-4 animate-spin" />
@@ -1907,6 +1909,7 @@ function ProductList({ id }: { id: string }) {
             <DialogDescription>修改商品信息</DialogDescription>
           </DialogHeader>
           <div className="py-2">
+            {selectedProduct?.status === 'PUBLISHED' && <ProductCopy key={`copy:${selectedProduct.id}`} id={selectedProduct.id} />}
             {selectedProduct && <CatalogEditor key={selectedProduct.id} kind="product" id={selectedProduct.id} />}
             {selectedProduct && <MarketPriceEditor key={`price:${selectedProduct.id}`} productId={selectedProduct.id} />}
             {renderProductForm('edit')}
@@ -1919,6 +1922,7 @@ function ProductList({ id }: { id: string }) {
             >
               取消
             </Button>
+            {selectedProduct?.status === 'DRAFT' && formData.status === 'DRAFT' && <Button variant="outline" onClick={handleUpdateProduct} disabled={submitting}>保存草稿</Button>}
             <Button onClick={handleUpdateProduct} disabled={submitting}>
               {submitting ? (
                 <>

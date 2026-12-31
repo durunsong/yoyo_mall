@@ -1,3 +1,4 @@
+import { recordChanges } from '@/lib/server/translation-intents';
 import { operations, operationFailure, writeOptions } from '@/lib/server/product-operations';
 import { priceFields } from '@/lib/server/catalog-prices';
 import { queryPublishedProducts } from '@/lib/server/products';
@@ -343,6 +344,7 @@ export async function POST(request: NextRequest) {
 
       if (variants) await writeOptions(tx, product, variants);
       else if (await tx.productVariant.findFirst({ where: { sku: product.sku } })) throw Error('SKU');
+      await recordChanges(tx, product.id, user.id!);
       return product;
     }, { isolationLevel: 'Serializable' });
 

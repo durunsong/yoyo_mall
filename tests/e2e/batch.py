@@ -218,7 +218,9 @@ def browser(db, env):
         else:
             raise RuntimeError(f'{db}: startup timeout')
         preload = ['--require', 'tsx/cjs'] if db in ('reserve', 'variant', 'promotions') else []
-        sp.run(['node', *preload, f'tests/e2e/{script}.cjs'], env=env, check=True, timeout=160)
+        # Catalog also runs the independent worker, interruption and recovery scenarios.
+        timeout = 300 if db == 'catalog' else 160
+        sp.run(['node', *preload, f'tests/e2e/{script}.cjs'], env=env, check=True, timeout=timeout)
         print('PASS browser', db, flush=True)
     finally:
         if app.poll() is None:

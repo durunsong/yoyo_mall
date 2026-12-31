@@ -13,6 +13,11 @@ const command = z.union([
   z
     .object({
       action: z.literal('start'),
+      productId: z
+        .string()
+        .regex(/^[\w-]{1,128}$/)
+        .optional(),
+      retranslate: z.boolean().optional(),
       batch,
       locale,
       fields: z
@@ -58,10 +63,24 @@ async function handle(req: Request) {
       const params = new URL(req.url).searchParams;
       const language = locale.parse(params.get('locale'));
       await requireTranslationLocale(language);
+      const productId = params.get('productId') ?? undefined;
+      const pending = productId
+        ? await prisma.translationIntent.aggregate({
+            where: {
+              productId,
+              operator: id,
+              locale: language,
+              completedAt: null,
+            },
+            _count: true,
+            _sum: { failures: true },
+          })
+        : null;
       const recent = await prisma.translationTask.groupBy({
         by: ['batch'],
         where: {
           operator: id,
+          productId,
           locale: language,
           batch: params.get('batch') ?? undefined,
         },
@@ -72,6 +91,8 @@ async function handle(req: Request) {
       return Response.json(
         {
           enabled: draftingEnabled(),
+          pendingIntents: pending?._count,
+          failedAttempts: pending?._sum.failures ?? 0,
           batches: await Promise.all(recent.map(r => items(id, r.batch))),
         },
         { headers: { 'Cache-Control': 'private, no-store' } },
@@ -83,7 +104,16 @@ async function handle(req: Request) {
     const cmd = command.parse(input);
     if (cmd.action === 'start') {
       await requireTranslationLocale(cmd.locale);
-      const actual = await startDrafts(id, cmd.batch, cmd.locale, cmd.fields);
+      if (cmd.retranslate && !cmd.productId)
+        return Response.json({ error: 'PRODUCT_REQUIRED' }, { status: 400 });
+      const actual = await startDrafts(
+        id,
+        cmd.batch,
+        cmd.locale,
+        cmd.fields,
+        cmd.productId,
+        cmd.retranslate ? 'retranslate' : 'start',
+      );
       return Response.json(await items(id, actual));
     } else await controlTasks(id, cmd.batch, cmd.action);
     return Response.json(await items(id, cmd.batch));

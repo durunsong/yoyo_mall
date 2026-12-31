@@ -38,7 +38,9 @@ export function endpoints(env: Env = process.env) {
   return enabled;
 }
 export const serviceScope = (kind: string) =>
-  ['product', 'category', 'attribute'].includes(kind) ? 'catalog' : 'marketing';
+  ['product', 'category', 'attribute', 'image', 'variant'].includes(kind)
+    ? 'catalog'
+    : 'marketing';
 export function choose(
   strategy: string,
   kind: string,

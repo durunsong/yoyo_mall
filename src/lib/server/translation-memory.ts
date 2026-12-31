@@ -33,7 +33,21 @@ export async function policy(db: DB, row: Input) {
           where: { id },
           select: productFields,
         })
-      : attribute?.variant.product;
+      : kind === 'image'
+        ? (
+            await db.productImage.findUniqueOrThrow({
+              where: { id },
+              select: { product: { select: productFields } },
+            })
+          ).product
+        : kind === 'variant'
+          ? (
+              await db.productVariant.findUniqueOrThrow({
+                where: { id },
+                select: { product: { select: productFields } },
+              })
+            ).product
+          : attribute?.variant.product;
   const rules = memoryEnabled()
     ? await db.translationTerm.findMany({
         where: { locale: row.locale },

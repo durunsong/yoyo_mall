@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { Prisma, type TranslationTask } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
 import { audit } from './admin-audit';
-import { executeDraft } from './translation-drafts';
+import { executeDraft, expandIntents } from './translation-drafts';
 
 const limit = 3;
 export async function controlTasks(
@@ -104,6 +104,7 @@ export async function claim(batch?: string) {
 }
 export async function drain(max = 10, batch?: string) {
   const deadline = Date.now() + 12000;
+  if (!batch) await expandIntents();
   let processed = 0;
   while (processed < max && Date.now() < deadline) {
     const task = await claim(batch);

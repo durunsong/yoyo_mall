@@ -16,7 +16,16 @@ function SavedDrafts({
   resource: string;
   disabled: boolean;
 }) {
-  const { result, reload } = useInventory(locale);
+  const productId = resource.startsWith('product:')
+    ? resource.split(':')[1]
+    : undefined;
+  const { result, reload } = useInventory(
+    locale,
+    undefined,
+    productId
+      ? '&scope=preparation&kind=product&id=' + encodeURIComponent(productId)
+      : '',
+  );
   return (
     <>
       <MemoryPreview
@@ -30,7 +39,10 @@ function SavedDrafts({
       />
       <DraftActions
         locale={locale}
-        rows={result?.rows.filter(r => r.resource === resource) ?? []}
+        productId={productId}
+        rows={
+          result?.rows.filter(r => productId || r.resource === resource) ?? []
+        }
         refresh={reload}
         disabled={disabled || !result}
       />
