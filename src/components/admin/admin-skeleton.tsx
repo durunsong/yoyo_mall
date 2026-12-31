@@ -71,6 +71,11 @@ export function DashboardSkeleton({
   return (
     <LoadingRegion className="space-y-6">
       <Heading action={analytics ? 'w-full sm:w-[180px]' : 'w-32'} />
+      {!analytics && (
+        <div className="grid gap-2 sm:grid-cols-3">
+          {[0, 1, 2].map(i => <Skeleton key={i} className="h-14" />)}
+        </div>
+      )}
       <div className="space-y-3">
         <Skeleton className="h-7 w-32" />
         <Skeleton className="h-5 w-2/3" />
@@ -285,8 +290,8 @@ export function HomeConfigSkeleton() {
   return (
     <LoadingRegion className="space-y-6">
       <Heading action="w-52" />
-      <div className="grid gap-6 lg:grid-cols-3">
-        <div className="lg:col-span-2">
+      <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_21rem]">
+        <div className="min-w-0">
           <Panel description>
             {[0, 1, 2, 3].map(i => (
               <div
@@ -301,10 +306,13 @@ export function HomeConfigSkeleton() {
           </Panel>
         </div>
         <div>
-          <Panel>
-            {[0, 1, 2, 3].map(i => (
-              <Skeleton key={i} className="h-10" />
-            ))}
+          <Panel description>
+            <div className="-mx-2 flex flex-wrap gap-2">
+              {[0, 1, 2, 3, 4, 5].map(i => (
+                <Skeleton key={i} className="h-10 w-30 max-w-full" />
+              ))}
+            </div>
+            <Skeleton className="h-10 w-3/4" />
           </Panel>
         </div>
       </div>

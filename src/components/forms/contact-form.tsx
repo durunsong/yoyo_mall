@@ -135,7 +135,7 @@ export function ContactForm({ onSubmit, className }: ContactFormProps) {
             type="submit"
             loading={isSubmitting}
             loadingText={t('sending')}
-            className="w-full"
+            className="w-full sm:w-auto"
           >
             {t('sendMessage')}
           </Button>

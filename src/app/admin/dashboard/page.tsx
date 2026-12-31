@@ -162,9 +162,9 @@ export default function DashboardPage() {
 
   return (
     <>
-      <div className="space-y-6">
+      <div className="mx-auto max-w-screen-2xl space-y-5">
         {/* 页面标题 */}
-        <div className="flex items-center justify-between">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h1 className="text-3xl font-bold text-gray-900">{zh ? '仪表板' : 'Dashboard'}</h1>
             <p className="text-gray-600 mt-1">{zh ? '系统概览和关键指标' : 'Store overview and tasks'}</p>
@@ -174,14 +174,14 @@ export default function DashboardPage() {
           </Button>
         </div>
 
-        <nav aria-label={zh ? '订单待办' : 'Order queues'} className="grid gap-3 sm:grid-cols-3">
+        <nav aria-label={zh ? '订单待办' : 'Order queues'} className="grid gap-2 sm:grid-cols-3">
           {[
             {status:'PENDING', label:zh?'待处理订单':'Pending orders', count:data.overview.pendingOrders},
             {status:'ACTIVE', label:zh?'处理中订单':'Active orders', count:data.overview.processingOrders},
             {status:'DELIVERED', label:zh?'已完成订单':'Delivered orders', count:data.overview.completedOrders},
           ].map(({status,label,count}) => (
-            <Link key={status} href={`/admin/orders?status=${status}`} className="flex items-center justify-between rounded-xl border bg-card px-5 py-4 text-sm font-medium hover:border-emerald-600">
-              {label}<strong className="ml-auto text-2xl tabular-nums">{count}</strong><ArrowUpRight className="ml-2 size-4"/>
+            <Link key={status} href={`/admin/orders?status=${status}`} className="flex min-h-14 items-center gap-2 rounded-lg border bg-card px-4 py-2 text-sm font-medium transition-colors hover:border-emerald-600">
+              {label}<strong className="ml-auto text-xl tabular-nums">{count}</strong><ArrowUpRight className="size-4 shrink-0 text-muted-foreground"/>
             </Link>
           ))}
         </nav>
@@ -223,7 +223,7 @@ export default function DashboardPage() {
         </div>
 
         {/* 图表区域 */}
-        <div className="grid gap-6 md:grid-cols-2">
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
           {/* 近7天订单趋势 */}
           <Card>
             <CardHeader>
@@ -272,7 +272,7 @@ export default function DashboardPage() {
         {/* 最近订单 */}
         <Card>
           <CardHeader>
-            <div className="flex items-center justify-between">
+            <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <CardTitle>最近订单</CardTitle>
                 <CardDescription>最新的订单记录</CardDescription>
@@ -283,20 +283,20 @@ export default function DashboardPage() {
             </div>
           </CardHeader>
           <CardContent>
-            <div className="space-y-4">
+            <div className="divide-y">
               {!data.latestOrders.length && <p className="text-muted-foreground py-4 text-sm">暂无订单</p>}
               {data.latestOrders.slice(0, 5).map((order) => (
                 <div
                   key={order.id}
-                  className="flex items-center justify-between rounded-lg border p-4 hover:bg-gray-50 transition-colors"
+                  className="flex flex-wrap items-center justify-between gap-2 py-3"
                 >
-                  <div className="flex-1 min-w-0">
-                    <p className="font-medium text-sm">{order.orderNumber}</p>
+                  <div className="min-w-0 flex-[1_1_12rem]">
+                    <p className="font-medium text-sm [overflow-wrap:anywhere]">{order.orderNumber}</p>
                     <p className="text-sm text-gray-500 truncate">
                       {order.user.name} • {formatDate(order.createdAt)}
                     </p>
                   </div>
-                  <div className="flex items-center gap-3">
+                  <div className="flex flex-wrap items-center gap-3">
                     <div className="text-right">
                       <p className="font-medium">{formatCurrency(Number(order.totalAmount), order.currency)}</p>
                     </div>
@@ -308,64 +308,23 @@ export default function DashboardPage() {
           </CardContent>
         </Card>
 
-        {/* 快速操作 */}
-        <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
-          <Card className="hover:shadow-md transition-shadow cursor-pointer">
-            <Link href="/admin/products">
-              <CardHeader>
-                <CardTitle className="text-base flex items-center gap-2">
-                  <Package className="h-5 w-5 text-blue-600" />
-                  商品管理
-                </CardTitle>
-              </CardHeader>
-              <CardContent>
-                <p className="text-sm text-gray-600">管理商品信息和库存</p>
-              </CardContent>
+        <nav aria-label={zh ? '快速操作' : 'Quick actions'} className="grid gap-1 rounded-lg border bg-card p-2 sm:grid-cols-2 xl:grid-cols-4">
+          {([
+            ['/admin/products', Package, '商品管理', '管理商品信息和库存'],
+            ['/admin/orders', ShoppingCart, '订单管理', '处理和跟踪订单'],
+            ['/admin/users', Users, '用户管理', '管理用户账户'],
+            ['/admin/analytics', TrendingUp, '数据分析', '查看详细数据报表'],
+          ] as const).map(([href, Icon, title, description]) => (
+            <Link key={href} href={href} className="flex items-center gap-3 rounded-md p-3 text-sm transition-colors hover:bg-muted">
+              <Icon className="size-5 shrink-0 text-emerald-700" />
+              <span className="flex-1">
+                <span className="block font-medium">{title}</span>
+                <span className="text-xs text-gray-600">{description}</span>
+              </span>
+              <ArrowUpRight className="size-4 shrink-0 text-gray-500" />
             </Link>
-          </Card>
-
-          <Card className="hover:shadow-md transition-shadow cursor-pointer">
-            <Link href="/admin/orders">
-              <CardHeader>
-                <CardTitle className="text-base flex items-center gap-2">
-                  <ShoppingCart className="h-5 w-5 text-green-600" />
-                  订单管理
-                </CardTitle>
-              </CardHeader>
-              <CardContent>
-                <p className="text-sm text-gray-600">处理和跟踪订单</p>
-              </CardContent>
-            </Link>
-          </Card>
-
-          <Card className="hover:shadow-md transition-shadow cursor-pointer">
-            <Link href="/admin/users">
-              <CardHeader>
-                <CardTitle className="text-base flex items-center gap-2">
-                  <Users className="h-5 w-5 text-purple-600" />
-                  用户管理
-                </CardTitle>
-              </CardHeader>
-              <CardContent>
-                <p className="text-sm text-gray-600">管理用户账户</p>
-              </CardContent>
-            </Link>
-          </Card>
-
-          <Card className="hover:shadow-md transition-shadow cursor-pointer">
-            <Link href="/admin/analytics">
-              <CardHeader>
-                <CardTitle className="text-base flex items-center gap-2">
-                  <TrendingUp className="h-5 w-5 text-orange-600" />
-                  数据分析
-                </CardTitle>
-              </CardHeader>
-              <CardContent>
-                <p className="text-sm text-gray-600">查看详细数据报表</p>
-              </CardContent>
-            </Link>
-          </Card>
-        </div>
+          ))}
+        </nav>
       </div>
     </>
   );

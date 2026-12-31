@@ -1130,14 +1130,14 @@ export function ProductDetailClient({
           <button
             type="button"
             onClick={() => setPreviewOpen(false)}
-            className="absolute right-6 top-6 z-50 text-white transition-all hover:scale-110 hover:opacity-80 focus:outline-none"
+            className="absolute right-4 top-4 z-50 grid size-11 place-items-center rounded-full bg-white text-slate-800 shadow-md transition-colors hover:bg-slate-100"
             aria-label={tCommon('close') || 'Close'}
           >
-            <X className="h-8 w-8" strokeWidth={2} />
+            <X className="size-6" strokeWidth={2} />
           </button>
 
-          <div className="flex h-full flex-col gap-4 p-4 sm:flex-row sm:gap-6 sm:p-6">
-            <div className="flex max-h-[100px] shrink-0 flex-row gap-2 overflow-x-auto sm:max-h-full sm:w-28 sm:flex-col sm:overflow-y-auto">
+          <div className="flex h-full min-w-0 flex-col gap-4 p-4 sm:flex-row sm:gap-6 sm:p-6">
+            <div className="mr-14 flex max-h-[100px] shrink-0 flex-row gap-2 overflow-x-auto sm:mr-0 sm:max-h-full sm:w-28 sm:flex-col sm:overflow-y-auto">
               {imageList.map((image, index) => (
                 <button
                   key={`preview-${image.id ?? index}`}

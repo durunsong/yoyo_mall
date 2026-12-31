@@ -225,11 +225,11 @@ export function AdminNotifications() {
 
         {/* 底部 */}
         {notifications.length > 0 && (
-          <div className="px-4 py-3 border-t bg-muted/60">
+          <div className="flex justify-center border-t p-1">
             <Button
               variant="ghost"
               size="sm"
-              className="w-full text-xs"
+              className="text-sm"
               onClick={() => {
                 router.push('/admin/notifications');
                 onOpenChange(false);

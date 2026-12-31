@@ -267,10 +267,10 @@ function NotificationMenu() {
         {notifications.length > 0 && (
           <>
             <hr />
-            <div className="p-2">
+            <div className="flex justify-center p-1">
               <Button
                 variant="ghost"
-                className="w-full justify-center text-xs hover:bg-muted"
+                size="sm"
                 onClick={() => {
                   router.push('/account/notifications');
                   onOpenChange(false);

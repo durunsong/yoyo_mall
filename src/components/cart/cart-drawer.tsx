@@ -1,5 +1,7 @@
 'use client';
 
+import { useDialogReturnFocus } from '@/hooks/use-dialog-return-focus';
+
 import { ShoppingPreferenceButton } from '@/components/layout/shopping-preference-button';
 import { useAuthModal } from '@/hooks/use-auth-modal';
 import Image from 'next/image';
@@ -23,6 +25,7 @@ const PLACEHOLDER_IMAGE =
   'https://next-static-oss.oss-cn-shanghai.aliyuncs.com/placeholder.png';
 
 export function CartDrawer() {
+  const returnFocus = useDialogReturnFocus();
   const { openModal } = useAuthModal();
   const owner = useCartStore(state => state.owner);
   const items = useCartStore((state) => state.items);
@@ -38,7 +41,7 @@ export function CartDrawer() {
 
   return (
     <Sheet open={isOpen} onOpenChange={(open) => !open && closeCart()}>
-      <SheetContent className="flex w-full flex-col gap-0 p-0 sm:max-w-md">
+      <SheetContent {...returnFocus} className="flex w-full flex-col gap-0 p-0 sm:max-w-md">
         <SheetHeader className="border-b px-6 py-5 text-left">
           <SheetTitle className="flex items-center gap-2 text-xl">
             <ShoppingBag className="h-5 w-5 text-primary" />

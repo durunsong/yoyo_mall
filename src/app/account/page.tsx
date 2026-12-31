@@ -5,14 +5,14 @@
 
 'use client';
 
-import { LoadingRegion } from '@/components/ui/skeleton';
+import { LoadingRegion, Skeleton } from '@/components/ui/skeleton';
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useSession } from 'next-auth/react';
 import {
-  User,
+  Pencil,
   Package,
   MapPin,
   Heart,
@@ -24,7 +24,7 @@ import {
   ChevronRight,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card } from '@/components/ui/card';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
 import { useStaticTranslations } from '@/hooks/use-i18n';
@@ -43,6 +43,7 @@ export default function AccountPage() {
   const router = useRouter();
   const { data: session, status } = useSession();
   const { t } = useStaticTranslations('account');
+  const { t: tOrders } = useStaticTranslations('orders');
 
   const [stats, setStats] = useState<AccountStats>({
     totalOrders: 0,
@@ -90,285 +91,233 @@ export default function AccountPage() {
     }
   }, [session]);
 
+  const layout =
+    'mx-auto grid max-w-6xl items-start gap-4 px-4 py-5 sm:py-8 md:pr-24 lg:grid-cols-[19rem_minmax(0,1fr)] lg:grid-rows-[auto_1fr] lg:gap-5 xl:pr-4';
   if (status === 'loading') {
     return (
-      <LoadingRegion className="min-h-screen bg-gray-50">
-        <div className="container mx-auto px-4 py-8">
-          {/* 用户信息卡片骨架 */}
-          <Card className="mb-8">
-            <CardContent className="p-6">
-              <div className="flex flex-col items-center gap-4 sm:flex-row sm:items-start">
-                <div className="skeleton-wave h-20 w-20 rounded-full" />
-                <div className="flex flex-1 flex-col items-center gap-2 sm:items-start">
-                  <div className="skeleton-wave h-7 w-32 rounded" />
-                  <div className="skeleton-wave h-5 w-48 rounded" />
-                  <div className="skeleton-wave h-6 w-16 rounded-full" />
-                </div>
-                <div className="skeleton-wave h-10 w-28 rounded" />
-              </div>
-            </CardContent>
-          </Card>
-
-          {/* 订单统计骨架 */}
-          <Card className="mb-8">
-            <CardHeader>
-              <div className="skeleton-wave h-6 w-32 rounded" />
-            </CardHeader>
-            <CardContent>
-              <div className="grid gap-4 sm:grid-cols-3">
-                {Array.from({ length: 3 }).map((_, i) => (
-                  <div key={i} className="rounded-lg p-4">
-                    <div className="flex items-center gap-3">
-                      <div className="skeleton-wave h-12 w-12 rounded-full" />
-                      <div className="space-y-2">
-                        <div className="skeleton-wave h-4 w-16 rounded" />
-                        <div className="skeleton-wave h-7 w-12 rounded" />
-                      </div>
-                    </div>
-                  </div>
-                ))}
-              </div>
-              <div className="skeleton-wave mt-4 h-10 w-full rounded" />
-            </CardContent>
-          </Card>
-
-          {/* 快捷入口骨架 */}
-          <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
-            {Array.from({ length: 4 }).map((_, i) => (
-              <Card key={i}>
-                <CardContent className="p-6">
-                  <div className="skeleton-wave mb-4 h-12 w-12 rounded-lg" />
-                  <div className="skeleton-wave mb-1 h-5 w-24 rounded" />
-                  <div className="skeleton-wave h-4 w-32 rounded" />
-                </CardContent>
-              </Card>
-            ))}
-          </div>
+      <LoadingRegion className="bg-gray-50">
+        <div className={layout}>
+          <Skeleton className="h-36" />
+          <Skeleton className="h-96 lg:row-span-2" />
+          <Skeleton className="h-52" />
         </div>
       </LoadingRegion>
     );
   }
+  if (!session) return null;
 
-  if (!session) {
-    return null;
-  }
-
-  // 快捷入口配置
   const quickLinks = [
     {
-      icon: Package,
-      title: t('dashboard.quickLinks.orders.title'),
-      description: t('dashboard.quickLinks.orders.description', { count: stats.totalOrders }),
-      href: '/account/orders',
-      color: 'text-blue-600',
-      bgColor: 'bg-blue-50',
-    },
-    {
       icon: MapPin,
+      key: 'addresses',
       title: t('dashboard.quickLinks.addresses.title'),
-      description: t('dashboard.quickLinks.addresses.description', { count: stats.addressCount }),
-      href: '/account/addresses',
-      color: 'text-green-600',
-      bgColor: 'bg-green-50',
+      description: t('dashboard.quickLinks.addresses.description', {
+        count: stats.addressCount,
+      }),
     },
     {
       icon: Heart,
+      key: 'wishlist',
       title: t('dashboard.quickLinks.wishlist.title'),
-      description: t('dashboard.quickLinks.wishlist.description', { count: stats.wishlistCount }),
-      href: '/account/wishlist',
-      color: 'text-red-600',
-      bgColor: 'bg-red-50',
+      description: t('dashboard.quickLinks.wishlist.description', {
+        count: stats.wishlistCount,
+      }),
     },
     {
       icon: Settings,
+      key: 'settings',
       title: t('dashboard.quickLinks.settings.title'),
       description: t('dashboard.quickLinks.settings.description'),
-      href: '/account/settings',
-      color: 'text-purple-600',
-      bgColor: 'bg-purple-50',
     },
-  ];
-
-  // 订单状态统计
+  ] as const;
   const orderStats = [
     {
       icon: Clock,
+      status: 'PENDING',
       label: t('dashboard.orderStats.pending'),
       count: stats.pendingOrders,
-      color: 'text-yellow-600',
+      color: 'text-amber-700',
     },
     {
       icon: Truck,
+      status: 'SHIPPED',
       label: t('dashboard.orderStats.shipped'),
       count: stats.shippedOrders,
-      color: 'text-blue-600',
+      color: 'text-blue-700',
     },
     {
       icon: CheckCircle,
+      status: 'DELIVERED',
       label: t('dashboard.orderStats.completed'),
       count: stats.completedOrders,
-      color: 'text-green-600',
+      color: 'text-emerald-700',
     },
   ];
+  const name = session.user?.name || t('dashboard.defaultUserName');
 
   return (
-    <div className="min-h-screen bg-gray-50">
-      <div className="container mx-auto px-4 py-8">
-        {/* 用户信息卡片 */}
-        <Card className="mb-8">
-          <CardContent className="p-6">
-            <div className="flex flex-col items-center gap-4 sm:flex-row sm:items-start">
-              <Avatar className="h-20 w-20">
-                <AvatarImage src={session.user?.image || ''} alt={session.user?.name || ''} />
-                <AvatarFallback className="bg-blue-600 text-lg text-white">
-                  {session.user?.name?.[0] || session.user?.email?.[0] || 'U'}
-                </AvatarFallback>
-              </Avatar>
-              <div className="flex-1 text-center sm:text-left">
-                <h1 className="mb-1 text-2xl font-bold text-gray-900">
-                  {session.user?.name || t('dashboard.defaultUserName')}
-                </h1>
-                <p className="mb-2 text-gray-600">{session.user?.email}</p>
-                <Badge variant="outline">{t('dashboard.memberBadge')}</Badge>
-              </div>
-              <Link href="/account/settings">
-                <Button variant="outline" className="gap-2">
-                  <Settings className="h-4 w-4" />
-                  {t('dashboard.editProfile')}
-                </Button>
-              </Link>
+    <div className="bg-gray-50">
+      <div className={layout}>
+        <Card className="flex min-w-0 items-start gap-3 p-4 sm:p-5">
+          <Avatar className="size-12">
+            <AvatarImage src={session.user?.image || ''} alt="" />
+            <AvatarFallback className="bg-emerald-50 text-lg font-semibold text-emerald-900">
+              {session.user?.name?.[0] || session.user?.email?.[0] || 'U'}
+            </AvatarFallback>
+          </Avatar>
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
+              <h1 className="text-lg font-semibold [overflow-wrap:anywhere]">
+                {name}
+              </h1>
+              <Badge variant="secondary">{t('dashboard.memberBadge')}</Badge>
             </div>
-          </CardContent>
-        </Card>
-
-        {/* 订单统计 */}
-        <Card className="mb-8">
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <Package className="h-5 w-5" />
-              {t('dashboard.ordersTitle')}
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="grid gap-4 sm:grid-cols-3">
-              {orderStats.map((stat) => {
-                const IconComponent = stat.icon;
-                return (
-                  <Link
-                    key={stat.label}
-                    href="/account/orders"
-                    className="flex items-center gap-3 rounded-lg p-4 transition-colors shadow-sm hover:bg-gray-50"
-                  >
-                    <div className={`rounded-full p-3 ${stat.color} bg-opacity-10`}>
-                      <IconComponent className={`h-6 w-6 ${stat.color}`} />
-                    </div>
-                    <div>
-                      <p className="text-sm text-gray-600">{stat.label}</p>
-                      {statsLoading ? <div className="skeleton-wave h-8 w-12 rounded" /> : (
-                        <p className="text-2xl font-bold text-gray-900">{stat.count}</p>
-                      )}
-                    </div>
-                  </Link>
-                );
-              })}
-            </div>
-            <Link href="/account/orders">
-              <Button variant="outline" className="mt-4 w-full gap-2">
-                {t('dashboard.viewAllOrders')}
-                <ChevronRight className="h-4 w-4" />
-              </Button>
+            <p className="mt-1 text-sm [overflow-wrap:anywhere] text-gray-600">
+              {session.user?.email}
+            </p>
+            <Link
+              href="/account/settings"
+              className="mt-1 inline-flex min-h-9 items-center gap-1.5 rounded-sm text-sm font-medium text-emerald-800 hover:underline"
+            >
+              <Pencil className="size-3.5" />
+              {t('dashboard.editProfile')}
             </Link>
-          </CardContent>
+          </div>
         </Card>
 
-        {/* 快捷入口 */}
-        <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
-          {quickLinks.map((link) => {
-            const IconComponent = link.icon;
-            return (
-              <Link key={link.title} href={link.href}>
-                <Card className="transition-all hover:shadow-lg">
-                  <CardContent className="p-6">
-                    <div className="mb-4">
-                      <div className={`inline-flex rounded-lg p-3 ${link.bgColor}`}>
-                        <IconComponent className={`h-6 w-6 ${link.color}`} />
-                      </div>
-                    </div>
-                    <h3 className="mb-1 font-semibold text-gray-900">{link.title}</h3>
-                    <p className="text-sm text-gray-600">{link.description}</p>
-                    <ChevronRight className="mt-2 h-5 w-5 text-gray-400" />
-                  </CardContent>
-                </Card>
+        <Card className="min-w-0 lg:row-span-2">
+          <div className="flex flex-wrap items-center justify-between gap-x-3 px-4 pt-4 sm:px-6">
+            <div className="flex items-baseline gap-2">
+              <h2 className="text-lg font-semibold">
+                {t('dashboard.ordersTitle')}
+              </h2>
+              {!statsLoading && !statsError && (
+                <span className="text-sm text-gray-600 tabular-nums">
+                  ({stats.totalOrders})
+                </span>
+              )}
+            </div>
+            <Link
+              href="/account/orders"
+              className="inline-flex min-h-10 items-center gap-1 rounded-sm text-sm font-medium text-emerald-800 hover:underline"
+            >
+              {t('dashboard.viewAllOrders')}
+              <ChevronRight className="size-4" />
+            </Link>
+          </div>
+          <div
+            className="my-4 grid grid-cols-3 divide-x px-2 sm:px-4"
+            aria-busy={statsLoading}
+          >
+            {orderStats.map(({ icon: Icon, status, label, color, count }) => (
+              <Link
+                key={status}
+                href={`/account/orders?status=${status}`}
+                className="flex min-w-0 flex-col items-center gap-1 px-1 py-2 text-center transition-colors hover:bg-gray-50"
+              >
+                <span className="flex items-center gap-2 text-xl font-semibold tabular-nums">
+                  <Icon className={`size-5 ${color}`} />
+                  {statsLoading ? (
+                    <Skeleton className="h-7 w-6" />
+                  ) : statsError ? (
+                    '—'
+                  ) : (
+                    count
+                  )}
+                </span>
+                <span className="text-xs text-gray-600 sm:text-sm">
+                  {label}
+                </span>
               </Link>
-            );
-          })}
-        </div>
-
-        {/* 最近订单 */}
-        <Card className="mt-8">
-          <CardHeader>
-            <CardTitle className="flex items-center justify-between">
-              <span className="flex items-center gap-2">
-                <ShoppingBag className="h-5 w-5" />
-                {t('dashboard.recentOrders.title')}
-              </span>
-              <Link href="/account/orders">
-                <Button variant="ghost" size="sm" className="gap-1">
-                  {t('dashboard.recentOrders.viewAll')}
-                  <ChevronRight className="h-4 w-4" />
-                </Button>
-              </Link>
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
+            ))}
+          </div>
+          <div className="border-t px-4 py-4 sm:px-6">
+            <h2 className="mb-2 flex items-center gap-2 font-semibold">
+              <ShoppingBag className="size-4" />
+              {t('dashboard.recentOrders.title')}
+            </h2>
             {statsLoading ? (
               <LoadingRegion className="space-y-3">
-                {Array.from({ length: 3 }).map((_, index) => (
-                  <div key={index} className="skeleton-wave h-14 rounded" />
+                {[0, 1, 2].map(i => (
+                  <Skeleton key={i} className="h-14" />
                 ))}
               </LoadingRegion>
             ) : statsError ? (
-              <div className="py-8 text-center text-gray-500">
+              <div className="py-8 text-center text-sm text-gray-600">
                 <p>{t('dashboard.loadFailed')}</p>
-                <Button variant="outline" className="mt-4" onClick={() => window.location.reload()}>
+                <Button
+                  variant="outline"
+                  className="mt-4"
+                  onClick={() => window.location.reload()}
+                >
                   {t('dashboard.retry')}
                 </Button>
               </div>
             ) : recentOrders.length === 0 ? (
-              <div className="py-8 text-center text-gray-500">
-                <Package className="mx-auto mb-2 h-12 w-12 text-gray-300" />
+              <div className="py-6 text-center text-sm text-gray-600">
+                <Package className="mx-auto mb-3 size-8 text-gray-400" />
                 <p>{t('dashboard.recentOrders.empty')}</p>
-                <Link href="/products">
-                  <Button variant="outline" className="mt-4">
+                <Button asChild variant="outline" className="mt-4">
+                  <Link href="/products">
                     {t('dashboard.recentOrders.cta')}
-                  </Button>
-                </Link>
+                  </Link>
+                </Button>
               </div>
             ) : (
               <div className="divide-y">
-                {recentOrders.map((order) => (
+                {recentOrders.map(order => (
                   <Link
                     key={order.id}
                     href={`/account/orders/${order.id}`}
-                    className="flex items-center justify-between gap-4 py-3 transition-colors hover:bg-gray-50"
+                    className="flex flex-wrap items-center justify-between gap-2 py-3 text-sm transition-colors hover:bg-gray-50"
                   >
-                    <div className="min-w-0">
-                      <p className="truncate font-medium text-gray-900">#{order.orderNumber}</p>
-                      <p className="text-sm text-gray-500">
+                    <div className="min-w-0 flex-[1_1_8rem]">
+                      <p className="font-medium [overflow-wrap:anywhere]">
+                        #{order.orderNumber}
+                      </p>
+                      <p className="mt-1 text-gray-600">
                         {new Date(order.createdAt).toLocaleDateString()}
                       </p>
                     </div>
-                    <div className="text-right">
-                      <p className="font-semibold text-gray-900">
+                    <div className="flex flex-wrap items-center gap-3 sm:gap-6">
+                      <span className="font-semibold tabular-nums">
                         {order.currency} {Number(order.totalAmount).toFixed(2)}
-                      </p>
-                      <Badge variant="outline">{order.status}</Badge>
+                      </span>
+                      <Badge variant="outline">
+                        {tOrders(`status.${order.status.toLowerCase()}`)}
+                      </Badge>
+                      <ChevronRight className="size-4 text-gray-500" />
                     </div>
                   </Link>
                 ))}
               </div>
             )}
-          </CardContent>
+          </div>
+        </Card>
+
+        <Card className="min-w-0 px-4 sm:px-5">
+          <nav aria-label={t('dashboard.pageTitle')} className="divide-y">
+            {quickLinks.map(({ key, icon: Icon, title, description }) => (
+              <Link
+                key={key}
+                href={`/account/${key}`}
+                className="group flex items-center gap-3 py-3.5 text-sm hover:text-emerald-800"
+              >
+                <Icon className="size-5 shrink-0 text-gray-600 group-hover:text-emerald-700" />
+                <div className="flex-1">
+                  <p className="font-medium">{title}</p>
+                  {key !== 'settings' && statsLoading ? (
+                    <Skeleton className="mt-1 h-4 w-16" />
+                  ) : (
+                    <p className="mt-0.5 text-xs text-gray-600">
+                      {key !== 'settings' && statsError ? '—' : description}
+                    </p>
+                  )}
+                </div>
+                <ChevronRight className="size-4 text-gray-500" />
+              </Link>
+            ))}
+          </nav>
         </Card>
       </div>
     </div>

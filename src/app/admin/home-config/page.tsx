@@ -1,4 +1,6 @@
 'use client';
+
+import { useDialogReturnFocus } from '@/hooks/use-dialog-return-focus';
 import { AdminReadError } from '@/components/admin/read-error';
 
 import { ReleasePanel } from './release-panel';
@@ -9,7 +11,7 @@ import { fields, type Translations } from '@/lib/i18n/campaign';
 import type { Locale } from '@/lib/i18n/locale';
 import { useEffect, useState } from 'react';
 import { useSession } from 'next-auth/react';
-import { useRouter } from 'next/navigation';
+import Link from 'next/link';
 import { HomeConfigSkeleton } from '@/components/admin/admin-skeleton';
 import {
   DndContext,
@@ -58,6 +60,15 @@ import {
   BannerOptions,
 } from '@/types/home-config';
 
+const moduleTypes = [
+  { type: 'banner', name: '轮播图', icon: ImageIcon, color: 'text-blue-500' },
+  { type: 'category-nav', name: '分类导航', icon: Grid3x3, color: 'text-purple-500' },
+  { type: 'product-section', name: '商品模块', icon: Package, color: 'text-green-500' },
+  { type: 'promo-banner', name: '促销横幅', icon: Tag, color: 'text-orange-500' },
+  { type: 'brand-showcase', name: '品牌展示', icon: Grid3x3, color: 'text-pink-500' },
+  { type: 'content-cards', name: '内容卡片', icon: Grid3x3, color: 'text-indigo-500' },
+] as const;
+
 // 可拖拽的模块项组件
 function SortableModuleItem({
   module,
@@ -80,20 +91,10 @@ function SortableModuleItem({
     opacity: isDragging ? 0.5 : 1,
   };
 
-  // 获取模块类型的中文名称和图标
-  const getModuleInfo = (type: string) => {
-    const infoMap: Record<string, { name: string; icon: React.ReactNode; color: string }> = {
-      banner: { name: '轮播图', icon: <ImageIcon aria-hidden className="h-4 w-4" />, color: 'text-blue-500' },
-      'category-nav': { name: '分类导航', icon: <Grid3x3 className="h-4 w-4" />, color: 'text-purple-500' },
-      'product-section': { name: '商品模块', icon: <Package className="h-4 w-4" />, color: 'text-green-500' },
-      'promo-banner': { name: '促销横幅', icon: <Tag className="h-4 w-4" />, color: 'text-orange-500' },
-      'brand-showcase': { name: '品牌展示', icon: <Grid3x3 className="h-4 w-4" />, color: 'text-pink-500' },
-      'content-cards': { name: '内容卡片', icon: <Grid3x3 className="h-4 w-4" />, color: 'text-indigo-500' },
-    };
-    return infoMap[type] || { name: type, icon: <Grid3x3 className="h-4 w-4" />, color: 'text-gray-500' };
+  const moduleInfo = moduleTypes.find(item => item.type === module.type) ?? {
+    name: module.type, icon: Grid3x3, color: 'text-gray-500',
   };
-
-  const moduleInfo = getModuleInfo(module.type);
+  const ModuleIcon = moduleInfo.icon;
 
   return (
     <div
@@ -112,7 +113,7 @@ function SortableModuleItem({
         <GripVertical className="h-5 w-5" />
       </button>
 
-      <div className={`${moduleInfo.color}`}>{moduleInfo.icon}</div>
+      <ModuleIcon aria-hidden className={`size-4 shrink-0 ${moduleInfo.color}`} />
 
       <div className="min-w-0 flex-1 [overflow-wrap:anywhere]">
         <div className="flex flex-wrap items-center gap-2">
@@ -167,6 +168,7 @@ function ModuleEditDialog({
   onClose: () => void;
   onSave: (config: HomePageModule['config'], translations: Translations) => void;
 }) {
+  const returnFocus = useDialogReturnFocus();
   const [translations, setTranslations] = useState(module.translations ?? {});
   const onSave = (data: HomePageModule['config']) => submit(data, translations);
   const [config, setConfig] = useState<EditorFields>(() => {
@@ -477,7 +479,7 @@ function ModuleEditDialog({
 
   return (
     <Dialog open onOpenChange={onClose}>
-      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-[600px]">
+      <DialogContent {...returnFocus} className="max-h-[90vh] overflow-y-auto sm:max-w-[600px]">
         <DialogHeader>
           <DialogTitle>编辑模块配置</DialogTitle>
           <DialogDescription>配置 {module.type} 模块的显示内容和样式</DialogDescription>
@@ -500,7 +502,6 @@ function ModuleEditDialog({
 
 export default function HomeConfigPage() {
   const { status } = useSession();
-  const router = useRouter();
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [modules, setModules] = useState<HomePageModule[]>([]);
@@ -719,7 +720,7 @@ export default function HomeConfigPage() {
             <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">首页配置</h1>
             <p className="mt-1 text-gray-500">拖拽调整模块顺序，自由配置首页布局 · 当前共 {modules.length} 个模块</p>
           </div>
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             <Button variant="outline" disabled={previewing} onClick={showPreview}>
               <Eye className="mr-2 h-4 w-4" />
               预览首页
@@ -741,19 +742,11 @@ export default function HomeConfigPage() {
         </div>
 
         <ReleasePanel modules={modules} load={setModules} scheduled={scheduled} start={() => setScheduled(true)} />
-        {/* 提示信息 */}
-        {modules.length === 0 && (
-          <div className="rounded-lg border border-blue-200 bg-blue-50 p-6 text-center">
-            <p className="text-blue-800">
-              👋 欢迎使用首页配置！从右侧添加模块开始构建您的电商首页
-            </p>
-          </div>
-        )}
 
         {/* 主要内容 */}
-        <div className="grid gap-6 lg:grid-cols-3">
+        <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_21rem]">
           {/* 左侧：模块列表 */}
-          <div className="lg:col-span-2">
+          <div className="min-w-0">
             <Card>
               <CardHeader>
                 <CardTitle>页面模块</CardTitle>
@@ -763,10 +756,10 @@ export default function HomeConfigPage() {
               </CardHeader>
               <CardContent className="space-y-3 px-3 sm:px-6">
                 {modules.length === 0 ? (
-                  <div className="py-16 text-center text-gray-400">
-                    <Package className="mx-auto mb-4 h-12 w-12" />
+                  <div className="py-5 text-center text-gray-600 sm:py-8">
+                    <Package className="mx-auto mb-2 size-8 text-gray-400" />
                     <p className="text-lg">暂无模块</p>
-                    <p className="mt-1 text-sm">请从右侧添加模块</p>
+                    <p className="mt-1 text-sm">请选择要添加的模块类型</p>
                   </div>
                 ) : (
                   <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
@@ -794,88 +787,28 @@ export default function HomeConfigPage() {
                 <CardTitle>添加模块</CardTitle>
                 <CardDescription>选择要添加的模块类型</CardDescription>
               </CardHeader>
-              <CardContent className="space-y-2">
-                <Button
-                  variant="outline"
-                  className="w-full justify-start text-blue-600 hover:bg-blue-50"
-                  disabled={modules.some(m => m.type === 'banner')}
-                  onClick={() => addModule('banner')}
-                >
-                  <ImageIcon aria-hidden className="mr-2 h-4 w-4" />
-                  轮播图
-                </Button>
-                <Button
-                  variant="outline"
-                  className="w-full justify-start text-purple-600 hover:bg-purple-50"
-                  disabled={modules.some(m => m.type === 'category-nav')}
-                  onClick={() => addModule('category-nav')}
-                >
-                  <Grid3x3 className="mr-2 h-4 w-4" />
-                  分类导航
-                </Button>
-                <Button
-                  variant="outline"
-                  className="w-full justify-start text-green-600 hover:bg-green-50"
-                  onClick={() => addModule('product-section')}
-                >
-                  <Package className="mr-2 h-4 w-4" />
-                  商品模块
-                </Button>
-                <Button
-                  variant="outline"
-                  className="w-full justify-start text-orange-600 hover:bg-orange-50"
-                  onClick={() => addModule('promo-banner')}
-                >
-                  <Tag className="mr-2 h-4 w-4" />
-                  促销横幅
-                </Button>
-                <Button
-                  variant="outline"
-                  className="w-full justify-start text-pink-600 hover:bg-pink-50"
-                  onClick={() => addModule('brand-showcase')}
-                >
-                  <Grid3x3 className="mr-2 h-4 w-4" />
-                  品牌展示
-                </Button>
-                <Button
-                  variant="outline"
-                  className="w-full justify-start text-indigo-600 hover:bg-indigo-50"
-                  onClick={() => addModule('content-cards')}
-                >
-                  <Grid3x3 className="mr-2 h-4 w-4" />
-                  内容卡片
-                </Button>
+              <CardContent className="flex flex-wrap gap-2 px-4 pb-4">
+                {moduleTypes.map(({ type, name, icon: Icon }) => (
+                  <Button
+                    key={type}
+                    variant="outline"
+                    className="w-30 max-w-full justify-start gap-2 px-3"
+                    disabled={(type === 'banner' || type === 'category-nav') && modules.some(m => m.type === type)}
+                    onClick={() => addModule(type)}
+                  >
+                    <Icon aria-hidden className="size-4 text-emerald-700" />
+                    {name}
+                  </Button>
+                ))}
               </CardContent>
-            </Card>
-
-            {/* 快速操作 */}
-            <Card className="mt-4">
-              <CardHeader>
-                <CardTitle>快速跳转</CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-2">
-                <Button
-                  variant="outline"
-                  className="w-full justify-start"
-                  onClick={() => router.push('/admin/home-config/banners')}
-                >
-                  管理轮播图
-                </Button>
-                <Button
-                  variant="outline"
-                  className="w-full justify-start"
-                  onClick={() => router.push('/admin/products#categories')}
-                >
-                  管理分类
-                </Button>
-                <Button
-                  variant="outline"
-                  className="w-full justify-start"
-                  onClick={() => router.push('/admin/products')}
-                >
-                  管理商品
-                </Button>
-              </CardContent>
+              <div className="border-t p-4">
+                <h3 className="mb-1 text-sm font-semibold">快速跳转</h3>
+                <nav aria-label="快速跳转" className="flex flex-wrap gap-x-4 text-sm text-emerald-800">
+                  <Link className="inline-flex min-h-10 items-center hover:underline" href="/admin/home-config/banners">管理轮播图</Link>
+                  <Link className="inline-flex min-h-10 items-center hover:underline" href="/admin/products#categories">管理分类</Link>
+                  <Link className="inline-flex min-h-10 items-center hover:underline" href="/admin/products">管理商品</Link>
+                </nav>
+              </div>
             </Card>
 
             {/* 使用提示 */}

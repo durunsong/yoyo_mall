@@ -19,7 +19,7 @@ async function seed(prisma) {
   return product.id;
 }
 
-module.exports = async function adminSession(prisma, base, run) {
+module.exports = async function adminSession(prisma, base, run, loginPath) {
   const b = await chromium.launch({ channel: 'chrome' });
   try {
     const ctx = await b.newContext({ baseURL: base, locale: 'en-US' });
@@ -31,9 +31,9 @@ module.exports = async function adminSession(prisma, base, run) {
         : r.abort();
     };
     await ctx.route('**/*', localOnly);
-    const id = await seed(prisma);
+    const id = loginPath ? undefined : await seed(prisma);
     const a = await ctx.newPage();
-    const product = '/products/' + id;
+    const entry = loginPath ?? '/products/' + id;
     async function login(page, context, admin = false) {
       const email = `${randomUUID()}@example.invalid`;
       const password = randomUUID();
@@ -43,7 +43,13 @@ module.exports = async function adminSession(prisma, base, run) {
       assert.equal(registration.status(), 201);
       if (admin)
         await prisma.user.update({ where: { email }, data: { role: 'ADMIN' } });
-      await page.goto(product, { waitUntil: 'domcontentloaded' });
+      const session =
+        loginPath &&
+        page.waitForResponse(
+          response => response.url() === base + '/api/auth/session',
+        );
+      await page.goto(entry, { waitUntil: 'domcontentloaded' });
+      await session;
       await page
         .getByRole('button', { name: /^Login$|^登录$/ })
         .first()

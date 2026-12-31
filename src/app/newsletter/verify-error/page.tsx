@@ -43,7 +43,7 @@ function VerifyErrorContent() {
           {getErrorMessage()}
         </p>
         
-        <div className="flex flex-col gap-3">
+        <div className="flex flex-col items-center gap-3">
           <Link
             href="/"
             className="inline-block px-6 py-3 bg-gradient-to-r from-blue-600 to-indigo-600 text-white rounded-lg font-semibold hover:from-blue-700 hover:to-indigo-700 transition-all"

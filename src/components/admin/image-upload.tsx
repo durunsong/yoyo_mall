@@ -215,7 +215,6 @@ export function ImageUpload({
             variant="outline"
             onClick={handleClick}
             disabled={disabled || uploading}
-            className="w-full"
           >
             {uploading ? (
               <>

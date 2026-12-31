@@ -129,9 +129,9 @@ export function Footer({ brand = 'Yobuy', introduction }: { brand?: string; intr
     <footer className="w-full overflow-x-hidden bg-slate-950 text-white">
       {/* Newsletter Section */}
       <div className="w-full overflow-x-hidden border-b border-slate-200 bg-slate-100 py-10">
-        <div className="container mx-auto px-4">
-          <div className="flex flex-col items-center justify-between gap-6 md:flex-row">
-            <div className="text-center md:text-left">
+        <div className="container mx-auto px-4 md:pr-24 min-[1728px]:pr-4">
+          <div className="flex flex-col items-center justify-between gap-5 lg:flex-row">
+            <div className="text-center lg:text-left">
               <h3 className="mb-2 text-2xl font-bold text-slate-900">
                 {t('footer.newsletter.title')}
               </h3>
@@ -139,11 +139,12 @@ export function Footer({ brand = 'Yobuy', introduction }: { brand?: string; intr
                 {t('footer.newsletter.subtitle')}
               </p>
             </div>
-            <div className="w-full min-w-0 max-w-md md:w-auto">
+            <div className="w-full min-w-0 max-w-md">
               <form onSubmit={handleSubscribe} className="flex flex-col gap-2">
-                <div className="flex w-full md:w-auto">
+                <div className="newsletter-control flex h-12 overflow-hidden rounded-lg border border-slate-300 bg-white">
                   <input
                     type="email"
+                    aria-label={t('footer.newsletter.inputPlaceholder')}
                     placeholder={t('footer.newsletter.inputPlaceholder')}
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
@@ -151,12 +152,12 @@ export function Footer({ brand = 'Yobuy', introduction }: { brand?: string; intr
                     autoComplete="email"
                     data-lpignore="true"
                     data-form-type="other"
-                    className="min-w-0 flex-1 rounded-l-lg border-2 border-white bg-white px-4 py-3 text-gray-900 placeholder:text-gray-500 focus:border-white focus:outline-none focus:ring-2 focus:ring-white/50 disabled:bg-gray-100 disabled:cursor-not-allowed md:w-80"
+                    className="h-full min-w-0 flex-1 appearance-none rounded-none border-0 bg-transparent px-3 text-base text-slate-900 placeholder:text-slate-500 disabled:bg-slate-50 sm:px-4"
                   />
                   <button
                     type="submit"
                     disabled={isSubmitting}
-                    className="whitespace-nowrap rounded-r-lg bg-slate-900 px-8 py-3 font-semibold text-white transition-colors hover:bg-slate-700 disabled:cursor-not-allowed disabled:bg-slate-400 disabled:opacity-60"
+                    className="h-full shrink-0 whitespace-nowrap bg-slate-900 px-4 text-sm font-semibold text-white transition-colors hover:bg-slate-700 disabled:cursor-wait disabled:bg-slate-600 sm:px-6"
                   >
                     {isSubmitting
                       ? t('footer.newsletter.buttonLoading')
@@ -164,7 +165,7 @@ export function Footer({ brand = 'Yobuy', introduction }: { brand?: string; intr
                   </button>
                 </div>
                 {message && (
-                  <p className={`text-sm font-medium ${message.type === 'success' ? 'text-green-200' : 'text-yellow-200'}`}>
+                  <p role="status" className={`text-sm font-medium ${message.type === 'success' ? 'text-emerald-800' : 'text-red-700'}`}>
                     {message.text}
                   </p>
                 )}

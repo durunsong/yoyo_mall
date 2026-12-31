@@ -47,7 +47,7 @@ import {
 import { SUPPORT_HREF } from '@/lib/navigation/support';
 
 const toolbarShellClass =
-  'fixed right-3 top-1/2 z-40 hidden -translate-y-1/2 flex-col items-center rounded-2xl bg-background py-1 shadow-[0_8px_32px_rgba(16,40,36,0.10)] ring-1 ring-border md:right-4 md:flex';
+  'fixed right-3 top-1/2 z-40 hidden -translate-y-1/2 flex-col items-center rounded-2xl bg-background py-1 shadow-lg ring-1 ring-border md:right-4 md:flex';
 const toolbarButtonClass =
   'relative mx-auto flex size-12 items-center justify-center rounded-xl transition-colors';
 

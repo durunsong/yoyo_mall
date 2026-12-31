@@ -134,6 +134,26 @@ textarea:focus-visible {
   outline-offset: 3px;
 }
 
+/* Radix 将弹层并列挂到 body，只让最上层遮罩着色，底层仍拦截点击。 */
+.bg-scrim[data-state]:has(~ .bg-scrim[data-state]) {
+  background-color: transparent;
+}
+
+/* 订阅组合框只在外沿描边，Tab 到提交按钮时增加内侧提示。 */
+.newsletter-control:focus-within {
+  outline: 2px solid #047857;
+  outline-offset: 2px;
+}
+
+.newsletter-control input:focus-visible {
+  outline: none;
+}
+
+.newsletter-control button:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: -4px;
+}
+
 /* 原生折叠栏和按需加载的展开按钮共用同一套指示与点击区域。 */
 @layer components {
   details > summary,
@@ -244,7 +264,7 @@ textarea:focus-visible {
   .shop-panel {
     border: 1px solid var(--border);
     border-radius: 0.75rem;
-    box-shadow: 0 16px 48px rgb(15 23 42 / 13%), 0 2px 6px rgb(15 23 42 / 5%);
+    box-shadow: var(--shadow-xl);
   }
 }
 
@@ -308,7 +328,7 @@ textarea:focus-visible {
         background: var(--popover);
         border: 1px solid var(--border);
         border-radius: 0.75rem;
-        box-shadow: 0 8px 24px rgb(15 23 42 / 10%);
+        box-shadow: var(--shadow-lg);
       }
 
       & option {
@@ -586,7 +606,7 @@ label[for] {
 
 .hover-lift:hover {
   transform: translateY(-5px);
-  box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.1), 0 10px 10px -5px rgba(0, 0, 0, 0.04);
+  box-shadow: var(--shadow-md);
 }
 
 .hover-scale {
@@ -602,7 +622,7 @@ label[for] {
 }
 
 .hover-glow:hover {
-  box-shadow: 0 0 20px rgba(59, 130, 246, 0.5);
+  box-shadow: var(--shadow-lg);
 }
 
 /* 渐变背景动画 */
@@ -731,6 +751,14 @@ img[loading="lazy"]:not([src]) {
 .ant-select-dropdown::-webkit-scrollbar-thumb:hover,
 .ant-cascader-menu::-webkit-scrollbar-thumb:hover {
   background-color: rgba(0, 0, 0, 0.3);
+}
+
+@theme {
+  --color-scrim: rgb(15 23 42 / 28%);
+  --shadow-sm: 0 1px 3px rgb(15 23 42 / 5%);
+  --shadow-md: 0 3px 10px rgb(15 23 42 / 6%);
+  --shadow-lg: 0 6px 20px rgb(15 23 42 / 8%);
+  --shadow-xl: 0 10px 32px rgb(15 23 42 / 10%);
 }
 
 @theme inline {

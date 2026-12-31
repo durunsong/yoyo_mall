@@ -57,7 +57,7 @@ export function LoadingScreen({
     <div
       className={cn(
         'fixed inset-0 z-50 flex items-center justify-center',
-        overlay && 'bg-black/50 backdrop-blur-sm',
+        overlay && 'bg-scrim',
       )}
     >
       <div className="flex flex-col items-center space-y-4 rounded-lg bg-white p-8 shadow-lg">
