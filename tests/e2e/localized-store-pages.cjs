@@ -146,6 +146,7 @@ module.exports = async (db, a, page, manager) => {
     .waitFor();
   for (const width of [320, 1024, 1920]) {
     await a.setViewportSize({ width, height: 844 });
+    await require('./admin-layout.cjs')(a);
     assert(
       await panel.evaluate(n => n.scrollWidth <= n.clientWidth + 1),
       String(width),

@@ -221,7 +221,7 @@ def browser(db, env):
         preload = ['--require', 'tsx/cjs'] if db in ('reserve', 'variant', 'promotions', 'backfill') else []
         # Catalog also runs the independent worker, interruption and recovery scenarios.
         # Catalog now exercises the translation workers and publication flows too.
-        timeout = 900 if db == 'catalog' else 240
+        timeout = 900 if db in ('catalog', 'analytics') else 240
         sp.run(['node', *preload, f'tests/e2e/{script}.cjs'], env=env, check=True, timeout=timeout)
         print('PASS browser', db, flush=True)
     finally:

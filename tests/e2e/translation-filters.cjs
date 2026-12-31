@@ -12,6 +12,8 @@ module.exports = async function checkFilters(page) {
   const controls = [language, search, status, rescan];
   const boxes = () =>
     Promise.all(controls.map(control => control.boundingBox()));
+  await require('./admin-layout.cjs')(page);
+  await status.scrollIntoViewIfNeeded();
   const initial = await boxes();
   const original = await status.inputValue();
   for (const value of ['', 'pending']) {
