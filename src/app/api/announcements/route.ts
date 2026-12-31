@@ -77,6 +77,10 @@ function validateActionPayload(data: z.infer<typeof announcementSchema>) {
   }
 }
 
+function unavailable() {
+  return NextResponse.json({ success: false, error: 'ANNOUNCEMENTS_UNAVAILABLE' }, { status: 503 });
+}
+
 export async function GET(request: NextRequest) {
   try {
     const { searchParams } = new URL(request.url);
@@ -95,6 +99,7 @@ export async function GET(request: NextRequest) {
         orderBy: { sortOrder: 'asc' },
       });
     } catch (error) {
+      if (manage) return unavailable();
       console.warn('[announcements] Falling back to an empty public feed:', error);
       return NextResponse.json({
         success: true,
@@ -122,6 +127,7 @@ export async function GET(request: NextRequest) {
       try {
         config = await ensureAnnouncementConfig();
       } catch (error) {
+        if (manage) return unavailable();
         console.warn('[announcements] Falling back to default announcement config:', error);
       }
     }

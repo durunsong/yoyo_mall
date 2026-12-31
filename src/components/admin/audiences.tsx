@@ -79,7 +79,14 @@ export function AudienceEditor({ userId }: { userId?: string }) {
       .then(async r => {
         if (!r.ok) throw Error();
         const data = await r.json();
-        if (!cancel.signal.aborted) setOptions(data);
+        if (!Array.isArray(data?.countries)) throw Error();
+        if (!cancel.signal.aborted) {
+          setOptions({
+            countries: data.countries,
+            groups: Array.isArray(data.groups) ? data.groups : [],
+            profile: data.profile ?? null,
+          });
+        }
       })
       .catch(() => {
         if (!cancel.signal.aborted) setMessage('error');
