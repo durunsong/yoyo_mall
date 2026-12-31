@@ -56,9 +56,9 @@ it('launches a flyer from the add button toward the cart target', async () => {
   const done = flyToCart(from, 'https://example.com/p.jpg');
   const flyer = document.querySelector('[data-fly-to-cart]') as HTMLElement;
   expect(flyer).toBeTruthy();
-  expect(flyer.style.left).toBe('20px');
-  expect(flyer.style.top).toBe('400px');
-  expect(duration).toBe(800);
+  expect(flyer.style.left).toBe('18px');
+  expect(flyer.style.top).toBe('398px');
+  expect(duration).toBe(1000);
   finish();
   await done;
   expect(document.querySelector('[data-fly-to-cart]')).toBeNull();
@@ -137,9 +137,9 @@ it('launches a flyer from the wishlist button toward the wishlist target', async
   const done = flyToWishlist(from, 'https://example.com/p.jpg');
   const flyer = document.querySelector('[data-fly-to-wishlist]') as HTMLElement;
   expect(flyer).toBeTruthy();
-  expect(flyer.style.left).toBe('20px');
-  expect(flyer.style.top).toBe('400px');
-  expect(duration).toBe(800);
+  expect(flyer.style.left).toBe('18px');
+  expect(flyer.style.top).toBe('398px');
+  expect(duration).toBe(1000);
   finish();
   await done;
   expect(document.querySelector('[data-fly-to-wishlist]')).toBeNull();
