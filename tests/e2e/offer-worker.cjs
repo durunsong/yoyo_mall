@@ -9,7 +9,11 @@ module.exports = async (db, base) => {
     for await (const part of req) text += part;
     const data = JSON.parse(text);
     calls.push(data);
-    res.end(JSON.stringify({ text: data.text.replace('使用', '利用') }));
+    res.end(
+      JSON.stringify({
+        text: data.text.replace('使用', '利用').replace('订单', '注文'),
+      }),
+    );
   });
   await new Promise((resolve, reject) =>
     server.on('error', reject).listen(35084, '127.0.0.1', resolve),
@@ -63,6 +67,40 @@ module.exports = async (db, base) => {
       ]);
       assert.equal((await row()).candidate, body.replace('使用', '利用'));
       assert.equal((await row()).published, false);
+      const notice = async () =>
+        (
+          await (
+            await ctx.request.get(
+              root +
+                '?kind=notice&scope=preparation&id=global&locale=' +
+                locale,
+            )
+          ).json()
+        ).rows.find(
+          r => r.resource === 'notice:refund' && r.field === 'message',
+        );
+      const n = await notice(),
+        job = randomUUID();
+      const queued = await ctx.request.post(root + '/tasks', {
+        data: {
+          action: 'start',
+          locale,
+          batch: job,
+          fields: [{ key: n.key, revision: n.revision }],
+        },
+      });
+      assert.equal(queued.status(), 200, await queued.text());
+      await run(job);
+      assert.deepEqual(calls.slice(1), [
+        { locale, text: '订单 #⟦0⟧ · ⟦1⟧ · ⟦2⟧' },
+      ]);
+      assert.equal(
+        (await notice()).candidate,
+        '注文 #{{order}} · {{title}} · {{amount}}',
+      );
+      console.log(
+        'E5: worker received only masked order template; no customer or amount',
+      );
       console.log(
         'E4: masked template only, no personal data, delivery tokens or audience; one candidate, no release OK',
       );

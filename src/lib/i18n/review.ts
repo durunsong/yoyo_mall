@@ -50,6 +50,21 @@ export function missingIdentity(
     status: string;
   }[],
 ) {
+  if (resource.startsWith('notice:')) {
+    return ['title', 'message'].some(name => {
+      const next = selected.find(s => s.field === name);
+      return next
+        ? !next.text.trim()
+        : !live.some(
+            r =>
+              r.resource === resource &&
+              r.field === name &&
+              r.published &&
+              r.text.trim() &&
+              r.status === 'published',
+          );
+    });
+  }
   const field = identity[resource.split(':')[0]];
   if (!field || !selected.some(s => s.text.trim())) return false;
   const change = selected.find(s => s.field === field);

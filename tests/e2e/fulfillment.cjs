@@ -64,6 +64,7 @@ require('./admin-session.cjs')(
         },
       },
     });
+    const disablePreference = await require('./localized-notice.cjs')(prisma, a);
     const go = path => a.goto(path, { waitUntil: 'domcontentloaded' });
     const act = name =>
       a.getByRole('button', { name, exact: true }).press('Enter');
@@ -94,6 +95,7 @@ require('./admin-session.cjs')(
       1,
     );
     const api = '/api/admin/orders/' + order.id;
+    const checkHistory = await disablePreference(order);
     const shipment = await prisma.shipment.findFirstOrThrow({
       where: { orderId: order.id },
     });
@@ -155,6 +157,7 @@ require('./admin-session.cjs')(
     );
     await stranger.close();
     await go('/account/notifications');
+    await checkHistory();
     await a
       .getByRole('button', { name: 'Delivery delayed', exact: true })
       .press('Enter');

@@ -1,5 +1,6 @@
 'use client';
 import { TranslationsSkeleton } from '@/components/admin/admin-skeleton';
+import { MerchTranslations } from './resource-translations';
 import { Budget } from './budget';
 import { Services } from './services';
 import { Terms } from './terms';
@@ -47,12 +48,13 @@ export default function Translations({
         {zh ? '翻译中心' : 'Translation center'}
       </h1>
       <div className="flex flex-wrap gap-3 text-sm">
-        {['product', 'category','search','merch','service','marketing'].map(type => (
+        {['product', 'category','search','merch','service','marketing','notice'].map(type => (
           <a className="underline" key={type} href={`/admin/translations?backfill=${encodeURIComponent(locale)}&kind=${type}`}>
-            {type==='marketing'?(zh?'历史补译 · 活动与邮件':'Backfill offers and mail'):type==='service'?(zh?'历史补译 · 导航与服务':'Backfill services'):type==='merch' ? (zh?'历史补译 · 装修与公告':'Backfill merchandising') : type==='search' ? (zh?'历史补译 · 搜索配置':'Backfill search prompts') : zh ? (type === 'product' ? '历史补译 · 在售商品' : '历史补译 · 启用分类') : (type === 'product' ? 'Backfill products' : 'Backfill categories')}
+            {type==='notice'?(zh?'历史补译 · 订单通知':'Backfill notifications'):type==='marketing'?(zh?'历史补译 · 活动与邮件':'Backfill offers and mail'):type==='service'?(zh?'历史补译 · 导航与服务':'Backfill services'):type==='merch' ? (zh?'历史补译 · 装修与公告':'Backfill merchandising') : type==='search' ? (zh?'历史补译 · 搜索配置':'Backfill search prompts') : zh ? (type === 'product' ? '历史补译 · 在售商品' : '历史补译 · 启用分类') : (type === 'product' ? 'Backfill products' : 'Backfill categories')}
           </a>
         ))}
       </div>
+      <MerchTranslations group="订单通知" />
       <Budget />
       <Services key={'service-' + locale} locale={locale} />
       <Terms key={locale} locale={locale} />

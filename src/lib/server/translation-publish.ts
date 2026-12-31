@@ -62,6 +62,7 @@ async function publishPage(
     },
   });
 }
+const kindNotice = (resource: string) => resource.startsWith('notice:');
 async function writeField(
   db: DB,
   row: ReviewRow,
@@ -70,6 +71,8 @@ async function writeField(
 ) {
   const { resource, field, locale, sourceVersion } = row;
   const [kind, id] = resource.split(':');
+  if (kindNotice(resource) && (text.length > (field === 'title' ? 150 : 2000) || (field === 'title' && /[\r\n]/.test(text))))
+    throw new FieldError('FORMAT');
   if (
     offerKind.test(resource) &&
     (text.length >
@@ -95,7 +98,7 @@ async function writeField(
   if (
     row.catalog ||
     (!isLocale(locale) &&
-      (offerKind.test(resource) ||
+      (kindNotice(resource) || offerKind.test(resource) ||
         serviceOverlay.test(resource) ||
         merchandisingKind.test(resource)))
   ) {
@@ -299,7 +302,7 @@ export async function publishTranslation(
   const input =
     row.catalog ||
     row.preparationKey ||
-    offerKind.test(resource) ||
+    kindNotice(resource) || offerKind.test(resource) ||
     serviceOverlay.test(resource)
       ? await validatedPolicy(db, row, text)
       : null;
@@ -330,7 +333,7 @@ export async function publishTranslation(
     true,
     row.catalog ||
     (!isLocale(locale) &&
-      (offerKind.test(resource) ||
+      (kindNotice(resource) || offerKind.test(resource) ||
         serviceOverlay.test(resource) ||
         /^(prompt|search):/.test(resource) ||
         merchandisingKind.test(resource)))

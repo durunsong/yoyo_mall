@@ -165,6 +165,17 @@ const base = 'http://localhost:35006';
     await a.locator('#firstName').fill('Local');
     await change('zh-CN');
     assert.equal(await a.locator('#firstName').inputValue(), 'Local');
+    await a.locator('#country').selectOption('US');
+    await a.getByRole('button', { name: '核对费用' }).press('Enter');
+    await a.getByText('请检查标出的信息，填写有效的内容。').first().waitFor();
+    assert.doesNotMatch(
+      await a.locator('main').innerText(),
+      /checkout\.(fields|shipping|quote)\./,
+    );
+    assert.equal(await prisma.translationTask.count(), 0);
+    console.log(
+      'E5: language switch kept form input, invalid address localized, no translation tasks',
+    );
     await a.reload({ waitUntil: 'domcontentloaded' });
     await lang('zh-CN');
     await a.locator('main').getByText(new RegExp(keyword)).first().waitFor();

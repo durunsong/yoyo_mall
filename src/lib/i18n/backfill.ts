@@ -8,6 +8,7 @@ export const moduleKind = z.enum([
   'merch',
   'service',
   'marketing',
+  'notice',
 ]);
 const hash = z.string().regex(/^[a-f0-9]{64}$/);
 export const importRow = z

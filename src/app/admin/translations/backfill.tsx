@@ -105,7 +105,7 @@ export function Backfill({ locale, kind }: { locale: string; kind: string }) {
       aria-busy={busy}
     >
       <h2 className="font-semibold">
-        历史补译 · {locale} · {kind==='marketing'?'活动与邮件':kind === 'service'?'导航与服务':kind === 'merch' ? '装修与公告' : kind === 'search' ? '搜索配置' : kind === 'product' ? '在售商品' : '启用分类'}
+        历史补译 · {locale} · {kind==='notice'?'订单通知':kind==='marketing'?'活动与邮件':kind === 'service'?'导航与服务':kind === 'merch' ? '装修与公告' : kind === 'search' ? '搜索配置' : kind === 'product' ? '在售商品' : '启用分类'}
       </h2>
       <p>
         先在语言设置保存来源语。预估不生成译文；启动后仅补缺失和过期项。暂停扫描不取消已经入队的任务。重新预估可核对最新覆盖。

@@ -198,7 +198,7 @@ export async function GET(request: NextRequest) {
         if (order.status === 'SHIPPED' && shipped.has(link)) continue;
         if (!(order.status in labels)) continue;
         const locale = resolveLocale(profile?.notificationLocale ?? undefined, order.transactionLocale ?? undefined, settings.defaultLanguage, settings.availableLanguages);
-        const title = labels[order.status as keyof typeof labels][locale === 'en-US' ? 0 : 1];
+        const title = labels[order.status as keyof typeof labels][locale === 'zh-CN' ? 1 : 0];
         notifications.push({
           id: `user-${userId}-order-${order.id}`,
           type: 'order',

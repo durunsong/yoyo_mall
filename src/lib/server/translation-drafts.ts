@@ -260,7 +260,9 @@ async function current(db: Prisma.TransactionClient, task: TranslationTask) {
   )
     return null;
   const [kind, id] = task.resource.split(':');
-  const query: Scan | undefined = /^(promotion|mail):/.test(task.resource)
+  const query: Scan | undefined = kind === 'notice'
+    ? { kind: 'notice', scope: 'published', id: 'global', limit: 1 }
+    : /^(promotion|mail):/.test(task.resource)
     ? { kind: 'marketing', scope: 'published', id, limit: 1 }
     : serviceKind.test(task.resource)
       ? { kind: 'service', scope: 'published', id: 'global', limit: 1 }

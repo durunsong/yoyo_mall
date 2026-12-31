@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { localeCode } from '@/lib/i18n/publication';
 import { storefrontSettings } from '@/lib/server/storefront-locale';
 import { auth } from '@/lib/auth';
 import { z } from 'zod';
@@ -194,14 +195,14 @@ export async function PUT(request: NextRequest) {
 export async function PATCH(request: NextRequest) {
   const userId = (await auth())?.user?.id;
   if (!userId) return NextResponse.json({ error: 'UNAUTHORIZED' }, { status: 401 });
-  const parsed = z.object({ notificationLocale: z.enum(['zh-CN', 'en-US']).nullable() })
+  const parsed = z.object({ notificationLocale: localeCode.nullable() })
     .strict().safeParse(await request.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: 'INVALID_LOCALE' }, { status: 400 });
   const { notificationLocale } = parsed.data;
   if (notificationLocale) {
     // A store without a settings row uses the built-in two-language directory.
     const settings = await storefrontSettings();
-    if (settings.availableLanguages && !settings.availableLanguages.includes(notificationLocale)) return NextResponse.json({ error: 'INVALID_LOCALE' }, { status: 400 });
+    if (!(settings.availableLanguages ?? ['zh-CN', 'en-US']).includes(notificationLocale)) return NextResponse.json({ error: 'INVALID_LOCALE' }, { status: 400 });
   }
   const profile = await prisma.userProfile.upsert({
     where: { userId },

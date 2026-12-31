@@ -19,6 +19,7 @@ const scan = z
       'merch',
       'service',
       'marketing',
+      'notice',
     ]),
     scope: z.enum(['preparation', 'published']),
     id: id.optional(),
@@ -142,6 +143,7 @@ export async function catalogPage(
     kind === 'search' ||
     kind === 'merch' ||
     kind === 'service' ||
+    kind === 'notice' ||
     kind === 'marketing'
   )
     throw Error('NOT_CATALOG');

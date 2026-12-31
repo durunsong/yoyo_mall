@@ -107,7 +107,7 @@ async function handle(req: Request) {
           if (
             cmd.action === 'draft' &&
             (row.catalog ||
-              /^(promotion|mail):/.test(resource) ||
+              /^(promotion|mail|notice):/.test(resource) ||
               serviceKind.test(resource))
           )
             await validatedPolicy(db, row, cmd.text!);

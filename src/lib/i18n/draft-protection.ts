@@ -22,6 +22,7 @@ const copy: Record<string, string[]> = {
   banner: ['altText', 'buttonText'],
   announcement: ['title', 'content'],
   promotion: ['title', 'description', 'tag'],
+  notice: ['title', 'message'],
   mail: ['subject', 'body'],
   policy: ['0', '1', '2'],
   section: ['title'],
@@ -32,7 +33,7 @@ export function allowedCopy(kind: string, field: string) {
   return Object.hasOwn(copy, kind) && copy[kind].includes(field);
 }
 function eligibleSource(f: { resource: string; sourceLocale?: string | null }) {
-  if (/^(promotion|mail):/.test(f.resource)) return !!f.sourceLocale;
+  if (/^(promotion|mail|notice):/.test(f.resource)) return !!f.sourceLocale;
   return (
     !f.resource.startsWith('policy:') ||
     (f.resource.startsWith('policy:store:') && !!f.sourceLocale)
