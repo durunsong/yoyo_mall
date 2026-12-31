@@ -219,6 +219,7 @@ export const config = {
   matcher: [
     '/:locale/deals',
     '/:locale/pages/:slug',
+    '/:locale/:service(help|support|shipping|returns|contact|privacy|terms|faq)',
     '/:section(account|checkout|cart|payment|orders|wishlist)/:path*',
     '/:locale/:section(account|checkout|cart|payment|orders|wishlist)',
     '/:locale/:section(account|checkout|cart|payment|orders|wishlist)/:path*',

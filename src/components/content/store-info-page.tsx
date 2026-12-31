@@ -97,7 +97,13 @@ export function StoreInfoPage({ slug }: { slug: StoreInfoSlug }) {
       <h1 className="mb-6 text-3xl font-semibold tracking-tight">
         {title(slug)}
       </h1>
-      {slug !== 'support' && (
+      {slug === 'support' ? (
+        <p className="mb-6 leading-7 text-muted-foreground">
+          {zh
+            ? '这里汇总配送、退换货、联系方式和购物须知。下单前可先查看对应说明，订单进度以账户中的订单记录为准。'
+            : 'This page collects shipping, returns, contact details, and order guidance. Check the matching note before you buy; order progress stays on the order record.'}
+        </p>
+      ) : (
         <div className="space-y-4 leading-7">
           <ServiceDetails slug={slug} locale={locale} />
         </div>

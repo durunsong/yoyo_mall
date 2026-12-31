@@ -11,6 +11,7 @@ test('support links to all five customer services without a template or example 
     expect(document.querySelector(`a[href="/${slug}"]`)).not.toBeNull();
   }
   expect(document.body.textContent).not.toMatch(/正式内容|support@/);
+  expect(document.body.textContent).toMatch(/配送|退换|联系|Shipping|Returns|Contact/);
 });
 
 test('a missing locale never substitutes a translated policy', async () => {
