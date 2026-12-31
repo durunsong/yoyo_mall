@@ -1,6 +1,6 @@
 import React from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
-import Translations from './page';
+import Translations from './center';
 jest.mock('next/navigation', () => ({ useRouter: () => ({}) }));
 
 it('keeps filters while scanning and replaces the results skeleton on error and retry', async () => {
@@ -15,7 +15,7 @@ it('keeps filters while scanning and replaces the results skeleton on error and 
     };
   }) as unknown as typeof fetch;
   try {
-    const { container } = render(<Translations />);
+    const { container } = render(<Translations languages={[{ code: 'en-US' }]} />);
     const filter = screen.getByRole('searchbox');
     fireEvent.change(filter, { target: { value: 'SKU' } });
     // Task controls and scan results load independently.
