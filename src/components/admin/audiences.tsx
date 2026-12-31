@@ -304,9 +304,9 @@ export function AudienceEditor({ userId }: { userId?: string }) {
                   'Verified addresses (first 100)',
                 )}
               </summary>
-              <ul>
+              <ul className="max-h-64 divide-y overflow-y-auto text-sm">
                 {preview.emails.map(email => (
-                  <li className="break-all" key={email}>
+                  <li className="py-2 [overflow-wrap:anywhere]" key={email}>
                     {email}
                   </li>
                 ))}
