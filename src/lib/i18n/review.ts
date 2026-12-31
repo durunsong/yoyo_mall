@@ -84,3 +84,24 @@ export function automaticAlt(
       .includes(row.locale)
   );
 }
+
+// A size or model code identifies the SKU, not a translation to approve.
+export function productReleaseField(
+  row: Row & { field: string; original: string; status: string },
+): 'approve' | 'blocked' | 'live' | 'original' | 'fallback' {
+  const kind = row.resource.split(':')[0];
+  if (
+    (kind === 'attribute' || kind === 'variant') &&
+    /^(?:X{0,3}[SL]|M|[A-Z0-9._/-]*\d[A-Z0-9._/-]*)$/.test(row.original)
+  )
+    return 'original';
+  if (
+    row.candidate.trim() &&
+    (!row.locked || row.origin === 'manual') &&
+    !reviewFailure(row, row.review === 'approved' ? 'publish' : 'approve')
+  )
+    return 'approve';
+  if (row.status === 'published' && row.published && row.text.trim())
+    return 'live';
+  return identity[kind] === row.field ? 'blocked' : 'fallback';
+}

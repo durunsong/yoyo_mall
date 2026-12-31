@@ -63,6 +63,7 @@ import { toast } from 'sonner';
 import Image from 'next/image';
 import { SkuEditor, draftFields, openDraft, type EditorData } from './sku-editor';
 import { MarketPriceEditor } from './market-price-editor';
+import { ProductRelease } from './product-release';
 import { ProductCopy } from './product-copy';
 import { CatalogEditor } from './catalog-editor';
 import { ImageUpload } from '@/components/admin/image-upload';
@@ -1938,6 +1939,11 @@ function ProductList({ id }: { id: string }) {
           <div className="py-2">
             {selectedProduct?.status === 'PUBLISHED' && <ProductCopy key={`copy:${selectedProduct.id}`} id={selectedProduct.id} />}
             {selectedProduct && <CatalogEditor key={selectedProduct.id} kind="product" id={selectedProduct.id} onDirty={setTranslationDirty} />}
+            {selectedProduct && <ProductRelease key={`release:${selectedProduct.id}`} id={selectedProduct.id} dirty={translationDirty} onPublished={() => {
+              setIsEditDialogOpen(false);
+              setSelectedProduct(null);
+              fetchProducts(true);
+            }} />}
             {selectedProduct && <MarketPriceEditor key={`price:${selectedProduct.id}`} productId={selectedProduct.id} />}
             {renderProductForm('edit')}
             {translationOption}

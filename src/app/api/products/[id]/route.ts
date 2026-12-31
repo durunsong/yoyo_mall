@@ -1,3 +1,4 @@
+import { guardLegacyRelease } from '@/lib/server/product-release';
 import { recordChanges } from '@/lib/server/translation-intents';
 import { editableFields } from '@/lib/server/catalog-content';
 import { verifyDraft } from '@/lib/server/catalog-transfer';
@@ -300,6 +301,15 @@ async function updateProduct(
       if (variants) await writeOptions(tx, product, variants);
       else if (rest.sku && await tx.productVariant.findFirst({ where: { sku: product.sku } })) throw Error('SKU');
       if (rest.status === 'PUBLISHED' && existingProduct.status !== 'PUBLISHED') await verifyDraft(tx, id);
+      if (product.status === 'PUBLISHED') {
+        const after = await editableFields(tx, 'product', id);
+        const changed = before.length !== after.length || before.some((f, i) =>
+          f.original !== after[i].original || f.resource !== after[i].resource || f.field !== after[i].field);
+        if (existingProduct.status !== 'PUBLISHED' || changed || product.categoryId !== existingProduct.categoryId)
+          await guardLegacyRelease(tx, id);
+        if (rest.status === 'PUBLISHED' && await tx.productCopyDraft.findUnique({ where: { productId: id } }))
+          throw Error('REVIEW_COPY');
+      }
       if (autoTranslate) await recordChanges(tx, id, user.id!, before);
     }, { isolationLevel: 'Serializable' });
 

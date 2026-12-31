@@ -1,4 +1,4 @@
-import { reviewFailure } from './review';
+import { reviewFailure, productReleaseField } from './review';
 const row = {
   candidate: 'Oak',
   review: 'pending',
@@ -77,4 +77,51 @@ it('opts in only missing unlocked image alt for exact locales', () => {
     { locale: 'ja' },
   ])
     expect(automaticAlt({ ...sample, ...patch }, 'ja-JP')).toBe(false);
+});
+
+test('only a current reviewable translation or current live identity can ship; SKU sizes stay unchanged', () => {
+  const name = {
+    resource: 'product:a',
+    field: 'name',
+    original: '短袖',
+    candidate: 'T-shirt',
+    review: 'pending',
+    stale: false,
+    locked: false,
+    origin: 'machine',
+    text: '',
+    published: false,
+    status: 'pending',
+  };
+  expect(productReleaseField(name)).toBe('approve');
+  for (const change of [
+    { stale: true },
+    { locked: true },
+    { review: 'rejected' },
+    { candidate: '' },
+  ])
+    expect(productReleaseField({ ...name, ...change })).toBe('blocked');
+  expect(
+    productReleaseField({
+      ...name,
+      candidate: '',
+      status: 'published',
+      published: true,
+      text: 'Top',
+    }),
+  ).toBe('live');
+  expect(
+    productReleaseField({ ...name, field: 'metaTitle', candidate: '' }),
+  ).toBe('fallback');
+  expect(
+    productReleaseField({
+      ...name,
+      resource: 'attribute:black',
+      field: 'value',
+      original: 'M',
+    }),
+  ).toBe('original');
+  expect(
+    productReleaseField({ ...name, resource: 'category:a', candidate: '' }),
+  ).toBe('blocked');
 });

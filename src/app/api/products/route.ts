@@ -1,3 +1,4 @@
+import { guardLegacyRelease } from '@/lib/server/product-release';
 import { recordChanges } from '@/lib/server/translation-intents';
 import { operations, operationFailure, writeOptions } from '@/lib/server/product-operations';
 import { priceFields } from '@/lib/server/catalog-prices';
@@ -346,6 +347,7 @@ export async function POST(request: NextRequest) {
 
       if (variants) await writeOptions(tx, product, variants);
       else if (await tx.productVariant.findFirst({ where: { sku: product.sku } })) throw Error('SKU');
+      if (product.status === 'PUBLISHED') await guardLegacyRelease(tx);
       if (autoTranslate) await recordChanges(tx, product.id, user.id!);
       return product;
     }, { isolationLevel: 'Serializable' });

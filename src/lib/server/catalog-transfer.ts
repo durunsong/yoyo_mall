@@ -309,6 +309,22 @@ async function apply(
   }
   const fields = await editableFields(db, 'product', p.id);
   const languages = await catalogLanguages(db);
+  const protectLive =
+    p.status === 'PUBLISHED' &&
+    (languages.some(l => l.source) ||
+      !!(await db.productCopyDraft.findUnique({ where: { productId: p.id } })));
+  if (
+    protectLive &&
+    (old?.categoryId !== p.categoryId ||
+      before.length !== fields.length ||
+      before.some(
+        (f, i) =>
+          f.resource !== fields[i].resource ||
+          f.field !== fields[i].field ||
+          f.original !== fields[i].original,
+      ))
+  )
+    reject('review.copy');
   for (const t of r.translations) {
     if (!t.text) continue;
     const resource = keys.get(t.resource)!;
@@ -326,6 +342,7 @@ async function apply(
       (t.published === undefined || prev.published === t.published)
     )
       continue;
+    if (protectLive && (t.published || prev?.published)) reject('review.copy');
     const language = languages.find(l => l.code === t.locale);
     if (!language) reject('translations');
     const before = await db.catalogTranslation.findUnique({
