@@ -1,4 +1,5 @@
 'use client';
+import Link from 'next/link';
 import { DraftActions } from '../translations/draft-actions';
 import { useEffect, useState } from 'react';
 import { useI18n } from '@/hooks/use-i18n';
@@ -105,9 +106,9 @@ export function Workbench({ id, locale }: { id: string; locale: Locale }) {
       className="mb-5 space-y-3 rounded-lg border bg-white p-4 text-sm"
       aria-label={zh ? '字段翻译' : 'Field translation'}
     >
-      <a className="underline" href="/admin/translations">
+      <Link className="underline" href="/admin/translations">
         {zh ? '返回翻译中心' : 'Back to translation center'}
-      </a>
+      </Link>
       {error || (result && !row) ? (
         <p role="alert">
           {zh ? '未找到可译字段，请重新扫描' : 'Field unavailable. Rescan.'}

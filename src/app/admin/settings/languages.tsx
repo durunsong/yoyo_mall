@@ -1,5 +1,7 @@
 'use client';
 
+import { LanguagePack } from './language-pack';
+import { isLocale } from '@/lib/i18n/locale';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -205,6 +207,7 @@ export function Languages({ entries, preferred, original, onChange }: Props) {
                 onChange={e => patch(index, { description: e.target.value })}
               />
             </label>
+          {!isLocale(code) && state !== 'disabled' && <LanguagePack code={code} />}
           </fieldset>
         ),
       )}

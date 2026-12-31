@@ -22,7 +22,12 @@ export async function proxy(request: NextRequest) {
     );
   const home = pathname.slice(1);
   const secret = process.env.AUTH_SECRET || process.env.NEXTAUTH_SECRET;
-  if (route || isLocale(home)) {
+  if (
+    route ||
+    (home !== 'faq' &&
+      home !== 'api' &&
+      /^(?:[a-z]{2,3}|[a-zA-Z]+-[a-zA-Z-]+)$/.test(home))
+  ) {
     const requested = route
       ? (route[1] ?? legacyLocale(searchParams.get('lang') ?? undefined))
       : home;
@@ -39,6 +44,12 @@ export async function proxy(request: NextRequest) {
       );
     try {
       const settings = await getSystemSettings({ requireDirectory: true });
+      if (
+        !route &&
+        !isLocale(home) &&
+        !settings.availableLanguages?.includes(home)
+      )
+        return missing();
       const user = secret
         ? await getToken({
             req: request,
@@ -70,7 +81,8 @@ export async function proxy(request: NextRequest) {
       const forwarded = new Headers(request.headers);
       forwarded.delete('x-storefront-home');
       forwarded.delete('x-storefront-resource');
-      if (isLocale(requested)) forwarded.set('x-storefront-home', effective);
+      if (isLocale(requested, settings.availableLanguages))
+        forwarded.set('x-storefront-home', effective);
       const init = { request: { headers: forwarded } };
       if (route?.[2] === 'pages' || route?.[2] === 'deals')
         return NextResponse.next(init);
@@ -203,8 +215,7 @@ export const config = {
     '/categories/:id?',
     '/:locale(en-US|zh-CN)/products/:id?',
     '/:locale(en-US|zh-CN)/categories/:id?',
-    '/en-US',
-    '/zh-CN',
+    '/:locale([a-z]{2,3}|[a-zA-Z]+-[a-zA-Z-]+)',
     '/admin/:path*',
     '/api/admin/:path*',
     '/api/announcements/:path*',

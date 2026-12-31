@@ -11,7 +11,10 @@ import {
   storefrontLocale,
   storefrontSettings,
 } from '@/lib/server/storefront-locale';
-import { getDictionaries, namespaces } from '@/lib/server/translations';
+import {
+  dictionarySnapshot,
+  storefrontNamespaces,
+} from '@/lib/server/translations';
 import type { Metadata } from 'next';
 import './globals.css';
 import { RootProviders } from '@/components/providers/root-providers';
@@ -55,17 +58,19 @@ export async function generateMetadata(): Promise<Metadata> {
       shortcut: '/icons/web-icon.svg',
       apple: '/icons/web-icon.svg',
     },
-    robots: privatePage ? { index: false, follow: false } : {
-      index: true,
-      follow: true,
-      googleBot: {
-        index: true,
-        follow: true,
-        'max-video-preview': -1,
-        'max-image-preview': 'large',
-        'max-snippet': -1,
-      },
-    },
+    robots: privatePage
+      ? { index: false, follow: false }
+      : {
+          index: true,
+          follow: true,
+          googleBot: {
+            index: true,
+            follow: true,
+            'max-video-preview': -1,
+            'max-image-preview': 'large',
+            'max-snippet': -1,
+          },
+        },
   };
 }
 
@@ -75,10 +80,10 @@ export default async function RootLayout({
   children: React.ReactNode;
 }>) {
   const locale = await storefrontLocale();
-  const [settings, copy, dictionaries, prompts, preferences] = await Promise.all([
+  const [settings, copy, snapshot, prompts, preferences] = await Promise.all([
     storefrontSettings(),
     campaignCopies(['brand'], locale),
-    getDictionaries(locale, namespaces),
+    dictionarySnapshot(locale, storefrontNamespaces),
     storefrontPrompts().catch(() => emptyPrompts),
     shoppingPreferences().catch(() => undefined),
   ]);
@@ -87,7 +92,11 @@ export default async function RootLayout({
   );
 
   return (
-    <html lang={locale} suppressHydrationWarning>
+    <html
+      lang={locale}
+      data-language-version={snapshot.version}
+      suppressHydrationWarning
+    >
       <body className="font-sans antialiased">
         <RootProviders
           preferences={preferences}
@@ -95,10 +104,21 @@ export default async function RootLayout({
           locale={locale}
           available={settings.availableLanguages}
           languageNames={settings.languageNames}
-          dictionaries={dictionaries}
+          dictionaries={snapshot.dictionaries}
         >
-          <PromptProvider value={presentPrompts(prompts, locale, preferences?.confirmed ? preferences.country : undefined)}>
-            <ConditionalLayout brand={settings.names?.[locale] || settings.siteName} introduction={copy.get('brand')?.description}>{children}</ConditionalLayout>
+          <PromptProvider
+            value={presentPrompts(
+              prompts,
+              locale,
+              preferences?.confirmed ? preferences.country : undefined,
+            )}
+          >
+            <ConditionalLayout
+              brand={settings.names?.[locale] || settings.siteName}
+              introduction={copy.get('brand')?.description}
+            >
+              {children}
+            </ConditionalLayout>
           </PromptProvider>
         </RootProviders>
       </body>
