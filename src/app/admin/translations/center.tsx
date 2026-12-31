@@ -1,4 +1,5 @@
 'use client';
+import { TranslationsSkeleton } from '@/components/admin/admin-skeleton';
 import { Budget } from './budget';
 import { Services } from './services';
 import { Terms } from './terms';
@@ -41,7 +42,7 @@ export default function Translations({
   );
   const label = (key: string) => labels[key]?.[zh ? 0 : 1] ?? key;
   return (
-    <div className="@container mx-auto max-w-5xl space-y-5">
+    <div className="@container space-y-6">
       <h1 className="text-2xl font-semibold">
         {zh ? '翻译中心' : 'Translation center'}
       </h1>
@@ -149,7 +150,7 @@ export default function Translations({
           {zh ? '读取失败，请重新扫描' : 'Could not load. Rescan to retry.'}
         </p>
       ) : !result ? (
-        <p role="status">{zh ? '正在扫描…' : 'Scanning…'}</p>
+        <TranslationsSkeleton resultsOnly />
       ) : (
         <>
           {kind ? (

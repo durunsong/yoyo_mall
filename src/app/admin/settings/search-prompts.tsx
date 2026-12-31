@@ -1,4 +1,5 @@
 'use client';
+import { AdminFormSkeleton } from '@/components/admin/admin-skeleton';
 
 import { useSearchParams } from 'next/navigation';
 import { publicTerm } from '@/lib/products/search-outcomes';
@@ -43,7 +44,7 @@ export function SearchPrompts() {
         const result = await res.json();
         if (signal.aborted) return;
         if (res.ok) setData(result);
-        else setError(result.error);
+        else setError(result.error || '搜索配置加载失败。');
       })
       .catch(() => {
         if (!signal.aborted) setError('搜索配置加载失败。');
@@ -65,7 +66,9 @@ export function SearchPrompts() {
         </Button>
       </div>
     ) : (
-      <p>正在加载搜索配置…</p>
+      <div id="search-prompts" className="mt-6">
+        <AdminFormSkeleton />
+      </div>
     );
   const { config, revision, targets, countries = [] } = data;
   function patch(change: Partial<PromptConfig>) {

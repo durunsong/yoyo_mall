@@ -78,16 +78,16 @@ export function PromotionEditor({
     }
   }
   return (
-    <section className="mx-auto max-w-4xl space-y-5 p-5">
+    <section className="space-y-6">
       <h1 className="text-2xl font-semibold">营销中心</h1>
       <p>
         仅指定商品计入门槛和折扣。每单一券，结束时刻起失效。保存不会改变历史订单。
       </p>
-      <label>
+      <label className="flex flex-wrap items-center gap-2">
         选择活动
         <select
           disabled={busy}
-          className="ml-2 rounded border p-2"
+          className="max-w-full rounded border p-2"
           value={code}
           onChange={e => {
             select(e.target.value);
@@ -105,13 +105,13 @@ export function PromotionEditor({
       </label>
       <form
         key={code}
-        className="mt-4 space-y-5"
+        className="space-y-5"
         onSubmit={submit}
         onChange={() => say('')}
       >
         <fieldset
           disabled={busy}
-          className="grid gap-4 sm:grid-cols-2 [&_select]:block [&_select]:w-full [&_select]:rounded [&_select]:border [&_select]:p-2"
+          className="grid min-w-0 max-w-4xl gap-4 sm:grid-cols-2 [&_select]:block [&_select]:w-full [&_select]:rounded [&_select]:border [&_select]:p-2"
         >
           <label>
             券码

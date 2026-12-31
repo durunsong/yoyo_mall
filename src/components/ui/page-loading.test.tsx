@@ -10,19 +10,21 @@ import {
   CartSkeleton,
 } from '@/components/cart/cart-skeleton';
 import { NotificationsPageSkeleton } from './skeleton';
-import {
-  DashboardSkeleton,
-  AnalyticsSkeleton,
-  BannersSkeleton,
-  AdminNotificationsSkeleton,
-  SettingsSkeleton,
-  OrdersPageSkeleton,
-  OrderDetailSkeleton,
-  ProductsPageSkeleton,
-  UserManagementSkeleton,
-  HomeConfigSkeleton,
-  FooterConfigSkeleton,
-} from '@/components/admin/admin-skeleton';
+import DashboardSkeleton from '@/app/admin/dashboard/loading';
+import AnalyticsSkeleton from '@/app/admin/analytics/loading';
+import BannersSkeleton from '@/app/admin/home-config/banners/loading';
+import AdminNotificationsSkeleton from '@/app/admin/notifications/loading';
+import SettingsSkeleton from '@/app/admin/settings/loading';
+import OrdersPageSkeleton from '@/app/admin/orders/loading';
+import OrderDetailSkeleton from '@/app/admin/orders/[id]/loading';
+import ProductsPageSkeleton from '@/app/admin/products/loading';
+import UserManagementSkeleton from '@/app/admin/users/loading';
+import HomeConfigSkeleton from '@/app/admin/home-config/loading';
+import FooterConfigSkeleton from '@/app/admin/footer-config/loading';
+import EmailSkeleton from '@/app/admin/email/loading';
+import PromotionsSkeleton from '@/app/admin/promotions/loading';
+import NewsletterSkeleton from '@/app/admin/newsletter/loading';
+import TranslationsSkeleton from '@/app/admin/translations/loading';
 
 const pages = {
   Home,
@@ -46,6 +48,10 @@ const pages = {
   UserManagementSkeleton,
   HomeConfigSkeleton,
   FooterConfigSkeleton,
+  EmailSkeleton,
+  PromotionsSkeleton,
+  NewsletterSkeleton,
+  TranslationsSkeleton,
 };
 
 it.each(Object.entries(pages))(

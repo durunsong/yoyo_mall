@@ -1,4 +1,5 @@
 'use client';
+import { LoadingRegion, Skeleton } from '@/components/ui/skeleton';
 import { useState, useEffect } from 'react';
 import { useI18n } from '@/hooks/use-i18n';
 import { Button } from '@/components/ui/button';
@@ -158,6 +159,13 @@ export function DraftActions({
     } finally {
       setBusy(false);
     }
+  }
+  if (enabled === undefined && !error) {
+    return (
+      <LoadingRegion className="rounded-lg border p-3">
+        <Skeleton className="h-5 w-64" />
+      </LoadingRegion>
+    );
   }
   return (
     <section className="space-y-2 rounded-lg border bg-white p-3 text-sm">
