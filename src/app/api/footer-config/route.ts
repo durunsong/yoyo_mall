@@ -25,6 +25,9 @@ import prisma from '@/lib/prisma';
  */
 export async function GET(request: NextRequest) {
   try {
+    const requested =
+      request.nextUrl?.searchParams.get('locale') ??
+      (request.url ? new URL(request.url).searchParams.get('locale') : null);
     // 并行获取所有Footer配置数据
     const [sections, contacts, socials, releases, pages] = await Promise.all([
       // 获取所有激活的区块及其链接
@@ -49,10 +52,11 @@ export async function GET(request: NextRequest) {
         orderBy: { sortOrder: 'asc' },
       }),
       serviceReleases(),
-      publicPages(),
+      publicPages(undefined, requested ?? undefined),
     ]);
 
-    const locale = await storefrontLocale();
+    const locale =
+      requested && isLocale(requested) ? requested : await storefrontLocale();
     const settings = await storefrontSettings();
     const languages = settings.availableLanguages?.some(l => !isLocale(l))
       ? (await serviceLanguages(prisma)).filter(e => e.state === 'published')

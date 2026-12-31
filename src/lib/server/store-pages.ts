@@ -129,11 +129,12 @@ export async function readPages(
     throw e;
   }
 }
-export async function publicPages(slug?: string) {
-  const [{ confirmed, country }, locale] = await Promise.all([
+export async function publicPages(slug?: string, requested?: string) {
+  const [{ confirmed, country }, fallback] = await Promise.all([
     shoppingPreferences(),
     storefrontLocale(),
   ]);
+  const locale = requested && isLocale(requested) ? requested : fallback;
   const scope = confirmed ? country : 'store';
   const rows = await readPages(scope, locale, slug);
   return { rows, links: pageLinks(rows, scope, locale) };

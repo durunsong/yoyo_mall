@@ -51,7 +51,7 @@ export function CartDrawer() {
           <SheetDescription className="sr-only">{t('drawerDescription')}</SheetDescription>
         </SheetHeader>
 
-        {syncStatus !== 'ready' ? <CartStatus /> : items.length === 0 ? (
+        {(syncStatus === 'loading' && !items.length) || syncStatus === 'error' || syncStatus === 'review' ? <CartStatus /> : items.length === 0 ? (
           <div className="flex flex-1 flex-col items-center justify-center px-6 text-center">
             <div className="mb-5 flex h-16 w-16 items-center justify-center rounded-full bg-muted">
               <ShoppingBag className="h-7 w-7 text-muted-foreground" />

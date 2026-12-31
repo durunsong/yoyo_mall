@@ -24,10 +24,10 @@ import {
   ArrowLeft,
 } from 'lucide-react';
 import { toast } from 'sonner';
-import { useCartStore } from '@/store/cart-store';
 import { useStaticTranslations } from '@/hooks/use-i18n';
 import { formatCatalogPrice } from '@/lib/currency';
 import { addToCart } from '@/lib/cart/sync';
+import { flyToCart } from '@/lib/cart/fly-to-cart';
 import Image from 'next/image';
 import Link from 'next/link';
 
@@ -67,7 +67,6 @@ export default function WishlistPage() {
 function WishlistContent() {
   const router = useRouter();
   const { status } = useSession();
-  const { openCart } = useCartStore();
   const { t, locale } = useStaticTranslations('account');
   const { t: tCommon } = useStaticTranslations('common');
 
@@ -155,7 +154,6 @@ function WishlistContent() {
       setAddingIds((prev) => new Set(prev).add(item.id));
       await addToCart(item.product.id);
       toast.success(t('wishlist.toasts.addedToCart'));
-      openCart();
     } catch (error) {
       console.error('Failed to add to cart:', error);
       toast.error(error instanceof Error ? error.message : t('wishlist.toasts.addFailed'));
@@ -315,7 +313,10 @@ function WishlistContent() {
                   {/* 操作按钮 */}
                   <Button
                     className="w-full mt-4"
-                    onClick={() => handleAddToCart(item)}
+                    onClick={event => {
+                      void flyToCart(event.currentTarget, item.product.images?.[0]?.url);
+                      void handleAddToCart(item);
+                    }}
                     disabled={!inStock || addingIds.has(item.id)}
                   >
                     {addingIds.has(item.id) ? (

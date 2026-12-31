@@ -51,4 +51,18 @@ describe('GET /api/footer-config', () => {
       sections: [],
     });
   });
+  it('loads header pages in the locale requested by the storefront', async () => {
+    const { publicPages } = jest.requireMock('@/lib/server/store-pages') as {
+      publicPages: jest.Mock;
+    };
+    jest.mocked(prisma.footerSection.findMany).mockResolvedValueOnce([] as never);
+    jest.mocked(prisma.footerSocial.findMany).mockResolvedValueOnce([]);
+    jest.mocked(prisma.footerContact.findMany).mockResolvedValueOnce([] as never);
+    const response = await GET({
+      url: 'http://localhost/api/footer-config?locale=en-US',
+      nextUrl: new URL('http://localhost/api/footer-config?locale=en-US'),
+    } as NextRequest);
+    expect(response.status).toBe(200);
+    expect(publicPages).toHaveBeenCalledWith(undefined, 'en-US');
+  });
 });

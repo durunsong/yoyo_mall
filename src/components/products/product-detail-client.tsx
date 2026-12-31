@@ -30,7 +30,6 @@ import { Separator } from '@/components/ui/separator';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { toast } from 'sonner';
-import { useCartStore } from '@/store/cart-store';
 import { useWishlistStore } from '@/store/wishlist-store';
 import { useAuthModal } from '@/hooks/use-auth-modal';
 import ProductCard from '@/components/products/product-card';
@@ -44,6 +43,7 @@ import type { HomepageProduct, ProductDetailData } from '@/types/product';
 import type { SystemSettings } from '@/lib/settings/system-settings';
 import { DeliveryEstimate } from '@/components/cart/delivery-estimate';
 import { addToCart } from '@/lib/cart/sync';
+import { flyToCart } from '@/lib/cart/fly-to-cart';
 
 const PLACEHOLDER_IMAGE =
   'https://next-static-oss.oss-cn-shanghai.aliyuncs.com/placeholder.png';
@@ -100,7 +100,6 @@ export function ProductDetailClient({
   const tCommon = useMemo(() => createTranslator(translations.common), [translations.common]);
   const { data: session } = useSession();
   const effectiveSessionUser = session?.user ?? sessionUser;
-  const { openCart } = useCartStore();
   const wishlistItems = useWishlistStore((state) => state.items);
   const addWishlistItem = useWishlistStore((state) => state.addItem);
   const removeWishlistItem = useWishlistStore((state) => state.removeItem);
@@ -337,15 +336,19 @@ export function ProductDetailClient({
   const clampedRating = Math.max(0, Math.min(5, product.averageRating));
   const hasReviews = product.reviewCount > 0;
 
-  const handleAddToCart = async () => {
+  const handleAddToCart = async (event?: { currentTarget: EventTarget | null }) => {
     if (!derivedInStock || (!unlimited && quantity > derivedAvailableQuantity)) return;
     if (adding.current) return;
     adding.current = true;
     setAddingToCart(true);
+    const origin =
+      event?.currentTarget instanceof Element
+        ? event.currentTarget
+        : purchase.current;
+    if (origin) void flyToCart(origin, imageList[selectedImage]?.url);
     try {
       await addToCart(product.id, quantity, selected?.id);
       toast.success(tProduct('addedToCart') || '已添加到购物车');
-      openCart();
     } catch (error) {
       console.error('Failed to add to cart:', error);
       toast.error(tProduct('addToCartFailed') || '添加失败');
@@ -420,7 +423,6 @@ export function ProductDetailClient({
     try {
       await addToCart(item.id);
       toast.success(tProduct('addedToCart') || '已添加到购物车');
-      openCart();
     } catch (error) {
       console.error('Add to cart failed:', error);
       toast.error(tProduct('addToCartFailed'));
@@ -509,7 +511,7 @@ export function ProductDetailClient({
       {showBar && <div className="fixed inset-x-0 bottom-0 z-30 flex items-center justify-between gap-2 border-t bg-white p-3 pb-[max(12px,env(safe-area-inset-bottom))] shadow-lg md:hidden">
         <span className="truncate text-sm">{selected?.name ?? product.name} · {displayPrice}</span>
         {requiresOption && !selected ? <Button asChild><a href="#options">{tProduct('chooseVariant')}</a></Button> :
-          <Button type="button" onClick={handleAddToCart} disabled={!derivedInStock || addingToCart || (!unlimited && quantity > derivedAvailableQuantity)}>{tProduct('addToCart')}</Button>}
+          <Button type="button" onClick={event => handleAddToCart(event)} disabled={!derivedInStock || addingToCart || (!unlimited && quantity > derivedAvailableQuantity)}>{tProduct('addToCart')}</Button>}
       </div>}
       <div className="container mx-auto px-4 py-8">
         <nav className="mb-6 flex items-center gap-2 text-sm text-gray-600">
@@ -943,7 +945,7 @@ export function ProductDetailClient({
               <Button
                 size="lg"
                 className="flex-1"
-                onClick={handleAddToCart}
+                onClick={event => handleAddToCart(event)}
                 disabled={!derivedInStock || addingToCart || (!unlimited && quantity > derivedAvailableQuantity)}
               >
                 {addingToCart ? <Loader2 className="mr-2 h-5 w-5 animate-spin" /> : <ShoppingCart className="mr-2 h-5 w-5" />}

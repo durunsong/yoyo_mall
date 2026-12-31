@@ -88,7 +88,7 @@ export function FooterConfigProvider({
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 8000);
     let current = true;
-    fetch('/api/footer-config', {
+    fetch(`/api/footer-config?locale=${encodeURIComponent(locale)}`, {
       signal: controller.signal,
       cache: 'no-store',
     })
@@ -108,7 +108,7 @@ export function FooterConfigProvider({
       clearTimeout(timeout);
       controller.abort();
     };
-  }, [attempt, key]);
+  }, [attempt, key, locale]);
 
   function retry() {
     setSnapshot(undefined);

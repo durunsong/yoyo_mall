@@ -104,10 +104,7 @@ export function FloatingToolbar() {
 
   // 购物车数量 - 只在客户端水合完成后计算
   const syncStatus = useCartStatus();
-  const cartCount =
-    syncStatus === 'ready'
-      ? items.reduce((total, item) => total + item.quantity, 0)
-      : 0;
+  const cartCount = items.reduce((total, item) => total + item.quantity, 0);
 
   const wishlistCount = wishlistItems.length;
 
@@ -162,6 +159,7 @@ export function FloatingToolbar() {
         <HoverCardTrigger asChild>
           <div className="relative w-16">
             <button
+              id="toolbar-cart-target"
               onClick={handleCartClick}
               className={cn(toolbarButtonClass, 'hover:bg-muted')}
               aria-describedby={cartCount ? 'toolbar-cart-count' : undefined}
@@ -184,7 +182,7 @@ export function FloatingToolbar() {
               {t('toolbar.cartTitle', { count: cartCount })}
             </h3>
 
-            {syncStatus !== 'ready' ? (
+            {(syncStatus === 'loading' && !items.length) || syncStatus === 'error' || syncStatus === 'review' ? (
               <CartStatus />
             ) : items.length === 0 ? (
               <div className="py-8 text-center">

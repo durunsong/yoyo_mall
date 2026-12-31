@@ -14,7 +14,6 @@ import { toast } from 'sonner';
 import { addToCart } from '@/lib/cart/sync';
 import { Button } from '@/components/ui/button';
 import ProductCard from '@/components/products/product-card';
-import { useCartStore } from '@/store/cart-store';
 import { useWishlistStore } from '@/store/wishlist-store';
 import { useAuthModal } from '@/hooks/use-auth-modal';
 import type { HomepageProduct } from '@/types/product';
@@ -58,7 +57,6 @@ export function HomePageClient({
   const { t: tHome, locale } = useStaticTranslations('home');
   const categoryTitle = categoryOptions?.title || tHome('selectedCategories');
   const router = useRouter();
-  const { openCart } = useCartStore();
   const wishlistStore = useWishlistStore();
   const { data: session } = useSession();
   const { openModal } = useAuthModal();
@@ -93,7 +91,6 @@ export function HomePageClient({
     try {
       await addToCart(product.id);
       toast.success(tHome('toast.addSuccess'));
-      openCart();
     } catch (error) {
       console.error('Add to cart failed:', error);
       toast.error(tHome('toast.networkError'));

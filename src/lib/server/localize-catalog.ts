@@ -4,11 +4,19 @@ import type { Prisma } from '@prisma/client';
 import type { Locale } from '@/lib/i18n/locale';
 import { prisma } from '@/lib/prisma';
 import { applyTranslations, collectFields, type Root } from './catalog-content';
+import { localizeTags } from '@/lib/catalog-tags';
 import { storefrontFields } from './storefront-fields';
-import { requestLanguage, storefrontLocale, storefrontSettings } from './storefront-locale';
+import {
+  requestLanguage,
+  storefrontLocale,
+  storefrontSettings,
+} from './storefront-locale';
 
 // Resolve before taking a transaction connection; never borrow another during a write.
-export async function shoppingLanguage(choice?: string, accept?: string | null) {
+export async function shoppingLanguage(
+  choice?: string,
+  accept?: string | null,
+) {
   const { defaultLanguage, availableLanguages } = await storefrontSettings();
   const fallback = resolveLocale(
     undefined,
@@ -33,17 +41,12 @@ export async function localizeCatalog(
   const translations = await db.catalogTranslation.findMany({
     where: { resource: { in: resources }, published: true },
   });
-  if (!translations.length) return;
-  if (language) {
-    applyTranslations(fields, translations, language.target, language.fallback);
-    return;
-  }
-  const target = await storefrontLocale();
-  const { defaultLanguage } = await storefrontSettings();
-  applyTranslations(
-    fields,
-    translations,
-    target,
-    defaultLanguage,
-  );
+  const target = language?.target ?? (await storefrontLocale());
+  const fallback =
+    language?.fallback ?? (await storefrontSettings()).defaultLanguage;
+  if (translations.length)
+    applyTranslations(fields, translations, target, fallback);
+  if (kind === 'product')
+    for (const row of rows as Array<{ tags?: string[] }>)
+      if (row.tags) row.tags = localizeTags(row.tags, target);
 }

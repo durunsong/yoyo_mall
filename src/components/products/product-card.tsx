@@ -12,6 +12,7 @@ import { formatCatalogPrice } from '@/lib/currency';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
+import { flyToCart } from '@/lib/cart/fly-to-cart';
 
 interface ProductCardProps {
   product: {
@@ -227,15 +228,16 @@ export default function ProductCard({
                 title={t('addToCart')}
                 className="shrink-0 rounded-full bg-emerald-950 text-white hover:bg-emerald-800 dark:bg-emerald-200 dark:text-emerald-950"
                 disabled={!inStock || addToCartLoading}
-                onClick={() =>
+                onClick={event => {
+                  void flyToCart(event.currentTarget, primaryImage);
                   onAddToCart?.({
                     id: product.id,
                     name: product.name,
                     price: product.price,
                     currency: product.currency,
                     image: primaryImage,
-                  })
-                }
+                  });
+                }}
               >
                 {addToCartLoading ? (
                   <Loader2 className="size-[17px] animate-spin" />

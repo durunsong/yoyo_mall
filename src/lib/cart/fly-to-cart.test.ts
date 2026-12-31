@@ -1,0 +1,99 @@
+/** @jest-environment jsdom */
+
+import { flyToCart } from './fly-to-cart';
+
+function rect(x: number, y: number, w = 40, h = 40): DOMRect {
+  return {
+    x,
+    y,
+    width: w,
+    height: h,
+    top: y,
+    left: x,
+    right: x + w,
+    bottom: y + h,
+    toJSON() {
+      return {};
+    },
+  } as DOMRect;
+}
+
+it('launches a flyer from the add button toward the cart target', async () => {
+  window.matchMedia = ((query: string) => ({
+    matches: false,
+    media: query,
+    addEventListener() {},
+    removeEventListener() {},
+  })) as unknown as typeof window.matchMedia;
+  document.body.innerHTML = `
+    <button id="from">Add</button>
+    <button id="header-cart-target">Cart</button>
+  `;
+  const from = document.getElementById('from')!;
+  const cart = document.getElementById('header-cart-target')!;
+  from.getBoundingClientRect = () => rect(20, 400);
+  cart.getBoundingClientRect = () => rect(300, 20);
+
+  let finish: () => void = () => {};
+  HTMLElement.prototype.animate = (() => ({
+    finished: new Promise<void>(resolve => {
+      finish = resolve;
+    }),
+  })) as unknown as typeof HTMLElement.prototype.animate;
+
+  const done = flyToCart(from, 'https://example.com/p.jpg');
+  const flyer = document.querySelector('[data-fly-to-cart]') as HTMLElement;
+  expect(flyer).toBeTruthy();
+  expect(flyer.style.left).toBe('20px');
+  expect(flyer.style.top).toBe('400px');
+  finish();
+  await done;
+  expect(document.querySelector('[data-fly-to-cart]')).toBeNull();
+});
+
+it('prefers the floating toolbar cart when it is on screen', async () => {
+  window.matchMedia = ((query: string) => ({
+    matches: false,
+    media: query,
+    addEventListener() {},
+    removeEventListener() {},
+  })) as unknown as typeof window.matchMedia;
+  document.body.innerHTML = `
+    <button id="from">Add</button>
+    <button id="header-cart-target">Header</button>
+    <button id="toolbar-cart-target">Toolbar</button>
+  `;
+  const from = document.getElementById('from')!;
+  const header = document.getElementById('header-cart-target')!;
+  const toolbar = document.getElementById('toolbar-cart-target')!;
+  from.getBoundingClientRect = () => rect(20, 400);
+  header.getBoundingClientRect = () => rect(300, 20);
+  toolbar.getBoundingClientRect = () => rect(900, 200);
+  toolbar.getClientRects = () => [{ width: 40, height: 40 }] as unknown as DOMRectList;
+
+  let finish: () => void = () => {};
+  HTMLElement.prototype.animate = (() => ({
+    finished: new Promise<void>(resolve => {
+      finish = resolve;
+    }),
+  })) as unknown as typeof HTMLElement.prototype.animate;
+
+  const done = flyToCart(from);
+  const flyer = document.querySelector('[data-fly-to-cart]') as HTMLElement;
+  expect(flyer).toBeTruthy();
+  finish();
+  await done;
+});
+
+it('skips the flight when the user prefers reduced motion', async () => {
+  window.matchMedia = ((query: string) => ({
+    matches: query.includes('prefers-reduced-motion'),
+    media: query,
+    addEventListener() {},
+    removeEventListener() {},
+  })) as unknown as typeof window.matchMedia;
+  document.body.innerHTML =
+    '<button id="from">Add</button><button id="header-cart-target">Cart</button>';
+  await flyToCart(document.getElementById('from')!);
+  expect(document.querySelector('[data-fly-to-cart]')).toBeNull();
+});

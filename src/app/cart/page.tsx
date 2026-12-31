@@ -137,7 +137,8 @@ export default function CartPage() {
     router.push('/checkout');
   };
 
-  if (syncStatus !== 'ready' && !items.length) return <CartStatus view="cart" />;
+  if ((syncStatus === 'loading' || syncStatus === 'error') && !items.length)
+    return <CartStatus view="cart" />;
 
   if (items.length === 0) {
     return (
@@ -181,8 +182,8 @@ export default function CartPage() {
           </p>
         </div>
 
-        {/* Keep the review dialog mounted across peer edits; hide stale totals and checkout. */}
-        {syncStatus !== 'ready' ? <CartStatus view="cart" /> : (
+        {/* Keep current lines on screen while a write is syncing. */}
+        {syncStatus === 'error' || syncStatus === 'review' ? <CartStatus view="cart" /> : (
         <div className="grid gap-8 lg:grid-cols-3">
           {/* 左侧：购物车商品列表 */}
           <div className="lg:col-span-2">

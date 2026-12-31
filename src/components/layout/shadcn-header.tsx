@@ -49,7 +49,6 @@ import { ShoppingPreferenceButton } from '@/components/layout/shopping-preferenc
 import LanguageSwitcher from '@/components/ui/language-switcher';
 import { UserNotifications } from '@/components/layout/user-notifications';
 import { AnnouncementBar } from '@/components/layout/announcement-bar';
-import { useCartStatus } from '@/components/cart/cart-sync';
 import { useCartStore } from '@/store/cart-store';
 import { useWishlistStore } from '@/store/wishlist-store';
 import { toast } from 'sonner';
@@ -84,7 +83,7 @@ export function ShadcnHeader({ brand = 'Yobuy' }: { brand?: string }) {
   const { items: wishlistItems } = useWishlistStore();
   
   // 计算购物车商品总数量
-  const cartCount = useCartStatus() === 'ready' ? cartItems.reduce((total, item) => total + item.quantity, 0) : 0;
+  const cartCount = cartItems.reduce((total, item) => total + item.quantity, 0);
   const wishlistCount = wishlistItems.length;
 
   // 获取翻译后的导航项
@@ -175,12 +174,12 @@ export function ShadcnHeader({ brand = 'Yobuy' }: { brand?: string }) {
             </NavigationMenu>
 
             {/* 搜索框 - 桌面端 */}
-            <div className="hidden min-w-0 max-w-md flex-1 lg:block">
+            <div className="hidden min-w-[14rem] max-w-md flex-1 lg:block">
               <ProductSearch placeholder={tNav('searchPlaceholder')} />
             </div>
 
             {/* 右侧操作按钮 */}
-            <div className="flex shrink-0 items-center sm:gap-1">
+            <div className="flex shrink-0 items-center gap-1">
               {/* 搜索按钮 - 移动端 */}
               <Button
                 variant="ghost"
@@ -195,6 +194,7 @@ export function ShadcnHeader({ brand = 'Yobuy' }: { brand?: string }) {
 
               {/* 购物车按钮 */}
               <Button
+                id="header-cart-target"
                 variant="ghost"
                 size="icon"
                 className="relative h-12"

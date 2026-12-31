@@ -9,7 +9,6 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import Link from 'next/link';
-import { useCartStore } from '@/store/cart-store';
 import { useWishlistStore } from '@/store/wishlist-store';
 import { useAuthModal } from '@/hooks/use-auth-modal';
 import { toast } from 'sonner';
@@ -69,7 +68,6 @@ export function DealsPageClient({
     ).join(' · ');
   }, [discountedProducts, locale]);
 
-  const { openCart } = useCartStore();
   const { data: session } = useSession();
   const { openModal } = useAuthModal();
   const wishlistStore = useWishlistStore();
@@ -83,7 +81,6 @@ export function DealsPageClient({
     try {
       await addToCart(product.id);
       toast.success(tProduct('toast.addSuccess'));
-      openCart();
     } catch (error) {
       console.error('Add to cart failed:', error);
       toast.error(tProduct('toast.networkError'));

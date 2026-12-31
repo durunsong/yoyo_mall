@@ -20,7 +20,6 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Separator } from '@/components/ui/separator';
 import ProductCard from '@/components/products/product-card';
 import { PaginationControls } from '@/components/ui/pagination-controls';
-import { useCartStore } from '@/store/cart-store';
 import { useWishlistStore } from '@/store/wishlist-store';
 import { useAuthModal } from '@/hooks/use-auth-modal';
 import { createTranslator, type TranslationDictionary } from '@/lib/i18n/dictionary';
@@ -62,7 +61,6 @@ export function ProductsPageClient({
   const { data: session } = useSession();
   const wishlistStore = useWishlistStore();
   const { openModal } = useAuthModal();
-  const { openCart } = useCartStore();
 
   const [keyword, setKeyword] = useState(initialQuery.search ?? '');
   const prompts = useSearchPrompts(keyword, t('searchPlaceholder') || 'Search products...');
@@ -165,7 +163,6 @@ export function ProductsPageClient({
     try {
       await addToCart(product.id);
       toast.success(t('toast.addSuccess'));
-      openCart();
     } catch (error) {
       console.error('Add to cart failed:', error);
       toast.error(t('toast.networkError'));
