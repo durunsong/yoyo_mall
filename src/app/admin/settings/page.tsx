@@ -4,6 +4,7 @@
  */
 
 'use client';
+import { AdminReadError } from '@/components/admin/read-error';
 import { LandedCost } from './landed-cost';
 import { ShippingLanes } from './shipping-lanes';
 
@@ -211,7 +212,9 @@ export default function SettingsPage() {
     [],
   );
   const [announcements, setAnnouncements] = useState<AnnouncementItem[]>([]);
-  const [announcementLoading, setAnnouncementLoading] = useState(false);
+  const [announcementLoading, setAnnouncementLoading] = useState(true);
+  const [announcementFailed, setAnnouncementFailed] = useState(false);
+  const [settingsFailed, setSettingsFailed] = useState(false);
   const [announcementDialogOpen, setAnnouncementDialogOpen] = useState(false);
   const [announcementForm, setAnnouncementForm] = useState<AnnouncementFormState>(announcementDefaultForm);
   const [editingAnnouncementId, setEditingAnnouncementId] = useState<string | null>(null);
@@ -232,17 +235,16 @@ export default function SettingsPage() {
       const response = await fetch('/api/announcements?manage=1&includeConfig=true');
       const data = await response.json();
 
-      if (!response.ok || !data.success) {
-        throw new Error(data?.message || '获取公告失败');
+      if (!response.ok || !data.success || !Array.isArray(data.data) || !Number.isFinite(data.config?.rotationInterval)) {
+        throw new Error('获取公告失败');
       }
 
-      setAnnouncements(data.data ?? []);
-      if (data.config?.rotationInterval) {
-        setAnnouncementConfig({ rotationInterval: data.config.rotationInterval });
-      }
+      setAnnouncementFailed(false);
+      setAnnouncements(data.data);
+      setAnnouncementConfig({ rotationInterval: data.config.rotationInterval });
     } catch (error) {
       console.error(error);
-      toast.error(error instanceof Error ? error.message : '获取公告失败');
+      setAnnouncementFailed(true);
     } finally {
       setAnnouncementLoading(false);
     }
@@ -260,10 +262,11 @@ export default function SettingsPage() {
       const response = await fetch('/api/admin/settings');
       const data = await response.json();
 
-      if (!response.ok || !data.success) {
-        throw new Error(data?.error || '获取系统设置失败');
+      if (!response.ok || !data.success || (!data.readOnly && !data.data?.updatedAt)) {
+        throw new Error('获取系统设置失败');
       }
 
+      setSettingsFailed(false);
       setReadOnly(Boolean(data.readOnly));
       if (data.data) {
         const catalog = directory(data.data.languageDirectory, data.data.defaultLanguage);
@@ -320,7 +323,7 @@ export default function SettingsPage() {
       }
     } catch (error) {
       console.error('获取系统设置失败:', error);
-      toast.error(error instanceof Error ? error.message : '获取系统设置失败');
+      setSettingsFailed(true);
     } finally {
       setSettingsLoading(false);
     }
@@ -759,6 +762,8 @@ export default function SettingsPage() {
     <>
       {settingsLoading ? (
         <SettingsSkeleton />
+      ) : settingsFailed ? (
+        <AdminReadError title={['系统设置加载失败', 'Could not load system settings']} retry={fetchSystemSettings} />
       ) : readOnly ? (
         <section>
           <h1>系统设置</h1>
@@ -818,11 +823,12 @@ export default function SettingsPage() {
                 <CardDescription>配置网站的基本信息和默认设置</CardDescription>
               </CardHeader>
               <CardContent className="space-y-6">
-                <div className="grid gap-4">
+                <div className="grid max-w-4xl gap-4">
                   <div className="grid gap-2">
                     <Label htmlFor="siteName">网站名称</Label>
                     <Input
                       id="siteName"
+                      className="max-w-md"
                       value={siteSettings.siteName}
                       onChange={(e) =>
                         setSiteSettings({ ...siteSettings, siteName: e.target.value })
@@ -849,6 +855,7 @@ export default function SettingsPage() {
                     <Label htmlFor="siteUrl">网站地址</Label>
                     <Input
                       id="siteUrl"
+                      className="max-w-2xl"
                       type="url"
                       value={siteSettings.siteUrl}
                       onChange={(e) =>
@@ -963,7 +970,7 @@ export default function SettingsPage() {
                     />
                   </div>
                 </CardHeader>
-                <CardContent className="space-y-4">
+                <CardContent className="max-w-2xl space-y-4">
                   <div className="grid gap-2">
                     <Label htmlFor="stripePublicKey">Publishable Key</Label>
                     <Input
@@ -1060,7 +1067,7 @@ export default function SettingsPage() {
                 <CardDescription>配置邮件发送服务器</CardDescription>
               </CardHeader>
               <CardContent className="space-y-6">
-                <div className="grid gap-4">
+                <div className="grid max-w-4xl gap-4">
                   <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                     <div className="grid gap-2">
                       <Label htmlFor="smtpHost">SMTP 主机</Label>
@@ -1078,6 +1085,7 @@ export default function SettingsPage() {
                       <Label htmlFor="smtpPort">SMTP 端口</Label>
                       <Input
                         id="smtpPort"
+                        className="max-w-48"
                         value={emailSettings.smtpPort}
                         onChange={(e) =>
                           setEmailSettings({ ...emailSettings, smtpPort: e.target.value })
@@ -1143,7 +1151,7 @@ export default function SettingsPage() {
                   </div>
                 </div>
 
-                <div className="flex justify-end gap-2">
+                <div className="flex max-w-4xl flex-wrap justify-end gap-2">
                   <Button variant="outline">测试连接</Button>
                   <Button onClick={handleSaveEmailSettings} disabled={saving}>
                     {saving ? (
@@ -1309,7 +1317,7 @@ export default function SettingsPage() {
                     />
                   </div>
 
-                  <div className="grid gap-4 md:grid-cols-2">
+                  <div className="grid max-w-4xl gap-4 md:grid-cols-2">
                     <div className="grid gap-2">
                       <Label htmlFor="shareTitle">弹层标题</Label>
                       <Input
@@ -1373,7 +1381,7 @@ export default function SettingsPage() {
                             </div>
                           </div>
 
-                          <div className="grid gap-4 md:grid-cols-2">
+                          <div className="grid max-w-4xl gap-4 md:grid-cols-2">
                             <div className="grid gap-2">
                               <Label>显示名称</Label>
                               <Input
@@ -1441,7 +1449,7 @@ export default function SettingsPage() {
                             </div>
                           </div>
 
-                          <div className="grid gap-2">
+                          <div className="grid max-w-2xl gap-2">
                             <Label>分享链接模板</Label>
                             <Input
                               value={channel.urlTemplate ?? ''}
@@ -1483,7 +1491,7 @@ export default function SettingsPage() {
                     />
                   </div>
 
-                  <div className="grid gap-4 md:grid-cols-2">
+                  <div className="grid max-w-4xl gap-4 md:grid-cols-2">
                     <div className="grid gap-2">
                       <Label htmlFor="recommendTitle">标题</Label>
                       <Input
@@ -1510,6 +1518,7 @@ export default function SettingsPage() {
                       <Label htmlFor="recommendLimit">展示数量</Label>
                       <Input
                         id="recommendLimit"
+                        className="max-w-48"
                         type="number"
                         min={1}
                         max={12}
@@ -1562,7 +1571,7 @@ export default function SettingsPage() {
                     </div>
                   </div>
 
-                  <div className="grid gap-4 md:grid-cols-2">
+                  <div className="grid max-w-4xl gap-4 md:grid-cols-2">
                     <div className="grid gap-2">
                       <Label htmlFor="reviewTitle">标题</Label>
                       <Input
@@ -1598,7 +1607,10 @@ export default function SettingsPage() {
             </div>
           </TabsContent>
 
-          <TabsContent value="announcements">
+          <TabsContent value="announcements" aria-busy={announcementLoading}>
+            {announcementFailed ? (
+              <AdminReadError title={['公告加载失败', 'Could not load announcements']} retry={announcementLoading ? undefined : fetchAnnouncements} />
+            ) : (
             <div className="space-y-6">
               <Card>
                 <CardHeader>
@@ -1607,12 +1619,13 @@ export default function SettingsPage() {
                 </CardHeader>
                 <CardContent className="space-y-6">
                   <div className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
-                    <div className="grid gap-2 md:w-72">
+                    <div className="grid max-w-72 gap-2">
                       <Label htmlFor="announcement-rotation">轮播间隔 (毫秒)</Label>
                       <Input
                         id="announcement-rotation"
                         type="number"
                         min={1000}
+                        disabled={announcementLoading}
                         value={announcementConfig.rotationInterval}
                         onChange={(e) =>
                           setAnnouncementConfig({
@@ -1626,7 +1639,7 @@ export default function SettingsPage() {
                     </div>
                     <Button
                       onClick={handleSaveAnnouncementConfig}
-                      disabled={announcementConfigSaving || announcementConfig.rotationInterval < 1000}
+                      disabled={announcementLoading || announcementConfigSaving || announcementConfig.rotationInterval < 1000}
                     >
                       {announcementConfigSaving ? (
                         <>
@@ -1648,7 +1661,7 @@ export default function SettingsPage() {
                     <p className="text-sm text-muted-foreground">
                       公告内容会在前台顶部居中展示，可配置背景色、文字色、图片及点击行为。
                     </p>
-                    <Button onClick={openCreateAnnouncement}>
+                    <Button disabled={announcementLoading} onClick={openCreateAnnouncement}>
                       <Plus className="mr-2 h-4 w-4" />
                       新增公告
                     </Button>
@@ -1760,6 +1773,7 @@ export default function SettingsPage() {
                 </CardContent>
               </Card>
             </div>
+            )}
 
             <Dialog open={announcementDialogOpen} onOpenChange={closeAnnouncementDialog}>
               <DialogContent className="max-w-3xl">

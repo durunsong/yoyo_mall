@@ -1,4 +1,5 @@
 'use client';
+import { AdminFormSkeleton } from '@/components/admin/admin-skeleton';
 import { useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -23,7 +24,7 @@ type Row = Partial<Terms> & {
 };
 const api = '/api/admin/landed-cost';
 export function LandedCost() {
-  const [list, set] = useState<Row[]>([]);
+  const [list, set] = useState<Row[]>();
   const [id, pick] = useState('');
   const [notice, say] = useState('');
   const [busy, wait] = useState(false);
@@ -43,7 +44,8 @@ export function LandedCost() {
       });
     return () => ac.abort();
   }, [version]);
-  const row = list.find(r => r.id === id) ?? list[0];
+  if (!list && !notice) return <AdminFormSkeleton />;
+  const row = list?.find(r => r.id === id) ?? list?.[0];
   const draft = row?.policyDraft;
   async function save(form?: FormData) {
     if (!row || busy) return;
@@ -92,7 +94,7 @@ export function LandedCost() {
             say('');
           }}
         >
-          {list.map(m => (
+          {list?.map(m => (
             <option key={m.id} value={m.id}>
               {m.countryCode} · {m.currency}
             </option>
@@ -116,7 +118,7 @@ export function LandedCost() {
               void save(new FormData(e.currentTarget));
             }}
           >
-            <fieldset disabled={busy} className="grid gap-2 sm:grid-cols-3">
+            <fieldset disabled={busy} className="grid min-w-0 max-w-3xl gap-2 sm:grid-cols-3">
               {keys.map(k => (
                 <label key={k}>
                   {labels[k]}

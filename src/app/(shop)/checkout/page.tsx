@@ -470,7 +470,7 @@ function Checkout({ resumeOrderId }: { resumeOrderId: string | null }) {
                       </Button>
                     </div>
                   ) : loadStatus === 'loading' ? <LoadingRegion><ShippingFieldsSkeleton /></LoadingRegion> : (
-                    <fieldset disabled={creatingCheckout} className="grid min-w-0 gap-4 sm:grid-cols-2">
+                    <fieldset disabled={creatingCheckout} className="grid min-w-0 max-w-4xl gap-4 sm:grid-cols-2">
                       <div className="min-w-0 sm:col-span-2">
                         <Label htmlFor="savedAddress">{t('shipping.saved')}</Label>
                         <select id="savedAddress" className="h-10 w-full rounded-md border px-2"

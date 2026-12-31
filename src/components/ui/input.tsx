@@ -1,7 +1,7 @@
 'use client';
 
 import * as React from 'react';
-import { X } from 'lucide-react';
+import { Search, X } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
 export interface InputProps extends React.ComponentProps<'input'> {
@@ -83,4 +83,22 @@ const Input = React.forwardRef<HTMLInputElement, InputProps>(
 );
 Input.displayName = 'Input';
 
-export { Input };
+// Bound the entire search control so clear buttons and suggestions stay anchored.
+function ListSearch({ children, className, ...props }: InputProps) {
+  return (
+    <div className="relative max-w-md min-w-0 flex-[1_1_18rem]">
+      <Search
+        aria-hidden="true"
+        className="text-muted-foreground pointer-events-none absolute top-1/2 left-3 z-10 size-4 -translate-y-1/2"
+      />
+      <Input
+        aria-label={props.placeholder}
+        {...props}
+        className={cn('pl-10 placeholder:text-sm', className)}
+      />
+      {children}
+    </div>
+  );
+}
+
+export { Input, ListSearch };
