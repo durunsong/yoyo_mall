@@ -36,13 +36,27 @@ jobs:
           assert.ok(live.success && Array.isArray(live.data.variants) && live.data.price === Number(item.price));
           const drafts = await (await get('draft filter', '/api/products?status=DRAFT&limit=1')).json();
           assert.ok(drafts.success && drafts.pagination.total === 0 && drafts.data.length === 0);
-          const html = await (await get('listing page', '/products')).text();
-          assert.ok(/href="\/products\/[^"/]+"/.test(html), 'No product links');
-          const page = await (await get('product page', path)).text();
-          assert.ok(page.includes('"@type":"Product"') && page.includes('application/ld+json'), 'Missing product');
+          async function checkProduct(target) {
+            const page = await (await get('product page', target)).text();
+            const blocks = page.matchAll(/<script\b[^>]*\stype="application\/ld\+json"[^>]*>([\s\S]*?)<\/script>/gi);
+            assert.ok(Array.from(blocks).some(([, json]) => JSON.parse(json)?.['@type'] === 'Product'), 'Missing product');
+          }
+          await checkProduct(path); // Legacy ID bookmarks must keep working.
+          const checked = new Set();
+          for (const prefix of ['', '/en-US', '/zh-CN']) {
+            const listing = prefix + '/products';
+            const html = await (await get(listing, listing)).text();
+            const links = html.matchAll(/<a\b[^>]*?\shref="((\/[a-zA-Z0-9-]+)?\/products\/([^"/?#\\\s]+))"/g);
+            const link = Array.from(links).find(([, , locale, slug]) =>
+              (!prefix || locale === prefix) && !/^(?:\.{1,2})$|[/\\\x00-\x1f]/.test(decodeURIComponent(slug)));
+            assert.ok(link, 'No product link on ' + listing);
+            if (!checked.has(link[1])) await checkProduct(link[1]);
+            checked.add(link[1]);
+          }
           JS
       - name: Check delivery availability response
         id: delivery
+        if: '!cancelled()'
         run: |
           node --input-type=module <<'JS'
           import assert from 'node:assert/strict';
@@ -63,11 +77,11 @@ jobs:
           appendFileSync(process.env.GITHUB_OUTPUT, `state=${state}\n`);
           JS
       - name: Checkout paused by server (503)
-        if: steps.delivery.outputs.state == 'paused'
+        if: "!cancelled() && steps.delivery.outputs.state == 'paused'"
         run: echo '::warning::Checkout is paused. Catalog availability does not imply orders are available.'
       - name: No priced destinations configured
-        if: steps.delivery.outputs.state == 'empty'
+        if: "!cancelled() && steps.delivery.outputs.state == 'empty'"
         run: echo '::warning::Checkout has no available destinations.'
       - name: Delivery destinations listed
-        if: steps.delivery.outputs.state == 'listed'
+        if: "!cancelled() && steps.delivery.outputs.state == 'listed'"
         run: echo 'Destinations are listed. Order creation and payment require separate acceptance.'
