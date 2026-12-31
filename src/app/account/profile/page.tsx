@@ -212,7 +212,7 @@ export default function ProfilePage() {
 
   if (loading) {
     return (
-      <LoadingRegion className="container mx-auto px-4 py-8">
+      <LoadingRegion className="container mx-auto max-w-4xl px-4 py-8">
         <div className="mb-8">
           <div className="skeleton-wave mb-2 h-9 w-32 rounded" />
           <div className="skeleton-wave h-5 w-64 rounded" />
@@ -263,7 +263,7 @@ export default function ProfilePage() {
   }
 
   return (
-    <div className="container mx-auto px-4 py-8">
+    <div className="container mx-auto max-w-4xl px-4 py-8">
       <div className="mb-8">
         <h1 className="text-3xl font-bold text-gray-900">个人资料</h1>
         <p className="mt-1 text-gray-600">管理您的个人信息和账户设置</p>
@@ -354,7 +354,7 @@ export default function ProfilePage() {
                 </div>
               </div>
 
-              <div className="space-y-2">
+              <div className="max-w-md space-y-2">
                 <Label htmlFor="email">邮箱</Label>
                 <div className="flex items-center gap-2">
                   <Mail className="h-4 w-4 text-gray-400" />
@@ -369,7 +369,7 @@ export default function ProfilePage() {
                 <p className="text-sm text-gray-500">邮箱地址不可修改</p>
               </div>
 
-              <div className="space-y-2">
+              <div className="max-w-md space-y-2">
                 <Label htmlFor="phone">手机号</Label>
                 <div className="flex items-center gap-2">
                   <Phone className="h-4 w-4 text-gray-400" />
@@ -442,7 +442,7 @@ export default function ProfilePage() {
               <CardTitle>修改密码</CardTitle>
               <CardDescription>更新您的登录密码</CardDescription>
             </CardHeader>
-            <CardContent className="space-y-4">
+            <CardContent className="max-w-lg space-y-4">
               <div className="space-y-2">
                 <Label htmlFor="currentPassword">当前密码</Label>
                 <div className="flex items-center gap-2">

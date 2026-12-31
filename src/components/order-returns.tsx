@@ -132,7 +132,7 @@ export function OrderReturns({
             >
               <fieldset
                 disabled={busy || !!pending}
-                className="grid gap-3 sm:grid-cols-2"
+                className="grid min-w-0 max-w-3xl gap-3 sm:grid-cols-2"
               >
                 <legend className="mb-2 font-medium">
                   {label(item.id)} × {left}
@@ -151,6 +151,7 @@ export function OrderReturns({
                   {t('returns.quantity')}
                   <Input
                     type="number"
+                    className="max-w-40"
                     min="1"
                     max={left}
                     required

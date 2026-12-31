@@ -179,7 +179,7 @@ export function RefundForm({
             <label>
               退款金额 {currency}
               <input
-                className="mt-1 w-full rounded border p-2"
+                className="mt-1 block w-full max-w-64 rounded border p-2"
                 required
                 inputMode="decimal"
                 pattern="[0-9]+([.][0-9]+)?"
