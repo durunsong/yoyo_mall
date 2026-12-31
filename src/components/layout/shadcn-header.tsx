@@ -456,7 +456,7 @@ export function ShadcnHeader({ brand = 'Yobuy' }: { brand?: string }) {
               <ProductSearch 
                 placeholder={tNav('searchPlaceholder')} 
                 onSearch={() => setMobileSearchOpen(false)} 
-                className="w-full"
+                className="mx-auto w-full max-w-md"
               />
             </div>
           )}

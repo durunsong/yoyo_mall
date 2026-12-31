@@ -5,6 +5,7 @@
  */
 
 'use client';
+import { AdminReadError } from '@/components/admin/read-error';
 
 import { formatCurrency } from '@/lib/currency';
 
@@ -17,7 +18,7 @@ import {
   CardTitle,
 } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
+import { ListSearch } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
 import {
   Select,
@@ -43,7 +44,6 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import {
-  Search,
   Eye,
   Package,
   Truck,
@@ -107,6 +107,7 @@ export default function OrdersPage() {
   const [searchTerm, setSearchTerm] = useState('');
   const params = useSearchParams();
   const statusFilter = orderFilters.find(s => s === params?.get('status')) ?? 'all';
+  const [revision, reload] = useState(0);
   const [failed, setFailed] = useState(false);
   const [pages, setPages] = useState(1);
   const requestedPage = Number(params?.get('page'));
@@ -146,7 +147,7 @@ export default function OrdersPage() {
       const response = await fetch(`/api/admin/orders?${params.toString()}`, { signal });
       const data = await response.json();
       if (signal?.aborted) return;
-      if (data.success) {
+      if (response.ok && data.success && Array.isArray(data.data) && data.pagination) {
         setSelectedOrders([]);
         setPages(data.pagination.totalPages);
         setOrders(data.data);
@@ -165,7 +166,6 @@ export default function OrdersPage() {
       if (signal?.aborted) return;
       setFailed(true);
       console.error('Failed to fetch orders:', error);
-      toast.error('加载订单列表失败');
     } finally {
       if (!signal?.aborted) setLoading(false);
     }
@@ -176,7 +176,7 @@ export default function OrdersPage() {
     fetchOrders(request.signal);
     return () => request.abort();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [statusFilter, page]);
+  }, [statusFilter, page, revision]);
 
   // 筛选订单
   const filteredOrders = orders.filter((order) => {
@@ -230,7 +230,7 @@ export default function OrdersPage() {
       }
       toast.info(`已取消 ${successCount}，待核对 ${selectedOrders.length - successCount}`);
       setSelectedOrders([]);
-      fetchOrders();
+      reload(n => n + 1);
     } catch (error) {
       console.error('Bulk action failed:', error);
       toast.error('批量操作失败');
@@ -268,7 +268,7 @@ export default function OrdersPage() {
     completed: statusCounts.DELIVERED,
   };
 
-  if (failed) return <p role="alert">加载订单列表失败，<button className="underline" onClick={() => fetchOrders()}>重试</button></p>;
+  if (failed) return <AdminReadError title={['订单列表加载失败', 'Could not load orders']} retry={() => reload(n => n + 1)} />;
   if (loading) {
     return (
       <>
@@ -344,21 +344,17 @@ export default function OrdersPage() {
             <CardDescription>查看和管理所有订单</CardDescription>
           </CardHeader>
           <CardContent>
-            <div className="mb-4 flex flex-col gap-4 md:flex-row md:items-center">
+            <div className="mb-4 flex flex-wrap items-center gap-3">
               {/* 搜索框 */}
-              <div className="relative flex-1">
-                <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
-                <Input
-                  placeholder="搜索订单号、客户姓名或邮箱..."
-                  value={searchTerm}
-                  onChange={(e) => setSearchTerm(e.target.value)}
-                  className="pl-10"
-                />
-              </div>
+              <ListSearch
+                placeholder="搜索订单号、客户姓名或邮箱..."
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+              />
 
               {/* 状态筛选 */}
               <Select value={statusFilter} onValueChange={navigate}>
-                <SelectTrigger className="w-full md:w-[180px]">
+                <SelectTrigger aria-label="订单状态" className="max-w-[180px] flex-[1_1_7rem]">
                   <SelectValue placeholder="选择状态" />
                 </SelectTrigger>
                 <SelectContent>
@@ -373,42 +369,40 @@ export default function OrdersPage() {
                   <SelectItem value="REFUNDED">已退款</SelectItem>
                 </SelectContent>
               </Select>
+
+              {filteredOrders.length > 0 && (
+                <ExportButton
+                  data={filteredOrders}
+                  filename="orders"
+                  fields={[
+                    { key: 'orderNumber', label: '订单号' },
+                    { key: 'user.name', label: '客户姓名' },
+                    { key: 'user.email', label: '客户邮箱' },
+                    { key: 'totalAmount', label: '订单金额' },
+                    { key: 'status', label: '订单状态' },
+                    { key: 'createdAt', label: '下单时间' },
+                  ]}
+                />
+              )}
             </div>
 
-            {/* 批量操作和导出 */}
-            {selectedOrders.length > 0 || filteredOrders.length > 0 ? (
-              <div className="mb-4 flex items-center gap-2">
-                {selectedOrders.length > 0 && (
-                  <BulkActions
-                    selectedIds={selectedOrders}
-                    actions={[
-                      { label: '批量取消', value: 'cancel', icon: XCircle, variant: 'destructive' },
-                    ]}
-                    onAction={handleBulkAction}
-                  />
-                )}
-                {filteredOrders.length > 0 && (
-                  <ExportButton
-                    data={filteredOrders}
-                    filename="orders"
-                    fields={[
-                      { key: 'orderNumber', label: '订单号' },
-                      { key: 'user.name', label: '客户姓名' },
-                      { key: 'user.email', label: '客户邮箱' },
-                      { key: 'totalAmount', label: '订单金额' },
-                      { key: 'status', label: '订单状态' },
-                      { key: 'createdAt', label: '下单时间' },
-                    ]}
-                  />
-                )}
+            {selectedOrders.length > 0 && (
+              <div className="mb-4">
+                <BulkActions
+                  selectedIds={selectedOrders}
+                  actions={[
+                    { label: '批量取消', value: 'cancel', icon: XCircle, variant: 'destructive' },
+                  ]}
+                  onAction={handleBulkAction}
+                />
               </div>
-            ) : null}
+            )}
 
             {/* 订单表格 */}
             {filteredOrders.length === 0 ? (
               <div className="py-12 text-center text-gray-500">
                 <FileText className="mx-auto mb-3 h-12 w-12 text-gray-400" />
-                <p>暂无订单</p>
+                <p>{searchTerm || statusFilter !== 'all' || page > 1 ? '没有符合当前条件的订单' : '暂无订单'}</p>
               </div>
             ) : (
               <div className="overflow-x-auto">

@@ -1,6 +1,8 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { AdminReadError } from '@/components/admin/read-error';
+import { useNotificationFeed } from '@/hooks/use-notification-feed';
+import { useState } from 'react';
 import {
   Card,
   CardContent,
@@ -43,34 +45,9 @@ interface Notification {
  */
 export default function NotificationsPage() {
   const router = useRouter();
-  const [notifications, setNotifications] = useState<Notification[]>([]);
-  const [loading, setLoading] = useState(true);
+  const { notifications, updateNotifications: setNotifications, loading, failed, retry } =
+    useNotificationFeed<Notification>('admin');
   const [filter, setFilter] = useState<'all' | 'unread'>('all');
-
-  // 加载通知
-  useEffect(() => {
-    loadNotifications();
-  }, []);
-
-  // 加载通知列表
-  const loadNotifications = async () => {
-    try {
-      setLoading(true);
-      const response = await fetch('/api/admin/notifications');
-      const data = await response.json();
-
-      if (data.success) {
-        setNotifications(data.notifications || []);
-      } else {
-        toast.error('加载通知失败');
-      }
-    } catch (error) {
-      console.error('加载通知失败:', error);
-      toast.error('加载通知失败');
-    } finally {
-      setLoading(false);
-    }
-  };
 
   // 标记为已读
   const markAsRead = async (notificationId: string) => {
@@ -187,7 +164,7 @@ export default function NotificationsPage() {
   // 未读数量
   const unreadCount = notifications.filter((n) => !n.read).length;
 
-  if (loading) {
+  if (loading && !notifications.length) {
     return (
       <>
         <AdminNotificationsSkeleton />
@@ -204,9 +181,9 @@ export default function NotificationsPage() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-3xl font-bold text-gray-900">通知中心</h1>
-          <p className="text-gray-600 mt-1">
+          {!failed && <p className="text-gray-600 mt-1">
             共 {notifications.length} 条通知，{unreadCount} 条未读
-          </p>
+          </p>}
         </div>
         {unreadCount > 0 && (
           <Button onClick={markAllAsRead}>全部标记为已读</Button>
@@ -227,6 +204,7 @@ export default function NotificationsPage() {
             <TabsTrigger value="unread">未读</TabsTrigger>
           </TabsList>
           <TabsContent value={filter} className="mt-4">
+            {failed && <AdminReadError title={['通知加载失败', 'Could not load notifications']} retry={loading ? undefined : retry} />}
             {filteredNotifications.length > 0 ? (
               <div className="space-y-3">
                 {filteredNotifications.map((notification) => (
@@ -297,7 +275,7 @@ export default function NotificationsPage() {
                   </div>
                 ))}
               </div>
-            ) : (
+            ) : !failed && (
               <div className="py-12 text-center">
                 <CheckCircle className="h-16 w-16 text-gray-300 mx-auto mb-4" />
                 <p className="text-gray-500">

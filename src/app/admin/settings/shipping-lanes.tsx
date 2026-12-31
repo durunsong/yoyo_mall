@@ -1,4 +1,5 @@
 'use client';
+import { AdminFormSkeleton } from '@/components/admin/admin-skeleton';
 import { useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -118,6 +119,7 @@ export function ShippingLanes() {
       wait(false);
     }
   }
+  if (!data && !notice) return <AdminFormSkeleton />;
   return (
     <section aria-label="国际配送" className="space-y-3 border-t pt-5">
       <h3 className="font-semibold">国际配送</h3>
@@ -140,7 +142,7 @@ export function ShippingLanes() {
       >
         <fieldset
           disabled={busy || !market}
-          className="grid min-w-0 gap-3 sm:grid-cols-2 lg:grid-cols-3"
+          className="grid min-w-0 max-w-5xl gap-3 sm:grid-cols-2 lg:grid-cols-3"
         >
           <label>
             目的市场

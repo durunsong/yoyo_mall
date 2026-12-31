@@ -26,6 +26,7 @@ module.exports = async function checkFilters(page) {
   }
   await status.selectOption(original);
   assert(initial[1].width >= 140, 'Search field collapsed');
+  assert(initial[1].width <= 448.1, 'Search field exceeds 28rem');
   for (const box of initial) {
     assert.equal(box.height, 40);
     assert(box.x >= 0 && box.x + box.width <= page.viewportSize().width);

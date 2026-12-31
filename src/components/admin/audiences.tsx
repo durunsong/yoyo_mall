@@ -1,4 +1,5 @@
 'use client';
+import { AdminFormSkeleton } from '@/components/admin/admin-skeleton';
 import { useContext, useState, useEffect, type FormEvent } from 'react';
 import { StorefrontContext } from '@/hooks/use-i18n';
 import { Button } from '@/components/ui/button';
@@ -78,7 +79,14 @@ export function AudienceEditor({ userId }: { userId?: string }) {
       .then(async r => {
         if (!r.ok) throw Error();
         const data = await r.json();
-        if (!cancel.signal.aborted) setOptions(data);
+        if (!Array.isArray(data?.countries)) throw Error();
+        if (!cancel.signal.aborted) {
+          setOptions({
+            countries: data.countries,
+            groups: Array.isArray(data.groups) ? data.groups : [],
+            profile: data.profile ?? null,
+          });
+        }
       })
       .catch(() => {
         if (!cancel.signal.aborted) setMessage('error');
@@ -181,7 +189,7 @@ export function AudienceEditor({ userId }: { userId?: string }) {
         {text('重试', 'Retry')}
       </Button>
     ) : (
-      <p role="status">{text('读取中…', 'Loading…')}</p>
+      <AdminFormSkeleton />
     );
   const country = profile?.country ?? group?.filter.country ?? '';
   return (
@@ -221,7 +229,7 @@ export function AudienceEditor({ userId }: { userId?: string }) {
       <form key={userId ?? groupId} onSubmit={submit} onChange={clear}>
         <fieldset
           disabled={busy}
-          className="mt-3 grid gap-3 sm:grid-cols-2 [&_select]:block [&_select]:w-full [&_select]:rounded [&_select]:border [&_select]:p-2"
+          className="mt-3 grid max-w-4xl gap-3 sm:grid-cols-2 [&_select]:block [&_select]:w-full [&_select]:rounded [&_select]:border [&_select]:p-2"
         >
           {!userId && (
             <label>

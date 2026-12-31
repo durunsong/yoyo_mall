@@ -587,7 +587,7 @@ function SettingsForm({ userId, role, updateSession }: {
               </CardHeader>
               <CardContent>
                 {showSkeleton ? (
-                  <LoadingRegion className="space-y-4">
+                  <LoadingRegion className="max-w-md space-y-4">
                     {Array.from({ length: 3 }).map((_, index) => (
                       <div key={index} className="space-y-2">
                         <div className="h-4 w-28 rounded skeleton-wave" />
@@ -600,7 +600,7 @@ function SettingsForm({ userId, role, updateSession }: {
                     </div>
                   </LoadingRegion>
                 ) : (
-                  <form onSubmit={handleChangePassword} className="space-y-4">
+                  <form onSubmit={handleChangePassword} className="max-w-md space-y-4">
                   <div className="space-y-2">
                     <Label htmlFor="currentPassword">{t('settings.password.fields.current')}</Label>
                     <Input

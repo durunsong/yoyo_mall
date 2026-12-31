@@ -75,7 +75,7 @@ export function ContactForm({ onSubmit, className }: ContactFormProps) {
           </div>
         )}
 
-        <form onSubmit={handleSubmit(handleFormSubmit)} className="space-y-4">
+        <form onSubmit={handleSubmit(handleFormSubmit)} className="max-w-2xl space-y-4">
           {[
             {
               name: 'name' as const,
@@ -102,6 +102,7 @@ export function ContactForm({ onSubmit, className }: ContactFormProps) {
               </label>
               <Input
                 id={`contact-${field.name}`}
+                className={field.name === 'subject' ? undefined : 'max-w-md'}
                 type={field.type}
                 placeholder={field.placeholder}
                 required

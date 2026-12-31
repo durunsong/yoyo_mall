@@ -1,4 +1,5 @@
 'use client';
+import { QuerySkeleton } from '@/components/ui/skeleton';
 import { useState } from 'react';
 import { ArrowLeftRight } from 'lucide-react';
 import { LedgerRow } from './ledger-row';
@@ -160,7 +161,7 @@ export function ReportingCurrency({
         >
           <fieldset
             disabled={busy}
-            className="grid min-w-0 gap-3 py-3 sm:grid-cols-2"
+            className="grid min-w-0 max-w-3xl gap-3 py-3 sm:grid-cols-2"
           >
             <label>
               原币代码
@@ -187,6 +188,7 @@ export function ReportingCurrency({
         </form>
       </details>
       <p role="status">{notice}</p>
+      {busy && !view && <QuerySkeleton />}
       {view && (
         <div className="space-y-3">
           <label>
