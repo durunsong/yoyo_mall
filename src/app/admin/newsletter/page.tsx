@@ -3,6 +3,7 @@
  */
 
 'use client';
+import { usePageRead } from '@/components/admin/page-refresh';
 import { AdminReadError } from '@/components/admin/read-error';
 import { AudienceEditor } from '@/components/admin/audiences';
 
@@ -43,11 +44,12 @@ export default function NewsletterAdminPage() {
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('ALL');
 
+  const track = usePageRead();
   useEffect(() => {
     const controller = new AbortController();
-    void loadSubscribers(controller.signal);
+    track(loadSubscribers(controller.signal));
     return () => controller.abort();
-  }, []);
+  }, [track]);
 
   const loadSubscribers = async (signal?: AbortSignal) => {
     setLoading(true);

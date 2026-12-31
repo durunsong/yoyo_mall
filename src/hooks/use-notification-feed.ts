@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 
-export function useNotificationFeed<T>(scope: 'user' | 'admin') {
+export function useNotificationFeed<T>(scope: 'user' | 'admin', track?: (read: Promise<void>) => void) {
   const [notifications, setNotifications] = useState<T[]>([]);
   const [unreadCount, setUnreadCount] = useState(0);
   const [loading, setLoading] = useState(true);
@@ -38,13 +38,14 @@ export function useNotificationFeed<T>(scope: 'user' | 'admin') {
         if (!signal.aborted) setLoading(false);
       }
     }
-    void refresh();
+    const read = refresh();
+    track?.(read);
     const timer = scope === 'admin' ? setInterval(refresh, 60000) : undefined;
     return () => {
       clearInterval(timer);
       current.current?.abort();
     };
-  }, [revision, scope]);
+  }, [revision, scope, track]);
 
   function onOpenChange(next: boolean) {
     setOpen(next);

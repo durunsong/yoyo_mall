@@ -1,4 +1,5 @@
 'use client';
+import { usePageRead } from '@/components/admin/page-refresh';
 import { LoadingRegion, Skeleton } from '@/components/ui/skeleton';
 import { useState, useEffect } from 'react';
 import { useI18n } from '@/hooks/use-i18n';
@@ -50,22 +51,25 @@ export function DraftActions({
     .filter(allowedDraft)
     .slice(0, 30)
     .map(({ key, revision }) => ({ key, revision }));
+  const track = usePageRead();
   useEffect(() => {
     const controller = new AbortController();
     const signal = controller.signal;
-    fetch(`${url}?locale=${locale}`, { signal, cache: 'no-store' })
+    const read = fetch(`${url}?locale=${locale}`, { signal, cache: 'no-store' })
       .then(async r => {
         if (!r.ok) throw Error();
         const data = await r.json();
         if (signal.aborted) return;
+        setError(false);
         setEnabled(data.enabled);
         if (center) setGroups(data.batches);
       })
       .catch(() => {
         if (!signal.aborted) setError(true);
       });
+    track(read);
     return () => controller.abort();
-  }, [locale, center]);
+  }, [locale, center, track]);
   async function run(previous?: Task[]) {
     if (busy) return;
     setBusy(true);

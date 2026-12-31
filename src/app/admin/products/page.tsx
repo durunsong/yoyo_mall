@@ -5,6 +5,7 @@
  */
 
 'use client';
+import { usePageRead } from '@/components/admin/page-refresh';
 import { QuerySkeleton } from '@/components/ui/skeleton';
 import { AdminReadError } from '@/components/admin/read-error';
 
@@ -276,25 +277,32 @@ function ProductList({ id }: { id: string }) {
   };
 
   // 加载商品列表
+  const track = usePageRead();
   useEffect(() => {
-    void Promise.all([fetchProducts(true), fetchCategories()]).finally(() => {
-      setLoading(false);
-    });
-  }, []);
+    const controller = new AbortController();
+    const { signal } = controller;
+    const reads = [fetchProducts(true, signal), fetchCategories(signal)];
+    track(Promise.allSettled(reads).then(() => {
+      if (!signal.aborted) setLoading(false);
+    }));
+    return () => controller.abort();
+  }, [track]);
 
   // 获取商品列表
-  const fetchProducts = async (background = false) => {
+  const fetchProducts = async (background = false, signal?: AbortSignal) => {
     try {
       if (!background) setLoading(true);
       const payload = await requestJson<ApiResponse<Product[]>>(
         `/api/products?limit=100&scope=admin${id ? `&id=${encodeURIComponent(id)}` : ''}`,
-        { cache: 'no-store' },
+        { cache: 'no-store', signal },
         '加载商品列表失败',
       );
+      if (signal?.aborted) return;
       if (!Array.isArray(payload?.data)) throw Error('加载商品列表失败');
       setProducts(payload.data);
       setProductsFailed(false);
     } catch (error) {
+      if (signal?.aborted) return;
       console.error('Failed to fetch products:', error);
       setProductsFailed(true);
       setSelectedProducts([]);
@@ -304,18 +312,20 @@ function ProductList({ id }: { id: string }) {
   };
 
   // 获取分类列表
-  const fetchCategories = async () => {
+  const fetchCategories = async (signal?: AbortSignal) => {
     setCategoryState('loading');
     try {
       const payload = await requestJson<ApiResponse<Category[]>>(
         '/api/categories?scope=admin',
-        { cache: 'no-store' },
+        { cache: 'no-store', signal },
         '加载分类失败',
       );
+      if (signal?.aborted) return;
       if (!Array.isArray(payload?.data)) throw Error('加载分类失败');
       setCategories(payload.data);
       setCategoryState('ready');
     } catch (error) {
+      if (signal?.aborted) return;
       console.error('Failed to fetch categories:', error);
       setCategoryState('failed');
     }

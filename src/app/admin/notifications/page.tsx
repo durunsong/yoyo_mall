@@ -1,4 +1,5 @@
 'use client';
+import { usePageRead } from '@/components/admin/page-refresh';
 
 import { AdminReadError } from '@/components/admin/read-error';
 import { useNotificationFeed } from '@/hooks/use-notification-feed';
@@ -45,8 +46,9 @@ interface Notification {
  */
 export default function NotificationsPage() {
   const router = useRouter();
+  const track = usePageRead();
   const { notifications, updateNotifications: setNotifications, loading, failed, retry } =
-    useNotificationFeed<Notification>('admin');
+    useNotificationFeed<Notification>('admin', track);
   const [filter, setFilter] = useState<'all' | 'unread'>('all');
 
   // 标记为已读

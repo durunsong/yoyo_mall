@@ -1,6 +1,7 @@
 'use client';
 import { QuerySkeleton } from '@/components/ui/skeleton';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { usePageRead } from './page-refresh';
 import { ArrowUpRight, ChartNoAxesColumn } from 'lucide-react';
 import { LedgerRow } from './ledger-row';
 import { Button } from '@/components/ui/button';
@@ -18,7 +19,8 @@ export function MarketConversion({ from, to }: { from: string; to: string }) {
   const [report, set] = useState<Report>();
   const [busy, wait] = useState(false);
   const [error, fail] = useState(false);
-  const [query, remember] = useState('');
+  const [request, remember] = useState<URLSearchParams>();
+  const [query, setQuery] = useState('');
   const [open, toggle] = useState(false);
   const { locale } = useI18n();
   const t = (zh: string, en: string) => (locale === 'zh-CN' ? zh : en);
@@ -36,7 +38,7 @@ export function MarketConversion({ from, to }: { from: string; to: string }) {
     price: t('商品缺价', 'Missing price'),
     return: t('待审核退换', 'Return review'),
   };
-  async function run(form?: FormData) {
+  function run(form?: FormData) {
     if (busy) return;
     wait(true);
     fail(false);
@@ -45,19 +47,33 @@ export function MarketConversion({ from, to }: { from: string; to: string }) {
       for (const [k, v] of form.entries()) {
         if (v) search.set(k, String(v));
       }
-    try {
-      const r = await fetch('/api/admin/analytics?' + search);
-      if (!r.ok) throw Error();
-      const result = await r.json();
-      set(result.data);
-      remember(search.toString());
-    } catch {
-      fail(true);
-      set(undefined);
-    } finally {
-      wait(false);
-    }
+    remember(search);
   }
+  const track = usePageRead();
+  useEffect(() => {
+    if (!open || !request) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    const read = fetch('/api/admin/analytics?' + request, { signal })
+      .then(async r => {
+        if (!r.ok) throw Error();
+        const result = await r.json();
+        if (signal.aborted) return;
+        fail(false);
+        setQuery(request.toString());
+        set(result.data);
+      })
+      .catch(() => {
+        if (signal.aborted) return;
+        fail(true);
+        set(undefined);
+      })
+      .finally(() => {
+        if (!signal.aborted) wait(false);
+      });
+    track(read);
+    return () => controller.abort();
+  }, [open, request, track]);
   return (
     <section
       data-testid="conversion"
@@ -69,7 +85,7 @@ export function MarketConversion({ from, to }: { from: string; to: string }) {
         aria-expanded={open}
         onClick={() => {
           toggle(!open);
-          if (!open && !report) void run();
+          if (!open && !request) run();
         }}
       >
         <ChartNoAxesColumn
@@ -94,7 +110,7 @@ export function MarketConversion({ from, to }: { from: string; to: string }) {
           </p>
           {busy && <QuerySkeleton />}
           {error && (
-            <Button onClick={() => run()}>
+            <Button onClick={() => remember(new URLSearchParams(request))}>
               {t('重试分析', 'Retry analysis')}
             </Button>
           )}
@@ -103,7 +119,7 @@ export function MarketConversion({ from, to }: { from: string; to: string }) {
               <form
                 onSubmit={e => {
                   e.preventDefault();
-                  void run(new FormData(e.currentTarget));
+                  run(new FormData(e.currentTarget));
                 }}
               >
                 <fieldset
@@ -116,6 +132,7 @@ export function MarketConversion({ from, to }: { from: string; to: string }) {
                       <select
                         className="block w-full rounded border p-2"
                         name={k}
+                        defaultValue={request?.get(k) ?? ''}
                       >
                         <option value="">{t('全部', 'All')}</option>
                         {report.options[k].map(v => (
@@ -128,14 +145,21 @@ export function MarketConversion({ from, to }: { from: string; to: string }) {
                   ))}
                   <label>
                     {t('商品编号', 'Product ID')}
-                    <Input name="productId" />
+                    <Input
+                      name="productId"
+                      defaultValue={request?.get('productId') ?? ''}
+                    />
                   </label>
                   <label>
-                    UTC ≥<Input name="from" defaultValue={from} />
+                    UTC ≥
+                    <Input
+                      name="from"
+                      defaultValue={request?.get('from') ?? from}
+                    />
                   </label>
                   <label>
                     UTC &lt;
-                    <Input name="to" defaultValue={to} />
+                    <Input name="to" defaultValue={request?.get('to') ?? to} />
                   </label>
                   <Button type="submit">
                     {t('应用分析筛选', 'Apply filters')}

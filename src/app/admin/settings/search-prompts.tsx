@@ -1,4 +1,5 @@
 'use client';
+import { usePageRead } from '@/components/admin/page-refresh';
 import { AdminFormSkeleton } from '@/components/admin/admin-skeleton';
 
 import { useSearchParams } from 'next/navigation';
@@ -36,21 +37,25 @@ export function SearchPrompts() {
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
   const [attempt, setAttempt] = useState(0);
+  const track = usePageRead();
   useEffect(() => {
     const controller = new AbortController();
     const { signal } = controller;
-    fetch(endpoint, { cache: 'no-store', signal })
+    const read = fetch(endpoint, { cache: 'no-store', signal })
       .then(async res => {
         const result = await res.json();
         if (signal.aborted) return;
-        if (res.ok) setData(result);
-        else setError(result.error || '搜索配置加载失败。');
+        if (res.ok) {
+          setError('');
+          setData(result);
+        } else setError(result.error || '搜索配置加载失败。');
       })
       .catch(() => {
         if (!signal.aborted) setError('搜索配置加载失败。');
       });
+    track(read);
     return () => controller.abort();
-  }, [attempt]);
+  }, [attempt, track]);
   if (!data)
     return error ? (
       <div role="alert">

@@ -1,4 +1,5 @@
 'use client';
+import { usePageRead } from '@/components/admin/page-refresh';
 import { AdminFormSkeleton } from '@/components/admin/admin-skeleton';
 import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
@@ -41,9 +42,10 @@ export function ServiceEditor({ refresh }: { refresh: () => void }) {
     setSource('');
     reload(n => n + 1);
   }
+  const track = usePageRead();
   useEffect(() => {
     const controller = new AbortController();
-    fetch(`${endpoint}?locale=${locale}&slug=${slug}`, {
+    const read = fetch(`${endpoint}?locale=${locale}&slug=${slug}`, {
       cache: 'no-store',
       signal: controller.signal,
     })
@@ -51,6 +53,7 @@ export function ServiceEditor({ refresh }: { refresh: () => void }) {
         if (!r.ok) throw new Error();
         const snapshot: Snapshot = await r.json();
         if (!controller.signal.aborted) {
+          fail('');
           loaded(snapshot);
           edit(snapshot.paragraphs);
         }
@@ -58,8 +61,9 @@ export function ServiceEditor({ refresh }: { refresh: () => void }) {
       .catch(() => {
         if (!controller.signal.aborted) fail('读取失败，请重试');
       });
+    track(read);
     return () => controller.abort();
-  }, [locale, slug, attempt]);
+  }, [locale, slug, attempt, track]);
   async function submit(action: 'approve' | 'save' | 'withdraw') {
     if (!data) return;
     setBusy(true);

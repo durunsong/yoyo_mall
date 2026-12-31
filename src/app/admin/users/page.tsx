@@ -4,6 +4,8 @@
  */
 
 'use client';
+
+import { usePageRead } from '@/components/admin/page-refresh';
 import { AdminReadError } from '@/components/admin/read-error';
 import { CustomerTags } from '@/components/admin/audiences';
 
@@ -192,10 +194,11 @@ function UserList({ id }: { id: string }) {
     }
   };
 
+  const track = usePageRead();
   // 初始加载和搜索/筛选变化时重新加载
   useEffect(() => {
-    fetchUsers();
-  }, [pagination.page, search, roleFilter, statusFilter]);
+    track(fetchUsers());
+  }, [pagination.page, search, roleFilter, statusFilter, track]);
 
   // 查看用户详情
   const handleViewUser = async (user: User) => {

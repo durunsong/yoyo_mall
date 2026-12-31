@@ -4,6 +4,7 @@
  */
 
 'use client';
+import { usePageRead } from '@/components/admin/page-refresh';
 import { AdminReadError } from '@/components/admin/read-error';
 import { LandedCost } from './landed-cost';
 import { ShippingLanes } from './shipping-lanes';
@@ -229,11 +230,12 @@ export default function SettingsPage() {
     { label: '打开注册弹窗', value: 'OPEN_REGISTER_MODAL' },
   ];
 
-  const fetchAnnouncements = async () => {
+  const fetchAnnouncements = async (signal?: AbortSignal) => {
     try {
       setAnnouncementLoading(true);
-      const response = await fetch('/api/announcements?manage=1&includeConfig=true');
+      const response = await fetch('/api/announcements?manage=1&includeConfig=true', { signal });
       const data = await response.json();
+      if (signal?.aborted) return;
 
       if (!response.ok || !data.success || !Array.isArray(data.data) || !Number.isFinite(data.config?.rotationInterval)) {
         throw new Error('获取公告失败');
@@ -243,24 +245,29 @@ export default function SettingsPage() {
       setAnnouncements(data.data);
       setAnnouncementConfig({ rotationInterval: data.config.rotationInterval });
     } catch (error) {
+      if (signal?.aborted) return;
       console.error(error);
       setAnnouncementFailed(true);
     } finally {
-      setAnnouncementLoading(false);
+      if (!signal?.aborted) setAnnouncementLoading(false);
     }
   };
 
+  const track = usePageRead();
   useEffect(() => {
-    fetchAnnouncements();
-    fetchSystemSettings();
-  }, []);
+    const controller = new AbortController();
+    track(fetchAnnouncements(controller.signal));
+    track(fetchSystemSettings(controller.signal));
+    return () => controller.abort();
+  }, [track]);
 
   // 加载系统设置
-  const fetchSystemSettings = async () => {
+  const fetchSystemSettings = async (signal?: AbortSignal) => {
     try {
-      setSettingsLoading(true);
-      const response = await fetch('/api/admin/settings');
+      if (!signal) setSettingsLoading(true);
+      const response = await fetch('/api/admin/settings', { signal });
       const data = await response.json();
+      if (signal?.aborted) return;
 
       if (!response.ok || !data.success || (!data.readOnly && !data.data?.updatedAt)) {
         throw new Error('获取系统设置失败');
@@ -322,10 +329,11 @@ export default function SettingsPage() {
         );
       }
     } catch (error) {
+      if (signal?.aborted) return;
       console.error('获取系统设置失败:', error);
       setSettingsFailed(true);
     } finally {
-      setSettingsLoading(false);
+      if (!signal?.aborted) setSettingsLoading(false);
     }
   };
 

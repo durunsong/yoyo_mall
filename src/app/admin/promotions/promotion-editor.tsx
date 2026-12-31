@@ -13,14 +13,16 @@ export function PromotionEditor({
   options: { key: string; label: string }[];
   products: { id: string; sku: string; name: string }[];
 }) {
-  const [code, select] = useState(''),
+  const [current, select] = useState<Campaign>(),
     [message, say] = useState(''),
     [busy, setBusy] = useState(false);
-  const current = records.find(c => c.code === code);
+  const code = current?.code ?? '';
+  const latest = records.find(c => c.code === code);
+  const changed = current && current.updatedAt !== latest?.updatedAt;
   const key = current ? `${current.marketId}:${current.currency}` : '';
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (busy) return;
+    if (busy || changed) return;
     const preview =
       (event.nativeEvent as SubmitEvent).submitter?.getAttribute('value') ===
       'preview';
@@ -90,7 +92,7 @@ export function PromotionEditor({
           className="max-w-full rounded border p-2"
           value={code}
           onChange={e => {
-            select(e.target.value);
+            select(records.find(c => c.code === e.target.value));
             say('');
           }}
         >
@@ -103,14 +105,29 @@ export function PromotionEditor({
           ))}
         </select>
       </label>
+      {changed && (
+        <p role="alert">
+          活动已变化，请核对后再保存。
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => {
+              select(latest);
+              say('');
+            }}
+          >
+            载入最新版
+          </Button>
+        </p>
+      )}
       <form
-        key={code}
+        key={`${code}:${current?.updatedAt}`}
         className="space-y-5"
         onSubmit={submit}
         onChange={() => say('')}
       >
         <fieldset
-          disabled={busy}
+          disabled={busy || changed}
           className="grid min-w-0 max-w-4xl gap-4 sm:grid-cols-2 [&_select]:block [&_select]:w-full [&_select]:rounded [&_select]:border [&_select]:p-2"
         >
           <label>
@@ -241,11 +258,11 @@ export function PromotionEditor({
             type="submit"
             value="preview"
             variant="outline"
-            disabled={busy}
+            disabled={busy || changed}
           >
             预览资格
           </Button>
-          <Button type="submit" disabled={busy}>
+          <Button type="submit" disabled={busy || changed}>
             保存活动
           </Button>
         </div>
