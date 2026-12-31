@@ -203,7 +203,7 @@ export function ShadcnHeader({ brand = 'Yobuy' }: { brand?: string }) {
                 aria-describedby={cartCount ? 'header-cart-count' : undefined}
               >
                 <CountBadge id="header-cart-count" count={cartCount}>
-                  <ShoppingCart className="size-4" />
+                  <ShoppingCart className="size-5" />
                 </CountBadge>
               </Button>
 
