@@ -18,19 +18,22 @@ export const LANGUAGES: Language[] = [
 ];
 export const StorefrontContext = createContext<{
   available?: Locale[];
+  languageNames?: Record<string, string>;
   preferences?: ShoppingPreferences;
   locale: Locale;
   dictionaries: Record<string, TranslationDictionary>;
 }>({ locale: 'en-US', dictionaries: {} });
 
 export function useI18n() {
-  const { locale, available, preferences } = useContext(StorefrontContext);
-  const languages = available?.flatMap(code => LANGUAGES.filter(lang => lang.code === code)) ?? LANGUAGES;
+  const { locale, available, languageNames, preferences } = useContext(StorefrontContext);
+  const languages = available?.map(code => {
+    const builtin = LANGUAGES.find(lang => lang.code === code);
+    return { code, name: languageNames?.[code] ?? builtin?.name ?? code, flag: builtin?.flag ?? '' };
+  }) ?? LANGUAGES;
   const router = useRouter();
   const changeLocale = useCallback(
     (next: Locale) => {
-      if (!isLocale(next) || next === locale) return;
-      if (available && !available.includes(next)) return;
+      if (!isLocale(next, available) || next === locale) return;
       document.cookie = `${preferenceKeys(preferences?.owner ?? null).locale}=${next}; Path=/; Max-Age=31536000; SameSite=Lax`;
       try {
         if (!preferences?.owner) localStorage.setItem('locale', next);
@@ -48,10 +51,10 @@ export function useI18n() {
   return {
     locale,
     preferences,
-    language: LANGUAGES.find(lang => lang.code === locale)!,
+    language: languages.find(lang => lang.code === locale) ?? { code: locale, name: locale, flag: '' },
     languages,
     changeLocale,
-    toggleLocale: () => changeLocale(locale === 'en-US' ? 'zh-CN' : 'en-US'),
+    toggleLocale: () => changeLocale(languages[(languages.findIndex(lang => lang.code === locale) + 1) % languages.length]?.code ?? locale),
   };
 }
 

@@ -1,4 +1,5 @@
 import { promotion } from '@/lib/promotion';
+import { packagedLocale } from '@/lib/i18n/locale';
 import { requestLanguage } from '@/lib/server/storefront-locale';
 import { preferenceKeys } from '@/lib/shopping-preferences';
 import {
@@ -80,10 +81,12 @@ export async function POST(request: NextRequest) {
 
     const copy = coupon.promotion
       ? promotion.parse(coupon.promotion)[
-          await requestLanguage(
-            request.cookies.get(preferenceKeys(session.user.id).locale)
-              ?.value ?? request.cookies.get('locale')?.value,
-            request.headers.get('accept-language'),
+          packagedLocale(
+            await requestLanguage(
+              request.cookies.get(preferenceKeys(session.user.id).locale)
+                ?.value ?? request.cookies.get('locale')?.value,
+              request.headers.get('accept-language'),
+            ),
           )
         ]
       : null;

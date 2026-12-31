@@ -1,6 +1,7 @@
 import 'server-only';
 
 import path from 'path';
+import { isLocale } from '@/lib/i18n/locale';
 import { promises as fs } from 'fs';
 import type { TranslationDictionary } from '@/lib/i18n/dictionary';
 
@@ -96,6 +97,7 @@ export function completeDictionary(
 export async function hasDictionaries(
   locale: import('@/lib/i18n/locale').Locale,
 ) {
+  if (!isLocale(locale)) return false;
   const reference = locale === 'zh-CN' ? 'en-US' : 'zh-CN';
   const checks = await Promise.all(
     namespaces.map(async ns => {

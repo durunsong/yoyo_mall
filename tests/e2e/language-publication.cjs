@@ -72,6 +72,13 @@ module.exports = async (prisma, base, member) => {
     await open();
     await a.getByLabel('新语言代码').fill('fr-FR');
     await a.getByRole('button', { name: '添加草稿' }).press('Enter');
+    await a.setViewportSize({ width: 390, height: 844 });
+    await a.getByLabel('新语言代码').fill('ja-JP');
+    await a.getByRole('button', { name: '添加草稿' }).press('Enter');
+    await a.getByLabel('ja-JP 显示名称').fill('日本語');
+    await a.getByLabel('ja-JP 来源语').selectOption('zh-CN');
+    await a.getByLabel('ja-JP 回退语').selectOption('en-US');
+    await a.getByLabel('ja-JP 自动翻译').press('Space');
     await a.getByLabel('zh-CN 默认语言').check();
     await a.getByLabel('zh-CN 站点描述').fill('书架商店');
     await a.getByRole('button', { name: '上移 en-US' }).press('Enter');
@@ -88,9 +95,48 @@ module.exports = async (prisma, base, member) => {
     const entries = before.languageDirectory;
     assert.deepEqual(
       entries.map(e => e.code),
-      ['en-US', 'zh-CN', 'fr-FR'],
+      ['en-US', 'zh-CN', 'fr-FR', 'ja-JP'],
+    );
+    assert.equal(await a.getByLabel('ja-JP 显示名称').inputValue(), '日本語');
+    assert.equal(await a.getByLabel('ja-JP 自动翻译').isChecked(), true);
+    assert.equal(await a.getByLabel('fr-FR 自动翻译').isChecked(), false);
+    assert.deepEqual(entries[3], {
+      code: 'ja-JP',
+      state: 'draft',
+      displayName: '日本語',
+      source: 'zh-CN',
+      fallback: 'en-US',
+      autoTranslate: true,
+    });
+    for (const [locale, status] of [
+      ['ja-JP', 200],
+      ['de-DE', 400],
+    ]) {
+      for (const path of ['translations/tasks', 'translations'])
+        assert.equal(
+          (
+            await ctx.request.get(`/api/admin/${path}?locale=${locale}`)
+          ).status(),
+          status,
+          path,
+        );
+      const hash = '0'.repeat(64);
+      const review = await ctx.request.post('/api/admin/translations/review', {
+        data: {
+          locale,
+          action: 'approve',
+          fields: [{ key: hash, revision: hash }],
+        },
+      });
+      assert.equal(review.status(), status);
+    }
+    console.log(
+      'A1: mobile keyboard registration, task and review directory gates OK',
     );
     for (const invalid of [
+      [...entries, { code: 'xx-XX', state: 'draft' }],
+      entries.map(e => (e.code === 'en-US' ? { ...e, fallback: 'ja-JP' } : e)),
+      entries.map(e => (e.code === 'ja-JP' ? { ...e, state: 'published' } : e)),
       [...entries, entries[0]],
       entries.map(e => (e.code === 'zh-CN' ? { ...e, state: 'disabled' } : e)),
       entries.map(e => ({ ...e, state: 'published' })),
@@ -102,6 +148,17 @@ module.exports = async (prisma, base, member) => {
       assert.deepEqual(await read(), before);
     }
     assert.equal(before.defaultLanguage, 'zh-CN');
+    await a.goto('/admin/translations');
+    const target = a.getByRole('combobox', {
+      name: /目标语言|Target language/,
+    });
+    await target.selectOption('ja-JP');
+    await a.locator('a[href*="target=ja-JP"]').first().click();
+    await a
+      .getByText(/settings:global.*ja-JP/)
+      .first()
+      .waitFor();
+    await open();
     await visit('/', 'zh-CN');
     await visit('/en-US', 'en-US');
     await customer
@@ -119,6 +176,59 @@ module.exports = async (prisma, base, member) => {
     await menu.first().waitFor();
     assert.equal(await menu.count(), 2);
     await customer.keyboard.press('Escape');
+    // A1 has no third pack yet. Seed the post-readiness state in the disposable DB only.
+    const history = { resource: 'product:a1', field: 'name', locale: 'ja-JP' };
+    await prisma.catalogTranslation.create({
+      data: { ...history, text: '本棚', sourceVersion: 'v1' },
+    });
+    const setJapanese = async state =>
+      prisma.systemSettings.update({
+        where: { id: 'global' },
+        data: {
+          languageDirectory: entries.map(e =>
+            e.code === 'ja-JP' ? { ...e, state } : e,
+          ),
+        },
+      });
+    await setJapanese('published');
+    await customer.reload();
+    await languageButton.click();
+    await customer.getByRole('menuitem', { name: '日本語' }).waitFor();
+    assert.equal(await menu.count(), 3);
+    await customer.keyboard.press('Escape');
+    await customer
+      .context()
+      .addCookies([{ url: base, name: 'locale', value: 'ja-JP' }]);
+    await open();
+    await a.getByLabel('ja-JP 发布状态').selectOption('disabled');
+    await save();
+    assert.equal(
+      (
+        await ctx.request.get('/api/admin/translations/tasks?locale=ja-JP')
+      ).status(),
+      400,
+    );
+    assert.equal(
+      (
+        await prisma.catalogTranslation.findUniqueOrThrow({
+          where: { resource_field_locale: history },
+        })
+      ).text,
+      '本棚',
+    );
+    await visit('/', 'zh-CN');
+    await visit('/en-US', 'en-US');
+    await customer.waitForLoadState('networkidle');
+    await languageButton.click();
+    await menu.first().waitFor();
+    assert.equal(await menu.count(), 2);
+    await customer.keyboard.press('Escape');
+    await setJapanese('draft');
+    assert.deepEqual(await read(), before);
+    console.log(
+      'A1: seeded ready selector, disable, fallback, retained candidate, directory restore OK',
+    );
+    await open();
     await a.setViewportSize({ width: 390, height: 844 });
     await a.getByLabel('en-US 站点名称').fill('Shelf Works');
     await a.getByLabel('en-US 站点描述').fill('Bookcase store');

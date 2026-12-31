@@ -2,7 +2,7 @@ import { audit } from '@/lib/server/admin-audit';
 import type { Prisma } from '@prisma/client';
 import { orderMessageTemplate } from '@/lib/email-templates';
 import { directory } from '@/lib/i18n/publication';
-import { resolveLocale } from '@/lib/i18n/locale';
+import { packagedLocale, resolveLocale } from '@/lib/i18n/locale';
 import { prisma } from '@/lib/prisma';
 import { sendEmail } from '@/lib/resend';
 
@@ -31,11 +31,13 @@ export async function recordMessage(
     settings?.languageDirectory,
     settings?.defaultLanguage,
   );
-  const locale = resolveLocale(
-    order.user.profile?.notificationLocale ?? undefined,
-    order.transactionLocale ?? undefined,
-    defaultLanguage,
-    available,
+  const locale = packagedLocale(
+    resolveLocale(
+      order.user.profile?.notificationLocale ?? undefined,
+      order.transactionLocale ?? undefined,
+      defaultLanguage,
+      available,
+    ),
   );
   const category = {
     paid: 'PAYMENT_SUCCESS',

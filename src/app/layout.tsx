@@ -94,6 +94,7 @@ export default async function RootLayout({
           authEnabled={authEnabled}
           locale={locale}
           available={settings.availableLanguages}
+          languageNames={settings.languageNames}
           dictionaries={dictionaries}
         >
           <PromptProvider value={presentPrompts(prompts, locale, preferences?.confirmed ? preferences.country : undefined)}>

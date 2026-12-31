@@ -5,7 +5,7 @@ import { identifyPrompts } from './prompt-identity';
 import { z } from 'zod';
 import { coverage, type Field } from '../i18n/coverage';
 import { directory } from '../i18n/publication';
-import type { Locale } from '../i18n/locale';
+import { isLocale, type Locale } from '../i18n/locale';
 import { fields, translationsSchema } from '../i18n/campaign';
 import { editableTopics } from '../navigation/support';
 import { configSchema } from '../products/prompts';
@@ -41,7 +41,9 @@ export async function inventory(db: Prisma.TransactionClient, locale: Locale) {
   const language = directory(
     store?.languageDirectory,
     store?.defaultLanguage,
-  ).entries.find(e => e.code === locale);
+  ).editable.find(e => e.code === locale);
+  if (!language)
+    throw Object.assign(new Error('LANGUAGE'), { status: 400 });
   const other = locale === 'en-US' ? 'zh-CN' : 'en-US';
   const entries: Field[] = [];
   function add(
@@ -139,6 +141,8 @@ export async function inventory(db: Prisma.TransactionClient, locale: Locale) {
       t?.sourceVersion,
     );
   }
+  // Only catalog and site settings have locale-keyed storage today.
+  if (!isLocale(locale)) return withWork(db, locale, entries);
   const prompts = await db.searchPromptConfig.findUnique({
     where: { id: 'global' },
   });
@@ -237,6 +241,7 @@ export async function inventory(db: Prisma.TransactionClient, locale: Locale) {
       translationsSchema.safeParse(r.translations).data,
     ]),
   );
+  const campaignLocale = locale;
   function campaign(
     kind: 'banner' | 'announcement' | 'detail' | 'brand',
     editor: string,
@@ -251,7 +256,7 @@ export async function inventory(db: Prisma.TransactionClient, locale: Locale) {
           resource,
           field,
           str(raw[field]) || copy?.[other]?.[field],
-          copy?.[locale]?.[field],
+          copy?.[campaignLocale]?.[field],
         );
   }
   for (const b of await db.homeBanner.findMany({
@@ -353,6 +358,14 @@ export async function inventory(db: Prisma.TransactionClient, locale: Locale) {
         copy[locale][field],
       );
   }
+  return withWork(db, locale, entries);
+}
+
+async function withWork(
+  db: Prisma.TransactionClient,
+  locale: Locale,
+  entries: Field[],
+) {
   const work = new Map(
     (await db.translationWork.findMany({ where: { locale } })).map(t => [
       identity(t.resource, t.field),

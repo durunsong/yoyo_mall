@@ -14,6 +14,7 @@ export interface SystemSettings {
   contactPhone: string | null;
   defaultLanguage: string;
   availableLanguages?: Locale[];
+  languageNames?: Record<string, string>;
   names?: Partial<Record<Locale, string>>;
   descriptions?: Partial<Record<Locale,string>>;
   defaultCurrency: string;

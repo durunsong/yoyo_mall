@@ -1,6 +1,21 @@
-export type Locale = 'zh-CN' | 'en-US';
-export function isLocale(value: unknown): value is Locale {
-  return value === 'zh-CN' || value === 'en-US';
+export type Locale = string;
+export const packagedLocales = ['zh-CN', 'en-US'] as const;
+// Syntax alone is never authority to select a storefront locale.
+export type PackagedLocale = (typeof packagedLocales)[number];
+export function isLocale(value: unknown): value is PackagedLocale;
+export function isLocale(
+  value: unknown,
+  available: readonly Locale[] | undefined,
+): value is Locale;
+export function isLocale(
+  value: unknown,
+  available: readonly Locale[] = packagedLocales,
+): value is Locale {
+  return typeof value === 'string' && available.includes(value);
+}
+// Existing two-language templates must not write an unknown locale into a Chinese field.
+export function packagedLocale(value: Locale): PackagedLocale {
+  return isLocale(value) ? value : 'en-US';
 }
 export function resolveLocale(
   route?: string,
@@ -9,7 +24,7 @@ export function resolveLocale(
   available: readonly Locale[] = ['en-US', 'zh-CN'],
 ): Locale {
   for (const candidate of [route, choice, fallback]) {
-    if (isLocale(candidate) && available.includes(candidate)) return candidate;
+    if (isLocale(candidate, available)) return candidate;
   }
   return available.includes('en-US') ? 'en-US' : (available[0] ?? 'en-US');
 }

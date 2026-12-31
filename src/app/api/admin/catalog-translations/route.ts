@@ -1,3 +1,5 @@
+import { localeCode } from '@/lib/i18n/publication';
+import { requireTranslationLocale } from '@/lib/server/translation-locale';
 import { tracked } from '@/lib/server/audit-route';
 import { audit } from '@/lib/server/admin-audit';
 import { NextResponse } from 'next/server';
@@ -18,7 +20,7 @@ const target = z
   .object({
     kind: z.enum(['product', 'category']),
     id: z.string().min(1).max(128),
-    locale: z.enum(['zh-CN', 'en-US']),
+    locale: localeCode,
   })
   .strict();
 const patch = z
@@ -51,8 +53,12 @@ async function handle(request: Request, write: boolean) {
       Object.fromEntries(new URL(request.url).searchParams),
     );
     const payload = write ? patch.parse(await request.json()) : null;
+    await requireTranslationLocale(locale);
     const settings = await getSystemSettings({ requireDirectory: true });
-    const fallback = isLocale(settings.defaultLanguage)
+    const fallback = isLocale(
+      settings.defaultLanguage,
+      settings.availableLanguages,
+    )
       ? settings.defaultLanguage
       : 'en-US';
     const data = await prisma.$transaction(

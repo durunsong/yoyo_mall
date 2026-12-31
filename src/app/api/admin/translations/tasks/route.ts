@@ -1,3 +1,5 @@
+import { localeCode } from '@/lib/i18n/publication';
+import { requireTranslationLocale } from '@/lib/server/translation-locale';
 import { z } from 'zod';
 import { requireAdmin } from '@/lib/authz';
 import { prisma } from '@/lib/prisma';
@@ -7,7 +9,7 @@ import {
   runDraft,
   startDrafts,
 } from '@/lib/server/translation-drafts';
-const locale = z.enum(['en-US', 'zh-CN']);
+const locale = localeCode;
 const batch = z.string().uuid();
 const key = z.string().regex(/^[0-9a-f]{64}$/);
 const command = z.discriminatedUnion('action', [
@@ -55,6 +57,7 @@ async function handle(req: Request) {
     if (req.method === 'GET') {
       const params = new URL(req.url).searchParams;
       const language = locale.parse(params.get('locale'));
+    await requireTranslationLocale(language);
       const recent = await prisma.translationTask.groupBy({
         by: ['batch'],
         where: {
@@ -78,9 +81,10 @@ async function handle(req: Request) {
     if (!draftingEnabled())
       return Response.json({ error: 'DISABLED' }, { status: 503 });
     const cmd = command.parse(await req.json());
-    if (cmd.action === 'start')
+    if (cmd.action === 'start') {
+      await requireTranslationLocale(cmd.locale);
       await startDrafts(id, cmd.batch, cmd.locale, cmd.fields);
-    else await runDraft(id, cmd.batch, cmd.key, cmd.attempts);
+    } else await runDraft(id, cmd.batch, cmd.key, cmd.attempts);
     return Response.json(await items(id, cmd.batch));
   } catch (e) {
     const status =

@@ -1,3 +1,5 @@
+import { localeCode } from '@/lib/i18n/publication';
+import { requireTranslationLocale } from '@/lib/server/translation-locale';
 import { z } from 'zod';
 import { revalidatePath } from 'next/cache';
 import { requireAdmin } from '@/lib/authz';
@@ -15,7 +17,7 @@ const hash = z.string().regex(/^[0-9a-f]{64}$/);
 const command = z
   .object({
     action: z.enum(['approve', 'reject', 'publish', 'restore']),
-    locale: z.enum(['en-US', 'zh-CN']),
+    locale: localeCode,
     fields: z
       .array(
         z
@@ -110,6 +112,7 @@ async function handle(req: Request) {
       );
     }
     const cmd = command.parse(await req.json());
+    await requireTranslationLocale(cmd.locale);
     const results = [];
     const changed = new Set<string>();
     for (const item of cmd.fields) {

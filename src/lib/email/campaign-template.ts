@@ -1,6 +1,6 @@
 import sanitize from 'sanitize-html';
 import { z } from 'zod';
-import type { Locale } from '../i18n/locale';
+import { isLocale, type Locale } from '../i18n/locale';
 import { campaignFooter, escapeMail } from './compliance';
 export const languages = ['zh-CN', 'en-US'] as const;
 const template = z
@@ -61,6 +61,7 @@ export function renderCampaign(
   title: string,
   token?: string,
 ) {
+  if (!isLocale(locale)) throw new CampaignError(`${locale}: TEMPLATE_REQUIRED`);
   const copy = r.templates[locale];
   if (!copy) throw new CampaignError(`${locale}: TEMPLATE_REQUIRED`);
   const body = cleanBody(copy.body);

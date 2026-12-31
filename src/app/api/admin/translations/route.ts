@@ -1,3 +1,5 @@
+import { localeCode } from '@/lib/i18n/publication';
+import { requireTranslationLocale } from '@/lib/server/translation-locale';
 import {
   publishTranslation,
   recordDecision,
@@ -13,7 +15,7 @@ import {
   revalidateHome,
   revalidateProductPages,
 } from '@/lib/server/revalidate';
-const language = z.enum(['zh-CN', 'en-US']);
+const language = localeCode;
 const key = z.string().regex(/^[a-f0-9]{64}$/);
 const command = z
   .object({
@@ -31,6 +33,7 @@ async function handle(req: Request) {
     const { user } = await requireAdmin();
     const params = new URL(req.url).searchParams;
     const locale = language.parse(params.get('locale'));
+    await requireTranslationLocale(locale);
     if (req.method === 'GET') {
       const [report, dictionary] = await Promise.all([
         prisma.$transaction(db => inventory(db, locale), {

@@ -1,5 +1,6 @@
 'use client';
 
+import { localeCode } from '@/lib/i18n/publication';
 import { Workbench } from '@/app/admin/translations/workbench';
 import { useState } from 'react';
 import { useSession, signOut } from 'next-auth/react';
@@ -146,6 +147,7 @@ export function AdminLayout({
   const zh = locale === 'zh-CN';
   const path = usePathname() ?? '/';
   const params = useSearchParams();
+  const target = localeCode.safeParse(params?.get('target') ?? 'en-US');
   const active = currentEntry(adminEntries(role, locale), `${path}?${params}`);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const handleLogout = async () => {
@@ -288,11 +290,11 @@ export function AdminLayout({
               )}
             </nav>
           )}
-          {params?.get('translate') && (
+          {params?.get('translate') && target.success && (
             <Workbench
               key={params.toString()}
               id={params.get('translate')!}
-              locale={params.get('target') === 'zh-CN' ? 'zh-CN' : 'en-US'}
+              locale={target.data}
             />
           )}
           {children}

@@ -2,7 +2,7 @@ import { OfferLink } from './offer-link';
 import { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
 import { promotion } from '@/lib/promotion';
-import { catalogPath, type Locale } from '@/lib/i18n/locale';
+import { catalogPath, packagedLocale, type Locale } from '@/lib/i18n/locale';
 import {
   catalogScope,
   priceFields,
@@ -73,7 +73,7 @@ export async function MarketOffers({ locale }: { locale: Locale }) {
         {zh ? '市场优惠券' : 'Market coupons'}
       </h2>
       {campaigns.map(c => {
-        const copy = c.promotion[locale];
+        const copy = c.promotion[packagedLocale(locale)];
         const products = available.filter(p =>
           c.promotion.products.includes(p.id),
         );

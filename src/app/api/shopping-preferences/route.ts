@@ -1,3 +1,4 @@
+import { localeCode } from '@/lib/i18n/publication';
 import { draftSchema } from '@/lib/cart/guest';
 import { writeCart } from '@/lib/cart/write';
 import { reviewCart } from '@/lib/server/cart-review';
@@ -16,7 +17,7 @@ const edit = z
     preview: z.boolean().optional(),
     version: z.string().length(64).optional(),
     couponCode: z.string().trim().min(1).max(255).optional(),
-    locale: z.enum(['en-US', 'zh-CN']),
+    locale: localeCode,
     country: z.string().regex(/^[A-Z]{2}$/),
     currency: z.string().regex(/^[A-Z]{3}$/),
     revision: z.number().int().nonnegative(),

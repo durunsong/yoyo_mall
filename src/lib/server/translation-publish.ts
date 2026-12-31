@@ -1,3 +1,4 @@
+import { isLocale } from '../i18n/locale';
 import { promotion } from '../promotion';
 import type { Prisma } from '@prisma/client';
 import { translationsSchema } from '../i18n/campaign';
@@ -73,6 +74,22 @@ async function writeField(
       create: { ...ref, ...data },
       update: data,
     });
+  } else if (kind === 'settings') {
+    const s = await db.systemSettings.findUniqueOrThrow({
+      where: { id: 'global' },
+    });
+    const entries = languageEntries.parse(s.languageDirectory);
+    const entry = entries.find(
+      e => e.code === locale && e.state === 'published',
+    );
+    if (!entry) throw new FieldError('LANGUAGE');
+    entry[field === 'siteName' ? 'siteName' : 'description'] = text;
+    await db.systemSettings.update({
+      where: { id: 'global' },
+      data: { languageDirectory: languageEntries.parse(entries) },
+    });
+  } else if (!isLocale(locale)) {
+    throw new FieldError('LANGUAGE');
   } else if (kind === 'promotion') {
     const saved = await db.coupon.findUniqueOrThrow({ where: { id } });
     const copy = promotion.parse(saved.promotion);
@@ -107,20 +124,6 @@ async function writeField(
     await db.searchPromptConfig.update({
       where: { id: 'global', revision: saved.revision },
       data: { config: configSchema.parse(config), revision: { increment: 1 } },
-    });
-  } else if (kind === 'settings') {
-    const s = await db.systemSettings.findUniqueOrThrow({
-      where: { id: 'global' },
-    });
-    const entries = languageEntries.parse(s.languageDirectory);
-    const entry = entries.find(
-      e => e.code === locale && e.state === 'published',
-    );
-    if (!entry) throw new FieldError('LANGUAGE');
-    entry[field === 'siteName' ? 'siteName' : 'description'] = text;
-    await db.systemSettings.update({
-      where: { id: 'global' },
-      data: { languageDirectory: languageEntries.parse(entries) },
     });
   } else if (kind === 'link' || kind === 'section') {
     if (text.length > 200) throw new FieldError('FORMAT');
