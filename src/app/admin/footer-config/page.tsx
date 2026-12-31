@@ -447,7 +447,7 @@ export default function FooterConfigPage() {
 
       {/* 标签页导航 */}
       <Tabs value={activeTab} onValueChange={setActiveTab}>
-        <TabsList className="grid w-full grid-cols-3">
+        <TabsList aria-label="页脚配置" className="grid w-full grid-cols-3">
           <TabsTrigger value="sections">Footer区块</TabsTrigger>
           <TabsTrigger value="contacts">联系信息</TabsTrigger>
           <TabsTrigger value="socials">社交媒体</TabsTrigger>
