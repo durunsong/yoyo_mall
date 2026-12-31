@@ -407,13 +407,21 @@ export function SkuEditor({
           <summary>最近评价（最多 10 条）</summary>
           {source.editor.reviews.length ? (
             source.editor.reviews.map(r => (
-              <p key={r.id}>
-                {r.isPublished ? '已公开' : '未公开'} · {r.rating}/5 · {r.title}{' '}
-                {r.content}
-              </p>
+              <div
+                key={r.id}
+                className="space-y-1 border-t pt-3 text-sm [overflow-wrap:anywhere]"
+              >
+                <p className="text-muted-foreground text-xs">
+                  {r.isPublished ? '已公开' : '未公开'} · {r.rating}/5
+                </p>
+                {r.title && <p className="font-medium">{r.title}</p>}
+                {r.content && (
+                  <p className="whitespace-pre-wrap">{r.content}</p>
+                )}
+              </div>
             ))
           ) : (
-            <p>暂无评价</p>
+            <p className="text-muted-foreground py-2 text-sm">暂无评价</p>
           )}
         </details>
       )}

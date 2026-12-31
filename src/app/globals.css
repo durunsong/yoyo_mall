@@ -134,6 +134,85 @@ textarea:focus-visible {
   outline-offset: 3px;
 }
 
+/* 原生折叠栏和按需加载的展开按钮共用同一套指示与点击区域。 */
+@layer components {
+  details > summary,
+  .disclosure-trigger {
+    position: relative;
+    display: block;
+    align-content: center;
+    min-height: 2.75rem;
+    padding-block: 0.625rem;
+    padding-inline-end: 2rem;
+    border-radius: 0.5rem;
+    list-style: none;
+    text-align: start;
+    font-weight: 500;
+    overflow-wrap: anywhere;
+    cursor: pointer;
+    transition: background-color 160ms;
+  }
+
+  summary::-webkit-details-marker {
+    display: none;
+  }
+
+  :is(details > summary, .disclosure-trigger)::after {
+    content: '';
+    position: absolute;
+    inset-inline-end: 0.875rem;
+    top: 50%;
+    width: 0.5rem;
+    height: 0.5rem;
+    border: solid currentColor;
+    border-width: 0 1.5px 1.5px 0;
+    opacity: 0.7;
+    transform: translateY(-70%) rotate(45deg);
+    transition: transform 180ms ease-out;
+  }
+
+  details[open] > summary::after,
+  .disclosure-trigger[aria-expanded='true']::after {
+    transform: translateY(-30%) rotate(225deg);
+  }
+
+  @media (hover: hover) {
+    :is(details > summary, .disclosure-trigger):hover {
+      background-color: color-mix(in srgb, currentColor 4%, transparent);
+    }
+  }
+
+  .record-link {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    min-height: 2.75rem;
+    padding: 0.625rem 0.75rem;
+    overflow-wrap: anywhere;
+    transition: background-color 160ms;
+  }
+
+  .record-link:hover {
+    background-color: color-mix(in srgb, var(--muted) 65%, transparent);
+  }
+
+  :is(a, button).underline {
+    text-underline-offset: 0.2em;
+    text-decoration-thickness: 1px;
+    text-decoration-color: color-mix(in srgb, currentColor 48%, transparent);
+  }
+
+  :is(a, button).underline:is(:hover, :focus-visible) {
+    text-decoration-color: currentColor;
+  }
+}
+
+:is(details > summary, .disclosure-trigger, .record-link):focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: -2px;
+}
+
 /* 统一表单控件，保留结算页原生选择和校验。 */
 @layer components {
   .shop-field,
