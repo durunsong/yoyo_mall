@@ -16,8 +16,25 @@ import { storefrontOwner } from '@/lib/server/storefront-locale';
 import { forSale } from '@/lib/server/product-operations';
 import { eligibleCurrency } from '@/lib/server/sales-market';
 import { CouponError, evaluateCoupon, heldCount } from '@/lib/coupon';
+import { shoppingPreferences } from '@/lib/server/shopping-preferences';
+import { createConverter } from '@/lib/server/rate-policy';
 export async function MarketOffers({ locale }: { locale: Locale }) {
-  const scope = await catalogScope();
+  let scope = await catalogScope();
+  if (!scope?.market) {
+    const prefs = await shoppingPreferences();
+    if (prefs.country && prefs.currency) {
+      const market = await prisma.marketConfig.findUnique({
+        where: { countryCode: prefs.country },
+        include: { shippingZones: true },
+      });
+      if (market)
+        scope = {
+          market,
+          currency: prefs.currency,
+          convert: createConverter(prisma),
+        };
+    }
+  }
   const zh = locale === 'zh-CN';
   if (!scope?.market || !eligibleCurrency(scope.market, scope.currency))
     return (

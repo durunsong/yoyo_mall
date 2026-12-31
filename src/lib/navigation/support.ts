@@ -128,3 +128,13 @@ export function serviceNavigation(
     items: slugs.map(slug => ({ href: '/' + slug, name: title(slug) })),
   };
 }
+export function footerPagesWithoutServices<T extends { href: string }>(
+  pages: T[],
+) {
+  return pages.filter(
+    page =>
+      !/^\/pages\/(shipping|returns|contact|privacy|terms|support|help)\/?$/.test(
+        page.href,
+      ),
+  );
+}

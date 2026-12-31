@@ -4,6 +4,7 @@ import { resolveCatalogPath } from '@/lib/server/catalog-path';
 import { getSystemSettings } from '@/lib/server/system-settings';
 import { legacyLocale } from '@/lib/i18n/publication';
 import { catalogPath, isLocale, resolveLocale } from '@/lib/i18n/locale';
+import { canonicalPrivatePath } from '@/lib/navigation/private-path';
 import { NextResponse, type NextRequest } from 'next/server';
 import { getToken } from 'next-auth/jwt';
 
@@ -11,6 +12,12 @@ import { isAdmin } from '@/lib/admin-access';
 
 export async function proxy(request: NextRequest) {
   const { pathname, searchParams } = request.nextUrl;
+  const canonical = canonicalPrivatePath(pathname);
+  if (canonical) {
+    const url = request.nextUrl.clone();
+    url.pathname = canonical;
+    return NextResponse.redirect(url);
+  }
   const privatePage =
     /^\/(account|checkout|cart|payment|orders|wishlist|admin)(?:\/|$)/.test(
       pathname,
@@ -213,6 +220,8 @@ export const config = {
     '/:locale/deals',
     '/:locale/pages/:slug',
     '/:section(account|checkout|cart|payment|orders|wishlist)/:path*',
+    '/:locale/:section(account|checkout|cart|payment|orders|wishlist)',
+    '/:locale/:section(account|checkout|cart|payment|orders|wishlist)/:path*',
     '/pages/:slug',
     '/deals',
     '/products/:id?',

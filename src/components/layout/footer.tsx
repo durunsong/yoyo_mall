@@ -21,7 +21,7 @@ import {
   Youtube,
 } from 'lucide-react';
 import { useStaticTranslations } from '@/hooks/use-i18n';
-import { serviceNavigation, footerName, footerTitle } from '@/lib/navigation/support';
+import { serviceNavigation, footerName, footerTitle, footerPagesWithoutServices } from '@/lib/navigation/support';
 import { filterUsableSocialLinks } from '@/lib/footer/social';
 
 import { useFooterConfig } from '@/hooks/use-footer-config';
@@ -213,7 +213,7 @@ export function Footer({ brand = 'Yobuy', introduction }: { brand?: string; intr
           </div>
           <nav aria-label={title('support')}>
             <ul className="space-y-2">
-              {footerConfig?.pages?.filter(page => page.footer).map(page => (
+              {footerPagesWithoutServices(footerConfig?.pages?.filter(page => page.footer) ?? []).map(page => (
                 <li key={page.id}>
                   <Link className="text-sm text-gray-300 hover:underline" href={page.href}>{page.name}</Link>
                 </li>

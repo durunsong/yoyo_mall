@@ -13,6 +13,7 @@ import { CartSkeleton, ShippingFieldsSkeleton } from '@/components/cart/cart-ske
 import { reportShopping, shoppingAllowed } from '@/lib/performance';
 import { useState, useEffect, useRef } from 'react';
 import { shippingSchema, type ShippingAddress, type Destination } from '@/lib/shipping-address';
+import { destinationLabel } from '@/lib/destination-label';
 import { useRouter, useSearchParams } from 'next/navigation';
 import Image from 'next/image';
 import { useAuthModal } from '@/hooks/use-auth-modal';
@@ -97,7 +98,7 @@ function Checkout({ resumeOrderId }: { resumeOrderId: string | null }) {
   const { preferences } = useI18n();
   const format = preferences?.markets.find(m => m.country === preferences.country)?.format;
   const { openModal } = useAuthModal();
-  const { t } = useStaticTranslations('checkout');
+  const { t, locale } = useStaticTranslations('checkout');
   const { data: session, status } = useSession();
   const {
     items: cartItems,
@@ -497,7 +498,7 @@ function Checkout({ resumeOrderId }: { resumeOrderId: string | null }) {
                           onChange={event => edit('country', event.target.value)}>
                           <option value="">{t('shipping.choose')}</option>
                           {!destination && shippingAddress.country && <option disabled value={shippingAddress.country}>{shippingAddress.country} — {t('shipping.unsupported')}</option>}
-                          {destinations.map(d => <option key={d.countryCode} value={d.countryCode}>{d.countryName} ({d.countryCode})</option>)}
+                          {destinations.map(d => <option key={d.countryCode} value={d.countryCode}>{destinationLabel(d.countryCode, d.countryName, locale)} ({d.countryCode})</option>)}
                         </select>
                       </div>
                       {(Object.keys(fields) as (keyof typeof fields)[]).map(key => {

@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { useStaticTranslations } from '@/hooks/use-i18n';
 import { formatCurrency } from '@/lib/currency';
 import type { Destination } from '@/lib/shipping-address';
+import { destinationLabel } from '@/lib/destination-label';
 import type { calculateCheckoutTotals } from '@/lib/pricing';
 
 export type Totals = ReturnType<typeof calculateCheckoutTotals> & {
@@ -35,7 +36,7 @@ export function DeliveryEstimate({
   initialCountry?: string;
   onCountryChange?: (country: string) => void;
 }) {
-  const { t } = useStaticTranslations('checkout');
+  const { t, locale } = useStaticTranslations('checkout');
   const [postalCode, setPostal] = useState('');
   const [country, setCountry] = useState(initialCountry);
   const [reload, setReload] = useState(0);
@@ -132,7 +133,7 @@ export function DeliveryEstimate({
             <option value="">{t('shipping.choose')}</option>
             {destinations.map(row => (
               <option key={row.countryCode} value={row.countryCode}>
-                {row.countryName}
+                {destinationLabel(row.countryCode, row.countryName, locale)}
               </option>
             ))}
           </select>

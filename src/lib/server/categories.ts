@@ -11,6 +11,7 @@ function mapCategory(category: {
   name: string;
   slug: string;
   description?: string | null;
+  image?: string | null;
   _count: { products: number };
 }): CategorySummary {
   return {
@@ -18,6 +19,7 @@ function mapCategory(category: {
     name: category.name,
     slug: category.slug,
     description: category.description ?? null,
+    image: category.image ?? null,
     productCount: category._count.products,
   };
 }
@@ -57,7 +59,7 @@ export async function getTopCategories(limit = 8, view?: CatalogView): Promise<C
 
   await countPrices(categories, view);
   await localizeCatalog('category', categories, prisma, view?.language);
-  return categories.map(mapCategory);
+  return categories.map(mapCategory).filter(category => category.productCount > 0);
 }
 
 export async function getActiveCategories(view?: CatalogView): Promise<CategorySummary[]> {
@@ -79,5 +81,7 @@ export async function getActiveCategories(view?: CatalogView): Promise<CategoryS
       node = node.parentId ? byId.get(node.parentId) : undefined;
     }
   }
-  return categories.map(c => ({ ...mapCategory(c), productCount: counts.get(c.id) ?? 0 }));
+  return categories
+    .map(c => ({ ...mapCategory(c), productCount: counts.get(c.id) ?? 0 }))
+    .filter(category => category.productCount > 0);
 }

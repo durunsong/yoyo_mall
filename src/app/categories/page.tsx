@@ -5,6 +5,7 @@ import { storedMarket } from '@/lib/server/shopping-preferences';
 import { catalogPath } from '@/lib/i18n/locale';
 import { storefrontLocale } from '@/lib/server/storefront-locale';
 import Link from 'next/link';
+import Image from 'next/image';
 import { Package } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
@@ -72,8 +73,18 @@ export default async function CategoriesPage() {
               >
                 <Card className="group h-full transition-shadow hover:shadow-lg">
                   <CardContent className="flex h-full flex-col p-6">
-                    <div className="mb-4 flex h-16 w-16 items-center justify-center rounded-lg bg-blue-100 text-blue-600 transition-colors group-hover:bg-blue-600 group-hover:text-white">
-                      <Package className="h-8 w-8" />
+                    <div className="relative mb-4 flex h-16 w-16 items-center justify-center overflow-hidden rounded-lg bg-blue-100 text-blue-600 transition-colors group-hover:bg-blue-600 group-hover:text-white">
+                      {category.image ? (
+                        <Image
+                          src={category.image}
+                          alt=""
+                          fill
+                          className="object-cover"
+                          sizes="64px"
+                        />
+                      ) : (
+                        <Package className="h-8 w-8" />
+                      )}
                     </div>
                     <h3 className="mb-2 text-lg font-semibold text-gray-900 group-hover:text-blue-600">
                       {category.name}
