@@ -372,7 +372,7 @@ async function journey({ a, ctx, email, id, localOnly, login }) {
           shirt,
           code,
           titles,
-          pack: sample(code),
+          pack: sample(code, true),
           words: words[code],
           counter,
           expectedStock: stock,

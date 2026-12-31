@@ -14,7 +14,7 @@ import {
   DropdownMenuItem, 
   DropdownMenuTrigger, 
 } from '@/components/ui/dropdown-menu';
-import { useI18n } from '@/hooks/use-i18n';
+import { useI18n, useStaticTranslations } from '@/hooks/use-i18n';
 
 interface LanguageSwitcherProps {
   className?: string;
@@ -27,6 +27,8 @@ export default function LanguageSwitcher({
 }: LanguageSwitcherProps) {
   const { locale, language, languages, changeLocale, toggleLocale } = useI18n();
 
+  const { t } = useStaticTranslations('navigation');
+
   if (languages.length < 2) return null;
 
   if (mode === 'button') {
@@ -35,7 +37,7 @@ export default function LanguageSwitcher({
         variant="ghost" 
         size="icon"
         className={`border-none focus-visible:ring-2 ${className}`}
-        aria-label={locale === 'en-US' ? 'Change language' : '切换语言'}
+        aria-label={t('changeLanguage')}
         onClick={toggleLocale}
         suppressHydrationWarning
       >
@@ -49,7 +51,7 @@ export default function LanguageSwitcher({
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <Button
-          aria-label={locale === 'en-US' ? 'Change language' : '切换语言'}
+          aria-label={t('changeLanguage')}
           variant="ghost"
           size="sm"
           className={`border-none focus-visible:ring-2 ${className}`}

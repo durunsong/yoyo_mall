@@ -33,17 +33,14 @@ async function language(a, code, repair = false) {
     await open();
   }
   await press(a, '管理语言包 ' + code);
-  const pack = sample(code);
-  if (repair) pack.navigation.language = 'Langue';
+  const pack = sample(code, repair);
   const path = '/api/admin/settings/language-packs';
   const draft = await write(a, path, () =>
-    a
-      .getByLabel('导入语言包 ' + code)
-      .setInputFiles({
-        name: 'sample.json',
-        mimeType: 'application/json',
-        buffer: Buffer.from(JSON.stringify(pack)),
-      }),
+    a.getByLabel('导入语言包 ' + code).setInputFiles({
+      name: 'sample.json',
+      mimeType: 'application/json',
+      buffer: Buffer.from(JSON.stringify(pack)),
+    }),
   );
   assert.deepEqual(
     draft.report.missing,
