@@ -1,3 +1,4 @@
+import { publicRead } from '@/lib/server/public-cache';
 import { audit } from '@/lib/server/admin-audit';
 import 'server-only';
 import { isLocale } from '../i18n/locale';
@@ -94,47 +95,48 @@ export async function writePage(raw: unknown, author: string) {
     { isolationLevel: 'Serializable' },
   );
 }
-export async function readPages(
-  country: string,
-  locale: string,
-  slug?: string,
-) {
-  try {
-    const target = isLocale(locale)
-      ? undefined
-      : (await serviceLanguages(prisma)).find(
-          e => e.code === locale && e.state === 'published',
-        );
-    if (!isLocale(locale) && !isLocale(target?.source)) return [];
-    const source = target?.source ?? locale;
-    const rows = await prisma.$queryRaw<
-      (Omit<PageInput, 'locale'> & {
-        id: string;
-        locale: string;
-        published: number;
-      })[]
-    >`
+export const readPages = publicRead(
+  'published-pages',
+  ['services', 'settings', 'translations'],
+  async (country: string, locale: string, slug?: string) => {
+    try {
+      const target = isLocale(locale)
+        ? undefined
+        : (await serviceLanguages(prisma)).find(
+            e => e.code === locale && e.state === 'published',
+          );
+      if (!isLocale(locale) && !isLocale(target?.source)) return [];
+      const source = target?.source ?? locale;
+      const rows = await prisma.$queryRaw<
+        (Omit<PageInput, 'locale'> & {
+          id: string;
+          locale: string;
+          published: number;
+        })[]
+      >`
      SELECT DISTINCT ON (p.slug) p.id,p.published,p.slug,p.scope,p.locale,v.title,v.body,v.image,v.alt,v.header,v.footer,v."order"
      FROM store_pages p JOIN store_page_versions v ON v."pageId"=p.id AND v.version=p.published
      WHERE p.scope IN ('store',${country}) AND p.locale=${source} ${slug ? Prisma.sql`AND p.slug=${slug}` : Prisma.empty}
      ORDER BY p.slug, (p.scope=${country}) DESC`;
-    return target ? await translatedPages(prisma, target, rows) : rows;
-  } catch (e) {
-    if (
-      e instanceof Prisma.PrismaClientKnownRequestError &&
-      e.code === 'P2010' &&
-      e.meta?.code === '42P01'
-    )
-      return [];
-    throw e;
-  }
-}
+      return target ? await translatedPages(prisma, target, rows) : rows;
+    } catch (e) {
+      if (
+        e instanceof Prisma.PrismaClientKnownRequestError &&
+        e.code === 'P2010' &&
+        e.meta?.code === '42P01'
+      )
+        return [];
+      throw e;
+    }
+  },
+);
 export async function publicPages(slug?: string, requested?: string) {
   const [{ confirmed, country }, fallback] = await Promise.all([
     shoppingPreferences(),
     storefrontLocale(),
   ]);
-  const locale = requested && isLocale(requested) ? requested : fallback;
+  // The footer validates the requested locale against the published directory.
+  const locale = requested ?? fallback;
   const scope = confirmed ? country : 'store';
   const rows = await readPages(scope, locale, slug);
   return { rows, links: pageLinks(rows, scope, locale) };

@@ -2,7 +2,7 @@ import { productLanguages } from '@/lib/server/public-index';
 import { isCheckoutAmount } from '@/lib/payments/stripe-transition';
 import { headers } from 'next/headers';
 import { catalogPath } from '@/lib/i18n/locale';
-import { storefrontLocale } from '@/lib/server/storefront-locale';
+import { storefrontLocale, storefrontSession, storefrontSettings } from '@/lib/server/storefront-locale';
 import { cache } from 'react';
 import { generateProductSEO } from '@/components/seo/seo-metadata';
 import { siteOrigin } from '@/lib/site-url';
@@ -10,9 +10,7 @@ import { notFound } from 'next/navigation';
 import { ProductDetailClient } from '@/components/products/product-detail-client';
 import { getProductDetail, getRelatedProducts } from '@/lib/server/products';
 import { campaignCopies } from '@/lib/server/campaign';
-import { getSystemSettings } from '@/lib/server/system-settings';
 import { getDictionaries } from '@/lib/server/translations';
-import { auth } from '@/lib/auth';
 
 interface ProductDetailPageProps {
   params: Promise<{ id: string }>;
@@ -80,8 +78,8 @@ export default async function ProductDetailPage({
   }
 
   const [settings, session, copy] = await Promise.all([
-    getSystemSettings(),
-    auth(),
+    storefrontSettings(),
+    storefrontSession(),
     campaignCopies(['detail']),
   ]);
   const { locale, price, variants } = await shareState(product, searchParams);

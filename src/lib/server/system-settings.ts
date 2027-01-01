@@ -1,3 +1,4 @@
+import { publicRead } from '@/lib/server/public-cache';
 import 'server-only';
 import { directory, describeStore } from '@/lib/i18n/publication';
 
@@ -9,14 +10,18 @@ import {
   mergeSystemSettings,
 } from '@/lib/settings/system-settings';
 
+const readSettings = publicRead('store-settings', ['settings'], async () =>
+  prisma.systemSettings.findUnique({
+    where: { id: 'global' },
+    select: (await storefrontFields()).settings,
+  }),
+);
+
 export async function getSystemSettings(options?: { requireDirectory: boolean }): Promise<SystemSettings> {
   let record;
 
   try {
-    record = await prisma.systemSettings.findUnique({
-      where: { id: 'global' },
-      select: (await storefrontFields()).settings,
-    });
+    record = await readSettings();
   } catch (error) {
     if (options?.requireDirectory) throw error;
     console.warn('[settings] Falling back to defaults:', error);

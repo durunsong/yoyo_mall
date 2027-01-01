@@ -1,3 +1,4 @@
+import { invalidatePublic } from '@/lib/server/public-cache';
 /**
  * Footer链接管理API
  * 管理Footer区块中的链接
@@ -119,6 +120,7 @@ export async function POST(request: NextRequest) {
       },
     });
 
+    invalidatePublic('services');
     return NextResponse.json({ link }, { status: 201 });
   } catch (error) {
     console.error('创建Footer链接失败:', error);

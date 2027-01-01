@@ -104,8 +104,10 @@ export interface ProductListResult {
 }
 
 async function mapCards(products: RawHomepageProduct[], view?: CatalogView) {
-  await localizeCatalog('product', products, prisma, view?.language);
-  const stats = await reviewStats(products.map(product => product.id));
+  const [, stats] = await Promise.all([
+    localizeCatalog('product', products, prisma, view?.language),
+    reviewStats(products.map(product => product.id)),
+  ]);
   return products.map(product => mapHomepageProduct(product, stats.get(product.id)!));
 }
 

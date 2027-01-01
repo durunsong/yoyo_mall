@@ -123,4 +123,4 @@ export const PUT = tracked(async (request: Request) => {
   } catch (e) {
     return failure(e);
   }
-});
+}, 'services');

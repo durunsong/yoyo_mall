@@ -1,3 +1,4 @@
+import { invalidatePublic } from '@/lib/server/public-cache';
 import { catalogWriteError } from '@/lib/server/catalog-path';
 import { forSale } from '@/lib/server/product-operations';
 import { catalogScope } from '@/lib/server/catalog-prices';
@@ -274,6 +275,7 @@ export async function POST(request: NextRequest) {
       parentId: category.parentId,
     });
 
+    invalidatePublic('catalog');
     return NextResponse.json({
       success: true,
       message: '分类创建成功',

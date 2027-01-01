@@ -1,3 +1,4 @@
+import { invalidatePublic } from '@/lib/server/public-cache';
 /**
  * Footer链接详情API
  * 管理单个Footer链接的更新和删除
@@ -110,6 +111,7 @@ export async function PUT(
       },
     });
 
+    invalidatePublic('services');
     return NextResponse.json({ link });
   } catch (error) {
     console.error('更新Footer链接失败:', error);
@@ -158,6 +160,7 @@ export async function DELETE(
       where: { id },
     });
 
+    invalidatePublic('services');
     return NextResponse.json({ message: 'Footer链接删除成功' });
   } catch (error) {
     console.error('删除Footer链接失败:', error);

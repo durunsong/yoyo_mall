@@ -1,3 +1,4 @@
+import { invalidatePublic, publicRead } from '@/lib/server/public-cache';
 import { campaignCopies, campaignLanguages } from '@/lib/server/campaign';
 import { inWindow, windowInput } from '@/lib/i18n/announcement-window';
 import { safeHomeUrl } from '@/lib/i18n/campaign';
@@ -82,6 +83,10 @@ function unavailable() {
   return NextResponse.json({ success: false, error: 'ANNOUNCEMENTS_UNAVAILABLE' }, { status: 503 });
 }
 
+const activeAnnouncements = publicRead('active-announcements', ['announcements'], async () =>
+  prisma.announcement.findMany({ where: { isActive: true }, orderBy: { sortOrder: 'asc' } }),
+);
+
 export async function GET(request: NextRequest) {
   try {
     const { searchParams } = new URL(request.url);
@@ -95,10 +100,10 @@ export async function GET(request: NextRequest) {
 
     let announcements;
     try {
-      announcements = await prisma.announcement.findMany({
+      announcements = manage ? await prisma.announcement.findMany({
         where,
         orderBy: { sortOrder: 'asc' },
-      });
+      }) : (await activeAnnouncements()).map(row => ({ ...row, startsAt: row.startsAt && new Date(row.startsAt), endsAt: row.endsAt && new Date(row.endsAt) }));
     } catch (error) {
       if (manage) return unavailable();
       console.warn('[announcements] Falling back to an empty public feed:', error);
@@ -193,6 +198,7 @@ export async function POST(request: NextRequest) {
       },
     });
 
+    invalidatePublic('announcements');
     return NextResponse.json({ success: true, data: announcement }, { status: 201 });
   } catch (error) {
     if (error instanceof z.ZodError) {

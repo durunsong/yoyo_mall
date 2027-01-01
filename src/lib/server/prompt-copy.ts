@@ -4,7 +4,7 @@ import { isLocale } from '../i18n/locale';
 import { directory } from '../i18n/publication';
 import {
   ambiguous,
-  configSchema,
+  storedPromptSchema,
   type PromptConfig,
   type PromptItem,
 } from '../products/prompts';
@@ -80,7 +80,7 @@ export async function promptFields(db: DB, locale: string, source?: string) {
   const saved = await db.searchPromptConfig.findUnique({
     where: { id: 'global' },
   });
-  const parsed = configSchema.safeParse(saved?.config);
+  const parsed = storedPromptSchema.safeParse(saved?.config);
   if (!parsed.success) return [];
   const config = identifyPrompts(parsed.data);
   const ids = (kind: string) =>

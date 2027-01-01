@@ -5,7 +5,7 @@ import type { Prisma } from '@prisma/client';
 import { translationsSchema } from '../i18n/campaign';
 import { languageEntries } from '../i18n/publication';
 import { pageInput } from '../navigation/store-pages';
-import { configSchema } from '../products/prompts';
+import { configSchema, storedPromptSchema } from '../products/prompts';
 import { offerKind } from './offer-copy';
 import { serviceOverlay } from './service-copy';
 import { merchandisingKind } from './merchandising';
@@ -145,7 +145,7 @@ async function writeField(
     if (
       await aliasesConflict(
         db,
-        identifyPrompts(configSchema.parse(saved.config)),
+        identifyPrompts(storedPromptSchema.parse(saved.config)),
       )
     )
       throw new FieldError('ALIAS');
@@ -173,7 +173,7 @@ async function writeField(
     const saved = await db.searchPromptConfig.findUniqueOrThrow({
       where: { id: 'global' },
     });
-    const config = identifyPrompts(configSchema.parse(saved.config));
+    const config = identifyPrompts(storedPromptSchema.parse(saved.config));
     if (kind === 'search') config[en ? 'en' : 'zh'] = text;
     else {
       const item = config.items.find(i => i.id === id);

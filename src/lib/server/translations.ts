@@ -1,3 +1,4 @@
+import { publicRead } from '@/lib/server/public-cache';
 import 'server-only';
 
 import { cache as requestCache } from 'react';
@@ -59,16 +60,16 @@ export async function basePack(locale = 'en-US') {
   );
 }
 
-// Pin a head for one server render, not for the lifetime of a worker. A new
-// request follows a publish or rollback immediately; previews never enter here.
-const readHead = requestCache(async (locale: string) => {
+// Pin one head per render. Publishing or rolling back expires the public snapshot;
+// draft previews never enter this cache.
+const readHead = requestCache(publicRead('pack-head', ['packs'], async (locale: string) => {
   const { prisma } = await import('@/lib/prisma');
   return prisma.languagePackHead.findUnique({
     where: { locale },
     select: { packId: true },
   });
-});
-const readVersion = requestCache(async (locale: string, id: string) => {
+}));
+const readVersion = requestCache(publicRead('pack-content', ['packs'], async (locale: string, id: string) => {
   const { prisma } = await import('@/lib/prisma');
   const pack = await prisma.languagePack.findFirst({
     where: { id, locale },
@@ -77,7 +78,7 @@ const readVersion = requestCache(async (locale: string, id: string) => {
   if (!pack) return null;
   const report = validatePack(await basePack(), pack.content);
   return report.errors.length ? null : report;
-});
+}));
 
 export async function releasedPack(locale: string) {
   if (!localeCode.safeParse(locale).success || isLocale(locale)) return null;

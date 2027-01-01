@@ -1,4 +1,5 @@
 import {
+  storedPromptSchema,
   configSchema,
   emptyPrompts,
   presentPrompts,
@@ -104,4 +105,50 @@ test('third language uses reviewed labels, independent intent and market aliases
     presentPrompts(localized, 'ja-JP', 'JP', 'prefix', '無線').items,
   ).toHaveLength(1);
   expect(configSchema.safeParse(localized).success).toBe(false);
+});
+test('legacy recommended keywords become hot terms without weakening editor validation', () => {
+  const legacy = {
+    ...config,
+    zh: '搜耳机',
+    items: [{ ...item, kind: 'keyword', recommend: true }],
+  };
+  expect(configSchema.safeParse(legacy).success).toBe(false);
+  const saved = storedPromptSchema.parse(legacy);
+  const localized = {
+    ...saved,
+    localized: { 'ja-JP': { placeholder: '検索' } },
+    items: saved.items.map(i => ({
+      ...i,
+      localized: { 'ja-JP': { label: 'ヘッドホン', aliases: 'イヤホン' } },
+    })),
+  };
+  for (const [locale, placeholder, label] of [
+    ['zh-CN', '搜耳机', item.zh],
+    ['en-US', config.en, item.en],
+    ['ja-JP', '検索', 'ヘッドホン'],
+  ]) {
+    const result = presentPrompts(localized, locale);
+    expect(result.placeholder).toBe(placeholder);
+    expect(result.items.map(i => i.label)).toEqual([label]);
+  }
+  expect(matchingAlias(localized, 'イヤホン')).toBe(localized.items[0]);
+});
+test('localized keyword clicks keep the label in the search box when it resolves to the same target', () => {
+  const keyword = {
+    ...item,
+    kind: 'keyword' as const,
+    target: '耳机',
+    enAliases: 'Bluetooth Headphones,headset',
+    zhAliases: '蓝牙耳机',
+    localized: { 'ja-JP': { label: 'ヘッドホン', aliases: 'ヘッドホン' } },
+  };
+  const data = { ...config, items: [keyword] };
+  for (const locale of ['zh-CN', 'en-US', 'ja-JP']) {
+    const [result] = presentPrompts(data, locale).items;
+    const term = new URL(result.href, 'https://example.org').searchParams.get(
+      'search',
+    );
+    expect(term).toBe(result.label);
+    expect(matchingAlias(data, term!)?.target).toBe('耳机');
+  }
 });

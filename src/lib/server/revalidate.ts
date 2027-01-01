@@ -1,10 +1,10 @@
-'use server';
-
+import { invalidatePublic } from '@/lib/server/public-cache';
 import { revalidatePath } from 'next/cache';
 
 const PRODUCT_PATHS = ['/products'];
 
 export async function revalidateProductPages() {
+  invalidatePublic('catalog');
   await Promise.all(
     PRODUCT_PATHS.map(async (path) => {
       try {
@@ -17,6 +17,12 @@ export async function revalidateProductPages() {
 }
 
 export async function revalidateHome() {
-  revalidatePath('/en-US');
-  revalidatePath('/zh-CN');
+  invalidatePublic('home');
+  for (const path of ['/en-US', '/zh-CN', '/ja-JP']) {
+    try {
+      revalidatePath(path);
+    } catch {
+      console.warn('[revalidate] Failed to expire', path);
+    }
+  }
 }

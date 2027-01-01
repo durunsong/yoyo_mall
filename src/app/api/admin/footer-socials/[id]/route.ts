@@ -1,3 +1,4 @@
+import { invalidatePublic } from '@/lib/server/public-cache';
 /**
  * Footer社交媒体链接单项管理API
  * 支持获取、更新、删除单个社交媒体链接
@@ -77,6 +78,7 @@ export async function PUT(
       },
     });
 
+    invalidatePublic('services');
     return NextResponse.json({ success: true, social });
   } catch (error) {
     console.error('更新Footer社交媒体链接失败:', error);
@@ -112,6 +114,7 @@ export async function DELETE(
       where: { id },
     });
 
+    invalidatePublic('services');
     return NextResponse.json({ success: true, message: '社交媒体链接已删除' });
   } catch (error) {
     console.error('删除Footer社交媒体链接失败:', error);

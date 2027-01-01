@@ -354,4 +354,4 @@ async function handlePUT(request: NextRequest) {
     );
   }
 }
-export const PUT = tracked(handlePUT);
+export const PUT = tracked(handlePUT, 'settings');

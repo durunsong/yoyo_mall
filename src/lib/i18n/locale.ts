@@ -64,9 +64,20 @@ export function catalogPath(
   );
 }
 
+const storefrontPath =
+  /^\/(products|categories|pages|deals|help|support|shipping|returns|contact|privacy|terms|faq)(?:[/?#]|$)/;
+
+// Strip prefixes only on routable public pages, never on private or external URLs.
+export function canonicalStoreLink(href: string) {
+  const match = /^\/(?:[a-z]{2,3}-[A-Z]{2}|zh|en|ja)(?=\/|[?#]|$)/.exec(href);
+  if (!match) return href;
+  const bare = href.slice(match[0].length);
+  if (!bare || /^[?#]/.test(bare)) return '/' + bare;
+  return bare === '/' || storefrontPath.test(bare) ? bare : href;
+}
+
 export function localLink(locale: Locale, href: string) {
-  if (href === '/') return `/${locale}`;
-  return /^\/(products|categories|pages|deals|help|support|shipping|returns|contact|privacy|terms|faq)(?:[/?#]|$)/.test(href)
-    ? `/${locale}${href}`
-    : href;
+  const path = canonicalStoreLink(href);
+  if (/^\/(?:[?#]|$)/.test(path)) return `/${locale}${path.slice(1)}`;
+  return storefrontPath.test(path) ? `/${locale}${path}` : href;
 }

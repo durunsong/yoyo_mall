@@ -35,13 +35,16 @@ export async function MarketOffers({ locale }: { locale: Locale }) {
         };
     }
   }
+  const ja = locale === 'ja-JP';
   const zh = locale === 'zh-CN';
   if (!scope?.market || !eligibleCurrency(scope.market, scope.currency))
     return (
       <p className="mx-auto max-w-6xl p-5">
         {zh
           ? '请先确认购物市场与币种，查看适用的优惠券。'
-          : 'Confirm your shopping market and currency to see available coupons.'}
+          : ja
+            ? 'お買い物の対象地域と通貨を確認すると、利用できるクーポンが表示されます。'
+            : 'Confirm your shopping market and currency to see available coupons.'}
       </p>
     );
   const { market, currency } = scope;
@@ -90,7 +93,7 @@ export async function MarketOffers({ locale }: { locale: Locale }) {
   return (
     <section className="mx-auto max-w-6xl space-y-4 px-5 py-6">
       <h2 className="text-xl font-semibold">
-        {zh ? '市场优惠券' : 'Market coupons'}
+        {zh ? '市场优惠券' : ja ? '対象地域のクーポン' : 'Market coupons'}
       </h2>
       {campaigns.map((c, index) => {
         const copy = texts[index];
@@ -99,7 +102,9 @@ export async function MarketOffers({ locale }: { locale: Locale }) {
         );
         let reason = zh
           ? '结算时输入券码，提交订单时复核。'
-          : 'Enter the code at checkout. Availability is rechecked when ordering.';
+          : ja
+            ? 'レジでコードを入力してください。注文時に利用条件を再確認します。'
+            : 'Enter the code at checkout. Availability is rechecked when ordering.';
         try {
           evaluateCoupon(c, {
             code: c.code,
@@ -116,26 +121,40 @@ export async function MarketOffers({ locale }: { locale: Locale }) {
             e.code === 'COUPON_LIMIT_REACHED'
               ? zh
                 ? '名额已用完'
-                : 'Usage limit reached'
+                : ja
+                  ? '利用上限に達しました'
+                  : 'Usage limit reached'
               : e.code === 'COUPON_MIN_AMOUNT'
                 ? zh
                   ? '适用商品未满额'
-                  : 'Minimum not met for eligible items'
+                  : ja
+                    ? '対象商品の合計額が不足しています'
+                    : 'Minimum not met for eligible items'
                 : e.code === 'COUPON_SCOPE' && !items.length && products.length
                   ? zh
                     ? '登录并加购指定商品后核对优惠'
-                    : 'Sign in and add eligible items to check the discount'
+                    : ja
+                      ? 'ログインして対象商品をカートに追加すると割引を確認できます'
+                      : 'Sign in and add eligible items to check the discount'
                   : zh
                     ? '当前购物车不适用'
-                    : 'Not available for this cart';
+                    : ja
+                      ? 'このカートでは利用できません'
+                      : 'Not available for this cart';
         }
         if (!products.length || basket.subtotal === null)
-          reason = zh ? '商品暂不可用' : 'Items unavailable';
+          reason = zh
+            ? '商品暂不可用'
+            : ja
+              ? '現在ご利用いただけません'
+              : 'Items unavailable';
         const offer =
           c.type === 'FREE_SHIPPING'
             ? zh
               ? '免运费'
-              : 'Free shipping'
+              : ja
+                ? '送料無料'
+                : 'Free shipping'
             : c.type === 'PERCENTAGE'
               ? `${c.value}%`
               : `${c.value} ${currency}`;
@@ -151,10 +170,18 @@ export async function MarketOffers({ locale }: { locale: Locale }) {
             <h3 className="text-lg font-bold">{copy.title}</h3>
             <p>{copy.description}</p>
             <p>
-              {zh ? '指定商品满' : 'Eligible items from'}{' '}
+              {zh
+                ? '指定商品满'
+                : ja
+                  ? '対象商品の最低購入額'
+                  : 'Eligible items from'}{' '}
               {String(c.minimumAmount)} {currency} ·{' '}
-              {zh ? '每单一券' : 'One coupon per order'} ·{' '}
-              <strong>{c.code}</strong>
+              {zh
+                ? '每单一券'
+                : ja
+                  ? 'ご注文ごとに1枚まで'
+                  : 'One coupon per order'}{' '}
+              · <strong>{c.code}</strong>
             </p>
             <p className="text-muted-foreground text-sm">
               {c.startsAt && <UtcTime value={c.startsAt.toISOString()} />} –{' '}

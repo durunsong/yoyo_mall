@@ -7,6 +7,7 @@ import {
   articleLanguages,
   catalogLanguages,
   siteLanguages,
+  serviceIndex,
 } from '@/lib/server/public-index';
 
 export const dynamic = 'force-dynamic';
@@ -38,6 +39,9 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       result.push({ url, alternates: { languages } });
   }
   include(enabled, l => `/${l}`);
+  include(enabled, l => `/${l}/deals`);
+  for (const [slug, locales] of await serviceIndex(enabled))
+    include(locales, l => `/${l}/${slug}`);
   include(enabled, l => catalogPath(l, 'products'));
   include(enabled, l => catalogPath(l, 'categories'));
   for (const row of products)

@@ -54,7 +54,7 @@ describe('PATCH /api/admin/home-banners', () => {
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({
           imageUrl: '/banner.jpg',
-          linkUrl: '/deals',
+          linkUrl: '/zh-CN/deals',
           altText: 'Updated banner',
         }),
       },
@@ -65,6 +65,7 @@ describe('PATCH /api/admin/home-banners', () => {
     expect(response.status).toBe(200);
     expect(revalidatePath).toHaveBeenCalledWith('/zh-CN');
     expect(revalidatePath).toHaveBeenCalledWith('/en-US');
+    expect(revalidatePath).toHaveBeenCalledWith('/ja-JP');
     expect(prisma.homeBanner.update).toHaveBeenCalledWith({
       where: { id: 'banner-1' },
       data: {
@@ -85,4 +86,23 @@ it('does not publish a banner with an unsafe target', async () => {
     },
   );
   expect((await PATCH(request as NextRequest)).status).toBe(400);
+});
+
+it('does not report a committed banner as failed if path expiry is unavailable', async () => {
+  jest.mocked(revalidatePath).mockImplementationOnce(() => {
+    throw Error('offline');
+  });
+  const log = jest.spyOn(console, 'warn').mockImplementation(() => {});
+  try {
+    const request = new Request(
+      'http://localhost/api/admin/home-banners?id=banner-1',
+      {
+        method: 'PATCH',
+        body: JSON.stringify({ linkUrl: '/ja-JP/deals' }),
+      },
+    );
+    expect((await PATCH(request as NextRequest)).status).toBe(200);
+  } finally {
+    log.mockRestore();
+  }
 });

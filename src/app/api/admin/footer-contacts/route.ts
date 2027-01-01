@@ -1,3 +1,4 @@
+import { invalidatePublic } from '@/lib/server/public-cache';
 /**
  * Footer联系信息管理API
  */
@@ -58,6 +59,7 @@ export async function POST(request: NextRequest) {
       },
     });
 
+    invalidatePublic('services');
     return NextResponse.json({ success: true, contact }, { status: 201 });
   } catch (error) {
     console.error('创建Footer联系信息失败:', error);

@@ -269,4 +269,4 @@ async function handlePUT(request: Request) {
     return failure(e);
   }
 }
-export const PUT = tracked(handlePUT);
+export const PUT = tracked(handlePUT, 'services');

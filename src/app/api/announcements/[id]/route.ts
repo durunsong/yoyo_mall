@@ -1,3 +1,4 @@
+import { invalidatePublic } from '@/lib/server/public-cache';
 import { windowInput } from '@/lib/i18n/announcement-window';
 import { safeHomeUrl } from '@/lib/i18n/campaign';
 import { NextRequest, NextResponse } from 'next/server';
@@ -123,6 +124,7 @@ export async function PATCH(
       },
     });
 
+    invalidatePublic('announcements');
     return NextResponse.json({ success: true, data: announcement });
   } catch (error) {
     if (error instanceof z.ZodError) {
@@ -154,6 +156,7 @@ export async function DELETE(
 
     await prisma.announcement.delete({ where: { id } });
 
+    invalidatePublic('announcements');
     return NextResponse.json({ success: true, message: '公告已删除' });
   } catch (error) {
     if (error instanceof z.ZodError) {

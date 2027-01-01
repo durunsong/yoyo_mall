@@ -105,6 +105,7 @@ it('keeps manual previews in sync and puts category links ahead of the shelf', (
     screen.getByRole('link', { name: home.explore }).getAttribute('href'),
   ).toBe('/en-US/products/Shoes');
   const category = screen.getByRole('link', { name: 'Sport' });
+  expect(category.parentElement?.className).toContain('sm:grid-cols-4');
   expect(category.getAttribute('href')).toBe('/en-US/categories/sport');
   expect(
     category.compareDocumentPosition(

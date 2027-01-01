@@ -49,4 +49,4 @@ async function handlePOST(request: Request) {
     throw error;
   }
 }
-export const POST = tracked(handlePOST);
+export const POST = tracked(handlePOST, 'home');

@@ -5,6 +5,7 @@ import sitemap from '@/app/sitemap';
 import { prisma } from '@/lib/prisma';
 jest.mock('@/lib/server/public-index', () => ({
   siteLanguages: async () => ['zh-CN', 'en-US'],
+  serviceIndex: async () => new Map(),
   articleLanguages: async () => new Map(),
   catalogLanguages: async () => () => [],
 }));

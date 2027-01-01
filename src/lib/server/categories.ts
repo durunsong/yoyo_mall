@@ -1,3 +1,4 @@
+import { publicRead } from '@/lib/server/public-cache';
 import { forSale } from '@/lib/server/product-operations';
 import { catalogScope, rankedRows, type CatalogView } from './catalog-prices';
 import { localizeCatalog } from '@/lib/server/localize-catalog';
@@ -28,9 +29,19 @@ async function countPrices(
   categories: { id: string; _count: { products: number } }[], view?: CatalogView,
 ) {
   const scope = view ? view.scope : await catalogScope();
-  if (!scope) return;
+  if (!categories.length) return;
+  // A sale window can open or close without any admin write to expire the tree.
+  if (!scope) {
+    const rows = await prisma.product.groupBy({
+      by: ['categoryId'],
+      where: { ...forSale(), categoryId: { in: categories.map(c => c.id) } },
+      _count: { _all: true },
+    });
+    const totals = new Map(rows.map(row => [row.categoryId, row._count._all]));
+    for (const c of categories) c._count.products = totals.get(c.id) ?? 0;
+    return;
+  }
   const counts = new Map(categories.map(c => [c.id, c._count]));
-  for (const count of counts.values()) count.products = 0;
   const products = await rankedRows(scope, {
     categoryId: { in: [...counts.keys()] },
     ...forSale(scope.market?.countryCode),
@@ -38,14 +49,9 @@ async function countPrices(
   for (const row of products) counts.get(row.categoryId)!.products++;
 }
 
-export async function getTopCategories(limit = 8, view?: CatalogView): Promise<CategorySummary[]> {
-  const categories = await prisma.category.findMany({
+const topRows = publicRead('top-categories', ['catalog'], async (limit: number) => {
+  return prisma.category.findMany({
     where: { isActive: true },
-    include: {
-      _count: {
-        select: { products: { where: { ...forSale() } } },
-      },
-    },
     orderBy: [
       {
         products: {
@@ -56,18 +62,25 @@ export async function getTopCategories(limit = 8, view?: CatalogView): Promise<C
     ],
     take: limit,
   });
+});
+
+export async function getTopCategories(limit = 8, view?: CatalogView): Promise<CategorySummary[]> {
+  const categories = (await topRows(limit)).map(c => ({ ...c, _count: { products: 0 } }));
 
   await countPrices(categories, view);
   await localizeCatalog('category', categories, prisma, view?.language);
   return categories.map(mapCategory).filter(category => category.productCount > 0);
 }
 
-export async function getActiveCategories(view?: CatalogView): Promise<CategorySummary[]> {
-  const categories = await prisma.category.findMany({
+const activeRows = publicRead('active-categories', ['catalog'], async () => {
+  return prisma.category.findMany({
     where: { isActive: true },
-    include: { _count: { select: { products: { where: { ...forSale() } } } } },
     orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }, { id: 'asc' }],
   });
+});
+
+export async function getActiveCategories(view?: CatalogView): Promise<CategorySummary[]> {
+  const categories = (await activeRows()).map(c => ({ ...c, _count: { products: 0 } }));
   await countPrices(categories, view);
   await localizeCatalog('category', categories, prisma, view?.language);
   const byId = new Map(categories.map(c => [c.id, c]));

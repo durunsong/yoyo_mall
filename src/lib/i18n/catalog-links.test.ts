@@ -1,4 +1,4 @@
-import { switchTarget } from './locale';
+import { localLink, switchTarget } from './locale';
 import { resetPriceFilters } from '../shopping-preferences';
 
 test('shared product and category retain variant and filters across languages', () => {
@@ -34,3 +34,26 @@ test('localized list price filters expire on currency change only', () => {
     expect(resetPriceFilters(location, 'IE.EUR', 'EUR')).toBe(location.search);
   }
 });
+test.each(['zh-CN', 'en-US', 'ja-JP'])(
+  'banner links follow %s without rewriting external or private destinations',
+  locale => {
+    for (const path of [
+      '/products',
+      '/products?category=fashion',
+      '/products/calm-serum-30',
+      '/categories/computers',
+      '#top',
+    ]) {
+      const expected = `/${locale}${path}`;
+      expect(localLink(locale, '/zh-CN' + path)).toBe(expected);
+      expect(localLink(locale, expected)).toBe(expected);
+    }
+    for (const href of [
+      'https://example.org/zh-CN/products',
+      '//example.org',
+      '/admin/products',
+      '/account',
+    ])
+      expect(localLink(locale, href)).toBe(href);
+  },
+);

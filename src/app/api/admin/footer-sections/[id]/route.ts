@@ -1,3 +1,4 @@
+import { invalidatePublic } from '@/lib/server/public-cache';
 /**
  * Footer区块详情API
  * 管理单个Footer区块的更新和删除
@@ -109,6 +110,7 @@ export async function PUT(
       },
     });
 
+    invalidatePublic('services');
     return NextResponse.json({ section });
   } catch (error) {
     console.error('更新Footer区块失败:', error);
@@ -157,6 +159,7 @@ export async function DELETE(
       where: { id },
     });
 
+    invalidatePublic('services');
     return NextResponse.json({ message: 'Footer区块删除成功' });
   } catch (error) {
     console.error('删除Footer区块失败:', error);

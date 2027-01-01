@@ -12,6 +12,8 @@ import { POST, GET } from './route';
 import { PUT, DELETE } from './[itemId]/route';
 
 jest.mock('@/lib/server/shopping-preferences', () => ({ shoppingPreferences: jest.fn() }));
+// Route handlers run outside Next's request context in this suite.
+jest.mock('next/headers', () => ({ headers: async () => new Headers(), cookies: async () => new Map() }));
 jest.mock('@/lib/auth', () => ({ auth: jest.fn() }));
 const integration = process.env.YOYO_CART_TEST === '1' ? describe : describe.skip;
 integration('cart routes on disposable PostgreSQL', () => {

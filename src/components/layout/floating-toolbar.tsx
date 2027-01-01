@@ -51,42 +51,6 @@ const toolbarShellClass =
 const toolbarButtonClass =
   'relative mx-auto flex size-12 items-center justify-center rounded-xl transition-colors';
 
-// Only the clock needs to re-render every second, not the cart preview.
-function ToolbarClock() {
-  const { locale } = useStaticTranslations('layout');
-  const [currentTime, setCurrentTime] = useState<Date | null>(null);
-  useEffect(() => {
-    const tick = () => setCurrentTime(new Date());
-    const frame = requestAnimationFrame(tick);
-    const timer = setInterval(tick, 1000);
-    return () => {
-      cancelAnimationFrame(frame);
-      clearInterval(timer);
-    };
-  }, []);
-  return (
-    <div className="bg-muted/60 text-muted-foreground mx-1 mb-1 w-16 rounded-xl py-2 text-center text-[10px] leading-snug tabular-nums">
-      <div>UTC+8</div>
-      <div>
-        {currentTime?.toLocaleDateString(locale, {
-          timeZone: 'Asia/Shanghai',
-          month: 'short',
-          day: 'numeric',
-        }) ?? '—'}
-      </div>
-      <div className="text-foreground mt-1 text-[11px] font-semibold">
-        {currentTime?.toLocaleTimeString(locale, {
-          timeZone: 'Asia/Shanghai',
-          hourCycle: 'h23',
-          hour: '2-digit',
-          minute: '2-digit',
-          second: '2-digit',
-        }) ?? '--:--:--'}
-      </div>
-    </div>
-  );
-}
-
 export function FloatingToolbar() {
   const router = useRouter();
   const { data: session, status } = useSession();
@@ -153,8 +117,6 @@ export function FloatingToolbar() {
 
   return (
     <div className={toolbarShellClass}>
-      <ToolbarClock />
-
       {/* 购物车按钮 - 带悬停卡片 */}
       <HoverCard openDelay={200}>
         <HoverCardTrigger asChild>

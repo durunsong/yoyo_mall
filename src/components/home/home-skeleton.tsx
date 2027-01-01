@@ -21,11 +21,11 @@ export default function HomeSkeleton() {
       </div>
       <div className="flex flex-wrap items-center gap-3 border-b py-4 sm:gap-6 sm:py-5 lg:flex-nowrap">
         <Skeleton className="hidden h-6 w-28 shrink-0 lg:block" />
-        <div className="flex w-full min-w-0 flex-wrap gap-2 py-1">
-          {Array.from({ length: 6 }, (_, i) => (
+        <div className="grid w-full min-w-0 grid-cols-2 gap-2 py-1 sm:grid-cols-4">
+          {Array.from({ length: 8 }, (_, i) => (
             <Skeleton
               key={i}
-              className="h-10 min-w-[22%] flex-auto rounded-full sm:w-24 sm:min-w-0 sm:flex-none"
+              className="h-10 rounded-full"
             />
           ))}
         </div>

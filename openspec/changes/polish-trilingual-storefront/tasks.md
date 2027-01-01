@@ -1,0 +1,5 @@
+- [x] P0 Test and repair links, keyword discovery and multilingual indexing.
+- [x] P1 Cache public reads, invalidate writes and measure warm requests.
+- [x] P2 Check category layout at 390, 1145 and 1280 pixels and remove clock.
+- [x] P3 Validate transactional demo data, published translations and variant selection.
+- [x] P4 Restore lint, run checks, review diff and verify remote base before push.

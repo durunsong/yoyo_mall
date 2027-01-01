@@ -1,3 +1,4 @@
+import { publicRead } from '@/lib/server/public-cache';
 import { projectPrompts } from './prompt-copy';
 import { identifyPrompts } from './prompt-identity';
 import { catalogScope, rankedRows } from './catalog-prices';
@@ -6,7 +7,7 @@ import 'server-only';
 import { cache } from 'react';
 import { prisma } from '@/lib/prisma';
 import {
-  configSchema,
+  storedPromptSchema,
   emptyPrompts,
   type PromptConfig,
 } from '@/lib/products/prompts';
@@ -19,7 +20,7 @@ export async function readPrompts() {
   return row
     ? {
         revision: row.revision,
-        config: identifyPrompts(configSchema.parse(row.config)),
+        config: identifyPrompts(storedPromptSchema.parse(row.config)),
       }
     : { revision: 0, config: emptyPrompts };
 }
@@ -76,13 +77,21 @@ export async function visiblePrompts(config: PromptConfig) {
     ),
   };
 }
-export const storefrontPrompts = cache(async () => {
-  if (!(await storefrontFields()).searchPrompts) return emptyPrompts;
-  const config = await visiblePrompts((await readPrompts()).config);
-  const schema = await storefrontFields();
-  return schema.settings.languageDirectory &&
-    schema.catalogTranslations &&
-    (config.items.length || config.zh || config.en)
-    ? projectPrompts(prisma, config)
-    : config;
-});
+const projectedPrompts = publicRead(
+  'search-prompts',
+  ['search', 'translations', 'settings'],
+  async () => {
+    const schema = await storefrontFields();
+    if (!schema.searchPrompts) return emptyPrompts;
+    const config = (await readPrompts()).config;
+    return schema.settings.languageDirectory &&
+      schema.catalogTranslations &&
+      (config.items.length || config.zh || config.en)
+      ? projectPrompts(prisma, config)
+      : config;
+  },
+);
+
+export const storefrontPrompts = cache(async () =>
+  visiblePrompts(await projectedPrompts()),
+);

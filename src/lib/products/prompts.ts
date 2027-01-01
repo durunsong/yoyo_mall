@@ -70,6 +70,25 @@ export const configSchema = z
     if (new Set(ids).size !== ids.length) return false;
     return !ambiguous(config.items);
   });
+// Historical rows marked keywords as recommendations. Repair reads only;
+// new editor submissions must still bind recommendations to a real target.
+export const storedPromptSchema = z.preprocess(raw => {
+  if (
+    !raw ||
+    typeof raw !== 'object' ||
+    !('items' in raw) ||
+    !Array.isArray(raw.items)
+  )
+    return raw;
+  return {
+    ...raw,
+    items: raw.items.map(item =>
+      item?.kind === 'keyword' && item.recommend === true
+        ? { ...item, recommend: false }
+        : item,
+    ),
+  };
+}, configSchema);
 // Only the server can attach reviewed projections. The legacy write schema stays strict.
 export type PromptConfig = Omit<z.infer<typeof configSchema>, 'items'> & {
   items: PromptItem[];
@@ -127,7 +146,11 @@ export function presentPrompts(
             ? `/products/${i.target}`
             : i.kind === 'category'
               ? `/products?category=${i.target}`
-              : buildProductSearchHref(i.target),
+              : buildProductSearchHref(
+                  matchingAlias(config, text(i), country) === i
+                    ? text(i)
+                    : i.target,
+                ),
       })),
   };
 }

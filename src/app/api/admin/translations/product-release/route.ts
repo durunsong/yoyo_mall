@@ -60,4 +60,4 @@ async function handle(req: Request) {
   }
 }
 export const GET = handle;
-export const POST = tracked(handle);
+export const POST = tracked(handle, 'catalog');

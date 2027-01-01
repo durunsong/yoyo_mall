@@ -1,3 +1,4 @@
+import { invalidatePublic } from '@/lib/server/public-cache';
 /**
  * Footer社交媒体链接管理API
  */
@@ -53,6 +54,7 @@ export async function POST(request: NextRequest) {
       },
     });
 
+    invalidatePublic('services');
     return NextResponse.json({ success: true, social }, { status: 201 });
   } catch (error) {
     console.error('创建Footer社交媒体链接失败:', error);

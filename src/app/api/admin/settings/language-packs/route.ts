@@ -150,4 +150,4 @@ async function handle(request: Request) {
   }
 }
 export const GET = tracked(handle);
-export const POST = tracked(handle);
+export const POST = tracked(handle, 'packs');

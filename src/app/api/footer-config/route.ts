@@ -1,3 +1,4 @@
+import { publicRead } from '@/lib/server/public-cache';
 /**
  * Footer配置公共API
  * 供前端Footer组件读取配置数据（无需权限验证）
@@ -19,48 +20,42 @@ import { serviceReleases } from '@/lib/server/service-releases';
 import { footerDestination } from '@/lib/navigation/support';
 import prisma from '@/lib/prisma';
 
-/**
- * GET /api/footer-config
- * 获取所有Footer配置（区块、链接、联系信息、社交媒体）
- */
-export async function GET(request: NextRequest) {
-  try {
-    const requested =
-      request.nextUrl?.searchParams.get('locale') ??
-      (request.url ? new URL(request.url).searchParams.get('locale') : null);
+const readServices = publicRead(
+  'public-services',
+  ['services', 'settings', 'translations'],
+  async (locale: string, extended: boolean) => {
     // 并行获取所有Footer配置数据
-    const [sections, contacts, socials, releases, pages] = await Promise.all([
-      // 获取所有激活的区块及其链接
-      prisma.footerSection.findMany({
-        where: { isActive: true },
-        include: {
-          links: {
-            where: { isActive: true },
-            orderBy: { sortOrder: 'asc' },
+    const [sections, contacts, socials, releases, languages] =
+      await Promise.all([
+        // 获取所有激活的区块及其链接
+        prisma.footerSection.findMany({
+          where: { isActive: true },
+          include: {
+            links: {
+              where: { isActive: true },
+              orderBy: { sortOrder: 'asc' },
+            },
           },
-        },
-        orderBy: { sortOrder: 'asc' },
-      }),
-      // 获取所有激活的联系信息
-      prisma.footerContact.findMany({
-        where: { isActive: true },
-        orderBy: { sortOrder: 'asc' },
-      }),
-      // 获取所有激活的社交媒体链接
-      prisma.footerSocial.findMany({
-        where: { isActive: true },
-        orderBy: { sortOrder: 'asc' },
-      }),
-      serviceReleases(),
-      publicPages(undefined, requested ?? undefined),
-    ]);
+          orderBy: { sortOrder: 'asc' },
+        }),
+        // 获取所有激活的联系信息
+        prisma.footerContact.findMany({
+          where: { isActive: true },
+          orderBy: { sortOrder: 'asc' },
+        }),
+        // 获取所有激活的社交媒体链接
+        prisma.footerSocial.findMany({
+          where: { isActive: true },
+          orderBy: { sortOrder: 'asc' },
+        }),
+        serviceReleases(),
+        extended
+          ? serviceLanguages(prisma).then(rows =>
+              rows.filter(e => e.state === 'published'),
+            )
+          : [],
+      ]);
 
-    const locale =
-      requested && isLocale(requested) ? requested : await storefrontLocale();
-    const settings = await storefrontSettings();
-    const languages = settings.availableLanguages?.some(l => !isLocale(l))
-      ? (await serviceLanguages(prisma)).filter(e => e.state === 'published')
-      : [];
     const target = languages.find(e => e.code === locale && !isLocale(locale));
     const published = servicePublication(
       contacts,
@@ -72,13 +67,47 @@ export async function GET(request: NextRequest) {
     const navigation = target
       ? await translatedNavigation(prisma, target, sections)
       : sections;
-    // Read an explicitly configured, still approved fallback only. This never clears a launch blocker.
+    return {
+      sections: navigation,
+      contacts: published.contacts,
+      policies: published.policies,
+      socials,
+    };
+  },
+);
+
+/**
+ * GET /api/footer-config
+ * 获取所有Footer配置（区块、链接、联系信息、社交媒体）
+ */
+export async function GET(request: NextRequest) {
+  try {
+    const requested =
+      request.nextUrl?.searchParams.get('locale') ??
+      (request.url ? new URL(request.url).searchParams.get('locale') : null);
+    const settings = await storefrontSettings();
+    const locale =
+      requested && isLocale(requested, settings.availableLanguages)
+        ? requested
+        : await storefrontLocale();
+    const [cached, pages] = await Promise.all([
+      readServices(
+        locale,
+        !!settings.availableLanguages?.some(l => !isLocale(l)),
+      ),
+      publicPages(undefined, locale),
+    ]);
+    const published = { ...cached, policies: { ...cached.policies } };
+    const fallback = settings.languageFallbacks?.[locale];
     if (
-      target?.fallback &&
-      settings.availableLanguages?.includes(target.fallback)
+      !isLocale(locale) &&
+      fallback &&
+      settings.availableLanguages?.includes(fallback)
     ) {
-      const policies = published.policies;
-      policies[locale] = { ...policies[target.fallback], ...policies[locale] };
+      published.policies[locale] = {
+        ...published.policies[fallback],
+        ...published.policies[locale],
+      };
     }
     for (const code of Object.keys(published.policies))
       if (
@@ -88,7 +117,7 @@ export async function GET(request: NextRequest) {
         delete published.policies[code];
     return NextResponse.json(
       {
-        sections: navigation
+        sections: published.sections
           .map(section => ({
             ...section,
             links: section.links.filter(link => footerDestination(link.href)),
@@ -97,7 +126,7 @@ export async function GET(request: NextRequest) {
         contacts: published.contacts,
         policies: published.policies,
         pages: pages.links,
-        socials,
+        socials: published.socials,
       },
       { headers: { 'Cache-Control': 'no-store' } },
     );

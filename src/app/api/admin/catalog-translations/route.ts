@@ -327,4 +327,4 @@ async function handle(request: Request, write: boolean) {
   }
 }
 export const GET = (request: Request) => handle(request, false);
-export const PUT = tracked((request: Request) => handle(request, true));
+export const PUT = tracked((request: Request) => handle(request, true), 'catalog', 'translations');

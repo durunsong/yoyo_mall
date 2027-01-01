@@ -1,3 +1,4 @@
+import { invalidatePublic } from '@/lib/server/public-cache';
 /**
  * Footer区块管理API
  * 管理Footer的各个区块（Company, Customer Service等）
@@ -96,6 +97,7 @@ export async function POST(request: NextRequest) {
       },
     });
 
+    invalidatePublic('services');
     return NextResponse.json({ section }, { status: 201 });
   } catch (error) {
     console.error('创建Footer区块失败:', error);

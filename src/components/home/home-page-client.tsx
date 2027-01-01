@@ -272,13 +272,13 @@ export function HomePageClient({
                       {categoryTitle}
                     </span>
                     <div
-                      className={`flex w-full min-w-0 gap-2 py-1 ${categoryOptions?.displayType === 'carousel' ? 'overflow-x-auto [&>a]:shrink-0' : categoryOptions?.displayType === 'list' ? 'flex-col' : 'flex-wrap'}`}
+                      className={`w-full min-w-0 gap-2 py-1 ${categoryOptions?.displayType === 'carousel' ? 'flex overflow-x-auto [&>a]:shrink-0' : categoryOptions?.displayType === 'list' ? 'flex flex-col' : 'grid grid-cols-2 sm:grid-cols-4'}`}
                     >
                       {categories.map(category => (
                         <Link
                           key={category.id}
                           href={catalogPath(locale, 'categories', category)}
-                          className="bg-muted/75 max-w-full min-w-[22%] flex-auto rounded-full px-1.5 py-2.5 text-center text-[13px] font-medium [overflow-wrap:anywhere] transition-colors hover:bg-emerald-900 hover:text-white sm:min-w-0 sm:flex-none sm:px-4 sm:text-sm"
+                          className="bg-muted/75 flex max-w-full min-w-0 items-center justify-center rounded-full px-1.5 py-2.5 text-center text-[13px] font-medium [overflow-wrap:anywhere] transition-colors hover:bg-emerald-900 hover:text-white sm:px-4 sm:text-sm"
                         >
                           {category.name}
                         </Link>

@@ -10,7 +10,7 @@ import { audit } from '@/lib/server/admin-audit';
 import { z } from 'zod';
 import { requireAdmin } from '@/lib/authz';
 import { prisma } from '@/lib/prisma';
-import { configSchema } from '@/lib/products/prompts';
+import { configSchema, storedPromptSchema } from '@/lib/products/prompts';
 import { readPrompts, targets } from '@/lib/server/search-prompts';
 import { storefrontFields } from '@/lib/server/storefront-fields';
 
@@ -71,7 +71,7 @@ async function handle(request: Request) {
         });
         if ((previous?.revision ?? 0) !== revision) return conflict();
         const old = previous
-          ? identifyPrompts(configSchema.parse(previous.config)).items
+          ? identifyPrompts(storedPromptSchema.parse(previous.config)).items
           : [];
         const used = new Set(
           config.items.flatMap(item => (item.id ? [item.id] : [])),
@@ -150,4 +150,4 @@ async function handle(request: Request) {
   }
 }
 export const GET = handle;
-export const PUT = tracked(handle);
+export const PUT = tracked(handle, 'search');

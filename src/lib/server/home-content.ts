@@ -1,4 +1,4 @@
-import { catalogPath, localLink } from '@/lib/i18n/locale';
+import { canonicalStoreLink, catalogPath, localLink } from '@/lib/i18n/locale';
 import 'server-only';
 import type { HomeRelease } from '@prisma/client';
 import type { Locale } from '@/lib/i18n/locale';
@@ -71,14 +71,43 @@ export async function homeContent(
           ...overlay.get(`hero:${options.release!.id}:${b.id}`),
         }))
       : await activeHomeBanners(locale);
+  // Banners can store a slug or an ID. Resolve slugs in one batch before
+  // applying the same market/stock checks as curated shelves.
+  function bannerTarget(href: string) {
+    const [path, query] = href.split('#')[0].split('?');
+    if (path === '/products') {
+      const id = new URLSearchParams(query).get('category');
+      if (id) return { kind: 'category', id } as const;
+    }
+    const category = /^\/categories\/([\w-]+)$/.exec(path);
+    return category
+      ? ({ kind: 'category', id: category[1] } as const)
+      : destination(path);
+  }
+  const links = banners.map(b => {
+    const href = canonicalStoreLink(b.linkUrl ?? '');
+    return { b, href, target: bannerTarget(href) };
+  });
   const targets = [
-    ...banners.map(b => b.linkUrl),
-    ...plan.blocks.map(b => ('linkUrl' in b.config ? b.config.linkUrl : null)),
-  ].flatMap(href => (href ? (destination(href) ?? []) : []));
+    ...links.map(link => link.target),
+    ...plan.blocks.map(b =>
+      'linkUrl' in b.config ? destination(b.config.linkUrl) : undefined,
+    ),
+  ].filter(t => t !== undefined);
+  const segments = targets.flatMap(t => (t.kind === 'product' ? [t.id] : []));
+  const paths = segments.length
+    ? await prisma.catalogPath.findMany({
+        where: { kind: 'products', segment: { in: segments } },
+        select: { segment: true, resource: true },
+      })
+    : [];
+  const productIds = new Map(paths.map(p => [p.segment, p.resource]));
   const ids = [
     ...new Set([
       ...plan.sections.flatMap(s => s.productIds),
-      ...targets.flatMap(t => (t.kind === 'product' ? [t.id] : [])),
+      ...targets.flatMap(t =>
+        t.kind === 'product' ? [productIds.get(t.id) ?? t.id] : [],
+      ),
     ]),
   ];
   const [top, linked, selected, available] = await Promise.all([
@@ -87,43 +116,45 @@ export async function homeContent(
     ids.length ? getHomepageProducts(ids.length, ids, view) : [],
     getHomepageProducts(10, undefined, view),
   ]);
-  const products = new Set(selected.map(p => p.id));
+  const products = new Map(selected.map(p => [p.id, p]));
+  const productFor = (key: string) => products.get(productIds.get(key) ?? key);
   const categories = top.filter(c => c.productCount > 0);
-  const categoryIds = new Set(
-    linked.filter(c => c.productCount > 0).map(c => c.id),
+  const byCategory = new Map(
+    linked
+      .filter(c => c.productCount > 0)
+      .flatMap(c => [[c.id, c] as const, [c.slug, c] as const]),
   );
-  function visible(href: string) {
-    const target = destination(href);
+  function visible(target: ReturnType<typeof destination>) {
     if (!target) return false;
-    if (target.kind === 'product') return products.has(target.id);
-    if (target.kind === 'category') return categoryIds.has(target.id);
+    if (target.kind === 'product') return !!productFor(target.id);
+    if (target.kind === 'category') return byCategory.has(target.id);
     return available.length > 0;
   }
   // Resolve stored IDs only after checking visibility; never mutate a release snapshot.
-  function publicHref(href: string) {
-    const target = destination(href);
+  function publicHref(href: string, target: ReturnType<typeof destination>) {
     if (target?.kind === 'product')
-      return catalogPath(
-        locale,
-        'products',
-        selected.find(p => p.id === target.id),
+      return (
+        catalogPath(locale, 'products', productFor(target.id)) +
+        href.slice(href.split(/[?#]/)[0].length)
       );
     if (target?.kind === 'category')
-      return catalogPath(
-        locale,
-        'categories',
-        linked.find(c => c.id === target.id),
-      );
+      return catalogPath(locale, 'categories', byCategory.get(target.id));
     return localLink(locale, href);
   }
-  const heroes = banners.flatMap(b => {
-    if (b.linkUrl?.startsWith('/products') && !visible(b.linkUrl)) return [];
+  const heroes = links.flatMap(({ b, href, target }) => {
+    if (!target && /^\/(products|categories)\//.test(href)) return [];
+    if (target && !visible(target)) return [];
     return [
       {
         image: b.imageUrl,
         title: b.altText?.trim(),
         buttonText: b.buttonText,
-        href: b.linkUrl ? publicHref(b.linkUrl) : undefined,
+        href:
+          target?.kind === 'product'
+            ? publicHref(href, target)
+            : href
+              ? localLink(locale, href)
+              : undefined,
       },
     ];
   });
@@ -145,11 +176,15 @@ export async function homeContent(
           ]
         : [];
     }
-    return visible(b.config.linkUrl)
+    const target = destination(b.config.linkUrl);
+    return visible(target)
       ? [
           {
             ...b,
-            config: { ...b.config, linkUrl: publicHref(b.config.linkUrl) },
+            config: {
+              ...b.config,
+              linkUrl: publicHref(b.config.linkUrl, target),
+            },
           },
         ]
       : [];

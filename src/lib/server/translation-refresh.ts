@@ -1,3 +1,4 @@
+import { invalidatePublic } from '@/lib/server/public-cache';
 import { revalidatePath } from 'next/cache';
 import { prisma } from '@/lib/prisma';
 
@@ -11,6 +12,17 @@ export async function flushReleases(ids?: string[]) {
   });
   if (!pending.length) return 0;
   try {
+    if (
+      !invalidatePublic(
+        'translations',
+        'settings',
+        'catalog',
+        'services',
+        'search',
+        'home',
+      )
+    )
+      return pending.length;
     for (const locale of new Set(pending.map(p => p.locale)))
       revalidatePath('/' + locale, 'layout');
     revalidatePath('/', 'layout');

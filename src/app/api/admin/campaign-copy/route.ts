@@ -120,4 +120,4 @@ async function handlePUT(request: Request) {
     return failure(error);
   }
 }
-export const PUT = tracked(handlePUT);
+export const PUT = tracked(handlePUT, 'translations');

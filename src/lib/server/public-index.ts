@@ -2,6 +2,10 @@ import 'server-only';
 import { cache } from 'react';
 import { isLocale, type Locale } from '@/lib/i18n/locale';
 import { prisma } from '@/lib/prisma';
+import { editableTopics } from '@/lib/navigation/support';
+import { serviceLanguages } from './service-copy';
+import { serviceReleases } from './service-releases';
+import { servicePublication } from './store-service';
 import { readPages } from './store-pages';
 import { storefrontSettings } from './storefront-locale';
 import { storefrontFields } from './storefront-fields';
@@ -37,16 +41,19 @@ export async function catalogLanguages(resources: string[]) {
     names.set(row.resource, group);
   }
   return (resource: string, original: string) => {
+    if (!original.trim()) return [];
     const managed = names.get(resource);
     if (!managed) return enabled.filter(code => isLocale(code));
-    return enabled.filter(locale =>
-      managed.some(
-        row =>
-          row.locale === locale &&
-          row.published &&
-          row.text.trim() &&
-          (!row.source || row.sourceVersion === version(original)),
-      ),
+    return enabled.filter(
+      locale =>
+        locale === 'zh-CN' ||
+        managed.some(
+          row =>
+            row.locale === locale &&
+            row.published &&
+            row.text.trim() &&
+            (!row.source || row.sourceVersion === version(original)),
+        ),
     );
   };
 }
@@ -90,3 +97,32 @@ export const articleLanguages = cache(async () => {
   }
   return result;
 });
+
+// Never index a fallback translation or a withdrawn service policy.
+export async function serviceIndex(enabled: Locale[]) {
+  const [languages, releases, contacts] = await Promise.all([
+    serviceLanguages(prisma),
+    serviceReleases(),
+    prisma.footerContact.findMany({ where: { isActive: true } }),
+  ]);
+  const published = servicePublication(
+    contacts,
+    undefined,
+    releases,
+    'store',
+    languages.filter(e => e.state === 'published'),
+  );
+  const pages = new Map<string, Locale[]>([
+    ['support', enabled],
+    ['help', enabled],
+  ]);
+  if (published.contacts.length) pages.set('contact', enabled);
+  for (const slug of editableTopics) {
+    if (slug !== 'help')
+      pages.set(
+        slug,
+        enabled.filter(l => published.policies[l]?.[slug]?.length),
+      );
+  }
+  return pages;
+}

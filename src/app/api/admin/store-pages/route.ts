@@ -47,4 +47,4 @@ async function handlePOST(request: Request) {
     return failure(e);
   }
 }
-export const POST = tracked(handlePOST);
+export const POST = tracked(handlePOST, 'services');

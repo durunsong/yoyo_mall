@@ -88,16 +88,17 @@ export default async function RootLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
-  const locale = await storefrontLocale();
-  const [settings, copy, snapshot, prompts, preferences, session] =
-    await Promise.all([
-      storefrontSettings(),
-      campaignCopies(['brand'], locale),
-      dictionarySnapshot(locale, storefrontNamespaces),
-      storefrontPrompts().catch(() => emptyPrompts),
-      shoppingPreferences().catch(() => undefined),
-      storefrontSession().catch(() => null),
-    ]);
+  const [locale, settings, prompts, preferences, session] = await Promise.all([
+    storefrontLocale(),
+    storefrontSettings(),
+    storefrontPrompts().catch(() => emptyPrompts),
+    shoppingPreferences().catch(() => undefined),
+    storefrontSession().catch(() => null),
+  ]);
+  const [copy, snapshot] = await Promise.all([
+    campaignCopies(['brand'], locale),
+    dictionarySnapshot(locale, storefrontNamespaces),
+  ]);
   const authEnabled = Boolean(
     process.env.AUTH_SECRET || process.env.NEXTAUTH_SECRET,
   );

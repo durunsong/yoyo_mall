@@ -1,3 +1,4 @@
+import { invalidatePublic } from '@/lib/server/public-cache';
 import { catalogWriteError } from '@/lib/server/catalog-path';
 import { requireAdmin } from '@/lib/authz';
 import { forSale } from '@/lib/server/product-operations';
@@ -134,6 +135,7 @@ export async function PATCH(
       },
     });
 
+    invalidatePublic('catalog');
     return NextResponse.json({
       success: true,
       message: '分类更新成功',
@@ -213,6 +215,7 @@ export async function DELETE(
       where: { id },
     });
 
+    invalidatePublic('catalog');
     return NextResponse.json({
       success: true,
       message: '分类删除成功',

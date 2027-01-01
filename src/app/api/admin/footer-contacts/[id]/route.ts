@@ -1,3 +1,4 @@
+import { invalidatePublic } from '@/lib/server/public-cache';
 /**
  * Footer联系信息单项管理API
  * 支持获取、更新、删除单个联系信息
@@ -79,6 +80,7 @@ export async function PUT(
       },
     });
 
+    invalidatePublic('services');
     return NextResponse.json({ success: true, contact });
   } catch (error) {
     console.error('更新Footer联系信息失败:', error);
@@ -114,6 +116,7 @@ export async function DELETE(
       where: { id },
     });
 
+    invalidatePublic('services');
     return NextResponse.json({ success: true, message: '联系信息已删除' });
   } catch (error) {
     console.error('删除Footer联系信息失败:', error);

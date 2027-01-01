@@ -1,3 +1,4 @@
+import { publicRead } from '@/lib/server/public-cache';
 import 'server-only';
 import { featureConfig, featureType, type Feature } from '@/lib/home-feature';
 import { copyFor, translationsSchema, safeHomeUrl } from '@/lib/i18n/campaign';
@@ -209,14 +210,18 @@ export type HomeShelf = ReturnType<typeof shelves>['sections'][number];
 
 export { safeHomeUrl } from '@/lib/i18n/campaign';
 
-export function activeHomeConfig() {
-  return prisma.homeConfig.findFirst({
-    where: { isActive: true },
-    orderBy: { updatedAt: 'desc' },
-  });
-}
-export async function activeHomeBanners(locale?: Locale) {
-  const banners = await prisma.homeBanner.findMany({
+export const activeHomeConfig = publicRead(
+  'active-home',
+  ['home'],
+  async () => {
+    return prisma.homeConfig.findFirst({
+      where: { isActive: true },
+      orderBy: { updatedAt: 'desc' },
+    });
+  },
+);
+const readBanners = publicRead('home-banners', ['home'], async () =>
+  prisma.homeBanner.findMany({
     where: { isActive: true },
     orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }],
     select: {
@@ -226,7 +231,10 @@ export async function activeHomeBanners(locale?: Locale) {
       altText: true,
       sortOrder: true,
     },
-  });
+  }),
+);
+export async function activeHomeBanners(locale?: Locale) {
+  const banners = await readBanners();
   const copies = await campaignCopies(
     banners.map(b => 'banner:' + b.id),
     locale,

@@ -1,3 +1,4 @@
+import { canonicalStoreLink } from '@/lib/i18n/locale';
 import { tracked } from '@/lib/server/audit-route';
 import { audit } from '@/lib/server/admin-audit';
 import { revalidateHome } from '@/lib/server/revalidate';
@@ -68,7 +69,7 @@ async function handlePOST(request: NextRequest) {
       const saved = await db.homeBanner.create({
         data: {
           imageUrl,
-          linkUrl: linkUrl || '',
+          linkUrl: linkUrl ? canonicalStoreLink(linkUrl.trim()) : '',
           altText: altText || '',
           sortOrder: sortOrder || 0,
           isActive: isActive !== undefined ? isActive : true,
@@ -140,7 +141,7 @@ async function handlePATCH(request: NextRequest) {
     }
     if (body.linkUrl !== undefined) {
       data.linkUrl =
-        typeof body.linkUrl === 'string' ? body.linkUrl.trim() : '';
+        typeof body.linkUrl === 'string' ? canonicalStoreLink(body.linkUrl.trim()) : '';
     }
     if (body.altText !== undefined) {
       data.altText =

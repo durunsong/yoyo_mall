@@ -1,3 +1,4 @@
+import { localLink } from '@/lib/i18n/locale';
 import { prisma } from '@/lib/prisma';
 import { reviewedMerch } from '@/lib/server/merchandising';
 import { publishedHome } from '@/lib/server/home-content';
@@ -22,7 +23,7 @@ export async function GET() {
     return NextResponse.json(
       {
         success: true,
-        data: banners,
+        data: banners.map(b => ({ ...b, linkUrl: b.linkUrl ? localLink(locale, b.linkUrl) : b.linkUrl })),
       },
       { headers: { 'Cache-Control': 'private, no-store' } },
     );
