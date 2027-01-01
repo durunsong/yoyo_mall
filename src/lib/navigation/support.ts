@@ -108,7 +108,9 @@ export function serviceNavigation(
   const links = data?.sections?.flatMap(section => section.links) ?? [];
   function label(href: string, fallback: string) {
     const match = links.find(link => link.href === href);
-    return match ? footerName(match, locale) : fallback;
+    if (!match) return fallback;
+    if (locale !== 'zh-CN' && locale !== 'en-US') return fallback;
+    return footerName(match, locale);
   }
   const title = (slug: StoreInfoSlug) =>
     label('/' + slug, serviceTitle(slug, locale));
