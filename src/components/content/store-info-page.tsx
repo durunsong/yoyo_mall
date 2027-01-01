@@ -21,14 +21,15 @@ function ServiceDetails({
 }) {
   const { data, failed, retry } = useFooterConfig();
   const zh = locale === 'zh-CN';
+  const ja = locale === 'ja-JP';
   if (failed)
     return (
       <div role="alert">
         <p>
-          {zh ? '服务信息加载失败。' : 'Could not load service information.'}
+          {zh ? '服务信息加载失败。' : ja ? 'サービス情報を読み込めませんでした。' : 'Could not load service information.'}
         </p>
         <Button className="mt-4" onClick={retry}>
-          {zh ? '重试' : 'Try again'}
+          {zh ? '重试' : ja ? '再試行' : 'Try again'}
         </Button>
       </div>
     );
@@ -71,7 +72,9 @@ function ServiceDetails({
       <p>
         {zh
           ? '暂无经核实的联系方式。'
-          : 'No verified contact details are available.'}
+          : ja
+            ? '確認済みの連絡先はまだありません。'
+            : 'No verified contact details are available.'}
       </p>
     );
   const paragraphs = data.policies?.[locale]?.[slug];
@@ -84,7 +87,7 @@ function ServiceDetails({
     ))
   ) : (
     <p>
-      {zh ? '暂无中文版本。' : 'This information is not available in English.'}
+      {zh ? '暂无中文版本。' : ja ? 'この言語の情報はまだありません。' : 'This information is not available in English.'}
     </p>
   );
 }
@@ -92,6 +95,7 @@ export function StoreInfoPage({ slug }: { slug: StoreInfoSlug }) {
   const { locale } = useStaticTranslations('layout');
   const { title, items } = useServiceNavigation(locale);
   const zh = locale === 'zh-CN';
+  const ja = locale === 'ja-JP';
   return (
     <article className="mx-auto max-w-3xl px-5 py-12 [overflow-wrap:anywhere]">
       <h1 className="mb-6 text-3xl font-semibold tracking-tight">
@@ -101,7 +105,9 @@ export function StoreInfoPage({ slug }: { slug: StoreInfoSlug }) {
         <p className="mb-6 leading-7 text-muted-foreground">
           {zh
             ? '这里汇总配送、退换货、联系方式和购物须知。下单前可先查看对应说明，订单进度以账户中的订单记录为准。'
-            : 'This page collects shipping, returns, contact details, and order guidance. Check the matching note before you buy; order progress stays on the order record.'}
+            : ja
+              ? '配送、返品、連絡先、注文案内をまとめています。購入前に該当する説明を確認し、注文の進捗は注文記録で確認してください。'
+              : 'This page collects shipping, returns, contact details, and order guidance. Check the matching note before you buy; order progress stays on the order record.'}
         </p>
       ) : (
         <div className="space-y-4 leading-7">
@@ -124,7 +130,7 @@ export function StoreInfoPage({ slug }: { slug: StoreInfoSlug }) {
             </Link>
           ))}
         <Link className="record-link text-muted-foreground" href="/products">
-          {zh ? '返回商品列表' : 'Back to products'}
+          {zh ? '返回商品列表' : ja ? '商品一覧に戻る' : 'Back to products'}
         </Link>
       </nav>
     </article>

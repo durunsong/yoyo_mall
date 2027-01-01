@@ -58,7 +58,8 @@ function PreferenceDialog({
 }) {
   const { locale, allLanguages: languages } = useI18n();
   const zh = locale === 'zh-CN';
-  const title = zh ? '购物偏好' : 'Shopping preferences';
+  const ja = locale === 'ja-JP';
+  const title = zh ? '购物偏好' : ja ? '購入設定' : 'Shopping preferences';
   const [review, setReview] =
     useState<Awaited<ReturnType<typeof reviewCart>>>(null);
   const syncing = useCartStore(
@@ -68,13 +69,17 @@ function PreferenceDialog({
   const [forceReview, setForceReview] = useState(false);
   const stale = zh
     ? '购物车或价格已变化，请重新试算。'
-    : 'Cart or prices changed. Please review again.';
+    : ja
+      ? 'カートまたは価格が変わりました。もう一度確認してください。'
+      : 'Cart or prices changed. Please review again.';
   const amount = (price: number | null, code?: string) =>
     price !== null && code
       ? formatCatalogPrice(price, code, locale)
       : zh
         ? '不可售'
-        : 'Unavailable';
+        : ja
+          ? '購入不可'
+          : 'Unavailable';
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [filters, setFilters] = useState(false);
@@ -247,7 +252,7 @@ function PreferenceDialog({
           className="grid gap-4 text-sm font-medium"
         >
           <label>
-            {zh ? '配送至' : 'Ship to'}
+            {zh ? '配送至' : ja ? '配送先' : 'Ship to'}
             <select
               className={field}
               value={country}
@@ -289,7 +294,7 @@ function PreferenceDialog({
             </select>
           </label>
           <label>
-            {zh ? '语言' : 'Language'}
+            {zh ? '语言' : ja ? '言語' : 'Language'}
             <select
               className={field}
               value={language}
@@ -307,7 +312,7 @@ function PreferenceDialog({
             </select>
           </label>
           <label>
-            {zh ? '交易币种' : 'Transaction currency'}
+            {zh ? '交易币种' : ja ? '取引通貨' : 'Transaction currency'}
             <select
               className={field}
               value={currency}
@@ -326,7 +331,7 @@ function PreferenceDialog({
         {review && (
           <section aria-live="polite" className="space-y-2 text-sm">
             <h3 className="font-semibold">
-              {zh ? '购物车重新计价' : 'Review cart prices'}
+              {zh ? '购物车重新计价' : ja ? 'カートの価格を再確認' : 'Review cart prices'}
             </h3>
             {review.lines.map(line => (
               <div
@@ -346,11 +351,13 @@ function PreferenceDialog({
               <p role="alert">
                 {zh
                   ? '不可售商品将保留，请移除或切换市场后再结算。'
-                  : 'Unavailable items stay in your cart. Remove them or change market before checkout.'}
+                  : ja
+                    ? '購入できない商品はカートに残ります。削除するか、市場を切り替えてから決済してください。'
+                    : 'Unavailable items stay in your cart. Remove them or change market before checkout.'}
               </p>
             ) : (
               <p className="font-medium">
-                {zh ? '商品小计' : 'Subtotal'}:{' '}
+                {zh ? '商品小计' : ja ? '小計' : 'Subtotal'}:{' '}
                 {amount(review.subtotal, review.currency)}
               </p>
             )}
@@ -359,12 +366,14 @@ function PreferenceDialog({
                 {couponCode}{' '}
                 {zh
                   ? '不再适用，确认后请重新选券。'
-                  : 'no longer applies. Choose another coupon after confirming.'}
+                  : ja
+                    ? 'は使えなくなりました。確認後に別のクーポンを選んでください。'
+                    : 'no longer applies. Choose another coupon after confirming.'}
               </p>
             ) : (
               review.discount > 0 && (
                 <p>
-                  {zh ? '优惠' : 'Discount'}:{' '}
+                  {zh ? '优惠' : ja ? '割引' : 'Discount'}:{' '}
                   {amount(review.discount, review.currency)}
                 </p>
               )
@@ -380,7 +389,9 @@ function PreferenceDialog({
           <p role="status" className="text-sm">
             {zh
               ? '切换币种将清除价格区间，其他筛选条件将保留。'
-              : 'Price filters will be cleared when changing currency. Other filters will be kept.'}
+              : ja
+                ? '通貨を切り替えると価格帯は解除され、ほかの絞り込みは残ります。'
+                : 'Price filters will be cleared when changing currency. Other filters will be kept.'}
           </p>
         )}
         <DialogFooter>
@@ -390,7 +401,7 @@ function PreferenceDialog({
             disabled={busy}
             onClick={() => toggle(false)}
           >
-            {zh ? '取消' : 'Cancel'}
+            {zh ? '取消' : ja ? 'キャンセル' : 'Cancel'}
           </Button>
           <Button
             type="button"
@@ -400,10 +411,14 @@ function PreferenceDialog({
             {review
               ? zh
                 ? '应用新价格'
-                : 'Apply new prices'
+                : ja
+                  ? '新しい価格を適用'
+                  : 'Apply new prices'
               : zh
                 ? '确认偏好'
-                : 'Confirm preferences'}
+                : ja
+                  ? '設定を確認'
+                  : 'Confirm preferences'}
           </Button>
         </DialogFooter>
       </DialogContent>
