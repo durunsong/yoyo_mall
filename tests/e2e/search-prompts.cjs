@@ -51,7 +51,7 @@ module.exports = async (db, base, browser) => {
       .getByRole('button', { name: /设置|settings/i });
     await settings.nth(1).waitFor();
     await search.press('ArrowDown');
-    await checkHighlight(settings, settings.nth(1));
+    await checkHighlight(settings, settings.nth(1), settings.first());
     await search.press('Escape');
     await a.getByLabel('中文搜索提示').fill('搜耳机');
     await a.getByLabel('英文搜索提示').fill('Find headphones');
@@ -163,7 +163,7 @@ module.exports = async (db, base, browser) => {
         if (mobile) await options.nth(i).tap();
         else {
           await input.press('ArrowDown');
-          await checkHighlight(options, options.nth(1));
+          await checkHighlight(options, options.nth(1), options.first());
           await input.press('Escape');
           await page.getByRole('listbox').waitFor({ state: 'hidden' });
           for (let n = 0; n <= i; n++) await input.press('ArrowDown');
@@ -188,7 +188,12 @@ module.exports = async (db, base, browser) => {
             .getByRole('button', { name: current, exact: true })
             .press('Enter');
           const target = page.getByRole('menuitem', { name: next });
-          await checkHighlight(page.getByRole('menuitem'), target);
+          const languages = page.getByRole('menuitem');
+          await checkHighlight(
+            languages,
+            target,
+            page.locator('[role=menuitem][aria-current=true]'),
+          );
           await target.press('Enter');
           await page.locator('[role=menu]').waitFor({ state: 'detached' });
           const field = page.locator('main').getByPlaceholder(prompt);

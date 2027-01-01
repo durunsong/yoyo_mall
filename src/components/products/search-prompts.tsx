@@ -153,6 +153,7 @@ export function useSearchPrompts(
         id={id}
         role="listbox"
         onMouseMove={() => setKeyboardHighlight(false)}
+        onMouseLeave={() => setKeyboardHighlight(true)}
         aria-label={placeholder || fallback}
         className="bg-popover text-popover-foreground absolute inset-x-0 top-full z-50 mt-1 max-h-64 overflow-auto rounded-lg border p-1 text-sm shadow-lg"
       >

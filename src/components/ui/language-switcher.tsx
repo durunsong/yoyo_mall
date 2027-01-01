@@ -29,6 +29,8 @@ export default function LanguageSwitcher({
 
   const { t } = useStaticTranslations('navigation');
 
+  const currentItem = React.useRef<HTMLDivElement>(null);
+
   if (languages.length < 2) return null;
 
   if (mode === 'button') {
@@ -62,10 +64,21 @@ export default function LanguageSwitcher({
           <ChevronDown className="size-3.5 text-muted-foreground" />
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end">
+      <DropdownMenuContent
+        align="end"
+        onFocus={event => {
+          // 打开或移出选项时，从当前语言继续键盘导航。
+          if (event.target !== event.currentTarget || !currentItem.current)
+            return;
+          event.preventDefault();
+          currentItem.current.focus();
+        }}
+      >
         {languages.map((lang) => (
           <DropdownMenuItem
             key={lang.code}
+            ref={locale === lang.code ? currentItem : undefined}
+            aria-current={locale === lang.code ? 'true' : undefined}
             onSelect={() => changeLocale(lang.code)}
           >
             <span>{lang.name}</span>

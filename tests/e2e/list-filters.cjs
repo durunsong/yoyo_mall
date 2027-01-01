@@ -17,8 +17,7 @@ module.exports = async function checkListFilters(
     await status.click();
     const options = page.getByRole('listbox').getByRole('option');
     const checkHighlight = require('./dropdown-highlight.cjs');
-    await checkHighlight(options, options.first());
-    await checkHighlight(options, options.nth(1));
+    await checkHighlight(options, options.nth(1), options.first());
     assert.equal(await options.first().getAttribute('data-state'), 'checked');
     await page.keyboard.press('Escape');
     for (const item of [status, download]) {

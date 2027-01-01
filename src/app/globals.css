@@ -241,6 +241,20 @@ textarea:focus-visible {
     font-weight: 500;
   }
 
+  .admin-flyout {
+    --item-highlight: var(--accent);
+
+    &:has(a[aria-current="page"]) {
+      --item-highlight: color-mix(in oklab, var(--color-emerald-600) 10%, transparent);
+    }
+
+    & a:hover,
+    &:not(:has(a:hover)) a:focus-visible,
+    &:not(:has(a:hover, a:focus-visible)) a[aria-current="page"] {
+      background-color: var(--item-highlight);
+    }
+  }
+
   .shop-panel {
     border: 1px solid var(--border);
     border-radius: 0.75rem;
@@ -322,9 +336,10 @@ textarea:focus-visible {
         font-weight: 500;
       }
 
-      & option:hover,
-      &:not(:has(option:hover)) option:focus-visible {
-        background: var(--muted);
+      & option:enabled:hover,
+      &:not(:has(option:enabled:hover)) option:focus-visible,
+      &:not(:has(option:enabled:hover, option:focus-visible)) option:checked {
+        background: rgb(16 185 129 / 12%);
       }
     }
   }

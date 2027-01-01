@@ -1,4 +1,6 @@
 const assert = require('node:assert/strict');
+const checkHighlight = require('./dropdown-highlight.cjs');
+const waitForLayout = require('./admin-layout.cjs');
 
 module.exports = async function checkFilters(page) {
   const language = page.getByRole('combobox', {
@@ -12,7 +14,23 @@ module.exports = async function checkFilters(page) {
   const controls = [language, search, status, rescan];
   const boxes = () =>
     Promise.all(controls.map(control => control.boundingBox()));
-  await require('./admin-layout.cjs')(page);
+  await waitForLayout(page);
+  if (page.viewportSize().width >= 1024) {
+    await page
+      .getByRole('button', { name: /折叠侧栏|Collapse sidebar/ })
+      .click();
+    await waitForLayout(page);
+    await page.getByRole('button', { name: /^(国际化|Localization)$/ }).hover();
+    const menu = page.getByRole('menu');
+    await checkHighlight(
+      menu.getByRole('menuitem'),
+      menu.getByRole('menuitem', { name: /商品翻译|Product translations/ }),
+      menu.locator('[aria-current=page]'),
+    );
+    await menu.waitFor({ state: 'hidden' });
+    await page.getByRole('button', { name: /展开侧栏|Expand sidebar/ }).click();
+    await waitForLayout(page);
+  }
   await status.scrollIntoViewIfNeeded();
   const initial = await boxes();
   const original = await status.inputValue();
@@ -23,9 +41,10 @@ module.exports = async function checkFilters(page) {
   ) {
     await status.press('Space');
     const options = status.locator('option');
-    await require('./dropdown-highlight.cjs')(
+    await checkHighlight(
       options,
       status.locator('option:not(:checked)').first(),
+      status.locator('option:checked'),
     );
     await page.keyboard.press('Escape');
     assert.equal(await status.inputValue(), original);

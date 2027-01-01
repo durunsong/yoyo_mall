@@ -298,6 +298,9 @@ export function AdminSearch() {
             </span>
             <div
               onMouseMove={() => setHighlight('hover')}
+              onMouseLeave={() => {
+                if (selectedIndex >= 0) setHighlight('arrow');
+              }}
               className="max-h-[32rem] min-h-0 overflow-y-auto overscroll-contain"
             >
               {loading ? (
@@ -316,7 +319,10 @@ export function AdminSearch() {
                     onFocus={() => setHighlight('focus')}
                     className={cn(
                       'flex w-full items-start gap-3 px-4 py-3 text-left focus-visible:-outline-offset-2',
-                      highlight === 'hover' && 'hover:bg-muted/70',
+                      highlight === 'hover' &&
+                        (selectedIndex >= 0
+                          ? 'hover:bg-emerald-600/10'
+                          : 'hover:bg-muted/70'),
                       highlight === 'focus' && 'focus-visible:bg-muted',
                       highlight === 'arrow' &&
                         index === selectedIndex &&

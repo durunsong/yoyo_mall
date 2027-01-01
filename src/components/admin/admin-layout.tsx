@@ -88,7 +88,7 @@ function Navigation({
     group: string;
     pinned: boolean;
   } | null>(null);
-  const firstItem = useRef<HTMLAnchorElement>(null);
+  const initialItem = useRef<HTMLAnchorElement>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const cancelTimer = () => clearTimeout(timer.current);
   useEffect(() => cancelTimer, [compact]);
@@ -176,6 +176,7 @@ function Navigation({
               );
             }
             const open = flyout?.group === group;
+            const initial = active?.group === group ? active : first;
             function pin() {
               cancelTimer();
               setFlyout({ group, pinned: true });
@@ -205,7 +206,7 @@ function Navigation({
                     if (['ArrowDown', 'Enter', ' '].includes(event.key)) {
                       event.preventDefault();
                       pin();
-                      if (open) firstItem.current?.focus();
+                      if (open) initialItem.current?.focus();
                     }
                   }}
                 >
@@ -223,7 +224,7 @@ function Navigation({
                   onMouseLeave={leave}
                   onOpenAutoFocus={event => {
                     event.preventDefault();
-                    if (flyout?.pinned) firstItem.current?.focus();
+                    if (flyout?.pinned) initialItem.current?.focus();
                   }}
                   onCloseAutoFocus={event => {
                     if (document.activeElement !== document.body)
@@ -231,20 +232,20 @@ function Navigation({
                   }}
                   onKeyDown={navigateFlyout}
                 >
-                  <div className="max-h-[var(--radix-popover-content-available-height)] overflow-y-auto p-1">
+                  <div className="admin-flyout max-h-[var(--radix-popover-content-available-height)] overflow-y-auto p-1">
                     <div className="text-muted-foreground px-2 py-1.5 text-xs font-semibold">
                       {first.parent}
                     </div>
                     {items.map(item => (
                       <Link
                         key={item.id}
-                        ref={open && item === first ? firstItem : undefined}
+                        ref={open && item === initial ? initialItem : undefined}
                         role="menuitem"
                         href={item.url}
                         prefetch={false}
                         onClick={() => setFlyout(null)}
                         aria-current={item === active ? 'page' : undefined}
-                        className="hover:bg-accent focus-visible:bg-accent flex min-h-9 items-center rounded-md px-2.5 py-2 text-sm focus-visible:-outline-offset-2 aria-[current=page]:bg-emerald-600/10 aria-[current=page]:text-emerald-700 dark:aria-[current=page]:text-emerald-300"
+                        className="flex min-h-9 items-center rounded-md px-2.5 py-2 text-sm focus-visible:-outline-offset-2 aria-[current=page]:text-emerald-700 dark:aria-[current=page]:text-emerald-300"
                       >
                         {item.title}
                       </Link>
