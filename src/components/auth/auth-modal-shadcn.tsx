@@ -6,7 +6,8 @@
 'use client';
 
 import { useState, useCallback, useEffect } from 'react';
-import { useForm } from 'react-hook-form';
+import { RegistrationAgreements, useAgreements } from './registration-agreements';
+import { useForm, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { 
@@ -62,7 +63,7 @@ type LoginFormData = z.infer<typeof loginSchema>;
 type RegisterFormData = z.infer<typeof registerSchema>;
 
 export function AuthModalShadcn({ open, onClose, defaultTab = 'login' }: AuthModalProps) {
-  const { t } = useStaticTranslations('auth');
+  const { t, locale } = useStaticTranslations('auth');
   const [activeTab, setActiveTab] = useState(defaultTab);
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
@@ -83,6 +84,14 @@ export function AuthModalShadcn({ open, onClose, defaultTab = 'login' }: AuthMod
     defaultValues: { username: '', email: '', phone: '', password: '', confirmPassword: '', agreement: false },
   });
 
+  const registering = open && activeTab === 'register';
+  const agreements = useAgreements(registering, locale);
+  const { setValue, clearErrors } = registerForm;
+  useEffect(() => {
+    setValue('agreement', false);
+    clearErrors('agreement');
+  }, [registering, locale, setValue, clearErrors]);
+
   // 密码强度计算
   const calculatePasswordStrength = (password: string) => {
     let score = 0;
@@ -97,7 +106,7 @@ export function AuthModalShadcn({ open, onClose, defaultTab = 'login' }: AuthMod
     return { score, checks } as const;
   };
 
-  const password = registerForm.watch('password');
+  const [password, agreement] = useWatch({ control: registerForm.control, name: ['password', 'agreement'] });
   const { score: passwordScore, checks: passwordChecks } = calculatePasswordStrength(password || '');
 
   // 登录处理（next-auth credentials）
@@ -139,7 +148,7 @@ export function AuthModalShadcn({ open, onClose, defaultTab = 'login' }: AuthMod
 
   // 注册处理（真实接口）
   const handleRegister = async (data: RegisterFormData) => {
-    console.log('注册表单提交:', data);
+    if (!agreements.items) return;
     setIsLoading(true);
     try {
       const resp = await fetch('/api/auth/register', {
@@ -148,7 +157,6 @@ export function AuthModalShadcn({ open, onClose, defaultTab = 'login' }: AuthMod
         body: JSON.stringify({ name: data.username, email: data.email, password: data.password, phone: data.phone }),
       });
       const json = await resp.json();
-      console.log('注册响应:', json);
       if (resp.ok && json?.success) {
         toast.success(t('registerSuccess') || '注册成功', { description: t('accountCreated') || '账户创建成功' });
         // 注册成功后自动登录
@@ -332,19 +340,14 @@ export function AuthModalShadcn({ open, onClose, defaultTab = 'login' }: AuthMod
                 )}
               </div>
 
-              <div className="flex items-center space-x-2">
-                <Checkbox 
-                  id="agreement" 
-                  checked={registerForm.watch('agreement')}
-                  onCheckedChange={checked => registerForm.setValue('agreement', checked === true)}
-                />
-                <Label htmlFor="agreement" className="text-sm">{t('termsAndConditions')}</Label>
-              </div>
-              {registerForm.formState.errors.agreement && (
-                <p className="text-sm text-destructive">{registerForm.formState.errors.agreement.message}</p>
-              )}
+              <RegistrationAgreements
+                {...agreements}
+                checked={agreement}
+                invalid={!!registerForm.formState.errors.agreement}
+                onChange={value => setValue('agreement', value, { shouldValidate: true })}
+              />
 
-              <Button type="submit" className="w-full" disabled={isLoading}>
+              <Button type="submit" className="w-full" disabled={isLoading || !agreements.items}>
                 {isLoading ? t('loading') : t('register')}
               </Button>
             </form>

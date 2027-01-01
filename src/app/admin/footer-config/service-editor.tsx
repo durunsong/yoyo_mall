@@ -1,4 +1,10 @@
 'use client';
+import { AgreementEditor } from './agreement-editor';
+import {
+  AgreementBody,
+  AgreementDialog,
+} from '@/components/content/agreement-dialog';
+import { isAgreement, completeRelease } from '@/lib/agreements';
 import { usePageRead } from '@/components/admin/page-refresh';
 import { LoadingRegion, Skeleton } from '@/components/ui/skeleton';
 import { useEffect, useState } from 'react';
@@ -105,7 +111,7 @@ export function ServiceEditor({ refresh }: { refresh: () => void }) {
     <section className="rounded-lg border p-4" aria-label="服务内容审批">
       <h2 className="font-semibold">服务内容审批</h2>
       <p className="text-muted-foreground mt-1 text-sm">
-        仅适用于原站点。每种语言单独审批，草稿不会替换线上内容。切换内容语言或服务页面前，请先保存草稿。
+        注册时展示服务条款和隐私政策，可在下方分别导入和预览。仅适用于原站点。每种语言单独审批，草稿不会替换线上内容。切换内容语言或服务页面前，请先保存草稿。
       </p>
       <fieldset disabled={busy} className="mt-3 min-w-0 space-y-3">
         <div className="flex flex-wrap gap-3">
@@ -155,11 +161,26 @@ export function ServiceEditor({ refresh }: { refresh: () => void }) {
                     : '原站点核准版'
                   : '暂无'}
               </p>
-              {data.published.map((line, i) => (
-                <p key={i} lang={locale} className="whitespace-pre-line">
-                  {line}
-                </p>
-              ))}
+              {isAgreement(slug)
+                ? data.published[0] && (
+                    <AgreementDialog
+                      title={serviceTitle(slug, locale)}
+                      body={data.published[0]}
+                      locale={locale}
+                    >
+                      <button
+                        type="button"
+                        className="underline underline-offset-4"
+                      >
+                        {serviceTitle(slug, locale)}
+                      </button>
+                    </AgreementDialog>
+                  )
+                : data.published.map((line, i) => (
+                    <p key={i} lang={locale} className="whitespace-pre-line">
+                      {line}
+                    </p>
+                  ))}
             </div>
             {languages.includes(locale) && (
               <div className="space-y-2 text-sm break-words">
@@ -168,11 +189,19 @@ export function ServiceEditor({ refresh }: { refresh: () => void }) {
                     ? '核准原文：' + data.binding.split(':')[0]
                     : '缺少适用的原文审批'}
                 </p>
-                {data.original?.map((text, i) => (
-                  <p className="whitespace-pre-line" key={i}>
-                    {text}
-                  </p>
-                ))}
+                {data.original?.map((text, i) =>
+                  isAgreement(slug) ? (
+                    <AgreementBody
+                      key={i}
+                      body={text}
+                      locale={data.binding!.split(':')[0]}
+                    />
+                  ) : (
+                    <p className="whitespace-pre-line" key={i}>
+                      {text}
+                    </p>
+                  ),
+                )}
                 {data.candidate?.some(Boolean) && (
                   <Button
                     type="button"
@@ -199,27 +228,37 @@ export function ServiceEditor({ refresh }: { refresh: () => void }) {
                 </Button>
               </div>
             )}
-            {topics[slug].map((name, i) => (
-              <label key={name} className="grid gap-1 text-sm">
-                {name}
-                <Textarea
-                  lang={locale}
-                  value={values[i] ?? ''}
-                  maxLength={5000}
-                  onChange={e => {
-                    const next = values.slice();
-                    next[i] = e.target.value;
-                    edit(next);
-                  }}
-                />
-              </label>
-            ))}
+            {isAgreement(slug) ? (
+              <AgreementEditor
+                slug={slug}
+                locale={locale}
+                body={values[0] ?? ''}
+                edit={body => edit([body])}
+                setBusy={setBusy}
+              />
+            ) : (
+              topics[slug].map((name, i) => (
+                <label key={name} className="grid gap-1 text-sm">
+                  {name}
+                  <Textarea
+                    lang={locale}
+                    value={values[i] ?? ''}
+                    maxLength={5000}
+                    onChange={e => {
+                      const next = values.slice();
+                      next[i] = e.target.value;
+                      edit(next);
+                    }}
+                  />
+                </label>
+              ))
+            )}
             <Button
               type="button"
               variant="outline"
               disabled={
                 (languages.includes(locale) && !data.binding) ||
-                !topics[slug].every((_, i) => values[i]?.trim())
+                !completeRelease(slug, values)
               }
               onClick={() => submit('save')}
             >
@@ -241,7 +280,7 @@ export function ServiceEditor({ refresh }: { refresh: () => void }) {
                   !source.trim() ||
                   !data.revision ||
                   dirty ||
-                  !values.length
+                  !completeRelease(slug, values)
                 }
                 onClick={() => submit('approve')}
               >

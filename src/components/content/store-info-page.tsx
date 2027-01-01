@@ -1,5 +1,6 @@
 'use client';
 
+import { AgreementBody } from './agreement-dialog';
 import { LoadingRegion, Skeleton } from '@/components/ui/skeleton';
 
 import { ArrowRight, Mail, Phone } from 'lucide-react';
@@ -80,11 +81,15 @@ function ServiceDetails({
   const paragraphs = data.policies?.[locale]?.[slug];
   if (slug === 'help' && !paragraphs?.length) return null;
   return paragraphs?.length ? (
-    paragraphs.map((text, index) => (
-      <p className="whitespace-pre-line" key={index}>
-        {text}
-      </p>
-    ))
+    paragraphs.map((text, index) =>
+      slug === 'privacy' || slug === 'terms' ? (
+        <AgreementBody key={index} body={text} locale={locale} />
+      ) : (
+        <p className="whitespace-pre-line" key={index}>
+          {text}
+        </p>
+      ),
+    )
   ) : (
     <p>
       {zh ? '暂无中文版本。' : ja ? 'この言語の情報はまだありません。' : 'This information is not available in English.'}

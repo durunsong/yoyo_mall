@@ -1,4 +1,6 @@
 // Shared by the Next server and the standalone Node translation worker.
+import { releaseDraft } from './agreements';
+import { isAgreement } from '../agreements';
 import { isLocale } from '../i18n/locale';
 import { version } from './catalog-content';
 import type { Entry } from '../i18n/publication';
@@ -114,10 +116,7 @@ export function usable({ type, value }: Contact) {
   return type === 'address' && !!text && !/^123 Business Street/i.test(text);
 }
 type Binding =
-  | 'approvedFrom'
-  | 'approvedRevision'
-  | 'draftFrom'
-  | 'draftRevision';
+  'approvedFrom' | 'approvedRevision' | 'draftFrom' | 'draftRevision';
 type Release = Omit<ServiceRelease, Binding> &
   Partial<Pick<ServiceRelease, Binding>>;
 type Slug = (typeof editableTopics)[number];
@@ -175,14 +174,17 @@ export function servicePublication<T extends Contact>(
       const required = slug !== 'help' && slug !== 'faq';
       // null = only a draft, 0 = explicitly withdrawn (never resurrect an older approval).
       if (release && release.publishedVersion !== null) {
+        const approved = isAgreement(slug)
+          ? releaseDraft(slug, release.approved)
+          : release.approved;
         if (
           release.publishedVersion > 0 &&
           release.publishedVersion <= release.revision &&
           release.source.trim() &&
-          release.approved.length === topics[slug].length &&
-          release.approved.every(value => value.trim())
+          approved.length === topics[slug].length &&
+          approved.every(value => value.trim())
         )
-          policies[locale][slug] = release.approved;
+          policies[locale][slug] = approved;
         else if (required) blockers.push(`${locale} / ${slug}：审批已失效`);
         continue;
       }
@@ -225,7 +227,13 @@ export function servicePublication<T extends Contact>(
         slug,
         source ? policies[source]?.[slug] : undefined,
       );
+      const approved =
+        row && isAgreement(slug)
+          ? releaseDraft(slug, row.approved)
+          : row?.approved;
       if (
+        approved?.length &&
+        approved.every(value => value.trim()) &&
         base &&
         row?.approvedFrom === base.from &&
         row.approvedRevision === base.revision &&
@@ -233,9 +241,9 @@ export function servicePublication<T extends Contact>(
         row.publishedVersion &&
         row.publishedVersion > 0 &&
         row.publishedVersion <= row.revision &&
-        intact(base.lines, row.approved)
+        intact(base.lines, approved)
       )
-        policies[code][slug] = row.approved;
+        policies[code][slug] = approved;
       else if (slug !== 'help' && slug !== 'faq')
         blockers.push(`${code} / ${slug}：缺少适用版本的业务审批`);
     }

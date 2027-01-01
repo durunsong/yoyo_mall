@@ -3,7 +3,14 @@ import { audit } from '@/lib/server/admin-audit';
 import { z } from 'zod';
 import { requireAdmin } from '@/lib/authz';
 import prisma from '@/lib/prisma';
-import { editableTopics, topics } from '@/lib/navigation/support';
+import {
+  isAgreement,
+  completeRelease,
+  maxAgreementBytes,
+} from '@/lib/agreements';
+import { releaseDraft, cleanAgreement } from '@/lib/server/agreements';
+import { editableTopics } from '@/lib/navigation/support';
+
 import { localeCode } from '@/lib/i18n/publication';
 import { isLocale } from '@/lib/i18n/locale';
 import { serviceLanguages } from '@/lib/server/service-copy';
@@ -27,7 +34,7 @@ const commands = z.discriminatedUnion('action', [
     action: z.literal('save'),
     revision: version,
     binding: z.string().max(100).optional(),
-    paragraphs: z.array(z.string().trim().min(1).max(5000)).max(3),
+    paragraphs: z.array(z.string().trim().min(1).max(maxAgreementBytes)).max(3),
   }),
   key.extend({ action: z.literal('approve'), revision: version, source }),
   key.extend({ action: z.literal('withdraw'), revision: version }),
@@ -128,18 +135,46 @@ export async function GET(request: Request) {
         languages: languages.map(l => l.code).filter(c => !isLocale(c)),
         binding: base ? `${base.from}:${base.revision}` : undefined,
         original: base?.lines,
-        candidate,
+        candidate:
+          candidate && isAgreement(slug)
+            ? releaseDraft(slug, candidate)
+            : candidate,
         outdated:
           !isLocale(locale) &&
           (!base ||
             row?.draftFrom !== base.from ||
             row.draftRevision !== base.revision),
         revision: row?.revision ?? 0,
-        paragraphs: row?.draft ?? published,
+        paragraphs:
+          row && isAgreement(slug)
+            ? releaseDraft(slug, row.draft)
+            : (row?.draft ?? published),
         published,
         source: row?.source,
         publishedVersion: row?.publishedVersion,
       },
+      { headers: { 'Cache-Control': 'no-store' } },
+    );
+  } catch (e) {
+    return failure(e);
+  }
+}
+// Preview converted markup without persisting a file or a draft.
+export async function POST(request: Request) {
+  try {
+    await requireAdmin();
+    const { html } = z
+      .object({ html: z.string().min(1).max(maxAgreementBytes) })
+      .strict()
+      .parse(await request.json());
+    const body = cleanAgreement('<article>' + html + '</article>');
+    if (!body || Buffer.byteLength(body) > maxAgreementBytes)
+      return Response.json(
+        { error: '文档为空或转换后超过 3 MB' },
+        { status: 400 },
+      );
+    return Response.json(
+      { body },
       { headers: { 'Cache-Control': 'no-store' } },
     );
   } catch (e) {
@@ -186,9 +221,20 @@ async function handlePUT(request: Request) {
           : undefined;
         const where = { scope_locale_slug: ref, revision };
         if (action === 'save') {
-          const draft = command.paragraphs;
-          if (draft.length !== topics[slug].length)
-            return Response.json({ error: '请补齐全部正文' }, { status: 400 });
+          if (
+            isAgreement(slug) &&
+            Buffer.byteLength(command.paragraphs.join('')) > maxAgreementBytes
+          )
+            return Response.json(
+              { error: '协议正文超过 3 MB，请压缩图片或缩短正文' },
+              { status: 400 },
+            );
+          const draft = releaseDraft(slug, command.paragraphs);
+          if (!completeRelease(slug, draft))
+            return Response.json(
+              { error: '请检查正文是否完整或超出长度限制' },
+              { status: 400 },
+            );
           if (
             dynamic &&
             (!base || command.binding !== `${base.from}:${base.revision}`)
@@ -214,21 +260,21 @@ async function handlePUT(request: Request) {
         } else if (action === 'approve') {
           // Only approve the stored draft the operator reviewed, never request-provided paragraphs.
           const current = await db.serviceRelease.findUnique({ where });
+          const approved = current && releaseDraft(slug, current.draft);
           if (
-            !current ||
+            !approved ||
+            !completeRelease(slug, approved) ||
             (dynamic &&
               (!base ||
                 current.draftFrom !== base.from ||
                 current.draftRevision !== base.revision ||
-                !intact(base.lines, current.draft))) ||
-            current.draft.length !== topics[slug].length ||
-            current.draft.some(v => !v.trim())
+                !intact(base.lines, approved)))
           )
             return conflict();
           await db.serviceRelease.update({
             where,
             data: {
-              approved: current.draft,
+              approved,
               approvedFrom: base?.from,
               approvedRevision: base?.revision,
               source: command.source,

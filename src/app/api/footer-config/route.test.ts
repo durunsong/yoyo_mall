@@ -66,3 +66,32 @@ describe('GET /api/footer-config', () => {
     expect(publicPages).toHaveBeenCalledWith(undefined, 'en-US');
   });
 });
+
+it('only includes the imported agreement body on its own localized service page', async () => {
+  const html = '<article><h2>已审批正文</h2></article>';
+  jest.mocked(prisma.serviceRelease.findMany).mockResolvedValue([
+    {
+      scope: 'store',
+      slug: 'terms',
+      draftFrom:null,draftRevision:null,approvedFrom:null,approvedRevision:null,
+      locale: 'zh-CN',
+      revision: 2,
+      source: 'approval',
+      draft: ['draft'],
+      approved: [html],
+      publishedVersion: 1,
+    },
+  ]);
+  jest.mocked(prisma.footerSection.findMany).mockResolvedValue([]);
+  jest.mocked(prisma.footerContact.findMany).mockResolvedValue([]);
+  jest.mocked(prisma.footerSocial.findMany).mockResolvedValue([]);
+  const read = (query: string) =>
+    GET({
+      nextUrl: new URL('http://localhost/api/footer-config' + query),
+    } as NextRequest);
+  expect(await (await read('')).text()).not.toContain('已审批正文');
+  expect(
+    (await (await read('?locale=zh-CN&agreement=terms')).json()).policies['zh-CN']
+      .terms,
+  ).toEqual([html]);
+});

@@ -88,7 +88,10 @@ export function FooterConfigProvider({
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 8000);
     let current = true;
-    fetch(`/api/footer-config?locale=${encodeURIComponent(locale)}`, {
+    const policy = /^\/(privacy|terms)\/?$/.exec(path)?.[1];
+    const query = new URLSearchParams({ locale });
+    if (policy) query.set('agreement', policy);
+    fetch('/api/footer-config?' + query, {
       signal: controller.signal,
       cache: 'no-store',
     })
@@ -108,7 +111,7 @@ export function FooterConfigProvider({
       clearTimeout(timeout);
       controller.abort();
     };
-  }, [attempt, key, locale]);
+  }, [attempt, key, locale, path]);
 
   function retry() {
     setSnapshot(undefined);
