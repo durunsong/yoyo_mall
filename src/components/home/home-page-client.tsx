@@ -304,7 +304,7 @@ export function HomePageClient({
                           ? 'flex flex-col gap-3'
                           : block.implicit ||
                               categoryOptions?.displayType === 'carousel'
-                            ? 'flex snap-x [scrollbar-width:none] justify-between gap-[2.5%] overflow-x-auto py-1 [&>a]:w-[18%] [&>a]:shrink-0 [&>a]:snap-start'
+                            ? 'flex flex-wrap justify-between gap-x-[2.5%] gap-y-4 py-1 [&>a]:w-[18%]'
                             : 'grid grid-cols-5 gap-x-2 gap-y-4 sm:grid-cols-4 lg:grid-cols-5'
                       }
                     >

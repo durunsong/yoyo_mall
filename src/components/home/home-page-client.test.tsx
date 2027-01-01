@@ -95,6 +95,62 @@ function mount(...heroes: { title: string; image: string; href: string }[]) {
   );
 }
 
+it('wraps carousel categories onto the next row so extra entries stay visible', () => {
+  render(
+    <StorefrontContext.Provider
+      value={{ locale: 'en-US', dictionaries: { home, common } }}
+    >
+      <HomePageClient
+        storefront
+        blocks={[
+          {
+            id: 'categories',
+            order: 1,
+            enabled: true,
+            type: 'category-nav',
+            config: {
+              title: 'Shop by category',
+              displayType: 'carousel',
+              showIcon: true,
+              limit: 10,
+            },
+          },
+        ]}
+        sections={[]}
+        catalog={[]}
+        categoryOptions={{
+          title: 'Shop by category',
+          displayType: 'carousel',
+          showIcon: true,
+          limit: 10,
+        }}
+        categories={[
+          'Menswear',
+          'Furniture',
+          'Phones',
+          'Kitchen',
+          'Womenswear',
+          'Computers',
+          'Shoes',
+          'Audio',
+          'Skincare',
+          'Fitness',
+        ].map((name, index) => ({
+          name,
+          id: String(index),
+          slug: name.toLowerCase(),
+          productCount: 1,
+        }))}
+      />
+    </StorefrontContext.Provider>,
+  );
+  const nav = screen.getByRole('navigation', { name: 'Shop by category' });
+  const row = screen.getByRole('link', { name: 'Fitness' }).parentElement;
+  expect(within(nav).getAllByRole('link')).toHaveLength(10);
+  expect(row?.className).toContain('flex-wrap');
+  expect(row?.className).not.toContain('overflow-x-auto');
+});
+
 it('keeps manual previews in sync and puts category links ahead of the shelf', () => {
   mount();
   fireEvent.click(screen.getByRole('button', { name: 'Next product' }));
