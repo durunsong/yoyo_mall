@@ -1,4 +1,5 @@
 'use client';
+import { useAdminRemoval } from '@/components/admin/removal';
 import { ResourceTranslations } from '../translations/resource-translations';
 import { usePageRead } from '@/components/admin/page-refresh';
 import { FormFields } from '@/components/admin/admin-skeleton';
@@ -61,6 +62,15 @@ export function SearchPrompts() {
     track(read);
     return () => controller.abort();
   }, [attempt, track]);
+  const promptIds = data?.config.items.map((item, i) => item.id ?? String(i)) ?? [];
+  const removal = useAdminRemoval(promptIds, {
+    name: '热搜项',
+    disabled: saving,
+    onRemoved: ids => {
+      if (data) patch({ items: data.config.items.filter((_, i) => !ids.includes(promptIds[i])) });
+    },
+  });
+
   if (!data)
     return error ? (
       <div role="alert">
@@ -209,6 +219,7 @@ export function SearchPrompts() {
             </label>
           ))}
         </div>
+        {removal.bar}
         {config.items.map((item, i) => {
           const options = item.kind === 'keyword' ? [] : targets[item.kind];
           const invalid =
@@ -217,7 +228,7 @@ export function SearchPrompts() {
             !options.some(t => t.id === item.target);
           return (
             <fieldset key={i} className="min-w-0 space-y-3 border-t pt-3">
-              <legend className="pr-3 font-medium">热搜项 {i + 1}</legend>
+              <legend className="pr-3 font-medium">{removal.box(promptIds[i], item.zh || item.en || String(i + 1))} 热搜项 {i + 1}</legend>
               <div className="flex flex-wrap items-center gap-4">
                 <label>
                   投放市场

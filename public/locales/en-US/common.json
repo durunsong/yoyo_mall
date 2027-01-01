@@ -1,4 +1,10 @@
 {
+  "selectAllForRemoval": "Select all to remove",
+  "selectNamed": "Select {{name}}",
+  "removeSelected": "Remove selected",
+  "confirmRemoval": "Remove the selected entries ({{count}}) from this list? This cannot be undone.",
+  "removalFailed": "Could not confirm removal. Refresh the list and try again.",
+  "removedSelection": "Removed {{count}} from the list.",
   "calendar": {
     "placeholder": "Select date",
     "clear": "Clear date",

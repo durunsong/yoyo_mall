@@ -9,6 +9,8 @@ import { shoppingPreferences } from '@/lib/server/shopping-preferences';
 import { POST as sync } from './sync/route';
 import { POST as order } from '../orders/route';
 import { POST, GET } from './route';
+import { POST as removeLines } from './remove/route';
+import { DELETE as removeWishes } from '../wishlist/route';
 import { PUT, DELETE } from './[itemId]/route';
 
 jest.mock('@/lib/server/shopping-preferences', () => ({ shoppingPreferences: jest.fn() }));
@@ -38,6 +40,36 @@ integration('cart routes on disposable PostgreSQL', () => {
     const add = (variantId?: string, quantity = 1) => POST(request({ productId: product.id, variantId, quantity }));
     return { add, user, product };
   }
+
+  it('deletes only confirmed lines and rolls back mixed owners or changed quantities', async () => {
+    const other = await fixture(false);
+    await other.add();
+    const foreign = await prisma.cartItem.findFirstOrThrow({ where: { userId: other.user.id } });
+    const { user, product, add } = await fixture();
+    for (const variant of product.variants) await add(variant.id);
+    const [first, second] = await prisma.cartItem.findMany({ where: { userId: user.id } });
+    const remove = (items: { id: string; quantity: number }[]) =>
+      removeLines(request({ items: items.map(({ id, quantity }) => ({ id, quantity })) }));
+    expect((await remove([])).status).toBe(400);
+    expect((await remove([first, foreign])).status).toBe(409);
+    expect((await remove([first, { ...second, quantity: 2 }])).status).toBe(409);
+    expect((await remove([first, second])).status).toBe(200);
+    expect(await prisma.cartItem.count({ where: { userId: user.id } })).toBe(0);
+    expect(await prisma.cartItem.count({ where: { id: foreign.id } })).toBe(1);
+  });
+
+  it('rejects a mixed wishlist batch and keeps unselected rows', async () => {
+    const other = await fixture(false);
+    const { user, product } = await fixture(false);
+    const wish = (userId: string, productId: string) => prisma.wishlistItem.create({ data: { userId, productId } });
+    const foreign = await wish(other.user.id, product.id);
+    const a = await wish(user.id, product.id);
+    const b = await wish(user.id, other.product.id);
+    const remove = (ids: string[]) => removeWishes(request({ ids }, 'DELETE'));
+    expect((await remove([a.id, foreign.id])).status).toBe(409);
+    expect((await remove([a.id])).status).toBe(200);
+    expect(await prisma.wishlistItem.count({ where: { id: { in: [b.id, foreign.id] } } })).toBe(2);
+  });
 
   it('prices exact SKUs without deleting denied lines or silently changing coupon currency', async () => {
     const { user, product, add } = await fixture();

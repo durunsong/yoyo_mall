@@ -5,6 +5,7 @@
  */
 
 'use client';
+import { deleteAdminRows, useAdminRemoval } from '@/components/admin/removal';
 import { usePageRead } from '@/components/admin/page-refresh';
 import { LoadingRegion } from '@/components/ui/skeleton';
 import { AdminReadError } from '@/components/admin/read-error';
@@ -217,7 +218,7 @@ function ProductList({ id }: { id: string }) {
   });
   const [draft, setDraft] = useState(() => openDraft());
   const [imageUrls, setImageUrls] = useState<string[]>([]);
-  const [selectedProducts, setSelectedProducts] = useState<string[]>([]);
+  const [selectedIds, setSelectedProducts] = useState<string[]>([]);
   const [autoTranslate, setAutoTranslate] = useState(true);
   const [translationDirty, setTranslationDirty] = useState(false);
   const allowClose = () => {
@@ -379,6 +380,15 @@ function ProductList({ id }: { id: string }) {
   const endIndex = startIndex + itemsPerPage;
   const paginatedProducts = filteredProducts.slice(startIndex, endIndex);
 
+  const selectedProducts = paginatedProducts.filter(row => selectedIds.includes(row.id)).map(row => row.id);
+  const scope = JSON.stringify([currentPage, searchTerm, categoryFilter, statusFilter]);
+  const [selectionScope, setSelectionScope] = useState(scope);
+  if (selectionScope !== scope) {
+    setSelectionScope(scope);
+    setSelectedProducts([]);
+    setIsBulkDeleteDialogOpen(false);
+  }
+
   // 当筛选条件变化时重置到第一页
   useEffect(() => {
     setCurrentPage(1);
@@ -474,7 +484,9 @@ function ProductList({ id }: { id: string }) {
     items.forEach((item) => {
       map.set(item.id, {
         ...item,
-        children: Array.isArray(item.children) ? [...item.children] : [],
+        // The admin response already includes every child as a full row.
+        // Rebuild from parentId only, rather than duplicating its nested summary.
+        children: [],
       });
     });
 
@@ -959,6 +971,21 @@ function ProductList({ id }: { id: string }) {
    * - 通过 marginLeft 控制缩进，使多级分类树在移动端也保持可读性
    * - 结合启用状态与商品数量，向运营同学提供快速判断的辅助信息
    */
+  const parentIds = new Set(categories.map(row => row.parentId));
+  const categoryRemoval = useAdminRemoval(filteredCategories
+    .filter(row => !parentIds.has(row.id) && row._count?.products === 0)
+    .map(row => row.id), {
+    name: '分类',
+    note: '仅包含没有商品和子分类的空分类。',
+    scope: categorySearchTerm,
+    endpoint: '/api/categories/',
+    onRemoved: async ids => {
+      if (ids.includes(categoryFilter)) setCategoryFilter('all');
+      if (ids.includes(formData.categoryId)) setFormData(prev => ({ ...prev, categoryId: '' }));
+      await fetchCategories();
+    },
+  });
+
   const renderCategoryItem = (category: Category, depth = 0, order = 0): ReactNode => {
     const itemKey = `cat-${category.id}-depth-${depth}-idx-${order}`;
     const indent = Math.min(depth, 6) * 12;
@@ -970,10 +997,11 @@ function ProductList({ id }: { id: string }) {
         <div
           className="group flex items-center gap-3 rounded-xl border border-border bg-background px-2 md:px-3 py-3 text-xs shadow-sm transition hover:border-primary hover:bg-muted"
         >
+          {categoryRemoval.box(category.id, category.name)}
           {indent > 0 ? <div style={{ width: indent }} className="shrink-0" /> : null}
           <div className="min-w-0 flex-1">
             <div className="flex flex-col items-center gap-1 text-center">
-              <div className="flex items-center gap-2">
+              <div className="flex max-w-full items-center gap-2">
                 <span className="truncate text-sm font-medium text-foreground">{category.name}</span>
                 <Badge
                   variant={isInactive ? 'secondary' : 'default'}
@@ -982,7 +1010,7 @@ function ProductList({ id }: { id: string }) {
                   {isInactive ? '禁用' : '启用'}
                 </Badge>
               </div>
-              <div className="flex flex-wrap items-center justify-center gap-2 text-[11px] text-muted-foreground">
+              <div className="flex max-w-full flex-wrap items-center justify-center gap-2 text-[11px] text-muted-foreground">
                 <span className="truncate max-w-[160px]">{category.slug}</span>
                 {productCount > 0 && <span className="whitespace-nowrap">商品 {productCount}</span>}
               </div>
@@ -1222,10 +1250,10 @@ function ProductList({ id }: { id: string }) {
 
   // 全选/取消全选
   const toggleSelectAll = () => {
-    if (selectedProducts.length === filteredProducts.length) {
+    if (selectedProducts.length === paginatedProducts.length) {
       setSelectedProducts([]);
     } else {
-      setSelectedProducts(filteredProducts.map((p) => p.id));
+      setSelectedProducts(paginatedProducts.map((p) => p.id));
     }
   };
 
@@ -1301,36 +1329,13 @@ function ProductList({ id }: { id: string }) {
 
   // 批量删除商品
   const handleBulkDeleteProducts = async () => {
+    if (bulkProcessing || !selectedProducts.length) return;
     try {
       setBulkProcessing(true);
-      let successCount = 0;
-      await Promise.all(
-        selectedProducts.map(async (productId) => {
-          try {
-            await requestJson<ApiResponse<null>>(
-              `/api/products/${productId}`,
-              { method: 'DELETE' },
-              '删除商品失败',
-            );
-            successCount += 1;
-          } catch (error) {
-            console.error('Bulk delete failed:', error);
-          }
-        }),
-      );
-
-      if (successCount > 0) {
-        toast.success(`成功删除 ${successCount} 个商品`);
-      }
-      if (successCount < selectedProducts.length) {
-        toast.error(`仍有 ${selectedProducts.length - successCount} 个商品删除失败`);
-      }
+      await deleteAdminRows(selectedProducts, '/api/products/', '商品');
       setIsBulkDeleteDialogOpen(false);
       setSelectedProducts([]);
-      fetchProducts();
-    } catch (error) {
-      console.error('Bulk delete failed:', error);
-      toast.error('批量删除失败');
+      await Promise.all([fetchProducts(), fetchCategories()]);
     } finally {
       setBulkProcessing(false);
     }
@@ -1399,8 +1404,8 @@ function ProductList({ id }: { id: string }) {
         {locale === 'zh-CN' ? '商品翻译：编辑商品或分类，再选择「编辑译文」。' : 'Product translations: edit a product or category, then select 编辑译文.'}
       </p>}
       {/* 商品管理主容器，左侧分类面板在大屏保持窄列，移动端自动换行 */}
-      <div className="grid gap-4 lg:grid-cols-[minmax(200px,240px)_1fr] xl:grid-cols-[minmax(220px,280px)_1fr]">
-        <div className="space-y-4">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(200px,240px)_1fr] xl:grid-cols-[minmax(220px,280px)_1fr]">
+        <div className="min-w-0 space-y-4">
           {/* 调整高度与滚动：固定卡片高度，内部内容独立滚动，避免分类过多时被裁切 */}
           {categoryState === 'failed' ? (
             <AdminReadError title={['商品分类加载失败', 'Could not load categories']} retry={fetchCategories} />
@@ -1432,6 +1437,7 @@ function ProductList({ id }: { id: string }) {
             <CardContent className="flex-1 space-y-1 min-h-0 overflow-y-auto px-3 pb-3">
               {categoryTree.length > 0 ? (
                 <div className="space-y-2 px-1">
+                  {categoryRemoval.bar}
                   {categoryTree.map((category, index) => renderCategoryItem(category, 0, index))}
                 </div>
               ) : (
@@ -1586,7 +1592,9 @@ function ProductList({ id }: { id: string }) {
                     <TableRow>
                       <TableHead className="w-12">
                         <Checkbox
-                          checked={selectedProducts.length === filteredProducts.length}
+                          aria-label="全选本页商品"
+                          disabled={bulkProcessing}
+                          checked={selectedProducts.length === paginatedProducts.length || (selectedProducts.length > 0 && 'indeterminate')}
                           onCheckedChange={toggleSelectAll}
                         />
                       </TableHead>
@@ -1620,6 +1628,7 @@ function ProductList({ id }: { id: string }) {
                         <TableCell>
                           <Checkbox
                             aria-label={`选择商品 ${product.name}`}
+                            disabled={bulkProcessing}
                             checked={selectedProducts.includes(product.id)}
                             onCheckedChange={() => toggleProductSelection(product.id)}
                           />
@@ -1715,9 +1724,9 @@ function ProductList({ id }: { id: string }) {
               </div>
             )}
 
-            {/* 新增：分页控件（同一行显示） */}
+            {/* 分页控件 */}
             {loading === 'ready' && !productsFailed && filteredProducts.length > 0 && (
-              <div className="mt-4 flex w-full items-center justify-between gap-4">
+              <div className="mt-4 flex w-full flex-wrap items-center justify-between gap-4 [&>nav]:w-auto [&_ul]:flex-wrap [&_ul]:justify-center">
                 <PaginationControls
                   currentPage={currentPage}
                   totalPages={totalPages}
@@ -2036,7 +2045,7 @@ function ProductList({ id }: { id: string }) {
       </Dialog>
 
       {/* 批量删除确认对话框 */}
-      <Dialog open={isBulkDeleteDialogOpen} onOpenChange={setIsBulkDeleteDialogOpen}>
+      <Dialog open={isBulkDeleteDialogOpen} onOpenChange={open => { if (!bulkProcessing) setIsBulkDeleteDialogOpen(open); }}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2 text-red-600">
@@ -2054,12 +2063,14 @@ function ProductList({ id }: { id: string }) {
           <DialogFooter className="gap-2 sm:gap-0">
             <Button
               variant="outline"
+              disabled={bulkProcessing}
               onClick={() => setIsBulkDeleteDialogOpen(false)}
             >
               取消
             </Button>
             <Button
               variant="destructive"
+              disabled={bulkProcessing || !selectedProducts.length}
               onClick={handleBulkDeleteProducts}
               className="bg-red-600 hover:bg-red-700"
             >

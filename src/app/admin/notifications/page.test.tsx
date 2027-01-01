@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import NotificationsPage from './page';
 
 jest.mock('next/navigation', () => ({ useRouter: () => ({}) }));
@@ -48,6 +48,35 @@ it('only shows the empty inbox after a successful read', async () => {
     fireEvent.click(alert.querySelector('button')!);
     await screen.findByText('暂无通知');
     expect(screen.queryByRole('alert')).toBeNull();
+  } finally {
+    global.fetch = original;
+  }
+});
+
+it('scopes selection to a tab and keeps rejected notifications after bulk deletion', async () => {
+  const original = global.fetch;
+  const ok = { ok: true, json: async () => ({ success: true }) };
+  global.fetch = jest.fn().mockResolvedValueOnce({
+    ok: true,
+    json: async () => ({ success: true, notifications: [
+      { id: 'a', title: '已读消息', read: true },
+      { id: 'b', title: '未读消息', read: false },
+    ] }),
+  }).mockResolvedValueOnce(ok).mockResolvedValueOnce({ ok: false, json: async () => ({ success: false }) });
+  try {
+    render(<NotificationsPage />);
+    fireEvent.click(await screen.findByText('全选当前通知'));
+    fireEvent.mouseDown(screen.getByRole('tab', { name: '未读' }), { button: 0 });
+    expect(screen.getByRole('checkbox', { name: '选择通知 未读消息' })).toHaveProperty('checked', false);
+    fireEvent.mouseDown(screen.getByRole('tab', { name: '全部' }), { button: 0 });
+    fireEvent.click(screen.getByText('全选当前通知'));
+    fireEvent.click(screen.getByRole('button', { name: /批量删除/ }));
+    expect(global.fetch).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByText('确认删除'));
+    await screen.findByText('未读消息');
+    await waitFor(() => expect(screen.queryByText('已读消息')).toBeNull());
+    expect(screen.getByText('未读消息')).toBeTruthy();
+    expect(global.fetch).toHaveBeenCalledTimes(3);
   } finally {
     global.fetch = original;
   }

@@ -4,6 +4,7 @@
  */
 
 'use client';
+import { useAdminRemoval } from '@/components/admin/removal';
 import { MerchTranslations } from '../translations/resource-translations';
 import Link from 'next/link';
 import { usePageRead } from '@/components/admin/page-refresh';
@@ -259,6 +260,14 @@ export default function SettingsPage() {
       if (!signal?.aborted) setAnnouncementLoading(false);
     }
   };
+
+  const announcementRemoval = useAdminRemoval(announcements.map(item => item.id), {
+    name: '公告',
+    scope: tab,
+    disabled: announcementLoading,
+    endpoint: '/api/announcements/',
+    onRemoved: () => fetchAnnouncements(),
+  });
 
   const track = usePageRead();
   useEffect(() => {
@@ -1688,6 +1697,7 @@ export default function SettingsPage() {
                   </div>
 
                   <div className="space-y-4">
+                    {!announcementLoading && announcementRemoval.bar}
                     {announcementLoading ? (
                       <LoadingRegion className="space-y-3">
                         {[1, 2].map((item) => (
@@ -1719,6 +1729,7 @@ export default function SettingsPage() {
                               <div className="flex flex-col gap-4 md:flex-row md:items-start md:justify-between">
                                 <div className="space-y-2">
                                   <div className="flex items-center gap-3">
+                                    {announcementRemoval.box(item.id, item.title || '未命名公告')}
                                     <Switch
                                       checked={item.isActive}
                                       onCheckedChange={() => handleToggleAnnouncement(item)}

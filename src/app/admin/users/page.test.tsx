@@ -45,3 +45,29 @@ it('keeps audit inputs and search focus, ignoring late user results', async () =
     global.fetch = original;
   }
 });
+
+it('only selects customers without orders for bulk deletion', async () => {
+  const original = global.fetch;
+  const users = ['CUSTOMER', 'CUSTOMER', 'ADMIN', 'CUSTOMER'].map((role, index) => ({
+    id: String(index), email: 'user' + index + '@example.test', role,
+    createdAt: '2026-12-01', _count: { orders: index === 3 ? 1 : 0 },
+  }));
+  global.fetch = jest.fn().mockResolvedValue({
+    ok: true,
+    json: async () => ({
+      success: true,
+      data: { users, pagination: { page: 1, limit: 20, total: users.length, totalPages: 1 } },
+    }),
+  });
+  try {
+    render(<UsersPage />);
+    fireEvent.click(await screen.findByText('全选当前用户'));
+    users.forEach((user, index) => {
+      const box = screen.getByLabelText('选择用户 ' + user.email);
+      expect(box).toHaveProperty('checked', index < 2);
+      expect(box).toHaveProperty('disabled', index >= 2);
+    });
+  } finally {
+    global.fetch = original;
+  }
+});

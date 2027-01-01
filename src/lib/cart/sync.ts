@@ -201,6 +201,27 @@ function writeAddition(productId: string, quantity = 1, variantId?: string) {
   return enqueue(() => addProductToServerCart(productId, quantity, fetch, variantId));
 }
 
+export function removeCartLines(lines: Pick<CartItem, 'id' | 'quantity'>[]) {
+  const expected = new Map(lines.map(line => [line.id, line.quantity]));
+  if (!lines.length || expected.size !== lines.length || state().syncStatus !== 'ready') {
+    return Promise.reject(Error('Invalid cart selection'));
+  }
+  if (!state().owner) return changeGuest(items => {
+    const kept = items.filter(row => expected.get(lineKey(row)) !== row.quantity);
+    if (items.length - kept.length !== expected.size) throw Error('Cart changed');
+    items.splice(0, items.length, ...kept);
+  });
+  return enqueue(async () => {
+    const items = lines.map(({ id, quantity }) => ({ id, quantity }));
+    const response = await fetch('/api/cart/remove', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ items }),
+    });
+    if (!response.ok || !(await response.json()).success) throw Error('Cart changed');
+  });
+}
+
 export function changeCartLine(id: string, quantity: number) {
   if (!state().owner) return changeGuest(items => {
     const index = items.findIndex(row => lineKey(row) === id);

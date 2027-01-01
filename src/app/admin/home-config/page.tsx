@@ -1,4 +1,5 @@
 'use client';
+import { useAdminRemoval } from '@/components/admin/removal';
 import { MerchTranslations } from '../translations/resource-translations';
 import { usePageRead } from '@/components/admin/page-refresh';
 import { AdminReadError } from '@/components/admin/read-error';
@@ -62,11 +63,13 @@ import {
 // 可拖拽的模块项组件
 function SortableModuleItem({
   module,
+  checkbox,
   onEdit,
   onDelete,
   onToggle,
 }: {
   module: HomePageModule;
+  checkbox: React.ReactNode;
   onEdit: () => void;
   onDelete: () => void;
   onToggle: (enabled: boolean) => void;
@@ -104,6 +107,7 @@ function SortableModuleItem({
         !module.enabled ? 'opacity-50' : ''
       }`}
     >
+      {checkbox}
       <button
         {...attributes}
         {...listeners}
@@ -632,6 +636,14 @@ export default function HomeConfigPage() {
     }
   };
 
+  const removal = useAdminRemoval(modules.map(row => row.id), {
+    name: '首页模块',
+    scope: configId,
+    disabled: saving,
+    onRemoved: ids => setModules(items => items.filter(m => !ids.includes(m.id))
+      .map((m, index) => ({ ...m, order: index + 1 }))),
+  });
+
   // 删除模块
   const deleteModule = (id: string) => {
     setModules(items => items.filter(m => m.id !== id).map((m, index) => ({ ...m, order: index + 1 })));
@@ -767,6 +779,7 @@ export default function HomeConfigPage() {
                 </CardDescription>
               </CardHeader>
               <CardContent className="space-y-3 px-3 sm:px-6">
+                {removal.bar}
                 {modules.length === 0 ? (
                   <div className="py-16 text-center text-gray-400">
                     <Package className="mx-auto mb-4 h-12 w-12" />
@@ -780,6 +793,7 @@ export default function HomeConfigPage() {
                         <SortableModuleItem
                           key={module.id}
                           module={module}
+                          checkbox={removal.box(module.id, String(module.order))}
                           onEdit={() => editModule(module)}
                           onDelete={() => deleteModule(module.id)}
                           onToggle={(enabled) => toggleModule(module.id, enabled)}

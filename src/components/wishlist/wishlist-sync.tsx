@@ -16,6 +16,19 @@ type Row = {
   };
 };
 
+export function applyWishlist(rows: Row[]) {
+  useWishlistStore.setState({
+    items: rows.map(({ id, createdAt, product }) => ({
+      id,
+      productId: product.id,
+      name: product.name,
+      price: Number(product.price),
+      image: product.images?.[0]?.url || '',
+      addedAt: new Date(createdAt),
+    })),
+  });
+}
+
 export function WishlistSync() {
   const { data, status } = useSession();
   const owner = status === 'authenticated' && data?.user?.id;
@@ -25,6 +38,7 @@ export function WishlistSync() {
     if (!owner) return;
     const controller = new AbortController();
     const { signal } = controller;
+    const initial = useWishlistStore.getState().items;
     async function sync() {
       const response = await fetch('/api/wishlist', {
         cache: 'no-store',
@@ -33,16 +47,8 @@ export function WishlistSync() {
       if (!response.ok) return;
       const { data, success } = await response.json();
       if (signal.aborted || !success || !Array.isArray(data)) return;
-      useWishlistStore.setState({
-        items: data.map(({ id, createdAt, product }: Row) => ({
-          id,
-          productId: product.id,
-          name: product.name,
-          price: Number(product.price),
-          image: product.images?.[0]?.url || '',
-          addedAt: new Date(createdAt),
-        })),
-      });
+      // A page read or mutation may have already replaced this snapshot.
+      if (initial === useWishlistStore.getState().items) applyWishlist(data);
     }
     void sync().catch(() => {
       /* Never restore another account's cache on failure. */

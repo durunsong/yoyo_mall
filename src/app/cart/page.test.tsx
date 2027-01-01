@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import CartPage from './page';
 import { useCartStore } from '@/store/cart-store';
 
@@ -40,6 +40,35 @@ it('keeps cart lines visible while a quantity update is syncing', () => {
   expect(screen.getByText('Grip Non-slip Yoga Mat')).toBeTruthy();
   expect(document.querySelector('.skeleton-wave')).toBeNull();
   expect(screen.getByRole('button', { name: 'proceedToCheckout' }).hasAttribute('disabled')).toBe(true);
+});
+
+it('selects cart lines for removal only, allows cancellation and preserves the unselected line', async () => {
+  const original = global.fetch;
+  const blue = { ...item, id: 'blue', name: 'Blue' };
+  const third = { ...item, id: 'third', name: 'Third' };
+  useCartStore.setState({ owner: 'a', items: [item, blue, third], syncStatus: 'ready' });
+  global.fetch = jest.fn().mockResolvedValue({
+    ok: true, json: async () => ({ success: true, data: { items: [{ ...blue, product: blue }] } }),
+  });
+  try {
+    render(<CartPage />);
+    const [all, , second] = screen.getAllByRole('checkbox');
+    fireEvent.click(all);
+    fireEvent.click(second);
+    expect((all as HTMLInputElement).indeterminate).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: /removeSelected/ }));
+    fireEvent.click(screen.getByText('cancel'));
+    expect(global.fetch).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: /removeSelected/ }));
+    fireEvent.click(screen.getByText('confirm'));
+    await screen.findByText('Blue');
+    await waitFor(() => expect(screen.queryByText('Third')).toBeNull());
+    expect(global.fetch).toHaveBeenCalledWith('/api/cart/remove', expect.objectContaining({
+      body: JSON.stringify({ items: [{ id: 'line', quantity: 3 }, { id: 'third', quantity: 3 }] }),
+    }));
+  } finally {
+    global.fetch = original;
+  }
 });
 
 it('still shows the cart skeleton on the first empty load', () => {

@@ -309,6 +309,11 @@ async function handleDELETE(request: NextRequest, { params }: RouteParams) {
       );
     }
 
+    // Recheck after selection: a customer may have been promoted before confirmation.
+    if (request.headers.get('x-bulk-delete') === '1' && user.role !== 'CUSTOMER') {
+      return NextResponse.json({ success: false, error: '管理员账号不能批量删除' }, { status: 409 });
+    }
+
     // 如果用户有订单，不允许直接删除（可以改为禁用）
     if (user._count.orders > 0) {
       return NextResponse.json(

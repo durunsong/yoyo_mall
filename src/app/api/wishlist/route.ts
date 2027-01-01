@@ -7,6 +7,7 @@ import { localizeCatalog } from '@/lib/server/localize-catalog';
  */
 
 import { NextRequest, NextResponse } from 'next/server';
+import { z } from 'zod';
 import { auth } from '@/lib/auth';
 import { storefrontFields } from '@/lib/server/storefront-fields';
 import { prisma } from '@/lib/prisma';
@@ -85,6 +86,26 @@ export async function GET(request: NextRequest) {
       { success: false, error: '获取心愿单失败' },
       { status: 500 },
     );
+  }
+}
+
+export async function DELETE(request: NextRequest) {
+  const session = await auth();
+  const userId = session?.user?.id;
+  if (!userId) return NextResponse.json({ success: false }, { status: 401 });
+  const parsed = z.object({ ids: z.array(z.string().min(1).max(128)).min(1).max(1000) })
+    .safeParse(await request.json().catch(() => null));
+  if (!parsed.success) return NextResponse.json({ success: false }, { status: 400 });
+  const { ids } = parsed.data;
+  const changed = new Error('Wishlist changed');
+  try {
+    await prisma.$transaction(async tx => {
+      const deleted = await tx.wishlistItem.deleteMany({ where: { userId, id: { in: ids } } });
+      if (deleted.count !== ids.length) throw changed;
+    });
+    return NextResponse.json({ success: true });
+  } catch (error) {
+    return NextResponse.json({ success: false }, { status: error === changed ? 409 : 500 });
   }
 }
 

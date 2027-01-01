@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { act, render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { useCartStore } from '@/store/cart-store';
 import { CartSync, CartStatus } from './cart-sync';
-import { changeCartLine, refreshCart, addToCart } from '@/lib/cart/sync';
+import { removeCartLines, changeCartLine, refreshCart, addToCart } from '@/lib/cart/sync';
 
 let mockUser = 'a';
 let mockPrevious = '';
@@ -111,6 +111,12 @@ it('stores only guest selection, restores it, and isolates the pending review ac
   const view = render(<CartSync />);
   await act(async () => { await addToCart('a', 2, 'red'); });
   expect(state().items[0]).toMatchObject({ variantId: 'red', quantity: 2 });
+  await act(async () => {
+    await addToCart('a', 1, 'blue');
+    await addToCart('b', 1);
+    await removeCartLines(state().items.slice(1));
+  });
+  expect(state().items.map(i => i.variantId)).toEqual(['red']);
   const draft = JSON.parse(localStorage.getItem('yoyo:guest')!);
   expect(draft.items).toEqual([{ productId: 'a', variantId: 'red', quantity: 2 }]);
   view.unmount();

@@ -1,4 +1,5 @@
 'use client';
+import { useAdminRemoval } from '@/components/admin/removal';
 import { usePageRead } from '@/components/admin/page-refresh';
 
 import { AdminReadError } from '@/components/admin/read-error';
@@ -163,6 +164,13 @@ export default function NotificationsPage() {
     return true;
   });
 
+  const removal = useAdminRemoval(filteredNotifications.map(n => n.id), {
+    name: '通知',
+    scope: filter,
+    endpoint: '/api/admin/notifications/',
+    onRemoved: ids => setNotifications(rows => rows.filter(row => !ids.includes(row.id))),
+  });
+
   // 未读数量
   const unreadCount = notifications.filter((n) => !n.read).length;
 
@@ -209,6 +217,7 @@ export default function NotificationsPage() {
             {failed && <AdminReadError title={['通知加载失败', 'Could not load notifications']} retry={loading ? undefined : retry} />}
             {filteredNotifications.length > 0 ? (
               <div className="space-y-3">
+                {removal.bar}
                 {filteredNotifications.map((notification) => (
                   <div
                     key={notification.id}
@@ -220,7 +229,10 @@ export default function NotificationsPage() {
                   >
                     <div className="grid grid-cols-[auto_minmax(0,1fr)] items-start gap-2 sm:grid-cols-[auto_minmax(0,1fr)_auto] sm:gap-4">
                       {/* 图标 */}
-                      <div className="mt-1">{getIcon(notification.type)}</div>
+                      <div className="mt-1 flex items-center gap-2">
+                        {removal.box(notification.id, notification.title)}
+                        {getIcon(notification.type)}
+                      </div>
 
                       {/* 内容 */}
                       <div

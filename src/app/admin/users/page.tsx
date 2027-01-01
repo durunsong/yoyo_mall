@@ -4,6 +4,7 @@
  */
 
 'use client';
+import { useAdminRemoval } from '@/components/admin/removal';
 
 import { usePageRead } from '@/components/admin/page-refresh';
 import { AdminReadError } from '@/components/admin/read-error';
@@ -167,7 +168,10 @@ function UserList({ id }: { id: string }) {
       if (response.ok && data.success && Array.isArray(data.data?.users) && data.data.pagination) {
         setFailed(false);
         setUsers(data.data.users);
-        setPagination(data.data.pagination);
+        const next = data.data.pagination;
+        setPagination(next.page > 1 && !data.data.users.length
+          ? { ...next, page: Math.max(1, next.totalPages) }
+          : next);
 
         // 计算统计数据
         const totalUsers = data.data.pagination.total;
@@ -199,6 +203,17 @@ function UserList({ id }: { id: string }) {
   useEffect(() => {
     track(fetchUsers());
   }, [pagination.page, search, roleFilter, statusFilter, track]);
+
+  const removal = useAdminRemoval((users ?? [])
+    .filter(user => user.role === 'CUSTOMER' && user._count.orders === 0)
+    .map(user => user.id), {
+    name: '用户',
+    note: '仅包含本页无订单的普通用户，相关资料也会删除。',
+    scope: JSON.stringify([pagination.page, search, roleFilter, statusFilter]),
+    disabled: loading,
+    endpoint: '/api/admin/users/',
+    onRemoved: () => fetchUsers(),
+  });
 
   // 查看用户详情
   const handleViewUser = async (user: User) => {
@@ -447,6 +462,7 @@ function UserList({ id }: { id: string }) {
                   </div>
                 ) : (
                   <>
+                    {removal.bar}
                     <div className="rounded-md border">
                       <Table>
                         <TableHeader>
@@ -463,6 +479,7 @@ function UserList({ id }: { id: string }) {
                             <TableRow key={user.id}>
                               <TableCell>
                                 <div className="flex items-center gap-3">
+                                  {removal.box(user.id, user.email)}
                                   <Avatar className="h-10 w-10">
                                     <AvatarImage src={user.avatar || ''} />
                                     <AvatarFallback>

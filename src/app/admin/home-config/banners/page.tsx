@@ -1,4 +1,5 @@
 'use client';
+import { useAdminRemoval } from '@/components/admin/removal';
 import { MerchTranslations } from '../../translations/resource-translations';
 import { usePageRead } from '@/components/admin/page-refresh';
 import { AdminReadError } from '@/components/admin/read-error';
@@ -58,11 +59,13 @@ interface Banner {
 // 可拖拽的轮播图项组件
 function SortableBannerItem({
   banner,
+  checkbox,
   onEdit,
   onDelete,
   onToggle,
 }: {
   banner: Banner;
+  checkbox: React.ReactNode;
   onEdit: () => void;
   onDelete: () => void;
   onToggle: (isActive: boolean) => void;
@@ -83,6 +86,7 @@ function SortableBannerItem({
       style={style}
       className="flex flex-wrap items-center gap-2 rounded-lg border bg-card p-3 sm:flex-nowrap sm:gap-3 sm:p-4"
     >
+      {checkbox}
       <button
         {...attributes}
         {...listeners}
@@ -182,6 +186,12 @@ export default function HomeBannersPage() {
     setLoading(true);
     setRevision(n => n + 1);
   };
+  const removal = useAdminRemoval(banners.map(row => row.id), {
+    name: '轮播图',
+    disabled: saving || loading,
+    endpoint: '/api/admin/home-banners?id=',
+    onRemoved: fetchBanners,
+  });
   const track = usePageRead();
   useEffect(() => {
     if (status !== 'authenticated') return;
@@ -460,6 +470,7 @@ export default function HomeBannersPage() {
           <CardTitle>轮播图列表 ({banners.length})</CardTitle>
         </CardHeader>
         <CardContent className="space-y-3 px-3 sm:px-6">
+          {removal.bar}
           {banners.length === 0 ? (
             <div className="py-12 text-center text-gray-500">
               <p>暂无轮播图，点击右上角添加</p>
@@ -471,10 +482,11 @@ export default function HomeBannersPage() {
               onDragEnd={handleDragEnd}
             >
               <SortableContext items={banners} strategy={verticalListSortingStrategy}>
-                {banners.map((banner) => (
+                {banners.map((banner, index) => (
                   <SortableBannerItem
                     key={banner.id}
                     banner={banner}
+                    checkbox={removal.box(banner.id, banner.altText || String(index + 1))}
                     onEdit={() => openEditBanner(banner)}
                     onDelete={() => deleteBanner(banner.id)}
                     onToggle={(isActive) => toggleBanner(banner.id, isActive)}

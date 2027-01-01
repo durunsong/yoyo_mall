@@ -156,7 +156,7 @@ export function FloatingToolbar() {
             ) : (
               <>
                 <div className="scrollbar-thin max-h-80 divide-y overflow-y-auto">
-                  <CartLines items={items.slice(0, 5)} format={format} />
+                  <CartLines preview items={items.slice(0, 5)} format={format} />
                   {items.length > 5 && (
                     <p className="text-muted-foreground text-center text-xs font-medium">
                       {t('toolbar.cartMore', { count: items.length - 5 })}

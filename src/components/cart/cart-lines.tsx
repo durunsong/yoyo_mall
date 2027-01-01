@@ -1,24 +1,41 @@
 'use client';
 
+import { toast } from 'sonner';
+import { useShoppingRemoval } from '@/components/ui/removal-selection';
+import { removeCartLines } from '@/lib/cart/sync';
 import Image from 'next/image';
 import Link from 'next/link';
 import { Minus, Plus, ShoppingBag, Trash2 } from 'lucide-react';
-import { useCartLine } from '@/components/cart/cart-sync';
+import { useCartLine, useCartStatus } from '@/components/cart/cart-sync';
 import { Button } from '@/components/ui/button';
 import { useStaticTranslations } from '@/hooks/use-i18n';
 import { formatCurrency } from '@/lib/currency';
 import { catalogPath } from '@/lib/i18n/locale';
 import type { CartItem } from '@/types';
 
-export function CartLines({ items, format, onNavigate }: {
+export function CartLines({ items, format, onNavigate, preview }: {
   items: CartItem[];
   format?: string;
+  preview?: boolean;
   onNavigate?: () => void;
 }) {
   const changeLine = useCartLine();
   const { t, locale } = useStaticTranslations('cart');
 
-  return (
+  const { t: common } = useStaticTranslations('common');
+  const status = useCartStatus();
+  const selection = useShoppingRemoval(items.map(item => item.id), {
+    disabled: status !== 'ready',
+    scope: JSON.stringify(items.map(item => item.quantity)),
+    remove: async ids => {
+      const selected = new Set(ids);
+      await removeCartLines(items.filter(item => selected.has(item.id)));
+      toast.success(common('removedSelection', { count: ids.length }));
+    },
+  });
+
+  return <>
+    {!preview && selection.bar}
     <ul className="divide-y">
       {items.map(item => {
         const path = catalogPath(locale, 'products', { id: item.productId });
@@ -33,6 +50,11 @@ export function CartLines({ items, format, onNavigate }: {
               </span>
               {item.name}
             </Link>
+            {!preview && (
+              <label className="absolute top-5 left-1 grid size-8 cursor-pointer place-items-center rounded-lg bg-background/95 shadow-sm">
+                {selection.box(item.id, item.name)}
+              </label>
+            )}
             <Button
               variant="ghost"
               size="icon"
@@ -78,5 +100,5 @@ export function CartLines({ items, format, onNavigate }: {
         );
       })}
     </ul>
-  );
+  </>;
 }

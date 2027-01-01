@@ -1,4 +1,10 @@
 {
+  "selectAllForRemoval": "全选待移除项",
+  "selectNamed": "选择 {{name}}",
+  "removeSelected": "移除所选",
+  "confirmRemoval": "确定从列表中移除选中的 {{count}} 项吗？此操作无法撤销。",
+  "removalFailed": "无法确认移除结果，请刷新列表后重试。",
+  "removedSelection": "已移除 {{count}} 项",
   "calendar": {
     "placeholder": "选择日期",
     "clear": "清除日期",

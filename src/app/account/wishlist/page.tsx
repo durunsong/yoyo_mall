@@ -5,6 +5,9 @@
 
 'use client';
 
+import { useShoppingRemoval } from '@/components/ui/removal-selection';
+import { applyWishlist } from '@/components/wishlist/wishlist-sync';
+import { useWishlistStore } from '@/store/wishlist-store';
 import { LoadingRegion, ProductGridSkeleton, Skeleton } from '@/components/ui/skeleton';
 
 import { useEffect, useState } from 'react';
@@ -68,6 +71,7 @@ function WishlistContent() {
   const router = useRouter();
   const { status } = useSession();
   const { t, locale } = useStaticTranslations('account');
+  const { t: tCart } = useStaticTranslations('cart');
   const { t: tCommon } = useStaticTranslations('common');
 
 
@@ -75,6 +79,22 @@ function WishlistContent() {
   const [loading, setLoading] = useState(true);
   const [removingIds, setRemovingIds] = useState<Set<string>>(new Set());
   const [addingIds, setAddingIds] = useState<Set<string>>(new Set());
+
+  const selection = useShoppingRemoval(wishlistItems.map(item => item.id), {
+    disabled: removingIds.size > 0,
+    remove: async ids => {
+      const response = await fetch('/api/wishlist', {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ids }),
+      });
+      if (!response.ok || !(await response.json()).success) throw Error('Wishlist changed');
+      const removed = new Set(ids);
+      useWishlistStore.setState(state => ({ items: state.items.filter(row => !removed.has(row.id)) }));
+      setWishlistItems(rows => rows.filter(row => !removed.has(row.id)));
+      toast.success(tCommon('removedSelection', { count: ids.length }));
+    },
+  });
 
   // 检查登录状态
   useEffect(() => {
@@ -84,28 +104,32 @@ function WishlistContent() {
   }, [status, router]);
 
   // 加载心愿单
-  const fetchWishlist = async () => {
+  const fetchWishlist = async (signal: AbortSignal) => {
     try {
-      setLoading(true);
-      const response = await fetch('/api/wishlist');
+      const response = await fetch('/api/wishlist', { signal, cache: 'no-store' });
       const data = await response.json();
 
-      if (data.success) {
+      if (signal.aborted) return;
+      if (response.ok && data.success && Array.isArray(data.data)) {
+        applyWishlist(data.data);
         setWishlistItems(data.data);
       } else {
         toast.error(data.error || t('wishlist.toasts.loadFailed'));
       }
     } catch (error) {
+      if (signal.aborted) return;
       console.error('Failed to fetch wishlist:', error);
       toast.error(t('wishlist.toasts.loadFailed'));
     } finally {
-      setLoading(false);
+      if (!signal.aborted) setLoading(false);
     }
   };
 
   useEffect(() => {
     if (status === 'authenticated') {
-      fetchWishlist();
+      const controller = new AbortController();
+      void fetchWishlist(controller.signal);
+      return () => controller.abort();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [status]);
@@ -121,9 +145,10 @@ function WishlistContent() {
 
       const data = await response.json();
 
-      if (data.success) {
+      if (response.ok && data.success) {
+        useWishlistStore.getState().removeItem(itemId);
+        setWishlistItems(rows => rows.filter(row => row.id !== itemId));
         toast.success(t('wishlist.toasts.removed'));
-        fetchWishlist();
       } else {
         toast.error(data.error || t('wishlist.toasts.removeFailed'));
       }
@@ -202,6 +227,7 @@ function WishlistContent() {
         </p>
       </div>
 
+      {selection.bar}
       {/* 心愿单列表 */}
       {wishlistItems.length === 0 ? (
         <Card>
@@ -225,7 +251,7 @@ function WishlistContent() {
             const discount = getDiscount(item.product.price, item.product.comparePrice);
 
             return (
-              <Card key={item.id} className="overflow-hidden">
+              <Card key={item.id} className={selection.selected.has(item.id) ? 'overflow-hidden ring-2 ring-primary' : 'overflow-hidden'}>
                 <div className="relative">
                   {/* 商品图片 */}
                   <Link href={`/products/${item.product.id}`}>
@@ -247,13 +273,17 @@ function WishlistContent() {
                     </div>
                   </Link>
 
+                  <label className="absolute top-2 left-2 grid size-10 cursor-pointer place-items-center rounded-lg bg-background/95 shadow-sm">
+                    {selection.box(item.id, item.product.name)}
+                  </label>
                   {/* 移除按钮 */}
                   <Button
                     variant="ghost"
                     size="icon"
                     className="absolute top-2 right-2 bg-white shadow-md hover:bg-red-50"
+                    aria-label={tCart('removeNamed', { name: item.product.name })}
                     onClick={() => handleRemove(item.id)}
-                    disabled={removingIds.has(item.id)}
+                    disabled={selection.busy || removingIds.has(item.id)}
                   >
                     {removingIds.has(item.id) ? (
                       <Loader2 className="h-4 w-4 animate-spin" />
@@ -266,7 +296,7 @@ function WishlistContent() {
                   {discount && (
                     <Badge
                       variant="destructive"
-                      className="absolute top-2 left-2"
+                      className="absolute bottom-2 left-2"
                     >
                       -{discount}% {t('wishlist.off')}
                     </Badge>

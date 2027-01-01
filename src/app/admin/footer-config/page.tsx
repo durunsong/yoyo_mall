@@ -4,6 +4,7 @@
  */
 
 'use client';
+import { useAdminRemoval } from '@/components/admin/removal';
 import { usePageRead } from '@/components/admin/page-refresh';
 import { AdminReadError } from '@/components/admin/read-error';
 
@@ -157,6 +158,29 @@ export default function FooterConfigPage() {
     ]);
     setPhase('ready');
   };
+
+  const sectionRemoval = useAdminRemoval(sections.map(row => row.id), {
+    name: '页脚区块', scope: activeTab, disabled: phase !== 'ready',
+    note: '区块下的全部链接也会一并删除，包括折叠的链接。',
+    endpoint: '/api/admin/footer-sections/',
+    onRemoved: () => loadData('sections'),
+  });
+  const linkRemoval = useAdminRemoval(sections.flatMap(section =>
+    expandedSections.has(section.id) ? section.links.map(link => link.id) : []), {
+    name: '已展开链接', scope: activeTab, disabled: phase !== 'ready',
+    endpoint: '/api/admin/footer-links/',
+    onRemoved: () => loadData('sections'),
+  });
+  const contactRemoval = useAdminRemoval(contacts.flatMap(row => row.id ? [row.id] : []), {
+    name: '联系方式', scope: activeTab, disabled: phase !== 'ready',
+    endpoint: '/api/admin/footer-contacts/',
+    onRemoved: () => loadData('contacts'),
+  });
+  const socialRemoval = useAdminRemoval(socials.flatMap(row => row.id ? [row.id] : []), {
+    name: '社交媒体', scope: activeTab, disabled: phase !== 'ready',
+    endpoint: '/api/admin/footer-socials/',
+    onRemoved: () => loadData('socials'),
+  });
 
   // 切换区块展开/折叠
   const toggleSection = (sectionId: string) => {
@@ -458,13 +482,16 @@ export default function FooterConfigPage() {
               </CardDescription>
             </CardHeader>
             <CardContent>
+              {sectionRemoval.bar}
+              {linkRemoval.bar}
               {/* 页脚区块列表 */}
               <div className="space-y-4">
                 {sections.map((section) => (
                   <div key={section.id} className="rounded-lg border bg-card">
                     {/* 区块头部 */}
-                    <div className="flex items-center justify-between p-4 border-b">
-                      <div className="flex items-center space-x-4">
+                    <div className="flex flex-wrap items-center justify-between gap-2 p-4 border-b">
+                      <div className="flex items-center gap-2">
+                        {sectionRemoval.box(section.id, section.title)}
                         <Button
                           variant="ghost"
                           size="sm"
@@ -555,7 +582,7 @@ export default function FooterConfigPage() {
                       section.links.map((link) => (
                         <TableRow key={link.id}>
                           <TableCell className="font-medium">
-                            {link.name}
+                            {linkRemoval.box(link.id, link.name)} {link.name}
                             {link.openInNew && (
                               <ExternalLink className="ml-1 inline h-3 w-3" />
                             )}
@@ -645,6 +672,7 @@ export default function FooterConfigPage() {
               </div>
             </CardHeader>
             <CardContent>
+              {contactRemoval.bar}
               {contacts.length === 0 ? (
                 <div className="py-12 text-center text-muted-foreground">
                   暂无联系信息，点击上方&ldquo;添加联系方式&rdquo;按钮开始创建
@@ -666,7 +694,7 @@ export default function FooterConfigPage() {
                     {contacts.map((contact) => (
                       <TableRow key={contact.id}>
                         <TableCell>
-                          <Badge variant="outline">{contact.type}</Badge>
+                          {contact.id && contactRemoval.box(contact.id, contact.label)} <Badge variant="outline">{contact.type}</Badge>
                         </TableCell>
                         <TableCell>{contact.label}</TableCell>
                         <TableCell className="max-w-xs truncate">{contact.value}
@@ -743,6 +771,7 @@ export default function FooterConfigPage() {
               </div>
             </CardHeader>
             <CardContent>
+              {socialRemoval.bar}
               {socials.length === 0 ? (
                 <div className="py-12 text-center text-muted-foreground">
                   暂无社交媒体链接，点击上方&ldquo;添加社交媒体&rdquo;按钮开始创建
@@ -763,7 +792,7 @@ export default function FooterConfigPage() {
                   <TableBody>
                     {socials.map((social) => (
                       <TableRow key={social.id}>
-                        <TableCell className="font-medium">{social.name}</TableCell>
+                        <TableCell className="font-medium">{social.id && socialRemoval.box(social.id, social.name)} {social.name}</TableCell>
                         <TableCell>
                           <Badge variant="outline">{social.icon}</Badge>
                         </TableCell>
