@@ -165,7 +165,7 @@ function NotificationMenu() {
         </Button>
       </PopoverTrigger>
 
-      <PopoverContent aria-label={t('notifications')} align="end" className="w-96 max-w-[calc(100vw-1rem)] max-h-[var(--radix-popover-content-available-height)] overflow-y-auto p-0">
+      <PopoverContent aria-label={t('notifications')} align="end" className="notification-menu w-96 max-w-[calc(100vw-1rem)] max-h-[var(--radix-popover-content-available-height)] overflow-y-auto p-0">
         {/* 头部 */}
         <div className="flex items-center justify-between px-4 py-3 shadow-sm">
           <div className="flex items-center gap-2">
@@ -182,7 +182,7 @@ function NotificationMenu() {
               variant="ghost"
               size="sm"
               onClick={markAllAsRead}
-              className="h-7 text-xs hover:bg-muted"
+              className="notification-item h-7 text-xs"
             >
               {t('markAll')}
             </Button>
@@ -209,10 +209,8 @@ function NotificationMenu() {
               return (
                 <div
                   key={notification.id}
-                  className={cn(
-                    'px-4 py-3 cursor-pointer transition-all hover:bg-muted/60 relative group shadow-sm',
-                    !notification.read && 'bg-emerald-500/5',
-                  )}
+                  data-unread={!notification.read}
+                  className="notification-item relative group cursor-pointer px-4 py-3 shadow-sm"
                 >
                   {/* 未读标记 */}
                   {!notification.read && (
@@ -241,7 +239,7 @@ function NotificationMenu() {
                           variant="ghost"
                           size="icon"
                           aria-label={`${common('delete')}: ${notification.title}`}
-                          className="relative size-7 shrink-0 text-muted-foreground hover:text-foreground"
+                          className="relative size-7 shrink-0 text-muted-foreground hover:bg-transparent hover:text-foreground"
                           onClick={(e) => removeNotification(notification.id, e)}
                         >
                           <X className="h-3 w-3" />
@@ -270,7 +268,7 @@ function NotificationMenu() {
             <div className="p-2">
               <Button
                 variant="ghost"
-                className="w-full justify-center text-xs hover:bg-muted"
+                className="notification-item w-full justify-center text-xs"
                 onClick={() => {
                   router.push('/account/notifications');
                   onOpenChange(false);

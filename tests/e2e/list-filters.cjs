@@ -20,6 +20,10 @@ module.exports = async function checkListFilters(
     await checkHighlight(options, options.nth(1), options.first());
     assert.equal(await options.first().getAttribute('data-state'), 'checked');
     await page.keyboard.press('Escape');
+    await download.press('Enter');
+    const actions = page.getByRole('menuitem');
+    await checkHighlight(actions, actions.nth(1));
+    await page.keyboard.press('Escape');
     for (const item of [status, download]) {
       await item.waitFor();
       const rect = await item.boundingBox();

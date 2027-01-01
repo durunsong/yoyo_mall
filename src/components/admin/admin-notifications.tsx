@@ -146,7 +146,7 @@ export function AdminNotifications() {
         </Button>
       </PopoverTrigger>
 
-      <PopoverContent aria-label="通知中心" align="end" sideOffset={6} className="w-96 max-w-[calc(100vw-1rem)] max-h-[var(--radix-popover-content-available-height)] overflow-y-auto p-0">
+      <PopoverContent aria-label="通知中心" align="end" sideOffset={6} className="notification-menu w-96 max-w-[calc(100vw-1rem)] max-h-[var(--radix-popover-content-available-height)] overflow-y-auto p-0">
         {/* 头部 */}
         <div className="flex items-center justify-between px-4 py-3 border-b">
           <div className="flex items-center gap-2">
@@ -159,7 +159,7 @@ export function AdminNotifications() {
             )}
           </div>
           {unreadCount > 0 && (
-            <Button variant="ghost" size="sm" onClick={markAllAsRead} className="h-7 text-xs">
+            <Button variant="ghost" size="sm" onClick={markAllAsRead} className="notification-item h-7 text-xs">
               全部已读
             </Button>
           )}
@@ -174,9 +174,8 @@ export function AdminNotifications() {
               {notifications.map((notification) => (
                 <div
                   key={notification.id}
-                  className={`relative px-4 py-3 hover:bg-muted/60 transition-colors ${
-                    !notification.read ? 'bg-emerald-500/5' : ''
-                  }`}
+                  data-unread={!notification.read}
+                  className="notification-item relative px-4 py-3"
                 >
                   <div className="flex items-start gap-3">
                     {/* 图标 */}
@@ -203,7 +202,7 @@ export function AdminNotifications() {
                       variant="ghost"
                       size="icon"
                       aria-label={`删除通知：${notification.title}`}
-                      className="relative h-7 w-7 flex-shrink-0"
+                      className="relative h-7 w-7 flex-shrink-0 hover:bg-transparent"
                       onClick={(e) => {
                         e.stopPropagation();
                         deleteNotification(notification.id);
@@ -229,7 +228,7 @@ export function AdminNotifications() {
             <Button
               variant="ghost"
               size="sm"
-              className="w-full text-xs"
+              className="notification-item w-full text-xs"
               onClick={() => {
                 router.push('/admin/notifications');
                 onOpenChange(false);

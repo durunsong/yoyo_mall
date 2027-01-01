@@ -256,6 +256,22 @@ textarea:focus-visible {
   }
 }
 
+/* 通知行包含标题和删除按钮；焦点和悬停共用一处行高亮。 */
+.notification-menu {
+  & .notification-item {
+    transition-property: color;
+  }
+
+  &:not(:has(.notification-item:hover, :focus-visible)) [data-unread="true"] {
+    @apply bg-emerald-500/5;
+  }
+
+  & .notification-item:hover,
+  &:not(:has(.notification-item:hover)) .notification-item:is(:focus-visible, :has(:focus-visible)) {
+    background-color: var(--color-dropdown-highlight);
+  }
+}
+
 :is(.shop-field, select):not(:disabled):hover {
   border-color: rgb(5 150 105 / 72%);
   background-color: color-mix(in srgb, var(--background) 95%, #059669);
@@ -297,7 +313,6 @@ textarea:focus-visible {
 
   @supports (appearance: base-select) and (overflow-clip-margin: content-box) {
     select:not([aria-hidden="true"], [multiple], [size]) {
-      appearance: base-select;
       /* 自定义选择框的长文本会绘制到内边距中，裁剪到文字区域。 */
       overflow: clip;
       overflow-clip-margin: content-box;
@@ -329,6 +344,11 @@ textarea:focus-visible {
       & option:checked {
         font-weight: 500;
       }
+    }
+
+    /* 多选保留原生勾选标记；悬停时只移动底色，不改选中值。 */
+    select:not([aria-hidden="true"], [size]) {
+      appearance: base-select;
 
       & option:enabled:hover,
       &:not(:has(option:enabled:hover)) option:focus-visible,
