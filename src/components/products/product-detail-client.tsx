@@ -13,8 +13,6 @@ import {
   Truck,
   Shield,
   RotateCcw,
-  Plus,
-  Minus,
   Check,
   ChevronLeft,
   ChevronRight,
@@ -24,6 +22,7 @@ import {
 import { useSession } from 'next-auth/react';
 import type { Session } from 'next-auth';
 import { Button } from '@/components/ui/button';
+import { QuantityStepper } from '@/components/ui/quantity-stepper';
 import { Card, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -477,20 +476,6 @@ export function ProductDetailClient({
     }
   };
 
-  const handleQuantityChange = (delta: number) => {
-    if (unlimited) {
-      setQuantity((prev) => Math.max(1, Math.min(100, prev + delta)));
-      return;
-    }
-    const currentAvailable = derivedAvailableQuantity;
-    const newQuantity = quantity + delta;
-    if (newQuantity < 1) return;
-    if (currentAvailable === 0) return;
-    if (newQuantity <= Math.min(100, currentAvailable)) {
-      setQuantity(newQuantity);
-    }
-  };
-
   const currentWishlistItem = wishlistItems.find((item) => item.productId === product.id);
   const isWishlisted = Boolean(currentWishlistItem);
   const recommendationsConfig = settings.productDetailConfig.recommendations;
@@ -921,31 +906,16 @@ export function ProductDetailClient({
                   <a href="#options">{tProduct('chooseVariant')}</a>
                 </Button>
               ) : (
-                <div role="group" aria-label={tProduct('quantity')} className="flex shrink-0 items-center rounded-xl border">
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    className="size-9"
-                    aria-label={tProduct('decrease')}
-                    onClick={() => handleQuantityChange(-1)}
-                    disabled={quantity <= 1}
-                  >
-                    <Minus className="h-4 w-4" />
-                  </Button>
-                  <span className="min-w-6 text-center text-sm font-medium tabular-nums">{quantity}</span>
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    className="size-9"
-                    aria-label={tProduct('increase')}
-                    onClick={() => handleQuantityChange(1)}
-                    disabled={
-                      quantity >= 100 || (!unlimited && quantity >= derivedAvailableQuantity)
-                    }
-                  >
-                    <Plus className="h-4 w-4" />
-                  </Button>
-                </div>
+                <QuantityStepper
+                  key={selected?.id ?? product.id}
+                  value={quantity}
+                  max={unlimited ? 100 : Math.min(100, derivedAvailableQuantity)}
+                  label={tProduct('quantity')}
+                  decrease={tProduct('decrease')}
+                  increase={tProduct('increase')}
+                  disabled={!derivedInStock || addingToCart}
+                  onChange={setQuantity}
+                />
               )}
               <Button
                 size="lg"

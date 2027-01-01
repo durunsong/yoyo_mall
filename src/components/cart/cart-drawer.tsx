@@ -36,7 +36,15 @@ export function CartDrawer() {
 
   return (
     <Sheet open={isOpen} onOpenChange={(open) => !open && closeCart()}>
-      <SheetContent className="flex w-full flex-col gap-0 p-0 sm:max-w-md">
+      <SheetContent
+        className="flex w-full flex-col gap-0 p-0 sm:max-w-md"
+        onEscapeKeyDown={event => {
+          // Let the first Escape cancel the quantity edit without dismissing the drawer.
+          if (event.target instanceof HTMLInputElement && event.target.hasAttribute('data-quantity-draft')) {
+            event.preventDefault();
+          }
+        }}
+      >
         <SheetHeader className="border-b py-4 pr-10 pl-4 text-left">
           <SheetTitle className="flex items-center flex-wrap gap-2 text-lg">
             <ShoppingBag className="h-5 w-5 text-primary" />

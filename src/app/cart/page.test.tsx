@@ -42,6 +42,42 @@ it('keeps cart lines visible while a quantity update is syncing', () => {
   expect(screen.getByRole('button', { name: 'proceedToCheckout' }).hasAttribute('disabled')).toBe(true);
 });
 
+it('submits a typed quantity once, without turning empty, zero or cancelled edits into deletes', async () => {
+  const original = global.fetch;
+  useCartStore.setState({ owner: 'a', items: [item], syncStatus: 'ready' });
+  global.fetch = jest.fn().mockResolvedValue({
+    ok: true,
+    json: async () => ({ success: true, data: { items: [{ ...item, quantity: 12, product: item }] } }),
+  });
+  try {
+    render(<CartPage />);
+    const input = screen.getByRole('spinbutton', { name: /Grip Non-slip Yoga Mat/ });
+    const type = (value: string) => fireEvent.change(input, { target: { value } });
+    for (const invalid of ['', '0', '-4', '1.5', '2e1']) {
+      type(invalid);
+      fireEvent.blur(input);
+      expect(input).toHaveProperty('value', '3');
+    }
+    type('8');
+    fireEvent.keyDown(input, { key: 'Escape' });
+    fireEvent.blur(input);
+    expect(input).toHaveProperty('value', '3');
+    input.focus();
+    type('1');
+    type('12');
+    expect(global.fetch).not.toHaveBeenCalled();
+    fireEvent.keyDown(input, { key: 'Enter' });
+    await waitFor(() => expect(useCartStore.getState().items[0].quantity).toBe(12));
+    expect(global.fetch).toHaveBeenCalledTimes(2);
+    expect(global.fetch).toHaveBeenNthCalledWith(1, '/api/cart/line', expect.objectContaining({
+      method: 'PUT', body: JSON.stringify({ quantity: 12 }),
+    }));
+    expect(screen.getByRole('spinbutton')).toHaveProperty('value', '12');
+  } finally {
+    global.fetch = original;
+  }
+});
+
 it('selects cart lines for removal only, allows cancellation and preserves the unselected line', async () => {
   const original = global.fetch;
   const blue = { ...item, id: 'blue', name: 'Blue' };

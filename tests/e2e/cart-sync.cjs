@@ -72,14 +72,20 @@ const base = 'http://127.0.0.1:35005';
     for (const p of [a, c]) {
       await badge(p, 2);
       await p.locator('#header-cart-target').click();
-      await drawer(p).getByText('2', { exact: true }).waitFor();
+      await drawer(p).locator('[role=spinbutton][aria-valuenow="2"]:enabled').waitFor();
     }
     console.log(
       'two product pages → concurrent adds → both badges and drawers = 2',
     );
+    const edit = drawer(c).getByRole('spinbutton');
+    await edit.fill('1');
+    await edit.press('Escape');
+    assert.equal(await edit.inputValue(), '2');
+    assert.equal(await drawer(c).getAttribute('data-state'), 'open');
     await c.keyboard.press('Escape');
+    await drawer(c).waitFor({ state: 'hidden' });
     await c.goto('/cart', { waitUntil: 'domcontentloaded' });
-    await c.locator('main').getByText('2', { exact: true }).waitFor();
+    await c.locator('main').locator('[role=spinbutton][aria-valuenow="2"]:enabled').waitFor();
     let release;
     const paused = new Promise(r => (release = r));
     await a.route(
@@ -90,15 +96,17 @@ const base = 'http://127.0.0.1:35005';
       },
       { times: 1 },
     );
-    await drawer(a).getByRole('button', { name: 'Increase quantity' }).click();
+    const quantity = drawer(a).getByRole('spinbutton');
+    await quantity.fill('3');
+    await quantity.press('Enter');
     await drawer(a).getByRole('status').waitFor();
     assert.equal(await drawer(a).locator('a[href="/checkout"]').count(), 0);
     const cart = c.locator('main');
     await cart.getByRole('status').filter({ hasText: 'Loading' }).waitFor();
     assert.equal(await cart.locator('a[href="/checkout"]').count(), 0);
     release();
-    await drawer(a).getByText('3', { exact: true }).waitFor();
-    await c.locator('main').getByText('3', { exact: true }).waitFor();
+    await drawer(a).locator('[role=spinbutton][aria-valuenow="3"]:enabled').waitFor();
+    await c.locator('main').locator('[role=spinbutton][aria-valuenow="3"]:enabled').waitFor();
     await badge(c, 3);
     console.log('slow PUT blocks checkout, other tab synchronized');
     const bad = a.waitForResponse(
@@ -106,7 +114,7 @@ const base = 'http://127.0.0.1:35005';
     );
     await drawer(a).getByRole('button', { name: 'Increase quantity' }).click();
     await bad;
-    await drawer(a).getByText('3', { exact: true }).waitFor();
+    await drawer(a).locator('[role=spinbutton][aria-valuenow="3"]:enabled').waitFor();
     console.log('stock failure → 3');
     await c.route('**/api/cart', r => r.abort('internetdisconnected'), {
       times: 1,

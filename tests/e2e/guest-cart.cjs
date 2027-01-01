@@ -102,15 +102,20 @@ const base = 'http://localhost:35012';
       await page.keyboard.press('Escape');
     }
     await go('/cart');
-    await main.getByText('3', { exact: true }).waitFor();
+    await main.locator('[role=spinbutton][aria-valuenow="3"]:enabled').waitFor();
+    const quantity = main.getByRole('spinbutton');
+    await quantity.fill('4');
+    await quantity.blur();
+    await main.locator('[role=spinbutton][aria-valuenow="4"]:enabled').waitFor();
+    await quantity.fill('3');
     await main.getByRole('button', { name: 'Decrease quantity' }).click();
-    await main.getByText('2', { exact: true }).waitFor();
+    await main.locator('[role=spinbutton][aria-valuenow="2"]:enabled').waitFor();
     await page.reload({ waitUntil: 'domcontentloaded' });
-    await main.getByText('2', { exact: true }).waitFor();
+    await main.locator('[role=spinbutton][aria-valuenow="2"]:enabled').waitFor();
     await button('Proceed to Checkout').click();
     await page.locator('#login-email').waitFor();
     await page.keyboard.press('Escape');
-    await main.getByText('2', { exact: true }).waitFor();
+    await main.locator('[role=spinbutton][aria-valuenow="2"]:enabled').waitFor();
     assert.equal(
       (await ctx.request.post('/api/orders', { data: {} })).status(),
       401,
@@ -141,7 +146,7 @@ const base = 'http://localhost:35012';
     });
     await merge.click();
     await main.getByRole('button', { name: 'Retry' }).click();
-    await main.getByText('3', { exact: true }).waitFor();
+    await main.locator('[role=spinbutton][aria-valuenow="3"]:enabled').waitFor();
     assert.equal(
       (await prisma.cartItem.findFirstOrThrow({ where: { userId: first } }))
         .quantity,

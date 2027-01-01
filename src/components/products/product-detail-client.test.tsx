@@ -40,6 +40,14 @@ it('links to options before purchase, then adds the chosen quantity and variant 
   fireEvent.click(more);
   expect(more.hasAttribute('disabled')).toBe(true);
   const add = screen.getByRole('button', { name: 'Add' });
+  const input = screen.getByRole('spinbutton');
+  expect(input).toHaveProperty('value', '2');
+  fireEvent.change(input, { target: { value: '1' } });
+  fireEvent.blur(input);
+  expect(add.textContent).toContain('$15.00');
+  fireEvent.change(input, { target: { value: '99' } });
+  fireEvent.blur(input);
+  expect(input).toHaveProperty('value', '2');
   expect(add.textContent).toContain('$30.00');
   fireEvent.click(add);
   await waitFor(() => expect(addToCart).toHaveBeenCalledWith('p1', 2, 'red'));

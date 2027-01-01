@@ -125,7 +125,7 @@ module.exports = async function purchase({
   await p.locator('#login-password').fill(account.password);
   await p.locator('form:has(#login-email) button[type=submit]').click();
   await click(p, 'Merge into my cart');
-  await main.getByText('2', { exact: true }).waitFor();
+  await main.locator('[role=spinbutton][aria-valuenow="2"]:enabled').waitFor();
   const cart = () =>
     db.cartItem.findMany({
       where: { userId },

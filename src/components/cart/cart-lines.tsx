@@ -5,7 +5,8 @@ import { useShoppingRemoval } from '@/components/ui/removal-selection';
 import { removeCartLines } from '@/lib/cart/sync';
 import Image from 'next/image';
 import Link from 'next/link';
-import { Minus, Plus, ShoppingBag, Trash2 } from 'lucide-react';
+import { QuantityStepper } from '@/components/ui/quantity-stepper';
+import { ShoppingBag, Trash2 } from 'lucide-react';
 import { useCartLine, useCartStatus } from '@/components/cart/cart-sync';
 import { Button } from '@/components/ui/button';
 import { useStaticTranslations } from '@/hooks/use-i18n';
@@ -70,28 +71,16 @@ export function CartLines({ items, format, onNavigate, preview }: {
               </p>
             )}
             <div className="flex flex-wrap items-center justify-between gap-2 text-sm tabular-nums">
-              <div className="flex items-center rounded-xl border">
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  className="size-8 rounded-l-xl"
-                  aria-label={t('decrease')}
-                  disabled={item.quantity <= 1}
-                  onClick={() => changeLine(item.id, item.quantity - 1)}
-                >
-                  <Minus className="size-3.5" />
-                </Button>
-                <span className="min-w-6 text-center">{item.quantity}</span>
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  className="size-8 rounded-r-xl"
-                  aria-label={t('increase')}
-                  onClick={() => changeLine(item.id, item.quantity + 1)}
-                >
-                  <Plus className="size-3.5" />
-                </Button>
-              </div>
+              <QuantityStepper
+                key={item.quantity}
+                compact
+                value={item.quantity}
+                label={`${t('quantity')} · ${item.name}`}
+                decrease={t('decrease')}
+                increase={t('increase')}
+                disabled={status !== 'ready'}
+                onChange={quantity => changeLine(item.id, quantity)}
+              />
               <span className="ml-auto font-semibold [overflow-wrap:anywhere]">
                 {item.currency ? formatCurrency(item.price * item.quantity, item.currency, {}, format) : t('guest.unavailable')}
               </span>
