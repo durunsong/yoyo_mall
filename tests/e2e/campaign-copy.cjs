@@ -73,7 +73,7 @@ module.exports = async (db, a, page, ids) => {
   const fill = async (lang, values) => {
     await dialog
       .getByRole('tab', {
-        name: lang === '英文' ? 'English' : '中文',
+        name: lang,
         exact: true,
       })
       .press('Enter');

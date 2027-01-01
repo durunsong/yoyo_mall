@@ -36,7 +36,7 @@ module.exports = async function checkAdminRecovery(page, orderId) {
       'footer-config',
       'admin/footer-sections',
       '页脚区块加载失败',
-      'Footer区块列表',
+      '页脚区块列表',
     ],
     ['analytics', 'admin/analytics', '统计数据加载失败', '数据分析'],
   ]) {

@@ -53,7 +53,7 @@ export function CampaignFields({
       >
         <TabsList aria-label="多语言内容">
           <TabsTrigger value="zh-CN">中文</TabsTrigger>
-          <TabsTrigger value="en-US">English</TabsTrigger>
+          <TabsTrigger value="en-US">英文</TabsTrigger>
         </TabsList>
         <TabsContent value={locale} className="mt-4 space-y-4">
           <p className="text-muted-foreground text-xs">

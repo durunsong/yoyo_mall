@@ -67,13 +67,13 @@ require('./admin-session.cjs')(
     await ctx.addCookies([{ name: 'locale', value: 'en-US', url: base }]);
     await a.goto('/admin/users?id=' + buyer.id);
     await require('./list-filters.cjs')(a, /搜索用户/);
-    await a.getByRole('button', { name: 'Audience tags' }).press('Enter');
+    await a.getByRole('button', { name: '分组标签' }).press('Enter');
     const dialog = a.getByRole('dialog');
     await dialog.locator('[name=tag]').fill('West, West');
     await dialog.locator('[name=country]').selectOption('US');
     await dialog.locator('[name=locale]').selectOption('en-US');
-    await dialog.getByRole('button', { name: 'Save tags' }).press('Enter');
-    await dialog.getByText('Saved', { exact: true }).waitFor();
+    await dialog.getByRole('button', { name: '保存标签' }).press('Enter');
+    await dialog.getByText('已保存', { exact: true }).waitFor();
     assert.deepEqual(
       (await db.marketingProfile.findUnique({ where: { userId: buyer.id } }))
         .tags,
@@ -101,16 +101,16 @@ require('./admin-session.cjs')(
     await a.goto('/admin/newsletter');
     await require('./list-filters.cjs')(a, /搜索邮箱/);
     const panel = a
-      .getByRole('heading', { name: 'Customer groups and consent' })
+      .getByRole('heading', { name: '客户分组与订阅受众' })
       .locator('..');
     await panel.locator('[name=name]').fill('West coast');
     await panel.locator('[name=tag]').fill('West');
     await panel.locator('[name=country]').selectOption('US');
     await panel.locator('[name=locale]').selectOption('en-US');
-    await panel.getByRole('button', { name: 'Save group' }).press('Enter');
-    await panel.getByText('Saved', { exact: true }).waitFor();
-    await panel.getByRole('button', { name: 'Preview audience' }).click();
-    await panel.getByText('Members: 7 · Reachable: 2').waitFor();
+    await panel.getByRole('button', { name: '保存分组' }).press('Enter');
+    await panel.getByText('已保存', { exact: true }).waitFor();
+    await panel.getByRole('button', { name: '预览受众' }).click();
+    await panel.getByText('匹配会员: 7 · 可触达: 2').waitFor();
     const group = await db.audienceGroup.findFirstOrThrow();
     assert.deepEqual(group.filter, {
       tag: 'West',

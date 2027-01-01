@@ -163,7 +163,7 @@ module.exports = async (db, a, page, ids) => {
         await frame.locator('[data-home-module=promo-banner]').count(),
         0,
       );
-    await button(dialog, 'Close').press('Enter');
+    await button(dialog, '关闭').press('Enter');
     await dialog.waitFor({ state: 'hidden' });
   }
   await db.homeBanner.update({

@@ -48,14 +48,14 @@ module.exports = async (
   ]) {
     if (countryCode === 'FR') {
       const de = await current('DE');
-      await region.getByText('Create inactive market', { exact: true }).click();
-      await region.getByLabel('Country code', { exact: true }).fill('FR');
-      await region.getByLabel('Market name', { exact: true }).fill('Region FR');
+      await region.getByText('创建停用市场', { exact: true }).click();
+      await region.getByLabel('两位国家代码', { exact: true }).fill('FR');
+      await region.getByLabel('市场名称', { exact: true }).fill('Region FR');
       await region
-        .getByRole('combobox', { name: 'Fee currency', exact: true })
+        .getByRole('combobox', { name: '运费原币', exact: true })
         .selectOption('EUR');
-      await region.getByLabel(/Copy languages/).selectOption(de.id);
-      await write(button('Create market'));
+      await region.getByLabel(/复制语言/).selectOption(de.id);
+      await write(button('创建市场'));
       const fr = await current('FR');
       assert(!fr.salesEnabled && !fr.active);
       assert.deepEqual(fr.draft.languages, de.live.languages);
@@ -120,26 +120,26 @@ module.exports = async (
     assert.equal(res.status(), 200, await res.text());
     assert.equal((await res.json()).estimate.total, price);
   }
-  await button('Reload markets').press('Enter');
+  await button('重新加载市场').press('Enter');
   await region
     .locator('option[value=JP]')
     .first()
     .waitFor({ state: 'attached' });
   await region
-    .getByRole('combobox', { name: 'Market', exact: true })
+    .getByRole('combobox', { name: '选择市场', exact: true })
     .selectOption('JP');
-  await region.getByLabel('Configure regional rules').press('Space');
-  await region.getByLabel('Default market language').selectOption(ja);
+  await region.getByLabel('配置地区规则').press('Space');
+  await region.getByLabel('市场默认语言').selectOption(ja);
   for (const [label, v] of [
-    ['Money and date', ja],
-    ['Postal digits', '7'],
-    ['Optional hyphen', '3'],
-    ['Calling code', '81'],
-    ['Minimum national', '10'],
-    ['Maximum national', '11'],
+    ['金额与日期格式', ja],
+    ['邮编位数', '7'],
+    ['可选连字符位置', '3'],
+    ['国际区号', '81'],
+    ['国内号码最短位数', '10'],
+    ['国内号码最长位数', '11'],
   ])
     await region.getByLabel(label).fill(v);
-  await region.getByLabel('Omit one trunk').press('Space');
+  await region.getByLabel('国际号码省略一位国内前缀').press('Space');
   for (const width of [320, 1024, 1920]) {
     await staff.setViewportSize({ width, height: 850 });
     assert(
@@ -147,7 +147,7 @@ module.exports = async (
       'overflow ' + width,
     );
   }
-  await write(button('Save market draft'));
+  await write(button('保存市场草稿'));
   await require('./market-activation.cjs').prepare(
     db,
     staff,
@@ -229,7 +229,7 @@ module.exports = async (
     (await db.address.findUniqueOrThrow({ where: { id } })).country,
     'JP',
   );
-  await write(button('Disable market'));
+  await write(button('停用市场'));
   assert(!(await current('JP')).active);
   await db.marketConfig.update({
     where: { countryCode: 'JP' },

@@ -66,6 +66,14 @@ export function SendHistoryTable({
     [],
   );
 
+  const statusLabelMap: Record<EmailSendLog['status'], string> = {
+    PENDING: '待发送',
+    SENDING: '发送中',
+    SUCCESS: '发送成功',
+    PARTIAL: '部分成功',
+    FAILED: '发送失败',
+  };
+
   const typeLabelMap: Record<EmailSendLog['sendType'], string> = {
     SINGLE: '单发',
     MULTI: '批量',
@@ -82,6 +90,7 @@ export function SendHistoryTable({
         <Button
           variant="ghost"
           size="icon"
+          aria-label="刷新发送记录"
           onClick={onRefresh}
           disabled={loading}
         >
@@ -134,7 +143,7 @@ export function SendHistoryTable({
                   </TableCell>
                   <TableCell>
                     <Badge className={statusColorMap[log.status]}>
-                      {log.status}
+                      {statusLabelMap[log.status] ?? log.status}
                     </Badge>
                   </TableCell>
                   <TableCell>

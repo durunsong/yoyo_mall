@@ -991,7 +991,7 @@ export default function SettingsPage() {
                 </CardHeader>
                 <CardContent className="max-w-2xl space-y-4">
                   <div className="grid gap-2">
-                    <Label htmlFor="stripePublicKey">Publishable Key</Label>
+                    <Label htmlFor="stripePublicKey">可发布密钥（客户端）</Label>
                     <Input
                       id="stripePublicKey"
                       type="password"
@@ -1007,7 +1007,7 @@ export default function SettingsPage() {
                   </div>
 
                   <div className="grid gap-2">
-                    <Label htmlFor="stripeSecretKey">Secret Key</Label>
+                    <Label htmlFor="stripeSecretKey">私有密钥（服务端）</Label>
                     <Input
                       id="stripeSecretKey"
                       type="password"
@@ -1837,7 +1837,7 @@ export default function SettingsPage() {
                     />
                   </div>
                   <div className="grid gap-2">
-                    <Label htmlFor="announcement-image-input">Banner 图片地址（可选）</Label>
+                    <Label htmlFor="announcement-image-input">公告图片地址（可选）</Label>
                     <Input
                       id="announcement-image-input"
                       value={announcementForm.imageUrl}

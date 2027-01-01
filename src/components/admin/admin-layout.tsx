@@ -2,9 +2,12 @@
 
 import { localeCode } from '@/lib/i18n/publication';
 import { Workbench } from '@/app/admin/translations/workbench';
-import { useEffect, useRef, useState } from 'react';
+import { useContext, useEffect, useRef, useState } from 'react';
 import { useSession, signOut } from 'next-auth/react';
-import { useI18n } from '@/hooks/use-i18n';
+import { StorefrontContext, useI18n } from '@/hooks/use-i18n';
+import common from '../../../public/locales/zh-CN/common.json';
+import orders from '../../../public/locales/zh-CN/orders.json';
+import checkout from '../../../public/locales/zh-CN/checkout.json';
 import {
   Sheet,
   SheetTrigger,
@@ -316,13 +319,23 @@ function Navigation({
   );
 }
 
-export function AdminLayout({
-  children,
-  role,
-}: {
-  children: React.ReactNode;
-  role: string;
-}) {
+type AdminLayoutProps = { children: React.ReactNode; role: string };
+
+// 后台控件使用内置中文词典，不受商城已发布语言或访客偏好的限制。
+const adminDictionaries = { common, orders, checkout };
+
+export function AdminLayout(props: AdminLayoutProps) {
+  const storefront = useContext(StorefrontContext);
+  return (
+    <StorefrontContext.Provider
+      value={{ ...storefront, locale: 'zh-CN', dictionaries: adminDictionaries }}
+    >
+      <AdminShell {...props} />
+    </StorefrontContext.Provider>
+  );
+}
+
+function AdminShell({ children, role }: AdminLayoutProps) {
   const { data: session } = useSession();
   const { locale } = useI18n();
   const zh = locale === 'zh-CN';
@@ -394,7 +407,7 @@ export function AdminLayout({
   };
 
   return (
-    <div className="bg-muted/60 min-h-screen">
+    <div lang={locale} className="bg-muted/60 min-h-screen">
       <aside
         hidden={fullscreen}
         className={`bg-card fixed inset-y-0 left-0 z-40 hidden flex-col overflow-hidden border-r duration-200 ease-out motion-safe:transition-[width] ${fullscreen ? '' : 'lg:flex'} ${sidebarCollapsed ? 'w-20' : 'w-64'}`}

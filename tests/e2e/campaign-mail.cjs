@@ -117,7 +117,7 @@ async function run() {
         );
         return result;
       };
-      const preview = await click('Save and preview');
+      const preview = await click('保存并预览');
       const draft = preview.request().postDataJSON();
       const campaign = draft.id;
       assert.equal((await preview.json()).data.count, 4);
@@ -155,9 +155,9 @@ async function run() {
         );
       };
       await unsubscribe('leave');
-      await a.getByLabel(/I reviewed/).check();
-      await click('Approve version');
-      const result = await (await click('Send next batch')).json();
+      await a.getByLabel(/已核对各语言版本/).check();
+      await click('审核通过');
+      const result = await (await click('发送下一批')).json();
       assert.deepEqual(
         [
           result.data.success,
@@ -175,7 +175,7 @@ async function run() {
       await a.reload();
       await a.getByLabel('审核与投递记录').selectOption(campaign);
       await click('核对投递');
-      await a.getByText(/en-US · 2 · .*SENT: 2/).waitFor();
+      await a.getByText(/en-US · 2 · .*已发送：2/).waitFor();
       const retry = await click('重试失败件');
       assert.equal((await retry.json()).data.success, 3);
       assert.equal((await post(retry.request().postDataJSON())).status(), 200);

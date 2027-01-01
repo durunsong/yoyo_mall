@@ -144,9 +144,9 @@ module.exports = async ({ prisma, email, a, ctx, login, localOnly, order }) => {
     times: 1,
   });
   await goto('/admin/dashboard');
-  await a.getByRole('alert').filter({ hasText: /Could not load statistics|Unavailable/ }).waitFor();
+  await a.getByRole('alert').filter({ hasText: '统计数据加载失败' }).waitFor();
   assert.equal(await link.count(), 0);
-  await a.getByRole('button', { name: 'Retry' }).press('Enter');
+  await a.getByRole('button', { name: '重新加载' }).press('Enter');
   await link.waitFor();
   await link.press('Enter');
   await a
@@ -154,20 +154,20 @@ module.exports = async ({ prisma, email, a, ctx, login, localOnly, order }) => {
     .getByText(pending.orderNumber, { exact: true })
     .first()
     .waitFor();
-  const open = a.getByRole('button', { name: 'Open navigation' });
+  const open = a.getByRole('button', { name: '打开导航' });
   await open.press('Enter');
   const drawer = a.getByRole('dialog');
   await drawer
     .locator('a[aria-current="page"][href="/admin/orders"]')
     .waitFor();
-  const category = drawer.getByRole('button', { name: 'Orders', exact: true });
+  const category = drawer.getByRole('button', { name: '订单', exact: true });
   await category.press('Enter');
   assert.equal(await category.getAttribute('aria-expanded'), 'false');
   await a.keyboard.press('Escape');
   await drawer.waitFor({ state: 'hidden' });
   await a.waitForFunction(
     () =>
-      document.activeElement.getAttribute('aria-label') === 'Open navigation',
+      document.activeElement.getAttribute('aria-label') === '打开导航',
   );
   const record = await prisma.product.findFirstOrThrow({
     where: { name: 'A' },
@@ -181,12 +181,12 @@ module.exports = async ({ prisma, email, a, ctx, login, localOnly, order }) => {
       categoryId: record.categoryId,
     },
   });
-  const lookup = a.getByRole('textbox', { name: 'Admin search' });
+  const lookup = a.getByRole('textbox', { name: '后台搜索' });
   const extra = await prisma.user.create({
     data: { email: randomUUID() + '@example.invalid', name: 'Other user' },
   });
   await lookup.fill(email);
-  await a.getByRole('button', { name: /Shipping Test.*user/i }).click();
+  await a.getByRole('button', { name: /Shipping Test.*用户/ }).click();
   await a.waitForURL('**/admin/users?id=*');
   await a
     .getByRole('row', { name: /Shipping Test.*管理员/ })
@@ -236,6 +236,6 @@ module.exports = async ({ prisma, email, a, ctx, login, localOnly, order }) => {
     await other.close();
   }
   console.log(
-    'Admin navigation: linked counts, exception, bookmarks, translations, keyboard, en/zh retry, anonymous/customer denial',
+    'Admin navigation: linked counts, exception, bookmarks, translations, keyboard, Chinese retry with English storefront, anonymous/customer denial',
   );
 };

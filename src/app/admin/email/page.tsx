@@ -15,6 +15,13 @@ import type { campaignLogs } from '@/lib/server/campaigns';
 import type { Edition } from '@/lib/email/campaign-template';
 type Listings = Awaited<ReturnType<typeof campaignLogs>>;
 const locales = ['zh-CN', 'en-US'] as const;
+const deliveryLabels: Record<string, string> = {
+  READY: '待发送',
+  SENT: '已发送',
+  UNKNOWN: '待核对',
+  FAILED: '发送失败',
+  EXCLUDED: '已排除',
+};
 const defaults = {
   'zh-CN': {
     subject: '本期优惠：{{title}}',
@@ -325,7 +332,7 @@ export default function AdminEmailPage() {
               <p key={s.locale}>
                 {s.locale} · {s.total} ·{' '}
                 {Object.entries(s.counts)
-                  .map(([k, n]) => `${k}: ${n}`)
+                  .map(([k, n]) => `${deliveryLabels[k] ?? k}：${n}`)
                   .join(' · ')}
               </p>
             ))}
@@ -360,8 +367,8 @@ export default function AdminEmailPage() {
             {current.issues.map(item => (
               <div key={item.id} className="flex flex-wrap items-center gap-2">
                 <span>
-                  {item.locale} · {item.id.slice(-8)} · {item.state} ·{' '}
-                  {item.attempts}
+                  {item.locale} · {item.id.slice(-8)} ·{' '}
+                  {deliveryLabels[item.state] ?? item.state} · 已尝试 {item.attempts} 次
                 </span>
                 <Button
                   variant="outline"

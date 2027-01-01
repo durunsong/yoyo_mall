@@ -4,6 +4,8 @@ import { auth } from '@/lib/auth';
 import { isAdmin } from '@/lib/admin-access';
 import { notFound } from 'next/navigation';
 
+export const metadata = { title: '管理后台' };
+
 export default async function Layout({
   children,
 }: {

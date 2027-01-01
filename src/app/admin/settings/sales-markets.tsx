@@ -42,8 +42,6 @@ async function fetchDirectory(signal?: AbortSignal): Promise<Directory> {
 }
 
 export function SalesMarkets() {
-  const [en, setEn] = useState(false);
-  const t = (zh: string, english: string) => (en ? english : zh);
   const [data, setData] = useState<Directory>();
   const [code, setCode] = useState('');
   const [busy, setBusy] = useState(true);
@@ -92,7 +90,7 @@ export function SalesMarkets() {
     const read = fetchDirectory(signal)
       .then(result => {
         if (signal.aborted) return;
-        setNotice(current => current === 'UNAVAILABLE' ? '' : current);
+        setNotice(current => (current === 'UNAVAILABLE' ? '' : current));
         setData(result);
       })
       .catch(() => {
@@ -105,22 +103,13 @@ export function SalesMarkets() {
     return () => controller.abort();
   }, [track]);
   const messages: Record<string, string> = {
-    SAVED: t('市场设置已更新', 'Market settings updated'),
-    CONFLICT: t(
-      '市场版本已变化，请重新加载。',
-      'Market changed. Reload before editing.',
-    ),
-    DUPLICATE_COUNTRY: t('该国家已存在。', 'Country already exists.'),
-    INVALID_OPTIONS: t(
-      '请检查国家代码、语言和币种，默认币必须在允许列表内。',
-      'Check country code, languages and currencies. Allow the default currency.',
-    ),
-    UNKNOWN_PRODUCT: t('请检查禁售商品 ID。', 'Check product IDs.'),
-    UNKNOWN_CATEGORY: t('请检查禁售分类 ID。', 'Check category IDs.'),
-    NOT_READY: t(
-      '请检查已发布语言、配送线路和计价能力。',
-      'Check languages, delivery and pricing.',
-    ),
+    SAVED: '市场设置已更新',
+    CONFLICT: '市场版本已变化，请重新加载。',
+    DUPLICATE_COUNTRY: '该国家已存在。',
+    INVALID_OPTIONS: '请检查国家代码、语言和币种，默认币必须在允许列表内。',
+    UNKNOWN_PRODUCT: '请检查禁售商品 ID。',
+    UNKNOWN_CATEGORY: '请检查禁售分类 ID。',
+    NOT_READY: '请检查已发布语言、配送线路和计价能力。',
   };
   if (busy && !data)
     return (
@@ -136,27 +125,18 @@ export function SalesMarkets() {
     <section
       className="space-y-4 border-t pt-6 text-sm"
       aria-labelledby="market-heading"
-      lang={en ? 'en' : 'zh-CN'}
     >
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 id="market-heading" className="text-lg font-semibold">
-          {t('销售市场', 'Sales markets')}
-        </h2>
-        <Button variant="ghost" onClick={() => setEn(!en)}>
-          {t('English', '中文')}
-        </Button>
-      </div>
+      <h2 id="market-heading" className="text-lg font-semibold">
+        销售市场
+      </h2>
       <p className="text-muted-foreground">
-        {t(
-          '市场独立保存。店铺默认货币不会转换商品价格、运费或历史订单。',
-          'Markets are saved separately. Store currency does not convert prices, fees or past orders.',
-        )}
+        各市场的设置需单独保存。更改店铺默认币种不会换算商品价格、运费或历史订单金额。
       </p>
       <fieldset disabled={busy} className="min-w-0 space-y-4">
         <div className="flex flex-wrap items-end gap-2">
           {market && (
             <label className="max-w-md min-w-0 flex-[1_1_16rem]">
-              {t('选择市场', 'Market')}
+              选择市场
               <select
                 className={selectClass}
                 value={market.countryCode}
@@ -174,7 +154,7 @@ export function SalesMarkets() {
             </label>
           )}
           <Button variant="outline" onClick={() => load()}>
-            {t('重新加载市场', 'Reload markets')}
+            重新加载市场
           </Button>
         </div>
         {market && data && (
@@ -182,19 +162,16 @@ export function SalesMarkets() {
             key={`${market.id}-${market.salesRevision}`}
             market={market}
             languages={data.languages}
-            t={t}
             write={input =>
               load({ id: market.id, revision: market.salesRevision, ...input })
             }
           />
         )}
         <details className="border-t pt-4">
-          <summary className="cursor-pointer">
-            {t('创建停用市场', 'Create inactive market')}
-          </summary>
+          <summary className="cursor-pointer">创建停用市场</summary>
           <div className="mt-3 grid max-w-3xl gap-3 sm:grid-cols-[9rem_minmax(0,1fr)_10rem]">
             <label>
-              {t('两位国家代码', 'Country code')}
+              两位国家代码
               <Input
                 value={country}
                 onChange={e => setCountry(e.target.value)}
@@ -202,11 +179,11 @@ export function SalesMarkets() {
               />
             </label>
             <label>
-              {t('市场名称', 'Market name')}
+              市场名称
               <Input value={name} onChange={e => setName(e.target.value)} />
             </label>
             <label>
-              {t('运费原币', 'Fee currency')}
+              运费原币
               <select
                 className={selectClass}
                 value={currency}
@@ -218,16 +195,13 @@ export function SalesMarkets() {
               </select>
             </label>
             <label className="max-w-md sm:col-span-3">
-              {t(
-                '复制语言和币种（不含费用、线路和审批）',
-                'Copy languages and currencies only',
-              )}
+              复制语言和币种（不含费用、线路和审批）
               <select
                 className={selectClass}
                 value={copyFrom}
                 onChange={e => setCopyFrom(e.target.value)}
               >
-                <option value="">{t('不复制', 'Do not copy')}</option>
+                <option value="">不复制</option>
                 {data?.markets.map(m => (
                   <option key={m.id} value={m.id}>
                     {m.countryName} ({m.countryCode})
@@ -248,20 +222,15 @@ export function SalesMarkets() {
                 })
               }
             >
-              {t('创建市场', 'Create market')}
+              创建市场
             </Button>
           </div>
         </details>
       </fieldset>
       <p role="status">
         {busy
-          ? t('加载中…', 'Loading…')
-          : notice &&
-            (messages[notice] ??
-              t(
-                '未能确认结果，请重新加载后重试。',
-                'Could not confirm changes. Reload and retry.',
-              ))}
+          ? '加载中…'
+          : notice && (messages[notice] ?? '未能确认结果，请重新加载后重试。')}
       </p>
     </section>
   );
@@ -270,12 +239,10 @@ export function SalesMarkets() {
 function Editor({
   market: m,
   languages,
-  t,
   write,
 }: {
   market: Row;
   languages: string[];
-  t: (zh: string, en: string) => string;
   write: (input: object) => void;
 }) {
   const [preview, setPreview] = useState<Activation>();
@@ -351,24 +318,14 @@ function Editor({
   return (
     <>
       <p className="bg-muted rounded-md p-3">
-        {m.active ? t('可交易', 'Active') : t('不可交易', 'Unavailable')} ·{' '}
-        {t('当前默认', 'Current default')} {m.live.preferred} ·{' '}
-        {m.live.currencies.join(' / ')} · {t('运费原币', 'Fee currency')}{' '}
-        {m.currency}
+        {m.active ? '可交易' : '不可交易'} · 当前默认 {m.live.preferred} ·{' '}
+        {m.live.currencies.join(' / ')} · 运费原币 {m.currency}
       </p>
       <div className="space-y-3">
-        <h3 className="font-semibold">
-          {m.draft
-            ? t('市场草稿', 'Saved draft')
-            : t('编辑市场', 'Edit market')}
-        </h3>
-        {choices(
-          'currencies',
-          currencies,
-          t('允许交易币种', 'Allowed currencies'),
-        )}
+        <h3 className="font-semibold">{m.draft ? '市场草稿' : '编辑市场'}</h3>
+        {choices('currencies', currencies, '允许交易币种')}
         <label className="block">
-          {t('默认交易币种', 'Default currency')}
+          默认交易币种
           <select
             className={selectClass}
             value={options.preferred}
@@ -381,29 +338,22 @@ function Editor({
             ))}
           </select>
         </label>
-        {choices('languages', languages, t('市场语言', 'Languages'))}
+        {choices('languages', languages, '市场语言')}
         <RegionalEditor
           value={options.region}
           languages={options.languages}
-          t={t}
           change={region => setOptions({ ...options, region })}
         />
         <div className="grid max-w-4xl gap-3 sm:grid-cols-2">
           <label>
-            {t(
-              '禁售商品 ID（逗号分隔）',
-              'Blocked product IDs (comma separated)',
-            )}
+            禁售商品 ID（逗号分隔）
             <Input
               value={products}
               onChange={e => setProducts(e.target.value)}
             />
           </label>
           <label>
-            {t(
-              '禁售分类 ID（逗号分隔）',
-              'Blocked category IDs (comma separated)',
-            )}
+            禁售分类 ID（逗号分隔）
             <Input
               value={categories}
               onChange={e => setCategories(e.target.value)}
@@ -411,26 +361,21 @@ function Editor({
           </label>
         </div>
         <p className="break-words">
-          {t('预览', 'Preview')} · {next.preferred} ·{' '}
-          {next.currencies.join(' / ')} · {next.languages.join(' / ')}
+          预览 · {next.preferred} · {next.currencies.join(' / ')} ·{' '}
+          {next.languages.join(' / ')}
         </p>
         <section
-          aria-label={t('开通检查', 'Activation checks')}
+          aria-label="开通检查"
           className="min-w-0 space-y-2 rounded border p-3 break-words"
         >
-          <p>
-            {t(
-              '① 选择语言、币种并保存草稿 → ② 检查并修复 → ③ 复核后发布',
-              '1. Save languages and currencies → 2. Check and fix → 3. Confirm publication',
-            )}
-          </p>
+          <p>① 选择语言、币种并保存草稿 → ② 检查并修复 → ③ 复核后发布</p>
           <nav className="flex flex-wrap gap-3 underline">
             {[
-              ['/admin/translations', t('补译', 'Translations')],
-              ['/admin/products', t('商品定价', 'Pricing')],
-              ['#market-shipping', t('配送', 'Delivery')],
-              ['#market-fees', t('费用', 'Fees')],
-              ['/admin/footer-config', t('政策审批', 'Policy review')],
+              ['/admin/translations', '补译'],
+              ['/admin/products', '商品定价'],
+              ['#market-shipping', '配送'],
+              ['#market-fees', '费用'],
+              ['/admin/footer-config', '政策审批'],
             ].map(([href, label]) => (
               <a key={href} href={href}>
                 {label}
@@ -442,43 +387,33 @@ function Editor({
             disabled={dirty || !m.draft || checking}
             onClick={check}
           >
-            {t('预览并检查', 'Check preview')}
+            预览并检查
           </Button>
-          {failed && (
-            <p role="alert">
-              {t('请重新加载市场后检查', 'Reload markets and check again')}
-            </p>
-          )}
+          {failed && <p role="alert">请重新加载市场后检查</p>}
           {!dirty && preview && (
             <div className="space-y-2" aria-live="polite">
               <p>
                 {preview.country} · {preview.options.languages.join(' / ')} ·{' '}
                 {preview.options.preferred} ·{' '}
-                {preview.ready ? t('可发布', 'Ready') : t('已阻断', 'Blocked')}
+                {preview.ready ? '可发布' : '已阻断'}
               </p>
               {preview.summaries.map(s => (
                 <p key={s.locale}>
-                  {s.locale} · {t('语言包', 'Pack')} {s.covered}/{s.keys} ·{' '}
-                  {t('已发布译文', 'Published')} {s.translated}/{s.total} ·{' '}
-                  {s.examples.join(' / ')}
+                  {s.locale} · 语言包 {s.covered}/{s.keys} · 已发布译文{' '}
+                  {s.translated}/{s.total} · {s.examples.join(' / ')}
                 </p>
               ))}
               <details>
-                <summary>
-                  {t('可售价格', 'Sale prices')} ({preview.prices.length})
-                </summary>
+                <summary>可售价格 ({preview.prices.length})</summary>
                 {preview.prices.map(p => (
                   <p key={p}>{p}</p>
                 ))}
               </details>
               {preview.issues.map((i, index) => (
                 <p key={index}>
-                  {i.blocking
-                    ? t('阻断', 'Blocked')
-                    : t('回退警告', 'Fallback')}{' '}
-                  · {i.reason}{' '}
+                  {i.blocking ? '阻断' : '回退警告'} · {i.reason}{' '}
                   <a className="underline" href={i.href}>
-                    {t('修复', 'Fix')}
+                    修复
                   </a>
                 </p>
               ))}
@@ -486,19 +421,14 @@ function Editor({
           )}
         </section>
         {m.draft && !m.ready && (
-          <p>
-            {t(
-              '暂不可发布。请核对已发布语言、启用线路、运费原币和计价策略。',
-              'Draft only. Check published languages, routes, fee currency and pricing.',
-            )}
-          </p>
+          <p>暂不可发布。请核对已发布语言、启用线路、运费原币和计价策略。</p>
         )}
         <div className="flex flex-wrap gap-2">
           <Button
             variant="outline"
             onClick={() => write({ action: 'draft', options: next })}
           >
-            {t('保存市场草稿', 'Save market draft')}
+            保存市场草稿
           </Button>
           <Button
             disabled={dirty || !preview?.ready || checking}
@@ -507,7 +437,7 @@ function Editor({
               setPreview(undefined);
             }}
           >
-            {t('发布市场', 'Publish market')}
+            发布市场
           </Button>
           {m.salesEnabled && (
             <Button
@@ -515,16 +445,14 @@ function Editor({
               disabled={dirty}
               onClick={() => write({ action: 'disable' })}
             >
-              {t('停用市场', 'Disable market')}
+              停用市场
             </Button>
           )}
         </div>
       </div>
       <fieldset className="border-t pt-2">
-        <legend>
-          {t('配送线路（立即生效）', 'Delivery routes (immediate)')}
-        </legend>
-        {!m.zones.length && <p>{t('暂无配送线路', 'No delivery routes')}</p>}
+        <legend>配送线路（立即生效）</legend>
+        {!m.zones.length && <p>暂无配送线路</p>}
         {m.zones.map(z => (
           <label key={z.id} className="flex min-h-10 items-center gap-2">
             <input

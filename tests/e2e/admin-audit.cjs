@@ -136,9 +136,9 @@ module.exports = async function audit(
       denied.some(e => e.action === action),
       action,
     );
-  for (const [value, summary, button, width] of [
-    ['zh-CN', '操作审计', '查询记录', 1280],
-    ['en-US', 'Operation history', 'Find events', 390],
+  for (const [value, width] of [
+    ['zh-CN', 1280],
+    ['en-US', 390],
   ]) {
     await other.addCookies([
       { name: `locale-${actor.id}`, value, url: base },
@@ -159,11 +159,11 @@ module.exports = async function audit(
       await admin.locator('summary').allTextContents(),
       await admin.locator('html').getAttribute('lang'),
     );
-    await admin.locator('summary').filter({ hasText: summary }).press('Enter');
+    await admin.locator('summary').filter({ hasText: '操作审计' }).press('Enter');
     await admin.locator('input[name=objectId]').fill('CNY/USD');
     await admin.locator('input[name=operator]').fill(user.id);
     await admin
-      .getByRole('button', { name: button, exact: true })
+      .getByRole('button', { name: '查询记录', exact: true })
       .press('Enter');
     await admin.locator('details li').filter({ hasText: 'DENIED' }).waitFor();
     assert.equal(

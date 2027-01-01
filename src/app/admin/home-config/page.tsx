@@ -3,9 +3,8 @@ import { MerchTranslations } from '../translations/resource-translations';
 import { usePageRead } from '@/components/admin/page-refresh';
 import { AdminReadError } from '@/components/admin/read-error';
 
-import { ReleasePanel } from './release-panel';
+import { HomePreview, ReleasePanel, type Preview } from './release-panel';
 import { featureConfig, featureType } from '@/lib/home-feature';
-import { HomePageClient, type HomePageClientProps } from '@/components/home/home-page-client';
 import { CampaignFields } from '@/components/admin/campaign-editor';
 import { fields, type Translations } from '@/lib/i18n/campaign';
 import type { Locale } from '@/lib/i18n/locale';
@@ -482,7 +481,7 @@ function ModuleEditDialog({
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-[600px]">
         <DialogHeader>
           <DialogTitle>编辑模块配置</DialogTitle>
-          <DialogDescription>配置 {module.type} 模块的显示内容和样式</DialogDescription>
+          <DialogDescription>设置当前模块的展示内容和样式</DialogDescription>
         </DialogHeader>
         <div className="py-4">{renderConfigForm()}</div>
         {module.type !== 'banner' && Object.hasOwn(fields, module.type) && (
@@ -514,7 +513,7 @@ export default function HomeConfigPage() {
   const [editingModule, setEditingModule] = useState<HomePageModule | null>(null);
 
   const [scheduled, setScheduled] = useState(false);
-  const [preview, setPreview] = useState<HomePageClientProps>();
+  const [preview, setPreview] = useState<Preview>();
   const [previewing, setPreviewing] = useState(false);
   const showPreview = async () => {
     setPreviewing(true);
@@ -523,7 +522,7 @@ export default function HomeConfigPage() {
         method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ modules }),
       });
       if (!response.ok) throw new Error();
-      setPreview((await response.json()).data);
+      setPreview(await response.json());
     } catch {
       toast.error('预览失败，请检查配置后重试');
     } finally {
@@ -906,9 +905,9 @@ export default function HomeConfigPage() {
           <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-[90vw]">
             <DialogHeader>
               <DialogTitle>首页预览</DialogTitle>
-              <DialogDescription>当前语言与市场的只读预览。定时版本请在投放面板查看快照。</DialogDescription>
+              <DialogDescription>按商城当前语言和市场预览。定时版本请在投放面板查看快照。</DialogDescription>
             </DialogHeader>
-            <div inert><HomePageClient {...preview} /></div>
+            <HomePreview {...preview} />
           </DialogContent>
         </Dialog>}
         {/* 模块编辑对话框 */}

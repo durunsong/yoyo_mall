@@ -12,6 +12,16 @@ import { formatCurrency } from '@/lib/currency';
 import { fromStripeMinorUnits } from '@/lib/payments/stripe-transition';
 import type { conversionReport } from '@/lib/server/market-conversion';
 type Report = Awaited<ReturnType<typeof conversionReport>>;
+const events = {
+  exposure: '曝光',
+  detail: '查看详情',
+  variant: '选择规格',
+  add: '加购',
+  checkout: '结算',
+  quote: '确认报价',
+  purchase: '购买',
+  refund: '退款',
+};
 const percent = (n: number | null) =>
   n === null ? '—' : (100 * n).toFixed(1) + '%';
 const money = (n: number, c: string) =>
@@ -32,6 +42,12 @@ export function MarketConversion({ from, to }: { from: string; to: string }) {
     device: t('设备', 'Device'),
     source: t('来源', 'Source'),
     campaign: t('活动', 'Offer'),
+  };
+  const filters: Record<string, string> = {
+    ...labels,
+    productId: '商品编号',
+    from: '开始时间（UTC）',
+    to: '结束时间（UTC）',
   };
   const kinds = {
     zero: t('零结果', 'No results'),
@@ -99,7 +115,7 @@ export function MarketConversion({ from, to }: { from: string; to: string }) {
         <>
           <p className="text-muted-foreground leading-relaxed">
             {t(
-              'UTC 左闭右开；同一市场和币种内按事件键去重。加购率为先看同商品再加购的访问数 / 查看访问数；完成率为已支付尝试 / 结算尝试。— 表示无分母。',
+              '时间范围按 UTC 计算，含开始时间，不含结束时间。同一市场和币种内按事件键去重。加购率为先看同商品再加购的访问数 / 查看访问数；完成率为已支付尝试 / 结算尝试。— 表示无分母。',
               'UTC [from,to). Event keys deduplicate within a market and currency. Add rate: visits adding a viewed product / detail visits. Completion: paid attempts / checkout attempts. — means no denominator.',
             )}
           </p>
@@ -184,7 +200,7 @@ export function MarketConversion({ from, to }: { from: string; to: string }) {
                 <p>
                   {[...new URLSearchParams(query)]
                     .filter(([k]) => k !== 'conversion')
-                    .map(([k, v]) => `${k}: ${v}`)
+                    .map(([k, v]) => `${filters[k] ?? k}：${v}`)
                     .join(' · ')}
                 </p>
                 {!report.tracking && (
@@ -203,17 +219,8 @@ export function MarketConversion({ from, to }: { from: string; to: string }) {
                       {g.market} · {g.currency}
                     </strong>
                     <p>
-                      {[
-                        'exposure',
-                        'detail',
-                        'variant',
-                        'add',
-                        'checkout',
-                        'quote',
-                        'purchase',
-                        'refund',
-                      ]
-                        .map(k => `${k}: ${g.counts[k] ?? 0}`)
+                      {Object.entries(events)
+                        .map(([key, name]) => `${name}：${g.counts[key] ?? 0}`)
                         .join(' · ')}
                     </p>
                     <p>

@@ -31,8 +31,6 @@ type Snapshot = {
   publishedVersion?: number;
 };
 export function ServiceEditor({ refresh }: { refresh: () => void }) {
-  const [ui, setUi] = useState<Locale>('zh-CN');
-  const en = ui === 'en-US';
   const [locale, language] = useState<Locale>('zh-CN');
   const [slug, topic] = useState<(typeof editableTopics)[number]>('returns');
   const [languages, setLanguages] = useState<string[]>([]);
@@ -102,43 +100,17 @@ export function ServiceEditor({ refresh }: { refresh: () => void }) {
       setBusy(false);
     }
   }
-  const fieldNames = {
-    shipping: ['Delivery area', 'Charges', 'Timing'],
-    returns: ['Conditions', 'Steps'],
-    terms: ['Terms'],
-    privacy: ['Privacy'],
-    help: ['Help text'],
-    faq: ['FAQ text'],
-  };
   const dirty = JSON.stringify(values) !== JSON.stringify(data?.paragraphs);
   return (
-    <section
-      className="rounded-lg border p-4"
-      aria-label={en ? 'Service review' : '服务内容审批'}
-    >
-      <h2 className="font-semibold">
-        {en ? 'Service review' : '服务内容审批'}
-      </h2>
-      <label className="mt-2 flex items-center gap-3 text-sm">
-        {en ? 'Editor language' : '编辑器界面语言'}
-        <select
-          className="rounded-md border p-2"
-          value={ui}
-          onChange={e => setUi(e.target.value as Locale)}
-        >
-          <option value="zh-CN">简体中文</option>
-          <option value="en-US">English</option>
-        </select>
-      </label>
+    <section className="rounded-lg border p-4" aria-label="服务内容审批">
+      <h2 className="font-semibold">服务内容审批</h2>
       <p className="text-muted-foreground mt-1 text-sm">
-        {en
-          ? 'Original store only. Drafts do not replace approved content. Save before switching.'
-          : '适用范围：原站点。仅核准本语种版本，未核准的修改不会替换线上内容。切换前请保存草稿。'}
+        仅适用于原站点。每种语言单独审批，草稿不会替换线上内容。切换内容语言或服务页面前，请先保存草稿。
       </p>
       <fieldset disabled={busy} className="mt-3 min-w-0 space-y-3">
         <div className="flex flex-wrap gap-3">
           <select
-            aria-label={en ? 'Content language' : '内容语言'}
+            aria-label="内容语言"
             className="rounded-md border p-2"
             value={locale}
             onChange={e => {
@@ -147,13 +119,13 @@ export function ServiceEditor({ refresh }: { refresh: () => void }) {
             }}
           >
             <option value="zh-CN">简体中文</option>
-            <option value="en-US">English</option>
+            <option value="en-US">英文</option>
             {languages.map(code => (
               <option key={code}>{code}</option>
             ))}
           </select>
           <select
-            aria-label={en ? 'Page' : '服务页面'}
+            aria-label="服务页面"
             className="rounded-md border p-2"
             value={slug}
             onChange={e => {
@@ -163,7 +135,7 @@ export function ServiceEditor({ refresh }: { refresh: () => void }) {
           >
             {editableTopics.map(t => (
               <option key={t} value={t}>
-                {serviceTitle(t, ui)}
+                {serviceTitle(t, 'zh-CN')}
               </option>
             ))}
           </select>
@@ -173,22 +145,18 @@ export function ServiceEditor({ refresh }: { refresh: () => void }) {
             <div
               className="bg-muted space-y-1 rounded-md p-3 text-sm [overflow-wrap:anywhere]"
               role="region"
-              aria-label={en ? 'Published' : '线上版本'}
+              aria-label="线上版本"
             >
               <p>
-                {en ? 'Published: ' : '线上版本：'}
+                线上版本：
                 {data.published.length
                   ? data.source
                     ? `v${data.publishedVersion} · ${data.source}`
-                    : en
-                      ? 'Original approval'
-                      : '原站点核准版'
-                  : en
-                    ? 'Unavailable'
-                    : '暂无'}
+                    : '原站点核准版'
+                  : '暂无'}
               </p>
               {data.published.map((line, i) => (
-                <p key={i} className="whitespace-pre-line">
+                <p key={i} lang={locale} className="whitespace-pre-line">
                   {line}
                 </p>
               ))}
@@ -197,11 +165,8 @@ export function ServiceEditor({ refresh }: { refresh: () => void }) {
               <div className="space-y-2 text-sm break-words">
                 <p>
                   {data.binding
-                    ? (en ? 'Approved source: ' : '核准原文：') +
-                      data.binding.split(':')[0]
-                    : en
-                      ? 'No applicable source approval'
-                      : '缺少适用的原文审批'}
+                    ? '核准原文：' + data.binding.split(':')[0]
+                    : '缺少适用的原文审批'}
                 </p>
                 {data.original?.map((text, i) => (
                   <p className="whitespace-pre-line" key={i}>
@@ -221,7 +186,7 @@ export function ServiceEditor({ refresh }: { refresh: () => void }) {
                       )
                     }
                   >
-                    {en ? 'Load suggestions' : '载入候选'}
+                    载入候选
                   </Button>
                 )}
                 <Button
@@ -230,14 +195,15 @@ export function ServiceEditor({ refresh }: { refresh: () => void }) {
                   onClick={reset}
                   disabled={dirty}
                 >
-                  {en ? 'Refresh' : '刷新审批资料'}
+                  刷新审批资料
                 </Button>
               </div>
             )}
             {topics[slug].map((name, i) => (
               <label key={name} className="grid gap-1 text-sm">
-                {en ? fieldNames[slug][i] : name}
+                {name}
                 <Textarea
+                  lang={locale}
                   value={values[i] ?? ''}
                   maxLength={5000}
                   onChange={e => {
@@ -257,15 +223,15 @@ export function ServiceEditor({ refresh }: { refresh: () => void }) {
               }
               onClick={() => submit('save')}
             >
-              {en ? 'Save draft' : '保存待审稿'}
+              保存待审稿
             </Button>
             <label className="grid max-w-md gap-1 text-sm">
-              {en ? 'Approval reference' : '审批来源'}
+              审批来源
               <Input
                 value={source}
                 onChange={e => setSource(e.target.value)}
                 maxLength={240}
-                placeholder={en ? 'Approval reference' : '审批单号或可追溯记录'}
+                placeholder="审批单号或可追溯记录"
               />
             </label>
             <div className="flex flex-wrap gap-3">
@@ -279,14 +245,14 @@ export function ServiceEditor({ refresh }: { refresh: () => void }) {
                 }
                 onClick={() => submit('approve')}
               >
-                {en ? 'Approve and publish' : '核准并发布'}
+                核准并发布
               </Button>
               <Button
                 variant="outline"
                 disabled={!data.published.length || dirty}
                 onClick={() => submit('withdraw')}
               >
-                {en ? 'Withdraw' : '撤回线上版本'}
+                撤回线上版本
               </Button>
             </div>
           </>
@@ -295,7 +261,7 @@ export function ServiceEditor({ refresh }: { refresh: () => void }) {
           <p role="alert">
             {error}{' '}
             <Button variant="outline" onClick={reset}>
-              {en ? 'Reload' : '重新加载'}
+              重新加载
             </Button>
           </p>
         )}

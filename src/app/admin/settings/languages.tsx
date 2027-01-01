@@ -60,7 +60,7 @@ export function Languages({ entries, preferred, original, onChange }: Props) {
         国际化管理
       </h2>
       <p className="text-muted-foreground text-sm">
-        勾选自动翻译即可提前准备草稿。语言包就绪并发布后，顾客才能选择该语言。停用默认语言前请先更换默认项。
+        商城语言设置不影响后台，管理后台始终使用简体中文。勾选自动翻译即可提前准备草稿。语言包就绪并发布后，顾客才能选择该语言。停用默认语言前请先更换默认项。
       </p>
       {entries.map(
         (

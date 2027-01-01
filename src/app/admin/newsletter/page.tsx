@@ -1,5 +1,5 @@
 /**
- * Newsletter 管理后台 - 订阅者列表和营销活动
+ * 邮件订阅管理 - 订阅者列表和营销活动
  */
 
 'use client';
@@ -115,8 +115,8 @@ export default function NewsletterAdminPage() {
       <div className="space-y-6">
         {/* Header */}
         <div>
-          <h1 className="text-3xl font-bold">Newsletter 管理</h1>
-          <p className="text-muted-foreground">管理邮件订阅者和发送营销活动</p>
+          <h1 className="text-3xl font-bold">邮件订阅</h1>
+          <p className="text-muted-foreground">管理订阅者，创建和发送营销邮件</p>
         </div>
 
         <AudienceEditor />
@@ -165,7 +165,7 @@ export default function NewsletterAdminPage() {
 
         {/* Main Content */}
         <Tabs defaultValue="subscribers" className="space-y-4">
-          <TabsList aria-label="Newsletter 管理">
+          <TabsList aria-label="邮件订阅">
             <TabsTrigger value="subscribers">订阅者管理</TabsTrigger>
             <TabsTrigger value="campaigns">营销活动</TabsTrigger>
           </TabsList>
@@ -177,7 +177,7 @@ export default function NewsletterAdminPage() {
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div>
                     <CardTitle>订阅者列表</CardTitle>
-                    <CardDescription>管理所有 Newsletter 订阅者</CardDescription>
+                    <CardDescription>按邮箱或订阅状态筛选订阅者</CardDescription>
                   </div>
                   <Button disabled={failed || loading} onClick={exportSubscribers}>
                     <Download className="mr-2 h-4 w-4" />

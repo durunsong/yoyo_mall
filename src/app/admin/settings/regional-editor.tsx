@@ -4,27 +4,17 @@ export function RegionalEditor({
   value: r,
   languages,
   change,
-  t,
 }: {
   value?: Region;
   languages: string[];
   change: (value?: Region) => void;
-  t: (zh: string, en: string) => string;
 }) {
   const fields = [
-    [
-      'postalDigits',
-      '邮编位数（0 沿用旧规则）',
-      'Postal digits (0 for legacy)',
-    ],
-    [
-      'split',
-      '可选连字符位置（0 禁用）',
-      'Optional hyphen after (0 to disable)',
-    ],
-    ['callingCode', '国际区号（不含 +）', 'Calling code without +'],
-    ['domesticMin', '国内号码最短位数', 'Minimum national digits'],
-    ['domesticMax', '国内号码最长位数', 'Maximum national digits'],
+    ['postalDigits', '邮编位数（0 沿用旧规则）'],
+    ['split', '可选连字符位置（0 禁用）'],
+    ['callingCode', '国际区号（不含 +）'],
+    ['domesticMin', '国内号码最短位数'],
+    ['domesticMax', '国内号码最长位数'],
   ] as const;
   return (
     <fieldset className="grid max-w-4xl min-w-0 gap-3 sm:grid-cols-2">
@@ -49,12 +39,12 @@ export function RegionalEditor({
             )
           }
         />{' '}
-        {t('配置地区规则', 'Configure regional rules')}
+        配置地区规则
       </label>
       {r && (
         <>
           <label>
-            {t('市场默认语言', 'Default market language')}
+            市场默认语言
             <select
               value={r.language}
               className="block w-full max-w-md rounded border p-2"
@@ -66,16 +56,16 @@ export function RegionalEditor({
             </select>
           </label>
           <label>
-            {t('金额与日期格式', 'Money and date format')}
+            金额与日期格式
             <Input
               className="max-w-48"
               value={r.format}
               onChange={e => change({ ...r, format: e.target.value })}
             />
           </label>
-          {fields.map(([k, zh, en]) => (
+          {fields.map(([k, label]) => (
             <label key={k}>
-              {t(zh, en)}
+              {label}
               <Input
                 className="max-w-40"
                 inputMode="numeric"
@@ -99,10 +89,7 @@ export function RegionalEditor({
               checked={!!r.trunk}
               onChange={e => change({ ...r, trunk: e.target.checked })}
             />{' '}
-            {t(
-              '国际号码省略一位国内前缀',
-              'Omit one trunk digit internationally',
-            )}
+            国际号码省略一位国内前缀
           </label>
         </>
       )}

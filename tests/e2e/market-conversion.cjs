@@ -203,9 +203,9 @@ require('./admin-session.cjs')(db, base, async ({ a, id, email, ctx }) => {
     await chooseFilter(k, v);
   await panel.locator('[name=productId]').fill(id);
   await panel.locator('button[type=submit]').click();
-  await result.getByText(/campaign: BIRCH/).waitFor();
+  await result.getByText(/活动：BIRCH/).waitFor();
   await result
-    .getByText(/add: 1.*checkout: 1.*quote: 1.*purchase: 1.*refund: 1/)
+    .getByText(/加购：1.*结算：1.*确认报价：1.*购买：1.*退款：1/)
     .waitFor();
   await result
     .getByText(/1\/1.*100/)

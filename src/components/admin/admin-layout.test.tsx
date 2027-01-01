@@ -8,6 +8,9 @@ import {
 } from '@testing-library/react';
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { AdminLayout } from './admin-layout';
+import { StorefrontContext, useStaticTranslations } from '@/hooks/use-i18n';
+import { AdminReadError } from './read-error';
+import { PaginationControls } from '@/components/ui/pagination-controls';
 import AdminEmailPage from '@/app/admin/email/page';
 import NewsletterAdminPage from '@/app/admin/newsletter/page';
 import UsersPage from '@/app/admin/users/page';
@@ -27,14 +30,47 @@ jest.mock('next/navigation', () => ({
   useSearchParams: () => new URLSearchParams(mockQuery),
   useRouter: () => ({ push: jest.fn(), refresh: mockRefresh }),
 }));
-jest.mock('@/hooks/use-i18n', () => ({
-  ...jest.requireActual('@/hooks/use-i18n'),
-  useI18n: () => ({ locale: 'zh-CN' }),
-}));
 jest.mock('@/app/admin/translations/workbench', () => ({
   Workbench: () => null,
 }));
 jest.mock('./admin-notifications', () => ({ AdminNotifications: () => null }));
+
+test('商城只发布英文时，后台导航、错误提示与分页仍是中文，商城偏好不变', () => {
+  function StoreLabel() {
+    const { t } = useStaticTranslations();
+    return <span>{t('close')}</span>;
+  }
+  render(
+    <StorefrontContext.Provider
+      value={{
+        locale: 'en-US',
+        available: ['en-US'],
+        dictionaries: { common: { close: 'Close' } },
+      }}
+    >
+      <AdminLayout role="ADMIN">
+        <AdminReadError title={['读取失败', 'Read failed']} retry={jest.fn()} />
+        <PaginationControls
+          currentPage={1}
+          totalPages={2}
+          onPageChange={jest.fn()}
+        />
+      </AdminLayout>
+      <StoreLabel />
+    </StorefrontContext.Provider>,
+  );
+  expect(
+    screen
+      .getByRole('navigation', { name: '后台导航' })
+      .closest('[lang]')
+      ?.getAttribute('lang'),
+  ).toBe('zh-CN');
+  expect(screen.getByRole('textbox', { name: '后台搜索' })).toBeTruthy();
+  expect(screen.getByRole('button', { name: '重新加载' })).toBeTruthy();
+  expect(screen.getByRole('link', { name: '页脚配置' })).toBeTruthy();
+  expect(screen.getByText('下一页')).toBeTruthy();
+  expect(screen.getByText('Close')).toBeTruthy();
+});
 
 test('折叠后仍能访问当前订单与分组子菜单，展开时保留原来的分组状态', async () => {
   render(<AdminLayout role="ADMIN">订单详情</AdminLayout>);

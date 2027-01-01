@@ -26,7 +26,7 @@ const pages: Definition[] = [
   ['marketing', 'email', '邮件管理', 'Email', '邮箱'],
   ['store', 'home-config', '首页配置', 'Homepage', '模块'],
   ['store', 'home-config/banners', '轮播图', 'Banners', '首页 轮播'],
-  ['store', 'footer-config', 'Footer配置', 'Footer', '页脚 底部 链接'],
+  ['store', 'footer-config', '页脚配置', 'Footer', 'Footer配置 底部 链接'],
   [
     'languages',
     'products?view=translations',

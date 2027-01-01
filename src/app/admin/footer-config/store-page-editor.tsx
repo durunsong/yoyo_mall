@@ -192,7 +192,7 @@ export function StorePageEditor() {
                 update({ locale: e.target.value as PageInput['locale'] })
               }
             >
-              <option value="en-US">English</option>
+              <option value="en-US">英文</option>
               <option value="zh-CN">中文</option>
             </select>
           </label>

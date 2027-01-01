@@ -12,12 +12,12 @@ it('keeps the translated draft bound to the selected language panel', () => {
       onChange={onChange}
     />,
   );
-  fireEvent.mouseDown(screen.getByRole('tab', { name: 'English' }), {
+  fireEvent.mouseDown(screen.getByRole('tab', { name: '英文' }), {
     button: 0,
   });
-  expect(
-    screen.getByRole('tabpanel', { name: 'English' }).textContent,
-  ).toContain('Draft');
+  expect(screen.getByRole('tabpanel', { name: '英文' }).textContent).toContain(
+    'Draft',
+  );
   fireEvent.change(screen.getByRole('textbox'), {
     target: { value: 'Edited' },
   });

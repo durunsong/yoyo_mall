@@ -36,11 +36,21 @@ type Row = {
   withdrawnBy?: string;
   restoredFrom?: string;
 };
-type Preview = {
+export type Preview = {
   data: HomePageClientProps;
   locale: Locale;
   dictionaries: Record<string, TranslationDictionary>;
 };
+export function HomePreview({ data, locale, dictionaries }: Preview) {
+  return (
+    <StorefrontContext.Provider value={{ locale, dictionaries }}>
+      <div lang={locale} inert>
+        <HomePageClient {...data} />
+      </div>
+    </StorefrontContext.Provider>
+  );
+}
+
 function Frame({ preview, width }: { preview: Preview; width: number }) {
   const [body, setBody] = useState<HTMLElement>();
   return (
@@ -62,20 +72,7 @@ function Frame({ preview, width }: { preview: Preview; width: number }) {
           setBody(doc.body);
         }}
       />
-      {body &&
-        createPortal(
-          <StorefrontContext.Provider
-            value={{
-              locale: preview.locale,
-              dictionaries: preview.dictionaries,
-            }}
-          >
-            <div inert>
-              <HomePageClient {...preview.data} />
-            </div>
-          </StorefrontContext.Provider>,
-          body,
-        )}
+      {body && createPortal(<HomePreview {...preview} />, body)}
     </div>
   );
 }
@@ -296,7 +293,7 @@ export function ReleasePanel({
             value={locale}
             onChange={e => setLocale(e.target.value as Locale)}
           >
-            <option value="en-US">English</option>
+            <option value="en-US">英文</option>
             <option value="zh-CN">中文</option>
             {languages
               .filter(code => !['en-US', 'zh-CN'].includes(code))

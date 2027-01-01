@@ -130,7 +130,7 @@ module.exports = async function salesMarkets(
     assert.equal((await done).status(), 200);
     await region
       .getByRole('status')
-      .filter({ hasText: /设置已更新|settings updated/ })
+      .filter({ hasText: /市场设置已更新/ })
       .waitFor();
   };
   await region.getByLabel('选择市场').selectOption('US');
@@ -139,14 +139,14 @@ module.exports = async function salesMarkets(
   assert((await preview(staff, button, '预览并检查')).ready);
   await write(button('发布市场'));
   await staff.setViewportSize({ width: 390, height: 844 });
-  await button('English').press('Enter');
+  assert.equal(await button('English').count(), 0);
   await region
-    .getByRole('combobox', { name: 'Market', exact: true })
+    .getByRole('combobox', { name: '选择市场', exact: true })
     .selectOption('DE');
   await region.getByRole('checkbox', { name: 'USD' }).press('Space');
   await region.getByRole('checkbox', { name: 'zh-CN' }).check();
-  await region.getByText(/Preview · EUR · EUR \/ USD/).waitFor();
-  await write(button('Save market draft'));
+  await region.getByText(/预览 · EUR · EUR \/ USD/).waitFor();
+  await write(button('保存市场草稿'));
   assert.equal((await current('DE')).active, false);
   assert(!(await preview(staff, button)).ready);
   const price = {
@@ -164,7 +164,7 @@ module.exports = async function salesMarkets(
   });
   assert.equal(set.status(), 200, await set.text());
   assert((await preview(staff, button)).ready);
-  await write(button('Publish market'));
+  await write(button('发布市场'));
   const published = await current('DE');
   assert.equal(published.live.preferred, 'EUR');
   assert.deepEqual(published.live.currencies, ['EUR', 'USD']);
@@ -189,14 +189,14 @@ module.exports = async function salesMarkets(
   };
   await checkout(1);
   await region.getByRole('checkbox', { name: 'Berlin route' }).press('Space');
-  await region.getByText(/Unavailable · Current default/).waitFor();
+  await region.getByText(/不可交易 · 当前默认/).waitFor();
   await checkout(0);
   await estimate('DE', 'USD', 400);
   await region
-    .getByRole('combobox', { name: 'Market', exact: true })
+    .getByRole('combobox', { name: '选择市场', exact: true })
     .selectOption('US');
-  await region.getByLabel(/Blocked category IDs/).fill(before.categoryId);
-  await write(button('Save market draft'));
+  await region.getByLabel(/禁售分类 ID/).fill(before.categoryId);
+  await write(button('保存市场草稿'));
   await estimate('US', 'USD', 200);
   assert(!(await preview(staff, button)).ready);
   await policy(staff.request, 'en-US', 'shipping', [
@@ -205,9 +205,9 @@ module.exports = async function salesMarkets(
     'Test delivery',
   ]);
   assert((await preview(staff, button)).ready);
-  await write(button('Publish market'));
+  await write(button('发布市场'));
   await estimate('US', 'USD', 400);
-  await write(button('Disable market'));
+  await write(button('停用市场'));
   assert.equal((await current('US')).salesEnabled, false);
   await buyer.goto('/account/orders/' + orderId);
   await buyer.getByText(/\$114/).first().waitFor();

@@ -1,6 +1,6 @@
 /**
- * Footer配置管理页面
- * 管理网站底部Footer的所有配置（区块、链接、联系信息、社交媒体）
+ * 页脚配置页面
+ * 管理网站页脚的所有配置（区块、链接、联系信息、社交媒体）
  */
 
 'use client';
@@ -397,7 +397,7 @@ export default function FooterConfigPage() {
       <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">Footer配置管理</h1>
+          <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">页脚配置</h1>
           <p className="text-muted-foreground mt-1 text-sm">
             管理网站底部的区块、链接、联系信息和社交媒体
           </p>
@@ -440,25 +440,25 @@ export default function FooterConfigPage() {
       {/* 标签页导航 */}
       <Tabs value={activeTab} onValueChange={setActiveTab} aria-busy={refreshing} inert={refreshing}>
         <TabsList aria-label="页脚配置" className="grid w-full grid-cols-3">
-          <TabsTrigger value="sections">Footer区块</TabsTrigger>
+          <TabsTrigger value="sections">页脚区块</TabsTrigger>
           <TabsTrigger value="contacts">联系信息</TabsTrigger>
           <TabsTrigger value="socials">社交媒体</TabsTrigger>
         </TabsList>
 
-        {/* Footer区块标签页 */}
+        {/* 页脚区块标签页 */}
         <TabsContent value="sections" className="space-y-4">
           {failed.includes('sections') ? (
             <AdminReadError title={['页脚区块加载失败', 'Could not load footer sections']} retry={() => loadData('sections')} />
           ) : (
           <Card>
             <CardHeader>
-              <CardTitle>Footer区块列表</CardTitle>
+              <CardTitle>页脚区块列表</CardTitle>
               <CardDescription>
-                管理Footer的区块和链接，共 {sections.length} 个区块
+                管理页脚链接，共 {sections.length} 个区块
               </CardDescription>
             </CardHeader>
             <CardContent>
-              {/* Footer区块列表 */}
+              {/* 页脚区块列表 */}
               <div className="space-y-4">
                 {sections.map((section) => (
                   <div key={section.id} className="rounded-lg border bg-card">
@@ -603,7 +603,7 @@ export default function FooterConfigPage() {
 
                 {sections.length === 0 && (
                   <div className="py-12 text-center text-muted-foreground">
-                    暂无Footer区块，点击上方&ldquo;添加区块&rdquo;按钮开始创建
+                    暂无页脚区块，点击上方&ldquo;添加区块&rdquo;按钮开始创建
                   </div>
                 )}
               </div>
@@ -623,7 +623,7 @@ export default function FooterConfigPage() {
                 <div>
                   <CardTitle>联系信息</CardTitle>
                   <CardDescription className="mt-1">
-                    管理Footer的联系方式（邮箱、电话、地址等），共 {contacts.length} 条
+                    管理页脚联系方式（邮箱、电话、地址等），共 {contacts.length} 条
                   </CardDescription>
                 </div>
                 <Button
@@ -721,7 +721,7 @@ export default function FooterConfigPage() {
                 <div>
                   <CardTitle>社交媒体链接</CardTitle>
                   <CardDescription className="mt-1">
-                    管理Footer的社交媒体图标和链接，共 {socials.length} 个
+                    管理页脚社交媒体图标和链接，共 {socials.length} 个
                   </CardDescription>
                 </div>
                 <Button
@@ -833,7 +833,7 @@ export default function FooterConfigPage() {
             
             <div className="grid gap-4 py-4">
               <div className="grid gap-2">
-                <Label htmlFor="key">区块Key (唯一标识)</Label>
+                <Label htmlFor="key">区块标识（唯一）</Label>
                 <Input
                   id="key"
                   value={currentSection?.key || ''}
@@ -1132,7 +1132,7 @@ export default function FooterConfigPage() {
               </div>
 
               <div className="grid gap-2">
-                <Label htmlFor="contact-icon">图标（Lucide图标名称）</Label>
+                <Label htmlFor="contact-icon">图标名称（Lucide）</Label>
                 <Input
                   id="contact-icon"
                   value={currentContact?.icon || ''}
@@ -1142,7 +1142,7 @@ export default function FooterConfigPage() {
                   placeholder="例如: Mail, Phone, MapPin"
                 />
                 <p className="text-xs text-muted-foreground">
-                  参考: Mail, Phone, MapPin等Lucide图标
+                  例如：Mail、Phone、MapPin
                 </p>
               </div>
 
@@ -1223,7 +1223,7 @@ export default function FooterConfigPage() {
               </div>
 
               <div className="grid gap-2">
-                <Label htmlFor="social-icon">图标（Lucide图标名称）</Label>
+                <Label htmlFor="social-icon">图标名称（Lucide）</Label>
                 <Input
                   id="social-icon"
                   value={currentSocial?.icon || ''}

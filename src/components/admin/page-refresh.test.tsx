@@ -1,3 +1,4 @@
+import { StorefrontContext } from '@/hooks/use-i18n';
 import { ReportingCurrency } from './reporting-currency';
 import { MarketConversion } from './market-conversion';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
@@ -149,7 +150,15 @@ test('刷新重新读取已展开的市场转化，并沿用已提交的筛选',
           source: [],
           campaign: [],
         },
-        groups: [],
+        groups: [
+          {
+            market: 'DE',
+            currency: 'EUR',
+            counts: { add: 2, purchase: 1 },
+            addRate: null,
+            completionRate: null,
+          },
+        ],
         ledger: [],
         issues: [],
       },
@@ -158,7 +167,9 @@ test('刷新重新读取已展开的市场转化，并沿用已提交的筛选',
   global.fetch = fetch;
   const page = (to: string) => (
     <PageRefreshContext.Provider value={jest.fn()}>
-      <MarketConversion from="2026-10-01" to={to} />
+      <StorefrontContext.Provider value={{ locale: 'zh-CN', dictionaries: {} }}>
+        <MarketConversion from="2026-10-01" to={to} />
+      </StorefrontContext.Provider>
     </PageRefreshContext.Provider>
   );
   const { rerender } = render(page('2026-11-01'));
@@ -171,7 +182,8 @@ test('刷新重新读取已展开的市场转化，并沿用已提交的筛选',
   fireEvent.click(
     screen.getByRole('button', { name: /应用分析筛选|Apply filters/ }),
   );
-  await screen.findByText(/productId: SKU/);
+  await screen.findByText(/商品编号：SKU/);
+  expect(screen.getByText(/加购：2.*购买：1/)).toBeTruthy();
   rerender(page('2026-11-02'));
   await waitFor(() => expect(fetch).toHaveBeenCalledTimes(3));
   expect(fetch.mock.calls[2][0]).toContain('productId=SKU');

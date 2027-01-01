@@ -77,16 +77,16 @@ module.exports = async (db, admin, page) => {
   await admin.getByLabel('内容语言').selectOption('en-US');
   await admin.getByLabel('退换条件').fill('Approved sample terms');
   await admin.getByLabel('退换步骤').fill('Contact the test desk');
-  await admin.getByLabel('编辑器界面语言').selectOption('en-US');
+  assert.equal(await admin.getByLabel('编辑器界面语言').count(), 0);
   assert.equal(
-    await admin.getByLabel('Content language').inputValue(),
+    await admin.getByLabel('内容语言').inputValue(),
     'en-US',
   );
   assert.equal(
-    await admin.getByLabel('Conditions').inputValue(),
+    await admin.getByLabel('退换条件').inputValue(),
     'Approved sample terms',
   );
-  await act('Save draft');
+  await act('保存待审稿');
   const main = page.getByRole('main');
   const footer = page.getByRole('contentinfo');
   const check = async expected => {
@@ -127,15 +127,15 @@ module.exports = async (db, admin, page) => {
   ])
     assert.equal((await admin.request.put(api, { data })).status(), 400);
   await admin
-    .getByLabel('Approval reference', { exact: true })
+    .getByLabel('审批来源', { exact: true })
     .fill('fixture-approval');
-  await act('Approve and publish');
+  await act('核准并发布');
   assert.equal((await admin.request.put(api, { data: approve })).status(), 409);
   assert.doesNotMatch(JSON.stringify(await read()), /fixture-approval/);
   const approved = ['Approved sample terms', 'Contact the test desk'];
   await check(approved);
-  await admin.getByLabel('Conditions').fill('Second pending version');
-  await act('Save draft');
+  await admin.getByLabel('退换条件').fill('Second pending version');
+  await act('保存待审稿');
   assert.deepEqual((await read()).policies['en-US'].returns, approved);
   await press(page, 'Change language');
   await page.getByRole('menuitem', { name: /中文/ }).press('Enter');
@@ -166,7 +166,7 @@ module.exports = async (db, admin, page) => {
   });
   await page.goto('/en-US');
   await footer.getByRole('link', { name: 'Buying guide' }).waitFor();
-  await act('Withdraw');
+  await act('撤回线上版本');
   await footer.locator('a[href="/returns"]').press('Enter');
   await main
     .getByText('This information is not available in English.')

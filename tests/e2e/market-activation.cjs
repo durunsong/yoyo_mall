@@ -22,7 +22,7 @@ async function policy(api, locale, slug, paragraphs) {
     source: 'test-only-review',
   });
 }
-async function preview(page, button, label = 'Check preview') {
+async function preview(page, button, label = '预览并检查') {
   const done = page.waitForResponse(
     r =>
       r.url().endsWith('/api/admin/sales-markets') &&
@@ -74,8 +74,8 @@ async function prepare(
       ),
       reason,
     );
-  await region.getByText(/Pack /).first().waitFor();
-  assert(await button('Publish market').isDisabled());
+  await region.getByText(/语言包 /).first().waitFor();
+  assert(await button('发布市场').isDisabled());
   await db.languagePackHead.create({ data: original });
   await db.marketConfig.update({
     where: { id: market.id },
@@ -118,16 +118,16 @@ async function prepare(
     report.issues.some(i => i.blocking && i.reason.includes('missing-item')),
   );
   await region
-    .getByLabel(/Blocked product IDs/)
+    .getByLabel(/禁售商品 ID/)
     .fill(missing.id + ', unknown-id');
-  await write(button('Save market draft'));
+  await write(button('保存市场草稿'));
   assert(
     (await check()).issues.some(
       i => i.blocking && i.reason.includes('unknown-id'),
     ),
   );
-  await region.getByLabel(/Blocked product IDs/).fill(missing.id);
-  await write(button('Save market draft'));
+  await region.getByLabel(/禁售商品 ID/).fill(missing.id);
+  await write(button('保存市场草稿'));
   report = await check();
   assert(report.ready, JSON.stringify(report.issues.filter(i => i.blocking)));
   assert(report.summaries[0].translated < report.summaries[0].total);
@@ -155,7 +155,7 @@ async function prepare(
     data: { enabled: true },
   });
   confirm.digest = (await check()).digest;
-  await write(button('Publish market'));
+  await write(button('发布市场'));
   await put(api, confirm, 200);
   assert.equal(
     await db.marketChange.count({
