@@ -247,8 +247,8 @@ export function useSearchPrompts(
                 onClick={() => choose(i)}
                 className={`group flex cursor-pointer items-center gap-3 rounded-xl p-2 ${
                   showKeyboardSelection
-                    ? 'aria-selected:bg-emerald-50 aria-selected:text-emerald-900'
-                    : 'hover:bg-emerald-50 hover:text-emerald-900'
+                    ? 'aria-selected:bg-dropdown-highlight aria-selected:text-emerald-900'
+                    : 'hover:bg-dropdown-highlight hover:text-emerald-900'
                 }`}
               >
                 <span

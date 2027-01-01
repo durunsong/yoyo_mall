@@ -319,14 +319,12 @@ export function AdminSearch() {
                     onFocus={() => setHighlight('focus')}
                     className={cn(
                       'flex w-full items-start gap-3 px-4 py-3 text-left focus-visible:-outline-offset-2',
-                      highlight === 'hover' &&
-                        (selectedIndex >= 0
-                          ? 'hover:bg-emerald-600/10'
-                          : 'hover:bg-muted/70'),
-                      highlight === 'focus' && 'focus-visible:bg-muted',
+                      highlight === 'hover' && 'hover:bg-dropdown-highlight',
+                      highlight === 'focus' &&
+                        'focus-visible:bg-dropdown-highlight',
                       highlight === 'arrow' &&
                         index === selectedIndex &&
-                        'bg-emerald-600/10',
+                        'bg-dropdown-highlight',
                     )}
                   >
                     <span className="mt-0.5 shrink-0">{getIcon(result)}</span>

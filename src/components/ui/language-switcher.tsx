@@ -77,6 +77,7 @@ export default function LanguageSwitcher({
         {languages.map((lang) => (
           <DropdownMenuItem
             key={lang.code}
+            className="focus:bg-dropdown-highlight"
             ref={locale === lang.code ? currentItem : undefined}
             aria-current={locale === lang.code ? 'true' : undefined}
             onSelect={() => changeLocale(lang.code)}

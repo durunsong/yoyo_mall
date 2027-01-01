@@ -87,7 +87,7 @@ const SelectContent = React.forwardRef<
       <SelectScrollUpButton />
       <SelectPrimitive.Viewport
         className={cn(
-          'p-1 [&:not(:has([data-highlighted]))_[data-state=checked]]:bg-emerald-500/10',
+          'p-1 [&:not(:has([data-highlighted]))_[data-state=checked]]:bg-dropdown-highlight',
           position === 'popper' &&
             'w-full min-w-[var(--radix-select-trigger-width)]',
         )}
@@ -119,7 +119,7 @@ const SelectItem = React.forwardRef<
   <SelectPrimitive.Item
     ref={ref}
     className={cn(
-      'relative flex w-full cursor-default select-none items-center min-h-9 rounded-md py-2 pl-2.5 pr-9 text-sm break-words outline-none transition-[color] data-[highlighted]:bg-emerald-500/10 data-[state=checked]:font-medium data-[state=checked]:text-emerald-800 dark:data-[state=checked]:text-emerald-300 data-[disabled]:pointer-events-none data-[disabled]:opacity-50',
+      'relative flex w-full cursor-default select-none items-center min-h-9 rounded-md py-2 pl-2.5 pr-9 text-sm break-words outline-none transition-[color] data-[highlighted]:bg-dropdown-highlight data-[state=checked]:font-medium data-[state=checked]:text-emerald-800 dark:data-[state=checked]:text-emerald-300 data-[disabled]:pointer-events-none data-[disabled]:opacity-50',
       className,
     )}
     {...props}
