@@ -29,5 +29,10 @@
   "search": "Search",
   "popularSearches": "Popular searches",
   "searchSuggestions": "Search suggestions",
-  "searchPlaceholder": "Search products..."
+  "searchPlaceholder": "Search products, brands or categories",
+  "recentSearches": "Recent searches",
+  "clearRecentSearches": "Clear recent searches",
+  "recommendedProducts": "Recommended products",
+  "didYouMean": "Did you mean “{{term}}”?",
+  "allProducts": "All products"
 }

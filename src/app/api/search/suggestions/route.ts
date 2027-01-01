@@ -5,7 +5,10 @@ import { presentPrompts } from '@/lib/products/prompts';
 import { storefrontPrompts } from '@/lib/server/search-prompts';
 import { catalogScope, rankedRows } from '@/lib/server/catalog-prices';
 import { forSale } from '@/lib/server/product-operations';
-import { localizeCatalog, shoppingLanguage } from '@/lib/server/localize-catalog';
+import {
+  localizeCatalog,
+  shoppingLanguage,
+} from '@/lib/server/localize-catalog';
 import { availableProducts, resolveCategoryIds } from '@/lib/server/products';
 import { storefrontLocale } from '@/lib/server/storefront-locale';
 
@@ -35,7 +38,32 @@ export async function GET(req: Request) {
     recommend ? 'recommend' : 'prefix',
     q,
   ).items;
-  if (recommend && !links.length) return reply([]);
+  const cards = params.get('cards') === '1';
+  const discover = recommend && !links.length;
+  if (discover) {
+    // Do not replace market-specific recommendations or disabled suggestions.
+    if (
+      !cards ||
+      !config.suggestions ||
+      config.items.some(item => item.recommend)
+    )
+      return reply([]);
+    // Bound the candidate pool before any market price projection.
+    const latest = await prisma.product.findMany({
+      where: {
+        AND: [
+          forSale(country),
+          { category: { isActive: true } },
+          availableProducts(),
+        ],
+      },
+      select: { id: true },
+      orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
+      take: 12,
+    });
+    for (const { id } of latest)
+      links.push({ href: '/products/' + id, label: '' });
+  }
   const categories = new Map<string, string[]>();
   const productIds: string[] = [];
   for (const { href } of links) {
@@ -118,7 +146,51 @@ export async function GET(req: Request) {
     for (const { id, name } of candidates)
       if (!byHref.has(`/products/${id}`)) byHref.set(`/products/${id}`, name);
   }
+  const items = Array.from(byHref, ([href, label]) => ({ href, label })).slice(
+    0,
+    8,
+  );
+  const ids = items
+    .filter(item => item.href.startsWith('/products/'))
+    .map(item => item.href.slice('/products/'.length));
+  if (!cards || !ids.length) return reply(items);
+  const products = await prisma.product.findMany({
+    where: { AND: [where, { id: { in: ids } }] },
+    select: {
+      id: true,
+      name: true,
+      price: true,
+      currency: true,
+      category: { select: { id: true, name: true } },
+      images: {
+        select: { id: true, url: true },
+        orderBy: { sortOrder: 'asc' },
+        take: 1,
+      },
+    },
+    take: 8,
+  });
+  await localizeCatalog('product', products, prisma, language);
   return reply(
-    Array.from(byHref, ([href, label]) => ({ href, label })).slice(0, 8),
+    items.flatMap(item => {
+      if (!item.href.startsWith('/products/')) return [item];
+      const product = products.find(p => item.href === '/products/' + p.id);
+      if (!product) return [];
+      const row = rows.find(r => r.id === product.id);
+      if (!row || (scope && !('price' in row))) return [];
+      return [
+        {
+          ...item,
+          label: item.label || product.name,
+          product: {
+            name: product.name,
+            category: product.category.name,
+            image: product.images[0]?.url,
+            currency: scope?.currency ?? product.currency,
+            price: Number('price' in row ? row.price : product.price),
+          },
+        },
+      ];
+    }),
   );
 }

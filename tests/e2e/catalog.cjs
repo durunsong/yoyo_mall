@@ -1,3 +1,4 @@
+const { openFilters } = require('./storefront-search.cjs');
 // Start a local production build against yoyo_catalog_test with socket_timeout=2.
 const { chromium } = require('playwright');
 const assert = require('node:assert/strict');
@@ -77,12 +78,13 @@ const base = 'http://127.0.0.1:35014';
           '&limit=1&sortBy=name&sortOrder=asc',
       );
       await main.getByRole('combobox').filter({ hasText: /A.*Z/ }).waitFor();
-      await main.getByRole('textbox').fill(code);
-      await main.locator('[name=minPrice]').fill('0');
-      await main.locator('[name=maxPrice]').fill('25');
-      await main.getByRole('checkbox').check();
+      const sheet = await openFilters(p);
+      await sheet.getByRole('textbox').fill(code);
+      await sheet.locator('[name=minPrice]').fill('0');
+      await sheet.locator('[name=maxPrice]').fill('25');
+      await sheet.getByRole('checkbox').check();
       await action(
-        main.getByRole('button', {
+        sheet.getByRole('button', {
           name: mobile ? '应用筛选' : 'Apply filters',
         }),
       );
@@ -104,9 +106,10 @@ const base = 'http://127.0.0.1:35014';
       assert.equal(p.url(), url);
       await go(url);
       await link.waitFor();
-      await main.locator('[name=maxPrice]').fill('9');
+      await openFilters(p);
+      await sheet.locator('[name=maxPrice]').fill('9');
       await action(
-        main.getByRole('button', {
+        sheet.getByRole('button', {
           name: mobile ? '应用筛选' : 'Apply filters',
         }),
       );

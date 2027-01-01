@@ -1,3 +1,4 @@
+const { openFilters } = require('./storefront-search.cjs');
 const assert = require('node:assert/strict');
 const adminSession = require('./admin-session.cjs');
 module.exports = async (db, base) => {
@@ -109,9 +110,10 @@ module.exports = async (db, base) => {
       .getByText(/JPY\s*450/)
       .first()
       .waitFor();
-    await main.locator('[name=minPrice]').fill('450');
-    await main.locator('[name=maxPrice]').fill('800');
-    await main.locator('[name=maxPrice]').press('Enter');
+    const sheet = await openFilters(page);
+    await sheet.locator('[name=minPrice]').fill('450');
+    await sheet.locator('[name=maxPrice]').fill('800');
+    await sheet.locator('[name=maxPrice]').press('Enter');
     await page.waitForURL(u => u.searchParams.get('maxPrice') === '800');
     const result = await (
       await ctx.request.get(

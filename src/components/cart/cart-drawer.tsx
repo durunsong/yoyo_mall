@@ -2,9 +2,10 @@
 
 import { ShoppingPreferenceButton } from '@/components/layout/shopping-preference-button';
 import { useAuthModal } from '@/hooks/use-auth-modal';
-import Image from 'next/image';
+import { CartLines } from './cart-lines';
+import { catalogPath } from '@/lib/i18n/locale';
 import Link from 'next/link';
-import { ArrowRight, Minus, Plus, ShoppingBag, Trash2 } from 'lucide-react';
+import { ArrowRight, ShoppingBag } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
 import {
@@ -15,12 +16,9 @@ import {
   SheetTitle,
 } from '@/components/ui/sheet';
 import { useStaticTranslations } from '@/hooks/use-i18n';
-import { CartStatus, useCartLine, useCartStatus } from '@/components/cart/cart-sync';
+import { CartStatus, useCartStatus } from '@/components/cart/cart-sync';
 import { useCartStore } from '@/store/cart-store';
 import { formatCurrency, cartCurrency } from '@/lib/currency';
-
-const PLACEHOLDER_IMAGE =
-  'https://next-static-oss.oss-cn-shanghai.aliyuncs.com/placeholder.png';
 
 export function CartDrawer() {
   const { openModal } = useAuthModal();
@@ -28,19 +26,19 @@ export function CartDrawer() {
   const items = useCartStore((state) => state.items);
   const isOpen = useCartStore((state) => state.isOpen);
   const closeCart = useCartStore((state) => state.closeCart);
-  const changeLine = useCartLine();
   const syncStatus = useCartStatus();
-  const { t } = useStaticTranslations('cart');
+  const { t, preferences, locale } = useStaticTranslations('cart');
+  const format = preferences?.markets.find(m => m.country === preferences.country)?.format;
   const currency = cartCurrency(items);
-  const money = (amount: number) => currency ? formatCurrency(amount, currency) : '—';
+  const money = (amount: number) => currency ? formatCurrency(amount, currency, {}, format) : '—';
   const itemCount = items.reduce((total, item) => total + item.quantity, 0);
   const subtotal = items.reduce((total, item) => total + item.price * item.quantity, 0);
 
   return (
     <Sheet open={isOpen} onOpenChange={(open) => !open && closeCart()}>
       <SheetContent className="flex w-full flex-col gap-0 p-0 sm:max-w-md">
-        <SheetHeader className="border-b px-6 py-5 text-left">
-          <SheetTitle className="flex items-center gap-2 text-xl">
+        <SheetHeader className="border-b py-4 pr-10 pl-4 text-left">
+          <SheetTitle className="flex items-center flex-wrap gap-2 text-lg">
             <ShoppingBag className="h-5 w-5 text-primary" />
             {t('title')}
             {itemCount > 0 && (
@@ -59,94 +57,40 @@ export function CartDrawer() {
             <h2 className="text-lg font-semibold">{t('empty')}</h2>
             <p className="mt-2 max-w-xs text-sm text-muted-foreground">{t('emptyCartDesc')}</p>
             <Button className="mt-6" onClick={closeCart} asChild>
-              <Link href="/products">{t('continueShopping')}</Link>
+              <Link href={catalogPath(locale, 'products')}>{t('continueShopping')}</Link>
             </Button>
           </div>
         ) : (
           <>
-            <div className="flex-1 space-y-1 overflow-y-auto px-6 py-4">
-              {items.map((item) => {
-                return (
-                  <div key={item.id} className="flex gap-3 border-b py-4 last:border-0">
-                    <Link href={`/products/${item.productId}`} onClick={closeCart} className="shrink-0">
-                      <Image
-                        src={item.image || PLACEHOLDER_IMAGE}
-                        alt={item.name}
-                        width={72}
-                        height={72}
-                        className="h-[72px] w-[72px] rounded-md object-cover"
-                      />
-                    </Link>
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-start justify-between gap-2">
-                        <Link
-                          href={`/products/${item.productId}`}
-                          onClick={closeCart}
-                          className="line-clamp-2 text-sm font-medium leading-5 hover:text-primary"
-                        >
-                          {item.name}
-                        </Link>
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="icon"
-                          className="-mr-2 -mt-2 h-8 w-8 shrink-0 text-muted-foreground hover:text-destructive"
-                          aria-label={t('removeNamed', { name: item.name })}
-                          onClick={() => changeLine(item.id, 0)}
-                        >
-                          <Trash2 className="h-4 w-4" />
-                        </Button>
-                      </div>
-                      <div className="mt-2 flex items-center justify-between gap-2">
-                        <div className="flex items-center rounded-md border">
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="icon"
-                            className="h-8 w-8 rounded-r-none"
-                            aria-label={t('decrease')}
-                            disabled={item.quantity <= 1}
-                            onClick={() => changeLine(item.id, item.quantity - 1)}
-                          >
-                            <Minus className="h-3.5 w-3.5" />
-                          </Button>
-                          <span className="w-8 text-center text-sm tabular-nums">{item.quantity}</span>
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="icon"
-                            className="h-8 w-8 rounded-l-none"
-                            aria-label={t('increase')}
-                            onClick={() => changeLine(item.id, item.quantity + 1)}
-                          >
-                            <Plus className="h-3.5 w-3.5" />
-                          </Button>
-                        </div>
-                        <span className="text-sm font-semibold tabular-nums">
-                          {item.currency ? formatCurrency(item.price * item.quantity, item.currency) : t('guest.unavailable')}
-                        </span>
-                      </div>
-                    </div>
-                  </div>
-                );
-              })}
+            <div className="min-h-0 flex-1 overflow-y-auto px-4">
+              <CartLines items={items} format={format} onNavigate={closeCart} />
+              <Button asChild variant="link" className="px-0 text-[#073f35]">
+                <Link href="/cart" onClick={closeCart}>{t('shoppingCart')} <ArrowRight className="ml-2 size-4" /></Link>
+              </Button>
+              <p className="rounded-xl bg-emerald-50 p-3 text-sm text-emerald-900">{t('feesNote')}</p>
             </div>
 
-            <div className="border-t bg-muted/30 px-6 py-5">
-              <div className="mb-4 flex items-center justify-between text-base font-semibold">
-                <span>{t('subtotal')}</span>
-                <span className="tabular-nums">{money(subtotal)}</span>
+            <div className="border-t bg-white px-4 pt-3 pb-[max(12px,env(safe-area-inset-bottom))]">
+              <div className="flex items-center gap-3">
+                <div className="max-w-[42%] [overflow-wrap:anywhere]">
+                  <span className="block text-xs text-muted-foreground">{t('subtotal')}</span>
+                  <strong className="text-lg tabular-nums">{money(subtotal)}</strong>
+                </div>
+                <Button
+                  className="h-auto min-h-12 min-w-0 flex-1 gap-2 rounded-xl bg-[#073f35] px-3 font-semibold whitespace-normal hover:bg-[#073f35]/90"
+                  asChild={!!owner && syncStatus === 'ready'}
+                  disabled={syncStatus !== 'ready'}
+                  onClick={() => { closeCart(); if (!owner) openModal('login'); }}
+                >
+                  {owner && syncStatus === 'ready' ? (
+                    <Link href={currency ? '/checkout' : '/cart'}>
+                      {t(currency ? 'proceedToCheckout' : 'currencyMismatch')}
+                      <ArrowRight className="size-4 shrink-0" />
+                    </Link>
+                  ) : t('proceedToCheckout')}
+                </Button>
               </div>
-              <p className="mb-4 text-xs text-muted-foreground">{t('feesNote')}</p>
-              {!owner ? <Button className="h-11 w-full" onClick={() => { closeCart(); openModal('login'); }}>
-                {t('proceedToCheckout')}
-              </Button> : <Button className="h-11 w-full justify-between" asChild onClick={closeCart}>
-                <Link href={currency ? '/checkout' : '/cart'}>
-                  {t(currency ? 'proceedToCheckout' : 'currencyMismatch')}
-                  <ArrowRight className="h-4 w-4" />
-                </Link>
-              </Button>}
-              <Button variant="ghost" className="mt-2 w-full" onClick={closeCart}>
+              <Button variant="ghost" className="mt-1 w-full" onClick={closeCart}>
                 {t('continueShopping')}
               </Button>
             </div>

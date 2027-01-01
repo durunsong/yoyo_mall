@@ -6,37 +6,20 @@ import {
 
 export default function HomeSkeleton() {
   return (
-    <LoadingRegion className="mx-auto max-w-[1440px] px-4 pt-4 pb-16 sm:px-6 sm:pt-6 md:pr-24 xl:pl-24">
-      <div className="bg-card grid overflow-hidden rounded-3xl md:grid-cols-[46%_54%]">
-        <Skeleton className="aspect-[16/10] min-h-44 rounded-none md:order-last md:aspect-auto md:min-h-[clamp(20rem,32vw,30rem)]" />
-        <div className="flex min-h-[18.25rem] flex-col justify-between gap-5 p-6 sm:p-9 md:min-h-0 md:p-6 lg:p-[clamp(1.5rem,3.5vw,4rem)]">
-          <Skeleton className="h-6 w-32" />
-          <div className="space-y-3">
-            <Skeleton className="h-8 w-5/6 lg:h-12" />
-            <Skeleton className="h-8 w-3/5 lg:h-12" />
-            <Skeleton className="mt-5 h-12 w-40 rounded-full" />
+    <LoadingRegion className="mx-auto max-w-7xl px-4 pt-4 pb-12 sm:px-6 sm:pt-6 lg:px-8">
+      <Skeleton className="h-[196px] rounded-[17px] sm:h-[300px] lg:h-[354px]" />
+      <div className="mx-auto mt-5 flex max-w-[825px] justify-between">
+        {Array.from({ length: 5 }, (_, i) => (
+          <div key={i} className="flex w-[18%] flex-col items-center gap-2">
+            <Skeleton className="size-[54px] rounded-full max-[355px]:size-11 sm:size-20" />
+            <Skeleton className="h-4 w-3/4" />
           </div>
-          <Skeleton className="h-6 w-28" />
-        </div>
+        ))}
       </div>
-      <div className="flex flex-wrap items-center gap-3 border-b py-4 sm:gap-6 sm:py-5 lg:flex-nowrap">
-        <Skeleton className="hidden h-6 w-28 shrink-0 lg:block" />
-        <div className="grid w-full min-w-0 grid-cols-2 gap-2 py-1 sm:grid-cols-4">
-          {Array.from({ length: 8 }, (_, i) => (
-            <Skeleton
-              key={i}
-              className="h-10 rounded-full"
-            />
-          ))}
-        </div>
-      </div>
-      <div className="mt-9 mb-5 flex items-center justify-between gap-3 sm:mt-12">
-        <Skeleton className="h-9 w-1/3" />
-        <Skeleton className="h-6 w-20" />
-      </div>
+      <Skeleton className="mt-6 mb-4 h-6 w-32" />
       <ProductGridSkeleton
         count={4}
-        className="grid gap-x-3 gap-y-6 min-[360px]:grid-cols-2 sm:gap-x-5 md:grid-cols-3 lg:grid-cols-4"
+        className="grid grid-cols-2 gap-x-3 gap-y-5 sm:gap-x-5 md:grid-cols-3 lg:grid-cols-4"
       />
     </LoadingRegion>
   );

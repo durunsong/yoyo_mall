@@ -4,14 +4,7 @@ import { catalogPath } from '@/lib/i18n/locale';
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { StorefrontImage } from '@/components/ui/storefront-image';
-import {
-  ArrowLeft,
-  ArrowRight,
-  Asterisk,
-  ShoppingBag,
-  Pause,
-  Play,
-} from 'lucide-react';
+import { ArrowLeft, ArrowRight, ShoppingBag, Pause, Play } from 'lucide-react';
 import { useStaticTranslations } from '@/hooks/use-i18n';
 import { formatCatalogPrice } from '@/lib/currency';
 import type { HomepageProduct } from '@/types/product';
@@ -19,7 +12,12 @@ import type { HomepageProduct } from '@/types/product';
 interface SpotlightProps {
   products: HomepageProduct[];
   autoplaySeconds?: number;
-  heroes?: { title?: string; image: string; href?: string; buttonText?: string }[];
+  heroes?: {
+    title?: string;
+    image: string;
+    href?: string;
+    buttonText?: string;
+  }[];
 }
 
 export function StorefrontSpotlight({
@@ -52,7 +50,7 @@ export function StorefrontSpotlight({
   const href =
     hero?.href ?? catalogPath(locale, 'products', hero ? undefined : product);
   const buttonClass =
-    'grid size-10 place-items-center rounded-full border border-white/35 transition-colors hover:bg-white/15 active:bg-white/25';
+    'grid size-8 place-items-center rounded-full bg-black/55 transition-colors hover:bg-black/75 sm:size-10';
 
   return (
     <section
@@ -61,9 +59,9 @@ export function StorefrontSpotlight({
       onFocus={event => {
         if (autoplay && event.target.matches(':focus-visible')) setPaused(true);
       }}
-      className="isolate grid overflow-hidden rounded-3xl bg-[#103b34] text-white md:grid-cols-[46%_54%]"
+      className="relative grid min-h-[196px] grid-cols-[52%_48%] overflow-hidden rounded-[17px] bg-[#073f35] text-white sm:min-h-[300px] lg:min-h-[354px]"
     >
-      <div className="relative grid aspect-[16/10] min-h-44 place-items-center overflow-hidden bg-[#e8eeea] text-emerald-950 md:order-last md:aspect-auto md:min-h-[clamp(20rem,32vw,30rem)]">
+      <div className="relative order-last grid min-w-0 place-items-center overflow-hidden bg-[#e8eeea] text-center text-emerald-950">
         {image && image !== broken ? (
           <StorefrontImage
             key={image}
@@ -71,7 +69,7 @@ export function StorefrontSpotlight({
             alt={title}
             fetchPriority="high"
             loading="eager"
-            sizes="(min-width: 1440px) 674px, (min-width: 768px) 52vw, 100vw"
+            sizes="(min-width: 1280px) 584px, 48vw"
             ref={node => {
               // A failed SSR request may finish before React attaches onError.
               if (node?.complete && !node.naturalWidth) setBroken(image);
@@ -90,54 +88,50 @@ export function StorefrontSpotlight({
           </div>
         )}
       </div>
-      <div
-        className={`relative flex min-w-0 flex-col overflow-hidden p-6 sm:p-9 md:p-6 lg:p-[clamp(1.5rem,3.5vw,4rem)] ${canSwitch ? 'min-h-[18.25rem] md:min-h-0' : ''}`}
-      >
-        <div
-          aria-hidden
-          className="pointer-events-none absolute -right-36 -bottom-60 -z-10 size-[26rem] rounded-full border border-white/10 shadow-[0_0_0_30px_#ffffff06,0_0_0_60px_#ffffff05,0_0_0_90px_#ffffff04]"
-        />
-        <div className="flex items-center gap-2 text-xs font-semibold tracking-[0.14em] text-[#d5fc94] uppercase">
-          <Asterisk aria-hidden className="size-6 stroke-[2.5]" />
-          Yobuy <span className="h-px w-7 bg-current opacity-60" />{' '}
-          {t('spotlight')}
-        </div>
+      <div className="flex min-w-0 flex-col justify-center px-4 py-5 [overflow-wrap:anywhere] sm:p-[12%]">
         <div
           aria-live={autoplay && !paused ? 'off' : 'polite'}
           aria-atomic="true"
-          className="my-auto pt-5 pb-6 lg:py-8"
         >
-          <h1
-            className={`font-semibold tracking-tight text-balance [overflow-wrap:anywhere] ${title.length > 32 ? 'text-2xl leading-tight lg:text-4xl' : 'text-3xl leading-[1.12] md:text-[clamp(2rem,3.8vw,4rem)]'}`}
-          >
+          <h1 className="line-clamp-3 text-[22px] leading-tight font-semibold tracking-tight max-[355px]:text-lg sm:text-[34px] lg:text-[42px]">
             {title}
           </h1>
-          {!product && <p className="mt-4 text-white/80">{t('empty')}</p>}
+          {!hero && !product && (
+            <p className="mt-2 text-xs text-white/80">{t('empty')}</p>
+          )}
           {!hero && product?.shortDesc && (
-            <p className="mt-3 line-clamp-2 text-sm leading-relaxed [overflow-wrap:anywhere] text-white/80 lg:text-base">
+            <p className="mt-2 line-clamp-2 text-xs text-white/85 sm:text-base">
               {product.shortDesc}
             </p>
           )}
-          <div className="mt-5 flex flex-wrap items-center gap-x-3 gap-y-3 lg:gap-x-5">
-            <Link
-              href={href}
-              className="group inline-flex min-h-12 items-center gap-3 rounded-full bg-[#d5fc94] px-5 py-3 text-sm font-semibold text-emerald-950 transition-colors hover:bg-white lg:gap-5 lg:px-6"
-            >
-              {hero?.buttonText || t('explore')}
-              <ArrowRight
-                aria-hidden
-                className="size-4 transition-transform group-hover:translate-x-1"
-              />
-            </Link>
-            {!hero && product && (
-              <strong className="text-xl font-medium [overflow-wrap:anywhere] tabular-nums">
-                {formatCatalogPrice(product.price, product.currency, locale)}
-              </strong>
-            )}
-          </div>
+          {!hero && product && (
+            <p className="mt-1 text-xs text-white/90 tabular-nums sm:text-base">
+              {formatCatalogPrice(product.price, product.currency, locale)}{' '}
+              {product.originalPrice != null &&
+                product.originalPrice > product.price && (
+                  <del>
+                    {formatCatalogPrice(
+                      product.originalPrice,
+                      product.currency,
+                      locale,
+                    )}
+                  </del>
+                )}
+            </p>
+          )}
+          <Link
+            href={href}
+            className="group mt-3 inline-flex min-h-9 max-w-full items-center gap-2 rounded-full bg-[#d5fc94] px-3.5 py-2 text-[13px] font-semibold text-emerald-950 transition-colors hover:bg-white sm:mt-5 sm:px-5 sm:py-3 sm:text-base"
+          >
+            {hero?.buttonText || t('explore')}
+            <ArrowRight
+              aria-hidden
+              className="size-4 shrink-0 motion-safe:transition-transform motion-safe:group-hover:translate-x-1"
+            />
+          </Link>
         </div>
         {canSwitch && (
-          <div className="flex items-center gap-2">
+          <div className="absolute right-2 bottom-2 z-10 flex items-center gap-1 sm:right-4 sm:bottom-4 sm:gap-2">
             {autoplay && (
               <button
                 type="button"
@@ -168,21 +162,6 @@ export function StorefrontSpotlight({
             >
               <ArrowRight className="size-4" />
             </button>
-            <div
-              aria-hidden
-              className="ml-3 flex flex-1 items-center gap-3 text-xs font-medium tabular-nums"
-            >
-              {String(index + 1).padStart(2, '0')}
-              <span className="h-px max-w-28 flex-1 bg-white/25">
-                <span
-                  className="block h-full bg-[#d5fc94] transition-[width]"
-                  style={{ width: `${(100 * (index + 1)) / slideCount}%` }}
-                />
-              </span>
-              <span className="text-white/70">
-                {String(slideCount).padStart(2, '0')}
-              </span>
-            </div>
           </div>
         )}
       </div>

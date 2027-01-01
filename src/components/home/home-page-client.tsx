@@ -1,12 +1,14 @@
 'use client';
-import { catalogPath } from '@/lib/i18n/locale';
+import { catalogPath, localLink } from '@/lib/i18n/locale';
 
-import { useMemo, useState } from 'react';
+import { Fragment, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useStaticTranslations } from '@/hooks/use-i18n';
-import { ArrowRight, LayoutGrid } from 'lucide-react';
+import { ChevronRight, LayoutGrid } from 'lucide-react';
 import type { homeContent } from '@/lib/server/home-content';
+import { useRecentlyViewed } from './recently-viewed';
+import { CategoryImage } from './category-image';
 import { HomeFeature } from './home-feature';
 import { StorefrontSpotlight } from './storefront-spotlight';
 import { useSession } from 'next-auth/react';
@@ -42,6 +44,8 @@ export interface HomePageClientProps {
     buttonText?: string;
   }[];
   failed?: boolean;
+  storefront?: boolean;
+  offer?: React.ReactNode;
 }
 
 export function HomePageClient({
@@ -53,6 +57,8 @@ export function HomePageClient({
   autoplaySeconds,
   heroes,
   failed,
+  storefront = false,
+  offer,
 }: HomePageClientProps) {
   const { t: tHome, locale } = useStaticTranslations('home');
   const categoryTitle = categoryOptions?.title || tHome('selectedCategories');
@@ -73,6 +79,7 @@ export function HomePageClient({
     catalog.forEach(product => map.set(product.id, product));
     return map;
   }, [sections, catalog]);
+  const recent = useRecentlyViewed(storefront, combinedProductMap);
   const wishlisted = useMemo(
     () => new Set(wishlistStore.items.map(item => item.productId)),
     [wishlistStore.items],
@@ -173,6 +180,7 @@ export function HomePageClient({
     items: HomepageProduct[],
     heading: string,
     options?: HomeShelf,
+    action?: React.ReactNode,
   ) => {
     if (!items.length) return null;
     const carousel =
@@ -182,12 +190,12 @@ export function HomePageClient({
       ? 'grid-flow-col auto-cols-[min(72vw,17rem)] snap-x snap-mandatory overflow-x-auto py-2 [&>*]:snap-start'
       : list
         ? 'grid-cols-1'
-        : `min-[360px]:grid-cols-2 ${gridColumns[options?.columns ?? 4]}`;
+        : `grid-cols-2 ${gridColumns[options?.columns ?? 4]}`;
     return (
-      <section key={items[0].id} className="mt-9 sm:mt-12" aria-label={heading}>
-        <div className="mb-5 flex items-center justify-between gap-3">
+      <section className="mt-5 sm:mt-9" aria-label={heading}>
+        <div className="mb-3 flex items-center justify-between gap-3">
           <div className="min-w-0 [overflow-wrap:anywhere]">
-            <h2 className="text-2xl font-semibold tracking-tight sm:text-3xl">
+            <h2 className="text-lg font-semibold tracking-tight sm:text-2xl">
               {heading}
             </h2>
             {options?.subtitle && (
@@ -196,19 +204,21 @@ export function HomePageClient({
               </p>
             )}
           </div>
-          <Link
-            href={catalogPath(locale, 'products')}
-            className="group flex shrink-0 items-center gap-2 py-2 text-sm font-medium text-emerald-800 hover:underline dark:text-emerald-300"
-          >
-            {options?.buttonText || tHome('viewAll')}
-            <ArrowRight
-              aria-hidden
-              className="size-4 transition-transform group-hover:translate-x-1"
-            />
-          </Link>
+          {action ?? (
+            <Link
+              href={catalogPath(locale, 'products')}
+              className="text-primary group flex max-w-[45%] items-center gap-1 py-2 text-[13px] font-semibold [overflow-wrap:anywhere] hover:underline"
+            >
+              {options?.buttonText || tHome('viewAll')}
+              <ChevronRight
+                aria-hidden
+                className="size-4 transition-transform group-hover:translate-x-1"
+              />
+            </Link>
+          )}
         </div>
         <div
-          className={`grid gap-x-3 gap-y-6 sm:gap-x-5 ${layout}`}
+          className={`grid gap-x-3 gap-y-5 sm:gap-x-5 ${layout}`}
           tabIndex={carousel ? 0 : undefined}
         >
           {items.map(product => (
@@ -230,8 +240,25 @@ export function HomePageClient({
       </section>
     );
   };
+  const deals = catalog
+    .filter(p => p.originalPrice && p.originalPrice > p.price)
+    .slice(0, 4);
+  const arrivals = catalog.filter(p => !deals.includes(p));
+  const recentlyViewed = shelf(
+    recent.items,
+    tHome('recentlyViewed'),
+    undefined,
+    <button
+      type="button"
+      className="text-muted-foreground min-h-10 text-sm hover:underline"
+      onClick={recent.clear}
+    >
+      {tHome('clearRecent')}
+    </button>,
+  );
+  const firstShelf = blocks.find(block => block.type === 'product-section');
   return (
-    <div className="mx-auto max-w-[1440px] px-4 pt-4 pb-16 sm:px-6 sm:pt-6 md:pr-24 xl:pl-24">
+    <div className="mx-auto max-w-7xl px-4 pt-4 pb-12 sm:px-6 sm:pt-6 lg:px-8">
       {failed ? (
         <section className="py-16 text-center">
           <h1 role="alert" className="mb-5 text-2xl font-semibold">
@@ -258,28 +285,38 @@ export function HomePageClient({
                 return (
                   <nav
                     aria-label={categoryTitle}
-                    className="flex flex-wrap items-center gap-3 border-b py-4 sm:gap-6 sm:py-5 lg:flex-nowrap"
+                    className="mx-auto mt-5 max-w-[825px]"
                   >
                     <span
-                      className={`max-w-full items-center gap-2 font-semibold [overflow-wrap:anywhere] lg:flex lg:max-w-56 lg:shrink-0 lg:border-r lg:pr-6 ${categoryOptions?.title ? 'flex' : 'hidden'}`}
+                      className={`mb-3 max-w-full items-center gap-2 font-semibold [overflow-wrap:anywhere] ${categoryOptions?.title ? 'flex' : 'hidden'}`}
                     >
                       {categoryOptions?.showIcon !== false && (
                         <LayoutGrid
                           aria-hidden
-                          className="size-4 shrink-0 text-emerald-700"
+                          className="text-primary size-4 shrink-0"
                         />
                       )}
                       {categoryTitle}
                     </span>
                     <div
-                      className={`w-full min-w-0 gap-2 py-1 ${categoryOptions?.displayType === 'carousel' ? 'flex overflow-x-auto [&>a]:shrink-0' : categoryOptions?.displayType === 'list' ? 'flex flex-col' : 'grid grid-cols-2 sm:grid-cols-4'}`}
+                      className={
+                        categoryOptions?.displayType === 'list'
+                          ? 'flex flex-col gap-3'
+                          : block.implicit ||
+                              categoryOptions?.displayType === 'carousel'
+                            ? 'flex snap-x [scrollbar-width:none] justify-between gap-[2.5%] overflow-x-auto py-1 [&>a]:w-[18%] [&>a]:shrink-0 [&>a]:snap-start'
+                            : 'grid grid-cols-5 gap-x-2 gap-y-4 sm:grid-cols-4 lg:grid-cols-5'
+                      }
                     >
                       {categories.map(category => (
                         <Link
                           key={category.id}
                           href={catalogPath(locale, 'categories', category)}
-                          className="bg-muted/75 flex max-w-full min-w-0 items-center justify-center rounded-full px-1.5 py-2.5 text-center text-[13px] font-medium [overflow-wrap:anywhere] transition-colors hover:bg-emerald-900 hover:text-white sm:px-4 sm:text-sm"
+                          className={`group hover:text-primary flex min-w-0 items-center gap-1.5 text-center text-xs font-medium [overflow-wrap:anywhere] focus-visible:outline-offset-[-2px] sm:text-sm ${categoryOptions?.displayType === 'list' ? 'gap-4' : 'flex-col'}`}
                         >
+                          {categoryOptions?.showIcon !== false && (
+                            <CategoryImage src={category.image} small />
+                          )}
                           {category.name}
                         </Link>
                       ))}
@@ -300,12 +337,27 @@ export function HomePageClient({
               return <HomeFeature type={block.type} config={block.config} />;
             };
             return (
-              <div key={block.id} data-home-module={block.type}>
-                {render()}
-              </div>
+              <Fragment key={block.id}>
+                {block === firstShelf && recentlyViewed}
+                <div data-home-module={block.type}>{render()}</div>
+              </Fragment>
             );
           })}
-          {shelf(catalog, tHome('browse'))}
+          {!firstShelf && recentlyViewed}
+          {shelf(
+            deals,
+            tHome('topDeals'),
+            undefined,
+            <Link
+              className="text-primary flex items-center gap-1 py-2 text-[13px] font-semibold hover:underline"
+              href={localLink(locale, '/deals')}
+            >
+              {tHome('moreDeals')}{' '}
+              <ChevronRight aria-hidden className="size-4" />
+            </Link>,
+          )}
+          {offer}
+          {shelf(arrivals, tHome('newArrivals'))}
         </>
       )}
     </div>

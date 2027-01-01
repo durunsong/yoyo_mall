@@ -1,3 +1,4 @@
+const { openSearch } = require('./storefront-search.cjs');
 const assert = require('node:assert/strict');
 const adminSession = require('./admin-session.cjs');
 module.exports = async (db, base) =>
@@ -176,7 +177,7 @@ module.exports = async (db, base) =>
         3,
       );
       await page.goto('/products');
-      const field = page.locator('main').getByRole('textbox');
+      const field = await openSearch(page);
       const option = name => page.getByRole('option', { name, exact: true });
       let release;
       let held = new Promise(resolve => {
@@ -241,7 +242,7 @@ module.exports = async (db, base) =>
         .waitFor();
       const picks = page.getByRole('region', { name: 'Recommended instead' });
       await picks.getByText('Audio picks').waitFor();
-      assert.deepEqual(await picks.getByRole('link').allTextContents(), [
+      assert.deepEqual(await picks.getByRole('link').evaluateAll(links => links.map(a => a.getAttribute('aria-label'))), [
         'Audio picks',
         'Wave Red',
       ]);
@@ -264,6 +265,7 @@ module.exports = async (db, base) =>
       await choose('IE', 'zh-CN');
       await page.setViewportSize({ width: 390, height: 844 });
       await page.goto('/products');
+      await openSearch(page);
       await field.fill('耳机');
       await option('耳机专区').tap();
       await page.waitForURL('**/products?category=' + category.id);
@@ -281,6 +283,7 @@ module.exports = async (db, base) =>
         200,
       );
       await page.goto('/products');
+      await openSearch(page);
       await field.click();
       await option('耳机专区').waitFor();
       await field.fill('iph');

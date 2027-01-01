@@ -24,15 +24,15 @@ import {
 import { useSession } from 'next-auth/react';
 import type { Session } from 'next-auth';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
-import { Separator } from '@/components/ui/separator';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { toast } from 'sonner';
 import { useWishlistStore } from '@/store/wishlist-store';
 import { useAuthModal } from '@/hooks/use-auth-modal';
 import ProductCard from '@/components/products/product-card';
+import { RecordProductView } from '@/components/home/recently-viewed';
 import { ProductReviews } from '@/components/products/product-reviews';
 import { ShareMenu } from '@/components/common/share-menu';
 import { defaultProductDetailConfig } from '@/lib/config/product-detail';
@@ -61,7 +61,7 @@ interface RealtimeProductSnapshot {
 }
 
 const ShareButtonIcon = ({ className }: { className?: string }) => (
-  <img
+  <Image
     src="/icons/share.svg"
     alt="share"
     width={20}
@@ -136,26 +136,12 @@ export function ProductDetailClient({
   useEffect(() => { reportShopping('detail', product.currency, product.id); }, [product.currency, product.id]);
   const [optionId, setOptionId] = useState(initialOption?.id ?? '');
   const [mustReselect, setMustReselect] = useState(false);
-  const [showBar, setShowBar] = useState(false);
   const [brokenImage, setBrokenImage] = useState('');
   const purchase = useRef<HTMLDivElement>(null);
   const adding = useRef(false);
   const options = realtimeData?.variants ?? product.variants;
   const requiresOption = realtimeData?.requiresVariant ?? product.requiresVariant;
   const selected = options.find(option => option.id === optionId);
-  useEffect(() => {
-    const node = purchase.current;
-    if (!node) return;
-    // A jump from below the viewport to above it need not trigger an intersection change.
-    const position = () => setShowBar(node.getBoundingClientRect().bottom <= 0);
-    position();
-    window.addEventListener('scroll', position, { passive: true });
-    window.addEventListener('resize', position);
-    return () => {
-      window.removeEventListener('scroll', position);
-      window.removeEventListener('resize', position);
-    };
-  }, []);
   useEffect(() => {
     let controller: AbortController | undefined;
     let timer: number | undefined;
@@ -310,7 +296,6 @@ export function ProductDetailClient({
   const showMainNav = totalImages > 2;
   const showThumbnailNav = totalImages > 4;
 
-  const recommendationLimit = settings.productDetailConfig.recommendations.limit;
   const recommendationsEnabled = settings.productDetailConfig.recommendations.enabled;
   const share = settings.productDetailConfig.share;
   const shareConfig = { ...share, title: campaign?.shareTitle || share.title, subtitle: campaign?.shareSubtitle || share.subtitle };
@@ -468,7 +453,7 @@ export function ProductDetailClient({
           const relProduct = relatedProducts.find((item) => item.id === productId);
           const imageUrl =
             relProduct?.images?.[0]?.url ||
-            (relProduct as any)?.image ||
+            relProduct?.image ||
             wishlistItem?.product?.images?.[0]?.url ||
             PLACEHOLDER_IMAGE;
           addWishlistItem({
@@ -511,14 +496,10 @@ export function ProductDetailClient({
   const recommendationsConfig = settings.productDetailConfig.recommendations;
 
   return (
-    <div className="min-h-screen bg-gray-50">
-      {showBar && <div className="fixed inset-x-0 bottom-0 z-30 flex items-center justify-between gap-2 border-t bg-white p-3 pb-[max(12px,env(safe-area-inset-bottom))] shadow-lg md:hidden">
-        <span className="truncate text-sm">{selected?.name ?? product.name} · {displayPrice}</span>
-        {requiresOption && !selected ? <Button asChild><a href="#options">{tProduct('chooseVariant')}</a></Button> :
-          <Button type="button" onClick={event => handleAddToCart(event)} disabled={!derivedInStock || addingToCart || (!unlimited && quantity > derivedAvailableQuantity)}>{tProduct('addToCart')}</Button>}
-      </div>}
-      <div className="container mx-auto px-4 py-8">
-        <nav className="mb-6 flex items-center gap-2 text-sm text-gray-600">
+    <div className="min-h-screen bg-white">
+      <RecordProductView productId={product.id} />
+      <div className="mx-auto max-w-7xl px-4 pt-3 pb-[calc(7rem+env(safe-area-inset-bottom))] sm:px-6 md:py-8 lg:px-8">
+        <nav className="mb-5 hidden flex-wrap items-center gap-2 text-sm text-muted-foreground md:flex">
           <Link href={`/${locale}`} prefetch={false} className="hover:text-gray-900">
             {tCommon('home')}
           </Link>
@@ -537,10 +518,34 @@ export function ProductDetailClient({
           <span className="text-gray-900">{product.name}</span>
         </nav>
 
-        <div className="lg:flex lg:gap-8">
-          <div className="lg:w-1/2 lg:shrink-0">
-            <div className="lg:sticky lg:top-24">
-              <div className="hidden md:flex gap-4">
+        <div className="grid min-w-0 grid-cols-1 gap-4 lg:grid-cols-2 lg:gap-12">
+          <div className="min-w-0">
+            <div className="relative lg:sticky lg:top-24">
+              <Button
+                size="icon"
+                variant="outline"
+                onClick={event => {
+                  if (effectiveSessionUser && !isWishlisted)
+                    void flyToWishlist(
+                      event.currentTarget,
+                      imageList[selectedImage]?.url,
+                    );
+                  void handleToggleWishlist();
+                }}
+                disabled={wishlistLoading}
+                aria-label={isWishlisted ? tProduct('removeFromWishlist') : tProduct('addToWishlist')}
+                aria-pressed={isWishlisted}
+                className={`absolute top-2 right-2 z-10 size-9 rounded-full border-0 bg-white transition-colors ${
+                  isWishlisted ? 'ring-1 ring-red-200 bg-red-50 text-red-600' : 'shadow-sm'
+                }`}
+              >
+                <Heart
+                  className={`h-5 w-5 transition-colors ${
+                    isWishlisted ? 'fill-red-500 text-red-500' : 'text-gray-600'
+                  }`}
+                />
+              </Button>
+              <div className="hidden gap-4 md:flex">
                 {totalImages > 1 && (
                   <div className="relative flex flex-col">
                     <div
@@ -567,7 +572,7 @@ export function ProductDetailClient({
                           aria-pressed={selectedImage === index}
                           onMouseEnter={() => handleThumbnailHover(index)}
                           onMouseLeave={handleThumbnailLeave}
-                          className="relative h-[80px] w-[80px] shrink-0 overflow-hidden transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-black cursor-pointer"
+                          className="relative size-20 shrink-0 overflow-hidden rounded-xl transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-black cursor-pointer"
                           style={{
                             border:
                               selectedImage === index
@@ -596,7 +601,7 @@ export function ProductDetailClient({
                     <button
                       type="button"
                       onClick={() => handleOpenPreview(selectedImage)}
-                      className="relative aspect-square w-full overflow-hidden bg-gray-100 focus:outline-none cursor-zoom-in"
+                      className="relative block aspect-square w-full cursor-zoom-in overflow-hidden rounded-2xl bg-muted"
                     >
                       {prevImageIndex !== null && isAnimating && (
                         <Image
@@ -629,8 +634,8 @@ export function ProductDetailClient({
                         priority
                       />}
                       <span className="sr-only">{tProduct('previewImage') || '预览图片'}</span>
-                      {derivedDiscountPercent !== null && (
-                        <Badge variant="destructive" className="absolute left-4 top-4 z-10">
+                      {!unavailable && derivedDiscountPercent !== null && (
+                        <Badge className="absolute top-2.5 left-2.5 z-10 rounded-lg border-0 bg-orange-50 text-red-700">
                           -{derivedDiscountPercent}%
                         </Badge>
                       )}
@@ -660,12 +665,12 @@ export function ProductDetailClient({
                 </div>
               </div>
 
-              <div className="md:hidden space-y-4">
+              <div className="space-y-2 md:hidden">
                 <div className="relative">
                   <button
                     type="button"
                     onClick={() => handleOpenPreview(selectedImage)}
-                    className="relative aspect-square w-full overflow-hidden bg-gray-100 focus:outline-none"
+                    className="relative block h-[min(84vw,350px)] w-full overflow-hidden rounded-2xl bg-muted"
                   >
                     {prevImageIndex !== null && isAnimating && (
                       <Image
@@ -698,8 +703,8 @@ export function ProductDetailClient({
                       priority
                     />}
                     <span className="sr-only">{tProduct('previewImage') || '预览图片'}</span>
-                    {derivedDiscountPercent !== null && (
-                      <Badge variant="destructive" className="absolute left-4 top-4 z-10">
+                    {!unavailable && derivedDiscountPercent !== null && (
+                      <Badge className="absolute top-2.5 left-2.5 z-10 rounded-lg border-0 bg-orange-50 text-red-700">
                         -{derivedDiscountPercent}%
                       </Badge>
                     )}
@@ -766,7 +771,7 @@ export function ProductDetailClient({
                           aria-pressed={selectedImage === index}
                           onMouseEnter={() => handleThumbnailHover(index)}
                           onMouseLeave={handleThumbnailLeave}
-                          className="relative h-20 w-20 shrink-0 overflow-hidden transition-transform duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-black"
+                          className="relative size-14 shrink-0 overflow-hidden rounded-xl transition-transform duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-black"
                           style={{
                             border:
                               selectedImage === index
@@ -793,17 +798,41 @@ export function ProductDetailClient({
             </div>
           </div>
 
-          <div className="mt-8 lg:mt-0 lg:w-1/2 space-y-6">
+          <div className="min-w-0 space-y-4 [overflow-wrap:anywhere]">
             <div>
-              <h1 className="mb-2 text-3xl font-bold text-gray-900">{product.name}</h1>
-              <p className="text-gray-600">{product.shortDesc}</p>
+              <div className="flex items-start justify-between gap-2">
+                <h1 className="text-[22px] leading-snug font-bold tracking-tight lg:text-3xl">{product.name}</h1>
+                <ShareMenu
+                  shareConfig={shareConfig}
+                  url={selected ? `${shareUrl}?variant=${encodeURIComponent(selected.id)}` : shareUrl}
+                  title={product.name}
+                  description={product.shortDesc || ''}
+                  image={primaryImageUrl}
+                  trigger={
+                    <Button
+                      size="icon"
+                      variant="outline"
+                      className="size-9 shrink-0 rounded-full border-0 p-0 shadow-none"
+                      aria-label={tProduct('share') || '分享'}
+                    >
+                      <ShareButtonIcon className="h-5 w-5" />
+                    </Button>
+                  }
+                  messages={{
+                    defaultShareLabel: tProduct('share') || '分享',
+                    copySuccess: tProduct('shareCopySuccess') || '链接已复制到剪贴板',
+                    copyFailed: tProduct('shareCopyFailed') || '复制失败，请手动复制',
+                  }}
+                />
+              </div>
+              {product.shortDesc && <p className="mt-1 text-sm text-muted-foreground">{product.shortDesc}</p>}
               {product.tags && product.tags.length > 0 && (
                 <div className="mt-3 flex flex-wrap gap-2">
                   {product.tags.map((tag) => (
                     <Badge
                       key={tag}
                       variant="secondary"
-                      className="rounded-full bg-blue-50 px-3 py-1 text-xs font-medium text-blue-600 shadow-sm"
+                      className="rounded-lg bg-primary/5 px-2 py-1 text-xs font-medium text-primary"
                     >
                       #{tag}
                     </Badge>
@@ -812,58 +841,31 @@ export function ProductDetailClient({
               )}
             </div>
 
-            {hasReviews ? (
-              <div className="flex items-center gap-4">
-                <div className="flex items-center gap-1">
-                  {[...Array(5)].map((_, i) => (
-                    <Star
-                      key={i}
-                      className={`h-5 w-5 ${
-                        clampedRating >= i + 1
-                          ? 'fill-yellow-400 text-yellow-400'
-                          : clampedRating > i
-                            ? 'fill-yellow-200 text-yellow-300'
-                            : 'text-gray-300'
-                      }`}
-                    />
-                  ))}
-                </div>
-                <span className="text-sm text-gray-600">
-                  {`${clampedRating.toFixed(1)} / 5（${product.reviewCount} ${tProduct('reviews') || 'reviews'}）`}
-                </span>
-                {clampedRating > 0 && (
-                  <Badge
-                    variant="secondary"
-                    className="rounded-full bg-yellow-100 text-xs font-semibold text-yellow-700 shadow-sm"
-                  >
-                    {(tProduct('reviewHeat') || '热度')} {Math.round((clampedRating / 5) * 100)}%
-                  </Badge>
-                )}
-              </div>
-            ) : null}
-
-            <Separator />
-
             <div className="space-y-2">
-              <div className="flex items-baseline gap-3">
-                <span className="text-4xl font-bold text-blue-600">
-                  {displayPrice}
-                </span>
-                {derivedComparePrice && (
-                  <span className="text-xl text-gray-400 line-through">
+              <div className="flex flex-wrap items-baseline gap-2">
+                <span className="text-2xl font-bold tracking-tight lg:text-3xl">{displayPrice}</span>
+                {!unavailable && derivedDiscountPercent !== null && derivedComparePrice && (
+                  <span className="text-sm text-muted-foreground line-through">
                     {formatCatalogPrice(derivedComparePrice, product.currency, locale)}
+                  </span>
+                )}
+                {hasReviews && reviewsConfig.enabled && (
+                  <span className="ml-auto inline-flex items-center gap-1 text-sm">
+                    <Star className="size-3.5 fill-amber-500 text-amber-500" />
+                    {clampedRating.toFixed(1)}
+                    <span className="text-muted-foreground">({product.reviewCount})</span>
                   </span>
                 )}
               </div>
               {derivedLowStock && (
                 <p className="text-sm text-orange-600">
-                  ⚠️ {tProduct('lowStock') || 'Only'} {derivedAvailableQuantity}{' '}
+                  {tProduct('lowStock') || 'Only'} {derivedAvailableQuantity}{' '}
                   {tProduct('itemsLeft') || 'items left'}
                 </p>
               )}
             </div>
 
-            {requiresOption && <fieldset id="options" className="scroll-mt-24 space-y-3" disabled={addingToCart}>
+            {requiresOption && <fieldset id="options" className="min-w-0 scroll-mt-24 space-y-3" disabled={addingToCart}>
               <legend className="font-medium">{tProduct('chooseVariant')}</legend>
               <div className="flex flex-wrap gap-2">
                 {options.map(option => <Button key={option.id} variant={option.id === optionId ? 'default' : 'outline'}
@@ -882,11 +884,11 @@ export function ProductDetailClient({
               {selected && <p className="text-sm">{selected.sku} · {selected.attributes.map(a => `${a.name}: ${a.value}`).join(' / ')}</p>}
               {mustReselect && <p role="alert">{tProduct('optionChanged')}</p>}
             </fieldset>}
-            <div className="flex items-center gap-2 rounded-md bg-white p-3 shadow-sm">
+            <div className="flex flex-wrap items-center gap-2 text-sm">
               {requiresOption && !selected && options.some(v => v.inStock) ? tProduct('chooseVariant') : derivedInStock ? (
                 <>
-                  <Check className="h-5 w-5 text-green-600" />
-                  <span className="text-sm font-medium text-green-600">
+                  <Check className="h-5 w-5 text-primary" />
+                  <span className="text-sm font-medium text-primary">
                     {tProduct('inStock') || 'In Stock'}
                   </span>
                 </>
@@ -895,39 +897,46 @@ export function ProductDetailClient({
                   {tProduct('outOfStock') || 'Out of Stock'}
                 </span>
               )}
+              <span className="text-xs text-muted-foreground">
+                {realtimeData
+                  ? `${tProduct('realtimeUpdatedAt') || '实时库存'} · ${new Date(
+                      realtimeData.updatedAt,
+                    ).toLocaleTimeString(locale)}`
+                  : tProduct('realtimeLoading') || '正在同步库存...'}
+                {realtimeError && (
+                  <span className="ml-2 text-red-500">
+                    {tProduct('realtimeFailed') || '刷新失败'}
+                  </span>
+                )}
+              </span>
+              {(!requiresOption || selected) && <span className="text-xs text-muted-foreground">
+                {product.allowOutOfStock
+                  ? tProduct('preorderHint') || '可预订，下单后优先为您安排备货'
+                  : `${derivedAvailableQuantity} ${tProduct('available') || 'available'}`}
+              </span>}
             </div>
-            <p className="text-xs text-gray-500">
-              {realtimeData
-                ? `${tProduct('realtimeUpdatedAt') || '实时库存'} · ${new Date(
-                    realtimeData.updatedAt,
-                  ).toLocaleTimeString(locale)}`
-                : tProduct('realtimeLoading') || '正在同步库存...'}
-              {realtimeError && (
-                <span className="ml-2 text-red-500">
-                  {tProduct('realtimeFailed') || '刷新失败'}
-                </span>
-              )}
-            </p>
-
-            <Separator />
-
-            <div className="space-y-2">
-              <label className="text-sm font-medium">{tProduct('quantity') || 'Quantity'}:</label>
-              <div className="flex items-center gap-3">
-                <div className="flex items-center rounded-md bg-white shadow-sm">
+            <div ref={purchase} className="fixed inset-x-0 bottom-0 z-30 flex items-center gap-3 border-t bg-white px-4 pt-3 pb-[max(12px,env(safe-area-inset-bottom))] sm:px-6 md:static md:border-0 md:p-0">
+              {requiresOption && !selected && options.some(v => v.inStock) ? (
+                <Button asChild variant="outline" className="h-auto min-h-11 max-w-[45%] rounded-xl px-3 whitespace-normal">
+                  <a href="#options">{tProduct('chooseVariant')}</a>
+                </Button>
+              ) : (
+                <div role="group" aria-label={tProduct('quantity')} className="flex shrink-0 items-center rounded-xl border">
                   <Button
                     variant="ghost"
                     size="icon"
+                    className="size-9"
                     aria-label={tProduct('decrease')}
                     onClick={() => handleQuantityChange(-1)}
                     disabled={quantity <= 1}
                   >
                     <Minus className="h-4 w-4" />
                   </Button>
-                  <span className="w-12 text-center font-medium">{quantity}</span>
+                  <span className="min-w-6 text-center text-sm font-medium tabular-nums">{quantity}</span>
                   <Button
                     variant="ghost"
                     size="icon"
+                    className="size-9"
                     aria-label={tProduct('increase')}
                     onClick={() => handleQuantityChange(1)}
                     disabled={
@@ -937,106 +946,51 @@ export function ProductDetailClient({
                     <Plus className="h-4 w-4" />
                   </Button>
                 </div>
-                <span className="text-sm text-gray-600">
-                  {product.allowOutOfStock
-                    ? tProduct('preorderHint') || '可预订，下单后优先为您安排备货'
-                    : `${derivedAvailableQuantity} ${tProduct('available') || 'available'}`}
-                </span>
-              </div>
-            </div>
-
-            <div ref={purchase} className="flex gap-3">
+              )}
               <Button
                 size="lg"
-                className="flex-1"
+                className="h-auto min-h-12 min-w-0 flex-1 flex-wrap gap-1.5 rounded-xl px-2 font-semibold whitespace-normal"
                 onClick={event => handleAddToCart(event)}
                 disabled={!derivedInStock || addingToCart || (!unlimited && quantity > derivedAvailableQuantity)}
               >
-                {addingToCart ? <Loader2 className="mr-2 h-5 w-5 animate-spin" /> : <ShoppingCart className="mr-2 h-5 w-5" />}
-                {addingToCart ? (tProduct('addingToCart') || '正在加入...') : (tProduct('addToCart') || 'Add to Cart')}
+                {addingToCart ? <Loader2 className="size-4 animate-spin" /> : <ShoppingCart className="size-4" />}
+                {addingToCart ? tProduct('addingToCart') || '正在加入...' : tProduct('addToCart') || 'Add to Cart'}
+                {derivedInStock && !addingToCart && (
+                  <span aria-hidden="true" className="tabular-nums">· {formatCatalogPrice(derivedPrice * quantity, product.currency, locale)}</span>
+                )}
               </Button>
-              <Button
-                size="lg"
-                variant="outline"
-                onClick={event => {
-                  if (!isWishlisted)
-                    void flyToWishlist(
-                      event.currentTarget,
-                      imageList[selectedImage]?.url,
-                    );
-                  void handleToggleWishlist();
-                }}
-                disabled={wishlistLoading}
-                aria-label={isWishlisted ? tProduct('removeFromWishlist') : tProduct('addToWishlist')}
-                aria-pressed={isWishlisted}
-                className={`transition-colors ${
-                  isWishlisted ? 'ring-1 ring-red-200 bg-red-50 text-red-600' : 'shadow-sm'
-                }`}
-              >
-                <Heart
-                  className={`h-5 w-5 transition-colors ${
-                    isWishlisted ? 'fill-red-500 text-red-500' : 'text-gray-600'
-                  }`}
-                />
-              </Button>
-              <ShareMenu
-                shareConfig={shareConfig}
-                url={selected ? `${shareUrl}?variant=${encodeURIComponent(selected.id)}` : shareUrl}
-                title={product.name}
-                description={product.shortDesc || ''}
-                image={primaryImageUrl}
-                trigger={
-                  <Button
-                    size="icon"
-                    variant="outline"
-                    className="h-11 w-11 p-0"
-                    aria-label={tProduct('share') || '分享'}
-                  >
-                    <ShareButtonIcon className="h-5 w-5" />
-                  </Button>
-                }
-                messages={{
-                  defaultShareLabel: tProduct('share') || '分享',
-                  copySuccess: tProduct('shareCopySuccess') || '链接已复制到剪贴板',
-                  copyFailed: tProduct('shareCopyFailed') || '复制失败，请手动复制',
-                }}
-              />
             </div>
 
-            <Card>
-              <CardContent className="p-4">
-                <div className="space-y-3">
-                  <div className="flex items-start gap-3">
-                    <Truck className="h-5 w-5 text-blue-600" />
-                    <div>
-                      <p className="font-medium">{tProduct('freeShipping') || fallback('deliveryLabel')}</p>
-                      <p className="text-sm text-gray-600">
-                        {tProduct('freeShippingDesc') || fallback('deliveryNote')}
-                      </p>
-                      {(!requiresOption || selected) && <DeliveryEstimate items={[{ productId: product.id, variantId: selected?.id, quantity }]} />}
-                    </div>
-                  </div>
-                  <div className="flex items-start gap-3">
-                    <Shield className="h-5 w-5 text-blue-600" />
-                    <div>
-                      <p className="font-medium">{tProduct('securePayment') || fallback('paymentLabel')}</p>
-                      <p className="text-sm text-gray-600">
-                        {tProduct('securePaymentDesc') || fallback('paymentLabel')}
-                      </p>
-                    </div>
-                  </div>
-                  <div className="flex items-start gap-3">
-                    <RotateCcw className="h-5 w-5 text-blue-600" />
-                    <div>
-                      <p className="font-medium">{tProduct('easyReturns') || fallback('returnsLabel')}</p>
-                      <p className="text-sm text-gray-600">
-                        {tProduct('easyReturnsDesc') || fallback('returnsLabel')}
-                      </p>
-                    </div>
-                  </div>
+            <div className="divide-y border-y text-sm [&>div]:py-3">
+              <div className="flex items-start gap-3">
+                <Truck className="mt-0.5 size-4 shrink-0 text-primary" />
+                <div>
+                  <p className="font-medium">{tProduct('freeShipping') || fallback('deliveryLabel')}</p>
+                  <p className="text-sm text-gray-600">
+                    {tProduct('freeShippingDesc') || fallback('deliveryNote')}
+                  </p>
+                  {(!requiresOption || selected) && <DeliveryEstimate items={[{ productId: product.id, variantId: selected?.id, quantity }]} />}
                 </div>
-              </CardContent>
-            </Card>
+              </div>
+              <div className="flex items-start gap-3">
+                <Shield className="mt-0.5 size-4 shrink-0 text-primary" />
+                <div>
+                  <p className="font-medium">{tProduct('securePayment') || fallback('paymentLabel')}</p>
+                  <p className="text-sm text-gray-600">
+                    {tProduct('securePaymentDesc') || fallback('paymentLabel')}
+                  </p>
+                </div>
+              </div>
+              <div className="flex items-start gap-3">
+                <RotateCcw className="mt-0.5 size-4 shrink-0 text-primary" />
+                <div>
+                  <p className="font-medium">{tProduct('easyReturns') || fallback('returnsLabel')}</p>
+                  <p className="text-sm text-gray-600">
+                    {tProduct('easyReturnsDesc') || fallback('returnsLabel')}
+                  </p>
+                </div>
+              </div>
+            </div>
 
             <div className="space-y-6">
               <Tabs value={detailTab} onValueChange={value => {
@@ -1106,9 +1060,9 @@ export function ProductDetailClient({
         </div>
 
         {recommendationsEnabled && relatedProducts.length > 0 && (
-          <div className="mt-16">
+          <div className="mt-8 lg:mt-14">
             <div className="mb-6">
-              <h2 className="text-2xl font-bold text-gray-900">
+              <h2 className="text-lg font-bold lg:text-2xl">
                 {campaign?.recommendationsTitle || (recommendationsConfig.title !== defaultProductDetailConfig.recommendations.title && recommendationsConfig.title) || tProduct('relatedProducts') || 'Related Products'}
               </h2>
               <p className="text-gray-600">
@@ -1117,7 +1071,7 @@ export function ProductDetailClient({
                   'You may also like these products'}
               </p>
             </div>
-            <div className="grid gap-6 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
+            <div className="grid grid-cols-2 gap-x-3 gap-y-6 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
               {relatedProducts.map((relProduct) => (
                 <ProductCard
                   key={relProduct.id}

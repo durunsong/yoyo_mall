@@ -1,3 +1,5 @@
+import { MarketOffers } from '@/app/deals/market-offers';
+import { categoryCovers } from '@/components/home/category-covers';
 import { cache } from 'react';
 import { siteLanguages } from '@/lib/server/public-index';
 import { languageLinks } from '@/lib/site-url';
@@ -44,5 +46,20 @@ export async function generateMetadata({
 
 export default async function StorefrontHome() {
   const data = await loadHome();
-  return <HomePageClient {...data} />;
+  const [categories, offer] = await Promise.all([
+    categoryCovers(data.categories).catch(() => data.categories),
+    'failed' in data
+      ? null
+      : storefrontLocale()
+          .then(locale => MarketOffers({ locale, compact: true }))
+          .catch(() => null),
+  ]);
+  return (
+    <HomePageClient
+      {...data}
+      categories={categories}
+      storefront
+      offer={offer}
+    />
+  );
 }

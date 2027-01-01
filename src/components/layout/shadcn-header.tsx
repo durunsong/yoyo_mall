@@ -8,14 +8,14 @@ import { localLink } from '@/lib/i18n/locale';
 
 import { isAdmin } from '@/lib/admin-access';
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import { usePathname, useRouter } from 'next/navigation';
-import { Search, User, Menu, ShoppingCart, Heart, LifeBuoy } from 'lucide-react';
+import { Search, User, Menu, ShoppingCart, ShoppingBag, Heart, LifeBuoy, X, House, LayoutGrid, Compass, TicketPercent } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
-// import { Input } from '@/components/ui/input';
+import { cn } from '@/lib/utils';
 import { CountBadge } from '@/components/ui/count-badge';
 import {
   DropdownMenu,
@@ -57,8 +57,9 @@ import { MessageCircle } from 'lucide-react';
 import { useServiceNavigation } from '@/hooks/use-footer-config';
 import { SUPPORT_HREF } from '@/lib/navigation/support';
 
-// 导航菜单配置（去掉 Home，Logo 已可回到首页）
+// 后台配置的扩展链接保留在主菜单，底栏仅显示核心购物入口。
 const getNavItems = (tNav: (key: string) => string) => [
+  { key: '/', label: tNav('home'), href: '/' },
   { key: '/products', label: tNav('products'), href: '/products' },
   { key: '/categories', label: tNav('categories'), href: '/categories' },
   { key: '/deals', label: tNav('deals'), href: '/deals' },
@@ -66,10 +67,14 @@ const getNavItems = (tNav: (key: string) => string) => [
   { key: '/admin', label: tNav('admin'), href: '/admin' },
 ];
 
+const dockIcons = { '/': House, '/products': LayoutGrid, '/categories': Compass, '/deals': TicketPercent };
+const dockItem = 'flex min-w-0 flex-col items-center justify-center gap-1 px-1 py-2 text-[11px] leading-tight text-muted-foreground aria-[current=page]:font-semibold aria-[current=page]:text-emerald-800 dark:aria-[current=page]:text-emerald-300';
+
 export function ShadcnHeader({ brand = 'Yobuy' }: { brand?: string }) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [mobileSearchOpen, setMobileSearchOpen] = useState(false); // 移动端搜索状态
   const pathname = usePathname();
+  const searchButton = useRef<HTMLButtonElement>(null);
   const router = useRouter();
   const { isOpen, defaultTab, openModal, closeModal } = useAuthModal();
   const { data: session, status } = useSession();
@@ -88,6 +93,11 @@ export function ShadcnHeader({ brand = 'Yobuy' }: { brand?: string }) {
 
   // 获取翻译后的导航项
   const navItems = getNavItems(tNav).map(item => item.href === '/admin' ? item : { ...item, href: localLink(locale, item.href), label: navigation.label(item.href, item.label) });
+
+  const path = pathname === `/${locale}` ? '/' : pathname?.startsWith(`/${locale}/`) ? pathname.slice(locale.length + 1) : pathname;
+  const activeSection = path?.startsWith('/categories/') ? '/categories' : path;
+  const showDock = activeSection === '/account/wishlist' || Object.hasOwn(dockIcons, activeSection ?? '');
+  const dockItems = navItems.filter(item => Object.hasOwn(dockIcons, item.key));
 
   navItems.push(
     ...navigation.pages.filter(page => page.header).map(page => ({
@@ -111,8 +121,11 @@ export function ShadcnHeader({ brand = 'Yobuy' }: { brand?: string }) {
     TawkToAPI.maximize();
   };
 
-  // 处理登出
-  // const handleLogout = () => {};
+  const wishlistIcon = (
+    <CountBadge id="header-wishlist-count" count={wishlistCount}>
+      <Heart className={cn('size-5', wishlistCount > 0 && 'fill-rose-600 text-rose-600')} />
+    </CountBadge>
+  );
 
   return (
     <>
@@ -121,8 +134,8 @@ export function ShadcnHeader({ brand = 'Yobuy' }: { brand?: string }) {
 
       {/* 主导航栏 */}
       <header className="sticky top-0 z-50 w-full border-b bg-background/95 backdrop-blur-md">
-        <div className="mx-auto max-w-[1440px] px-3 sm:px-6 xl:px-24">
-          <div className="flex h-16 items-center justify-between gap-1 lg:gap-3 xl:gap-6">
+        <div className="mx-auto max-w-7xl px-3 sm:px-6 lg:px-8">
+          <div className="flex h-15 items-center justify-between gap-2 sm:h-16 lg:h-[76px] xl:gap-5">
             {/* Logo */}
             <div className="flex items-center">
               <Link prefetch={false} href={`/${locale}`} className="flex items-center">
@@ -132,14 +145,14 @@ export function ShadcnHeader({ brand = 'Yobuy' }: { brand?: string }) {
                   width={160}
                   height={50}
                   priority
-                  className="h-auto w-[86px] sm:w-[108px]"
+                  className="h-auto w-[64px] sm:w-[92px]"
                 />
                 <span className="sr-only">{brand}</span>
               </Link>
             </div>
 
             {/* 桌面端导航菜单 */}
-            <NavigationMenu className="hidden lg:flex">
+            <NavigationMenu className="hidden min-w-0 flex-auto justify-start overflow-x-auto [scrollbar-width:none] lg:flex">
               <NavigationMenuList>
                     {navItems
                       .filter((item) => {
@@ -152,8 +165,8 @@ export function ShadcnHeader({ brand = 'Yobuy' }: { brand?: string }) {
                           {item.href === '/admin' ? (
                             <button
                               onClick={() => window.open('/admin', '_blank')}
-                              className={`group inline-flex h-10 w-max items-center justify-center rounded-md px-2 py-2 text-sm font-medium xl:px-4 transition-colors hover:bg-accent hover:text-accent-foreground focus:bg-accent focus:text-accent-foreground focus:outline-none disabled:pointer-events-none disabled:opacity-50 ${
-                                pathname === item.href ? 'bg-accent text-accent-foreground' : 'bg-background'
+                              className={`group inline-flex h-10 w-max items-center justify-center rounded-md px-2 py-2 text-sm font-medium xl:px-3 transition-colors hover:bg-accent hover:text-accent-foreground focus:bg-accent focus:text-accent-foreground focus:outline-none disabled:pointer-events-none disabled:opacity-50 ${
+                                activeSection === item.key ? 'font-semibold text-emerald-800 dark:text-emerald-300' : 'bg-background'
                               }`}
                             >
                               {item.label}
@@ -161,8 +174,9 @@ export function ShadcnHeader({ brand = 'Yobuy' }: { brand?: string }) {
                           ) : (
                             <Link 
                               href={item.href}
-                              className={`group inline-flex h-10 w-max items-center justify-center rounded-md px-2 py-2 text-sm font-medium xl:px-4 transition-colors hover:bg-accent hover:text-accent-foreground focus:bg-accent focus:text-accent-foreground focus:outline-none disabled:pointer-events-none disabled:opacity-50 ${
-                                pathname === item.href ? 'bg-accent text-accent-foreground' : 'bg-background'
+                              aria-current={activeSection === item.key ? 'page' : undefined}
+                              className={`group inline-flex h-10 w-max items-center justify-center rounded-md px-2 py-2 text-sm font-medium xl:px-3 transition-colors hover:bg-accent hover:text-accent-foreground focus:bg-accent focus:text-accent-foreground focus:outline-none disabled:pointer-events-none disabled:opacity-50 ${
+                                activeSection === item.key ? 'font-semibold text-emerald-800 dark:text-emerald-300' : 'bg-background'
                               }`}
                             >
                               {item.label}
@@ -179,20 +193,19 @@ export function ShadcnHeader({ brand = 'Yobuy' }: { brand?: string }) {
               <ProductSearch placeholder={tNav('searchPlaceholder')} />
             </div>
 
-            {/* 右侧操作按钮 */}
-            <div className="flex shrink-0 items-center gap-2">
-              {/* 搜索按钮 - 移动端 */}
-              <Button
-                variant="ghost"
-                size="icon"
-                className={`lg:hidden transition-colors ${mobileSearchOpen ? 'bg-accent text-accent-foreground' : ''}`}
-                onClick={() => setMobileSearchOpen(!mobileSearchOpen)}
-                aria-label={tNav('search')}
-                aria-expanded={mobileSearchOpen}
-              >
-                <Search className="h-4 w-4" />
-              </Button>
+            <button
+              ref={searchButton}
+              type="button"
+              className="flex h-10 min-w-0 flex-1 items-center gap-1.5 rounded-full border border-emerald-950/5 bg-emerald-950/5 px-3 text-sm text-slate-600 hover:bg-emerald-950/10 lg:hidden dark:bg-muted dark:text-muted-foreground"
+              onClick={() => setMobileSearchOpen(!mobileSearchOpen)}
+              aria-label={tNav('search')}
+              aria-expanded={mobileSearchOpen}
+            >
+              <Search className="size-4 shrink-0" aria-hidden />
+              <span className="truncate">{tNav('searchPlaceholder')}</span>
+            </button>
 
+            <div className="flex shrink-0 items-center xl:gap-1">
               {/* 购物车按钮 */}
               <Button
                 id="header-cart-target"
@@ -204,26 +217,23 @@ export function ShadcnHeader({ brand = 'Yobuy' }: { brand?: string }) {
                 aria-describedby={cartCount ? 'header-cart-count' : undefined}
               >
                 <CountBadge id="header-cart-count" count={cartCount}>
-                  <ShoppingCart className="size-5" />
+                  <ShoppingBag className="size-5" />
                 </CountBadge>
               </Button>
 
-              {/* 心愿单按钮 - 在移动端显示 */}
-              <Button
-                id="header-wishlist-target"
-                variant="ghost"
-                size="icon"
-                className="relative h-12 md:hidden"
-                onClick={handleWishlistClick}
-                aria-label={tNav('wishlist')}
-                aria-describedby={wishlistCount ? 'header-wishlist-count' : undefined}
-              >
-                <CountBadge id="header-wishlist-count" count={wishlistCount}>
-                  <Heart
-                    className={`size-4 ${wishlistCount > 0 ? 'fill-red-500 text-red-500' : ''}`}
-                  />
-                </CountBadge>
-              </Button>
+              {!showDock && (
+                <Button
+                  id="header-wishlist-target"
+                  variant="ghost"
+                  size="icon"
+                  className="md:hidden"
+                  onClick={handleWishlistClick}
+                  aria-label={tNav('wishlist')}
+                  aria-describedby={wishlistCount ? 'header-wishlist-count' : undefined}
+                >
+                  {wishlistIcon}
+                </Button>
+              )}
 
               {/* 语言切换 - 仅桌面端显示 */}
               <div className="hidden items-center md:flex">
@@ -239,7 +249,7 @@ export function ShadcnHeader({ brand = 'Yobuy' }: { brand?: string }) {
                 <Button
                   variant="ghost"
                   size="sm"
-                  className="hidden sm:flex"
+                  className="hidden lg:flex"
                   disabled
                   aria-busy="true"
                   aria-label={tCommon('loading')}
@@ -252,7 +262,7 @@ export function ShadcnHeader({ brand = 'Yobuy' }: { brand?: string }) {
                     <Button
                       variant="ghost"
                       size="sm"
-                      className="hidden gap-2 px-2 sm:flex"
+                      className="hidden gap-2 px-2 lg:flex"
                     >
                       <Avatar className="h-6 w-6">
                         <AvatarImage
@@ -261,7 +271,7 @@ export function ShadcnHeader({ brand = 'Yobuy' }: { brand?: string }) {
                         />
                         <AvatarFallback>{(session.user?.name || 'U').slice(0, 1)}</AvatarFallback>
                       </Avatar>
-                      <span className="max-w-24 truncate xl:max-w-36">{session.user.name || session.user.email}</span>
+                      <span className="sr-only xl:not-sr-only xl:max-w-24 xl:truncate">{session.user.name || session.user.email}</span>
                     </Button>
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="end">
@@ -274,7 +284,7 @@ export function ShadcnHeader({ brand = 'Yobuy' }: { brand?: string }) {
                   </DropdownMenuContent>
                 </DropdownMenu>
               ) : (
-                <Button variant="ghost" size="sm" onClick={() => openModal('login')} className="hidden sm:flex">
+                <Button variant="ghost" size="sm" onClick={() => openModal('login')} className="hidden lg:flex">
                   <User className="mr-2 h-4 w-4" />
                   {tCommon('login')}
                 </Button>
@@ -287,13 +297,13 @@ export function ShadcnHeader({ brand = 'Yobuy' }: { brand?: string }) {
                     <Menu className="h-4 w-4" />
                   </Button>
                 </SheetTrigger>
-                <SheetContent side="right" className="w-[300px]">
+                <SheetContent side="right" className="flex w-[min(92vw,360px)] flex-col px-4">
                   <SheetHeader>
                     <SheetTitle>{tNav('menu')}</SheetTitle>
                   </SheetHeader>
-                  <div className="mt-6 space-y-4 overflow-y-auto">
+                  <div className="min-h-0 space-y-4 overflow-y-auto pb-6">
                     {/* 购物车和心愿单快捷按钮 */}
-                    <div className="flex gap-2">
+                    <div className="flex flex-wrap gap-2">
                       <Button
                         variant="outline"
                         className="relative flex-1 justify-start"
@@ -465,20 +475,71 @@ export function ShadcnHeader({ brand = 'Yobuy' }: { brand?: string }) {
 
           {/* 移动端搜索框 - 在header内部，点击搜索按钮后显示 */}
           {mobileSearchOpen && (
-            <div className="border-t border-gray-200 bg-white px-4 py-3 lg:hidden animate-in slide-in-from-top-2 duration-200">
+            <div className="bg-background absolute inset-0 z-20 flex items-center justify-center gap-3 px-4 lg:hidden motion-safe:animate-in motion-safe:fade-in"
+              onBlur={event => {
+                if (!event.currentTarget.contains(event.relatedTarget)) setMobileSearchOpen(false);
+              }}
+              onKeyDown={event => {
+                if (event.key === 'Escape') {
+                  setMobileSearchOpen(false);
+                  searchButton.current?.focus();
+                }
+              }}
+            >
+              <button
+                type="button"
+                className="grid size-9 shrink-0 place-items-center rounded-full hover:bg-muted"
+                aria-label={tCommon('close')}
+                onClick={() => {
+                  setMobileSearchOpen(false);
+                  searchButton.current?.focus();
+                }}
+              >
+                <X className="size-5" aria-hidden />
+              </button>
               <ProductSearch
                 autoFocus
                 placeholder={tNav('searchPlaceholder')} 
                 onSearch={() => setMobileSearchOpen(false)} 
-                className="mx-auto w-full max-w-md"
+                className="max-w-md flex-1"
               />
             </div>
           )}
         </div>
       </header>
 
-          {/* 认证弹窗 */}
-          <AuthModalShadcn open={isOpen} onClose={closeModal} defaultTab={defaultTab} />
+      {showDock && (
+        <nav
+          aria-label={tNav('menu')}
+          className="shopping-dock fixed inset-x-0 bottom-0 z-40 grid min-h-15 grid-cols-5 border-t bg-background pb-[env(safe-area-inset-bottom)] shadow-[0_-4px_20px_#073f3508] md:hidden"
+        >
+          {dockItems.map(item => {
+            const Icon = dockIcons[item.key as keyof typeof dockIcons];
+            const active = activeSection === item.key;
+            return (
+              <Link key={item.key} href={item.href} aria-current={active ? 'page' : undefined} className={dockItem}>
+                <Icon className="size-5" strokeWidth={active ? 2.4 : 1.7} aria-hidden />
+                <span className="max-w-full truncate">{item.label}</span>
+              </Link>
+            );
+          })}
+          <button
+            id="header-wishlist-target"
+            type="button"
+            className={dockItem}
+            aria-current={path === '/account/wishlist' ? 'page' : undefined}
+            aria-label={tNav('wishlist')}
+            aria-describedby={wishlistCount ? 'header-wishlist-count' : undefined}
+            onClick={handleWishlistClick}
+          >
+            {wishlistIcon}
+            <span className="max-w-full truncate">{tNav('wishlist')}</span>
+          </button>
+        </nav>
+      )}
+
+      {/* 认证弹窗 */}
+      <AuthModalShadcn open={isOpen} onClose={closeModal} defaultTab={defaultTab} />
     </>
   );
 }

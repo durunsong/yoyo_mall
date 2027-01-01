@@ -3,21 +3,20 @@ import { catalogPath } from '@/lib/i18n/locale';
 
 import { EmptyPicks, useSearchPrompts } from './search-prompts';
 
-import { ProductGridSkeleton } from '@/components/ui/skeleton';
+import { productGridClassName, ProductGridSkeleton } from '@/components/ui/skeleton';
 
 import { completedSearch, submittedSearch } from '@/lib/products/search-tracking';
-import { useEffect, useRef, useMemo, useState, useTransition } from 'react';
+import { useEffect, useRef, useMemo, useOptimistic, useState, useTransition } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useStaticTranslations } from '@/hooks/use-i18n';
 import { useSession } from 'next-auth/react';
-import { Filter, Search } from 'lucide-react';
+import { ArrowUpDown, Search, SlidersHorizontal, X } from 'lucide-react';
 import { toast } from 'sonner';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Sheet, SheetContent, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
 import { Button } from '@/components/ui/button';
 import { Input, ListSearch } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { Separator } from '@/components/ui/separator';
 import ProductCard from '@/components/products/product-card';
 import { PaginationControls } from '@/components/ui/pagination-controls';
 import { useWishlistStore } from '@/store/wishlist-store';
@@ -50,6 +49,17 @@ export function ProductsPageClient({
   const { t: fallback, preferences, locale } = useStaticTranslations('common');
   const unit = preferences?.confirmed ? ` (${preferences.currency})` : '';
   const t = useMemo(() => createTranslator(translations), [translations]);
+  const sortOptions = [
+    ['sales-desc', t('salesSort')],
+    ['relevance-desc', t('relevanceSort')],
+    ['default', t('defaultSort')],
+    ['price-asc', t('priceLowToHigh')],
+    ['price-desc', t('priceHighToLow')],
+    ['name-asc', t('nameAscending')],
+    ['name-desc', t('nameDescending')],
+    ['createdAt-asc', t('oldest')],
+    ['createdAt-desc', t('newest')],
+  ] as const;
   const router = useRouter();
   const pathname = catalogPath(locale, 'products');
   const searchParams = useSearchParams();
@@ -62,31 +72,22 @@ export function ProductsPageClient({
   const wishlistStore = useWishlistStore();
   const { openModal } = useAuthModal();
 
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const sheetTitle = useRef<HTMLHeadingElement>(null);
   const [keyword, setKeyword] = useState(initialQuery.search ?? '');
-  const prompts = useSearchPrompts(keyword, t('searchPlaceholder') || 'Search products...');
-  const [activeCategory, setActiveCategory] = useState(initialQuery.category ?? 'all');
-  const [sort, setSort] = useState(
+  const prompts = useSearchPrompts(keyword, t('searchPlaceholder'), () => setFiltersOpen(false));
+  const [activeCategory, setActiveCategory] = useOptimistic(initialQuery.category ?? 'all');
+  const sort =
     initialQuery.sortBy && initialQuery.sortOrder
       ? `${initialQuery.sortBy}-${initialQuery.sortOrder}`
-      : 'default',
-  );
-  const [currentPage, setCurrentPage] = useState(initialQuery.page ?? 1);
+      : 'default';
+  const currentPage = initialQuery.page ?? 1;
   const [wishlistLoadingId, setWishlistLoadingId] = useState<string | null>(null);
   const [cartLoadingId, setCartLoadingId] = useState<string | null>(null);
 
-  useEffect(() => {
-    setKeyword(initialQuery.search ?? '');
-    setActiveCategory(initialQuery.category ?? 'all');
-    setSort(
-      initialQuery.sortBy && initialQuery.sortOrder
-        ? `${initialQuery.sortBy}-${initialQuery.sortOrder}`
-        : 'default',
-    );
-    setCurrentPage(initialQuery.page ?? 1);
-  }, [initialQuery.search, initialQuery.category, initialQuery.sortBy, initialQuery.sortOrder, initialQuery.page]);
-
   const navigateWithQuery = (overrides: Partial<ProductListQuery>) => {
     startTransition(() => {
+      if (overrides.category) setActiveCategory(overrides.category);
       router.push(
         buildProductQueryString({
           pathname,
@@ -111,19 +112,18 @@ export function ProductsPageClient({
 
   const handleSearchSubmit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    setCurrentPage(1);
     const fields = new FormData(event.currentTarget);
     const price = (key: string) => fields.get(key) === '' ? null : Number(fields.get(key));
     const search = String(fields.get('search') ?? '').trim();
     const overrides = { search, minPrice: price('minPrice'), maxPrice: price('maxPrice'), inStock: fields.has('inStock'), page: 1 };
     const href = buildProductQueryString({ pathname, currentSearch, overrides });
+    prompts.submit(search);
     submittedSearch(search, href);
+    setFiltersOpen(false);
     startTransition(() => router.push(href));
   };
 
   const handleCategoryChange = (category: string) => {
-    setActiveCategory(category);
-    setCurrentPage(1);
     navigateWithQuery({
       category,
       page: 1,
@@ -131,7 +131,6 @@ export function ProductsPageClient({
   };
 
   const handleSortChange = (value: string) => {
-    setSort(value);
     const [sortBy, sortOrder] = value.split('-');
     if (value === 'default') {
       navigateWithQuery({ sortBy: 'createdAt', sortOrder: 'desc', page: 1 });
@@ -141,15 +140,14 @@ export function ProductsPageClient({
   };
 
   const handleResetFilters = () => {
-    setKeyword('');
-    setActiveCategory('all');
-    setSort('default');
-    setCurrentPage(1);
-    startTransition(() => router.push(pathname));
+    setFiltersOpen(false);
+    startTransition(() => {
+      setActiveCategory('all');
+      router.push(pathname);
+    });
   };
 
   const handlePageChange = (page: number) => {
-    setCurrentPage(page);
     navigateWithQuery({ page });
     if (typeof window !== 'undefined') {
       window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -211,7 +209,7 @@ export function ProductsPageClient({
               price: product.price,
               image:
                 product.images?.[0]?.url ||
-                (product as any).image ||
+                product.image ||
                 wishlistItem?.product?.images?.[0]?.url ||
                 'https://next-static-oss.oss-cn-shanghai.aliyuncs.com/placeholder.png',
               addedAt: wishlistItem?.createdAt ? new Date(wishlistItem.createdAt) : undefined,
@@ -230,88 +228,159 @@ export function ProductsPageClient({
     }
   };
 
-  const categoryTab = categories.find(category => category.id === activeCategory)?.slug ?? activeCategory;
+  const category = categories.find(c => c.id === activeCategory || c.slug === activeCategory);
+  const categoryTab = category?.slug ?? activeCategory;
+  const filtered = initialQuery.inStock || initialQuery.minPrice != null || initialQuery.maxPrice != null;
+  const sorted = sort !== 'default' && sort !== 'createdAt-desc';
+  const tabClass = 'min-h-[33px] rounded-full border-0 px-[15px] text-[13px] focus-visible:ring-inset focus-visible:ring-offset-0 data-[state=inactive]:bg-[#f3f5f4] data-[state=inactive]:hover:bg-primary/10 data-[state=active]:font-semibold data-[state=active]:text-white lg:min-h-9 lg:px-[18px] lg:text-sm';
   const effectiveLimit = initialPagination.limit ?? initialQuery.limit ?? DEFAULT_LIMIT;
   const effectiveTotalPages = Math.max(1, Math.ceil((initialPagination.total ?? 0) / effectiveLimit));
 
   return (
-    <Tabs value={categoryTab} onValueChange={handleCategoryChange} className="container mx-auto px-4 py-8" aria-busy={isPending}>
-      <div className="mb-6">
-        <h1 className="mb-2 text-3xl font-bold text-gray-900">{categories.find(c=>c.id===initialQuery.category || c.slug===initialQuery.category)?.name ?? t('productList')}</h1>
-        <p className="text-gray-600">{t('discoverProducts')}</p>
-      </div>
-
-      <Card className="mb-6 shadow-sm">
-        <CardContent className="space-y-4 py-6">
-          <form key={searchParams?.toString()} onSubmit={handleSearchSubmit} className="flex flex-wrap items-end gap-3">
-            <ListSearch
-              name="search"
-              aria-label={t('searchPlaceholder')}
-              clearLabel={t('clearInput')}
-              clearable
-              value={keyword}
-              onChange={(e) => setKeyword(e.target.value)}
-              onClear={() => {
-                setKeyword('');
-                navigateWithQuery({ search: '', page: 1 });
-              }}
-              {...prompts.input}
-            >
-              {prompts.list}
-            </ListSearch>
-
-            <label className="text-sm">{t('minPrice')}{unit}<Input name="minPrice" className="w-28" type="number" min="0" max="99999999.99" step="0.01" defaultValue={initialQuery.minPrice ?? ''} /></label>
-            <label className="text-sm">{t('maxPrice')}{unit}<Input name="maxPrice" className="w-28" type="number" min="0" max="99999999.99" step="0.01" defaultValue={initialQuery.maxPrice ?? ''} /></label>
-            <label className="flex min-h-10 items-center gap-2 text-sm"><input name="inStock" type="checkbox" defaultChecked={initialQuery.inStock} />{t('inStockOnly')}</label>
-            <Button type="submit" disabled={isPending}>{t('applyFilters')}</Button>
-            <div className="flex items-center gap-2">
-              <span className="text-sm text-muted-foreground">{t('sort') || 'Sort by'}:</span>
-              <Select value={sort} onValueChange={handleSortChange}>
-                <SelectTrigger aria-label={t('sort')} className="w-[180px]">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="sales-desc">{t('salesSort')}</SelectItem>
-                  <SelectItem value="relevance-desc">{t('relevanceSort')}</SelectItem>
-                  <SelectItem value="default">{t('defaultSort') || 'Default'}</SelectItem>
-                  <SelectItem value="price-asc">{t('priceLowToHigh') || 'Price: Low to High'}</SelectItem>
-                  <SelectItem value="price-desc">{t('priceHighToLow') || 'Price: High to Low'}</SelectItem>
-                  <SelectItem value="name-asc">{t('nameAscending')}</SelectItem>
-                  <SelectItem value="name-desc">{t('nameDescending')}</SelectItem>
-                  <SelectItem value="createdAt-asc">{t('oldest')}</SelectItem>
-                  <SelectItem value="createdAt-desc">{t('newest') || 'Newest'}</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-          </form>
-
-          <Separator />
-
-          <div className="flex flex-wrap items-center gap-2">
-            <Filter className="h-4 w-4 text-muted-foreground" />
-            <TabsList aria-label={t('allCategories') || 'All'} className="min-w-0 max-w-[calc(100%-1.5rem)]">
-              <TabsTrigger value="all">{t('allCategories') || 'All'}</TabsTrigger>
-              {categories.map(category => (
-                <TabsTrigger key={category.id} value={category.slug}>{category.name}</TabsTrigger>
+    <Tabs value={categoryTab} onValueChange={handleCategoryChange} className="mx-auto max-w-7xl px-4 pt-3.5 pb-8 sm:px-6 lg:px-8 lg:pt-10" aria-busy={isPending}>
+      <div className="mb-2.5 flex items-center gap-x-1 lg:mb-5">
+        <div className="mr-auto flex min-w-0 flex-wrap items-center gap-x-2">
+          <h1 className="text-xl font-bold wrap-anywhere max-[355px]:text-lg lg:text-[27px] lg:leading-10">
+            {category?.name ?? t('shopAll')}
+          </h1>
+          {isPending ? (
+            <span role="status" className="text-muted-foreground text-xs">{t('loading')}</span>
+          ) : status === 'ready' && (
+            <span className="text-muted-foreground text-xs" aria-live="polite">
+              {t('totalProducts', { count: initialPagination.total })}
+            </span>
+          )}
+        </div>
+        <div className="ml-auto flex shrink-0 items-center gap-1">
+          <Select value={sort} onValueChange={handleSortChange}>
+            <SelectTrigger aria-label={t('sort')} className="w-auto gap-1 border-0 px-2 text-[13px] shadow-none lg:text-sm [&>svg:last-child]:hidden">
+              <ArrowUpDown className="size-4" aria-hidden="true" />
+              {t('sortShort')}
+              <span className="sr-only"><SelectValue /></span>
+            </SelectTrigger>
+            <SelectContent>
+              {sortOptions.map(([value, label]) => (
+                <SelectItem key={value} value={value}>{label}</SelectItem>
               ))}
-            </TabsList>
-            {(keyword || activeCategory !== 'all' || sort !== 'default' || initialQuery.inStock || initialQuery.minPrice != null || initialQuery.maxPrice != null) && (
-              <Button variant="ghost" size="sm" onClick={handleResetFilters} disabled={isPending}>
-                {t('resetFilters') || fallback('clearFilters')}
+            </SelectContent>
+          </Select>
+          <span className="bg-border h-7 w-px" aria-hidden="true" />
+          <Sheet open={filtersOpen} onOpenChange={open => {
+            if (open) setKeyword(initialQuery.search ?? '');
+            setFiltersOpen(open);
+          }}>
+            <SheetTrigger asChild>
+              <Button variant="ghost" className="gap-1 px-2 text-[13px] lg:text-sm">
+                <SlidersHorizontal className="size-4" aria-hidden="true" />
+                {t('filterButton')}
               </Button>
-            )}
-          </div>
-        </CardContent>
-      </Card>
-
-      {status === 'ready' && initialPagination && (
-        <div className="mb-4 flex items-center justify-between gap-3 text-sm text-muted-foreground">
-          {t('totalProducts', { count: initialPagination.total })}
-          {isPending && <span role="status">{t('loading') || 'Loading...'}</span>}
+            </SheetTrigger>
+            <SheetContent
+              side="bottom"
+              aria-describedby={undefined}
+              className="mx-auto max-h-[90dvh] max-w-md overflow-y-auto rounded-t-2xl px-5 pb-[max(1.5rem,env(safe-area-inset-bottom))]"
+              onOpenAutoFocus={event => {
+                event.preventDefault();
+                sheetTitle.current?.focus();
+              }}
+              onEscapeKeyDown={event => {
+                if (prompts.list) event.preventDefault();
+              }}
+            >
+              <SheetTitle ref={sheetTitle} tabIndex={-1} className="mb-4 outline-none">
+                {t('filterButton')}
+              </SheetTitle>
+              <form key={currentSearch} onSubmit={handleSearchSubmit} className="space-y-4">
+                <ListSearch
+                  name="search"
+                  aria-label={t('searchPlaceholder')}
+                  autoComplete="off"
+                  clearLabel={t('clearInput')}
+                  clearable
+                  value={keyword}
+                  onChange={event => setKeyword(event.target.value)}
+                  {...prompts.input}
+                >
+                  {prompts.list}
+                </ListSearch>
+                <div className="grid grid-cols-2 gap-3">
+                  {(['minPrice', 'maxPrice'] as const).map(field => (
+                    <label key={field} className="min-w-0 text-sm">
+                      {field === 'minPrice' ? t('minPrice') : t('maxPrice')}{unit}
+                      <Input
+                        name={field}
+                        className="mt-1"
+                        type="number"
+                        inputMode="decimal"
+                        min="0"
+                        max="99999999.99"
+                        step="0.01"
+                        defaultValue={initialQuery[field] ?? ''}
+                      />
+                    </label>
+                  ))}
+                </div>
+                <label className="flex min-h-10 items-center gap-2 text-sm">
+                  <input name="inStock" type="checkbox" className="accent-primary size-4" defaultChecked={initialQuery.inStock} />
+                  {t('inStockOnly')}
+                </label>
+                <div className="flex flex-wrap gap-3">
+                  <Button type="button" variant="outline" className="flex-1 rounded-full" onClick={handleResetFilters} disabled={isPending}>
+                    {t('resetFilters')}
+                  </Button>
+                  <Button type="submit" className="flex-1 rounded-full" disabled={isPending}>
+                    {t('applyFilters')}
+                  </Button>
+                </div>
+              </form>
+            </SheetContent>
+          </Sheet>
+        </div>
+      </div>
+      <TabsList
+        aria-label={t('categoryTitle')}
+        className="-mr-4 flex min-h-0 max-w-none gap-2 rounded-none border-0 bg-transparent p-0 pr-4 shadow-none [scrollbar-width:none] sm:mr-0 sm:pr-0 [&>span]:rounded-full [&>span]:border-0 [&>span]:bg-primary [&>span]:shadow-none [&:not([data-positioned])>[data-state=active]]:bg-primary [&:not([data-positioned])>[data-state=active]]:shadow-none"
+      >
+        <TabsTrigger className={tabClass} value="all">{t('allCategories')}</TabsTrigger>
+        {categories.map(item => (
+          <TabsTrigger className={tabClass} key={item.id} value={item.slug}>{item.name}</TabsTrigger>
+        ))}
+      </TabsList>
+      {(initialQuery.search || activeCategory !== 'all' || sorted || filtered) && (
+        <div className="mt-3 flex flex-wrap items-center gap-2 text-sm">
+          {initialQuery.search && (
+            <Button variant="secondary" size="sm" className="max-w-full gap-2 rounded-full bg-primary/5 text-primary"
+              aria-label={t('clearInput')} onClick={() => navigateWithQuery({ search: '', page: 1 })}>
+              <Search className="size-4 shrink-0" aria-hidden="true" />
+              <span className="truncate">{initialQuery.search}</span>
+              <X className="size-4 shrink-0" aria-hidden="true" />
+            </Button>
+          )}
+          {sorted && (
+            <Button variant="secondary" size="sm" className="gap-2 rounded-full bg-primary/5 text-primary"
+              onClick={() => handleSortChange('default')}>
+              {sortOptions.find(([value]) => value === sort)?.[1] ?? t('sort')}
+              <X className="size-4" aria-hidden="true" />
+            </Button>
+          )}
+          {filtered && (
+            <Button variant="secondary" size="sm" className="h-auto min-h-9 gap-2 rounded-full bg-primary/5 py-1 text-primary whitespace-normal"
+              onClick={() => navigateWithQuery({ minPrice: null, maxPrice: null, inStock: false, page: 1 })}>
+              {[
+                initialQuery.minPrice != null && t('minPrice') + unit + ': ' + initialQuery.minPrice,
+                initialQuery.maxPrice != null && t('maxPrice') + unit + ': ' + initialQuery.maxPrice,
+                initialQuery.inStock && t('inStockOnly'),
+              ].filter(Boolean).join(' · ')}
+              <X className="size-4 shrink-0" aria-hidden="true" />
+            </Button>
+          )}
+          <Button variant="ghost" size="sm" onClick={handleResetFilters} disabled={isPending}>
+            {t('resetFilters')}
+          </Button>
         </div>
       )}
 
-      <TabsContent value={categoryTab} aria-busy={isPending}>
+      <TabsContent value={categoryTab} aria-busy={isPending} className="mt-4 lg:mt-[22px]">
         {isPending ? (
           <ProductGridSkeleton count={effectiveLimit} />
         ) : status === 'error' ? (
@@ -320,7 +389,7 @@ export function ProductsPageClient({
           <div role="alert">{t('invalidCategory')}</div>
         ) : initialProducts.length > 0 ? (
           <>
-            <div className="grid gap-4 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
+            <div className={productGridClassName}>
               {initialProducts.map((product) => (
                 <ProductCard
                   key={product.id}
@@ -336,7 +405,7 @@ export function ProductsPageClient({
             </div>
 
             {effectiveTotalPages > 1 && (
-              <div className="mt-8">
+              <div className="mt-8 [&_nav>ul]:flex-wrap [&_nav>ul]:justify-center">
                 <PaginationControls
                   hrefForPage={page => buildProductQueryString({ pathname, currentSearch, overrides: { page } })}
                   currentPage={currentPage}
@@ -354,7 +423,7 @@ export function ProductsPageClient({
             )}
           </>
         ) : (
-          <div className="py-16 text-center">
+          <div className="py-6 text-center">
             <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-slate-100 text-slate-400">
               <Search className="h-8 w-8" aria-hidden="true" />
             </div>
@@ -362,7 +431,7 @@ export function ProductsPageClient({
               {t('noProducts') || fallback('emptyResults')}
             </h3>
             <p className="text-gray-600">{t('tryDifferentFilters')}</p>
-            {initialQuery.search && initialPagination.total === 0 && <EmptyPicks title={t('recommendedInstead')} />}
+            {initialQuery.search && initialPagination.total === 0 && <EmptyPicks query={initialQuery.search} title={t('recommendedInstead')} />}
           </div>
         )}
       </TabsContent>

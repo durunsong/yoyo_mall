@@ -1,10 +1,13 @@
+import Link from 'next/link';
+import { ChevronRight } from 'lucide-react';
+import { CopyCode } from './copy-code';
 import { UtcTime } from '@/components/ui/utc-time';
 import { OfferLink } from './offer-link';
 import { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
 import { promotion } from '@/lib/promotion';
 import { offerTexts } from '@/lib/server/offer-copy';
-import { catalogPath, type Locale } from '@/lib/i18n/locale';
+import { catalogPath, localLink, type Locale } from '@/lib/i18n/locale';
 import {
   catalogScope,
   priceFields,
@@ -18,8 +21,19 @@ import { eligibleCurrency } from '@/lib/server/sales-market';
 import { CouponError, evaluateCoupon, heldCount } from '@/lib/coupon';
 import { shoppingPreferences } from '@/lib/server/shopping-preferences';
 import { createConverter } from '@/lib/server/rate-policy';
-export async function MarketOffers({ locale }: { locale: Locale }) {
+export async function MarketOffers({
+  locale,
+  compact = false,
+}: {
+  locale: Locale;
+  compact?: boolean;
+}) {
   let scope = await catalogScope();
+  if (
+    compact &&
+    (!scope?.market || !eligibleCurrency(scope.market, scope.currency))
+  )
+    return null;
   if (!scope?.market) {
     const prefs = await shoppingPreferences();
     if (prefs.country && prefs.currency) {
@@ -39,7 +53,7 @@ export async function MarketOffers({ locale }: { locale: Locale }) {
   const zh = locale === 'zh-CN';
   if (!scope?.market || !eligibleCurrency(scope.market, scope.currency))
     return (
-      <p className="mx-auto max-w-6xl p-5">
+      <p className="text-muted-foreground py-2 text-sm">
         {zh
           ? '请先确认购物市场与币种，查看适用的优惠券。'
           : ja
@@ -58,6 +72,7 @@ export async function MarketOffers({ locale }: { locale: Locale }) {
       startsAt: { lte: now },
       expiresAt: { gt: now },
     },
+    ...(compact && { take: 1 }),
     include: heldCount,
     orderBy: { expiresAt: 'asc' },
   });
@@ -67,6 +82,27 @@ export async function MarketOffers({ locale }: { locale: Locale }) {
     ...c,
     promotion: promotion.parse(c.promotion),
   }));
+  if (compact) {
+    const [campaign] = campaigns;
+    return (
+      <Link
+        href={
+          localLink(locale, '/deals') +
+          '#offer-' +
+          encodeURIComponent(campaign.code)
+        }
+        className="mt-6 flex items-center justify-between gap-3 rounded-[14px] bg-[#ffefe4] p-4 text-[#762e18] hover:underline sm:p-6"
+      >
+        <div className="min-w-0 [overflow-wrap:anywhere]">
+          <h2 className="text-xl font-bold">{texts[0].title}</h2>
+          <p className="mt-1 text-xs">
+            {campaign.code} · {texts[0].tag}
+          </p>
+        </div>
+        <ChevronRight aria-hidden className="size-5 shrink-0" />
+      </Link>
+    );
+  }
   const owner = await storefrontOwner();
   const items = owner
     ? await prisma.cartItem.findMany({
@@ -91,8 +127,8 @@ export async function MarketOffers({ locale }: { locale: Locale }) {
     .map(({ name, id, slug }) => ({ name, id, slug }));
   await localizeCatalog('product', available);
   return (
-    <section className="mx-auto max-w-6xl space-y-4 px-5 py-6">
-      <h2 className="text-xl font-semibold">
+    <section className="grid gap-3 md:grid-cols-2">
+      <h2 className="sr-only">
         {zh ? '市场优惠券' : ja ? '対象地域のクーポン' : 'Market coupons'}
       </h2>
       {campaigns.map((c, index) => {
@@ -162,12 +198,18 @@ export async function MarketOffers({ locale }: { locale: Locale }) {
           <article
             id={`offer-${c.code}`}
             key={c.id}
-            className="space-y-2 rounded-lg border p-5"
+            className="min-w-0 scroll-mt-32 space-y-1.5 rounded-[14px] bg-[#ffefe4] p-4 text-xs [overflow-wrap:anywhere] text-[#762e18] only-of-type:col-span-full sm:p-6 sm:text-sm"
           >
+            <div className="flex items-center justify-between gap-2">
+              <div className="min-w-0">
+                <h3 className="text-xl font-bold">{copy.title}</h3>
+                <strong className="select-all">{c.code}</strong>
+              </div>
+              <CopyCode key={c.code} code={c.code} />
+            </div>
             <span className="text-sm font-medium">
               {copy.tag} · {market.countryCode} · {offer}
             </span>
-            <h3 className="text-lg font-bold">{copy.title}</h3>
             <p>{copy.description}</p>
             <p>
               {zh
@@ -180,15 +222,14 @@ export async function MarketOffers({ locale }: { locale: Locale }) {
                 ? '每单一券'
                 : ja
                   ? 'ご注文ごとに1枚まで'
-                  : 'One coupon per order'}{' '}
-              · <strong>{c.code}</strong>
+                  : 'One coupon per order'}
             </p>
-            <p className="text-muted-foreground text-sm">
+            <p className="text-xs text-[#854227]">
               {c.startsAt && <UtcTime value={c.startsAt.toISOString()} />} –{' '}
               {c.expiresAt && <UtcTime value={c.expiresAt.toISOString()} />} UTC
             </p>
             <p>{reason}</p>
-            <ul className="divide-y border-t">
+            <ul className="divide-y divide-current/15 border-t border-current/15">
               {products.map(p => (
                 <li key={p.id}>
                   <OfferLink

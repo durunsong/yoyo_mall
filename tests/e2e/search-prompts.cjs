@@ -1,3 +1,4 @@
+const { openSearch } = require('./storefront-search.cjs');
 const assert = require('node:assert/strict');
 const adminSession = require('./admin-session.cjs');
 const checkHighlight = require('./dropdown-highlight.cjs');
@@ -132,14 +133,7 @@ module.exports = async (db, base, browser) => {
         await page.goto(list ? '/products' : '/' + locale, {
           waitUntil: 'domcontentloaded',
         });
-        if (mobile && !list)
-          await page
-            .getByRole('button', { name: '搜索', exact: true })
-            .first()
-            .tap();
-        const input = list
-          ? page.locator('main').getByRole('textbox')
-          : page.locator('form[role=search]:visible input');
+        const input = await openSearch(page);
         await input.click();
         assert.equal(
           await input.getAttribute('placeholder'),
@@ -196,7 +190,7 @@ module.exports = async (db, base, browser) => {
           );
           await target.press('Enter');
           await page.locator('[role=menu]').waitFor({ state: 'detached' });
-          const field = page.locator('main').getByPlaceholder(prompt);
+          const field = page.locator('header').getByPlaceholder(prompt);
           await field.click();
           await page.getByRole('option', { name: label }).waitFor();
           assert.equal(page.url(), base + destinations[0]);
@@ -238,11 +232,18 @@ module.exports = async (db, base, browser) => {
       data: { status: 'ARCHIVED' },
     });
     const [en, zh] = pages;
+    for (const page of pages) {
+      // Isolate the configured hot terms from this tab's personal search history.
+      await page.evaluate(() => {
+        for (const k of Object.keys(sessionStorage))
+          if (k.startsWith('search:recent:')) sessionStorage.removeItem(k);
+      });
+    }
     await en.goto('/en-US');
     await en.locator('form[role=search]:visible input').click();
     assert.equal(await en.getByRole('listbox').count(), 0);
     await zh.goto('/products');
-    await zh.locator('main').getByRole('textbox').click();
+    await (await openSearch(zh)).click();
     await zh.getByRole('option', { name: '本周推荐' }).waitFor();
     assert.deepEqual(
       await zh.getByRole('listbox').getByRole('option').allTextContents(),
@@ -252,11 +253,11 @@ module.exports = async (db, base, browser) => {
     assert.equal(await put(revision + 1, { zh: '', en: '', items: [] }), 200);
     for (const [i, p] of pages.entries()) {
       await p.goto('/products');
-      const field = p.locator('main').getByRole('textbox');
+      const field = await openSearch(p);
       await field.click();
       assert.equal(
         await field.getAttribute('placeholder'),
-        i ? '搜索商品...' : 'Search products...',
+        require('../../public/locales/' + (i ? 'zh-CN' : 'en-US') + '/navigation.json').searchPlaceholder,
       );
       assert.equal(await p.getByRole('listbox').count(), 0);
       await field.fill('STUDIO-BT');

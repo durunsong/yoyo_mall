@@ -1,25 +1,18 @@
-import { Card } from '@/components/ui/card';
-import { ShopPageSkeleton, Skeleton } from '@/components/ui/skeleton';
+import { LoadingRegion, Skeleton } from '@/components/ui/skeleton';
 
 export default function Loading() {
   return (
-    <ShopPageSkeleton>
-      <Skeleton className="mb-2 h-3 w-24" />
-      <div className="mb-3 space-y-2 py-1">
-        <Skeleton className="h-7 w-full sm:w-2/3" />
-        <Skeleton className="h-7 w-4/5 sm:hidden" />
-      </div>
-      <Skeleton className="mb-8 h-6 w-2/3" />
-      <div className="grid gap-6 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
-        {Array.from({ length: 10 }, (_, i) => (
-          <Card key={i} className="p-6">
-            <Skeleton className="mb-4 size-16 rounded-lg" />
-            <Skeleton className="mb-2 h-7 w-2/3" />
-            <Skeleton className="mb-4 h-5" />
-            <Skeleton className="h-5 w-20 rounded-full" />
-          </Card>
+    <LoadingRegion className="mx-auto max-w-7xl px-4 pt-4 pb-12 sm:px-6 sm:pt-7 lg:px-8">
+      <Skeleton className="mb-6 h-7 w-40" />
+      <div className="grid grid-cols-3 gap-x-2.5 gap-y-4 sm:grid-cols-5 sm:gap-5 lg:grid-cols-6 xl:grid-cols-7">
+        {Array.from({ length: 14 }, (_, i) => (
+          <div key={i}>
+            <Skeleton className="aspect-[1.11] rounded-xl lg:aspect-square" />
+            <Skeleton className="mt-2 h-4 w-2/3" />
+            <Skeleton className="mt-1 h-3 w-1/2" />
+          </div>
         ))}
       </div>
-    </ShopPageSkeleton>
+    </LoadingRegion>
   );
 }

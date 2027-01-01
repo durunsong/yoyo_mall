@@ -116,6 +116,28 @@ body {
   position: relative;
 }
 
+/* clip 不创建滚动容器，让商城页头随页面吸顶。 */
+body:has(.storefront) {
+  overflow-x: clip;
+  --primary: #073f35;
+  --primary-foreground: #fff;
+  --ring: #13826a;
+}
+
+.dark body:has(.storefront) {
+  --primary: #9ce4ce;
+  --primary-foreground: #073f35;
+}
+
+@media (width < 48rem) {
+  .storefront:has(.shopping-dock) {
+    padding-bottom: calc(3.75rem + env(safe-area-inset-bottom));
+  }
+  html:has(.shopping-dock) {
+    scroll-padding-bottom: calc(4rem + env(safe-area-inset-bottom));
+  }
+}
+
 /* 统一可交互元素的节奏，减少页面切换和悬停时的突兀感。 */
 a,
 button,

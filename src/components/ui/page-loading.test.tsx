@@ -95,14 +95,11 @@ it.each(['zh-CN', 'en-US', '[locale]'])(
   },
 );
 
-it('keeps category tabs on one line below the wrapping product filters', () => {
+it('reserves a compact controls row, a single category strip and a two-column mobile catalog', () => {
   const { container } = render(<Products />);
-  expect(
-    container.querySelector('[class~="flex-[1_1_18rem]"][class~="max-w-md"]'),
-  ).not.toBeNull();
-  expect(
-    container.querySelector('.overflow-hidden.gap-1 > .h-9'),
-  ).not.toBeNull();
+  expect(container.querySelector('.h-10.justify-between')?.children).toHaveLength(2);
+  expect(container.querySelectorAll('.overflow-hidden.gap-2 > .rounded-full')).toHaveLength(14);
+  expect(container.querySelector('.grid.grid-cols-2')).not.toBeNull();
 });
 
 it('distinguishes the cart page, the drawer and the shipping form', () => {
@@ -154,7 +151,15 @@ it('keeps the product thumbnail column and the 45vh table body limit on phones',
   expect(table?.querySelector('.size-12:not(.hidden)')).toBeTruthy();
 });
 
-it.each([Detail, Categories, Deals, CartSkeleton])(
+it.each([Home, Categories, Deals])(
+  'aligns storefront loading content with the compact catalog width',
+  Page => {
+    const { container } = render(<Page />);
+    expect(container.querySelector('.mx-auto.max-w-7xl.px-4')).toBeTruthy();
+  },
+);
+
+it.each([Detail, CartSkeleton])(
   'keeps the full-bleed shop background outside the centered content',
   Page => {
     const { container } = render(<Page />);

@@ -1,3 +1,4 @@
+const { openFilters } = require('./storefront-search.cjs');
 const assert = require('node:assert/strict');
 const adminSession = require('./admin-session.cjs');
 
@@ -141,9 +142,10 @@ module.exports = async (db, base, browser) => {
           category.id +
           '&sortBy=price&sortOrder=asc&inStock=1',
       );
-      await main.getByRole('textbox').fill(term);
+      const sheet = await openFilters(page);
+      await sheet.getByRole('textbox').fill(term);
       await action(
-        main.getByRole('button', {
+        sheet.getByRole('button', {
           name: mobile ? '应用筛选' : 'Apply filters',
         }),
       );

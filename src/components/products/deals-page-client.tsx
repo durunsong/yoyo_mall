@@ -1,19 +1,20 @@
 'use client';
 
-import { formatCatalogPrice } from '@/lib/currency';
+import { catalogPath } from '@/lib/i18n/locale';
+import { useStaticTranslations } from '@/hooks/use-i18n';
 import { useMemo, useState } from 'react';
 import { useSession } from 'next-auth/react';
-import { Gift, TrendingDown, Percent, Sparkles, Star } from 'lucide-react';
+import { Gift, ChevronRight } from 'lucide-react';
 import ProductCard from '@/components/products/product-card';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
 import Link from 'next/link';
 import { useWishlistStore } from '@/store/wishlist-store';
 import { useAuthModal } from '@/hooks/use-auth-modal';
 import { toast } from 'sonner';
 import { addToCart } from '@/lib/cart/sync';
-import { createTranslator, type TranslationDictionary } from '@/lib/i18n/dictionary';
+import {
+  createTranslator,
+  type TranslationDictionary,
+} from '@/lib/i18n/dictionary';
 import type { HomepageProduct } from '@/types/product';
 
 interface DealsPageClientProps {
@@ -30,48 +31,31 @@ export function DealsPageClient({
   translations,
   locale,
 }: DealsPageClientProps) {
-  const tCommon = useMemo(() => createTranslator(translations.common), [translations.common]);
-  const tProduct = useMemo(() => createTranslator(translations.product), [translations.product]);
-  const products = initialProducts;
-  const discountedProducts = useMemo(
-    () =>
-      products.filter((product) => product.originalPrice && product.originalPrice > product.price),
-    [products],
+  const tCommon = useMemo(
+    () => createTranslator(translations.common),
+    [translations.common],
   );
-  const averageDiscount = useMemo(() => {
-    if (discountedProducts.length === 0) return 0;
-    const total = discountedProducts.reduce((sum, product) => {
-      if (!product.originalPrice) return sum;
-      return sum + ((product.originalPrice - product.price) / product.originalPrice) * 100;
-    }, 0);
-    return Math.round(total / discountedProducts.length);
-  }, [discountedProducts]);
-  const maxDiscount = useMemo(() => {
-    if (discountedProducts.length === 0) return 0;
-    return discountedProducts.reduce((max, product) => {
-      if (!product.originalPrice) return max;
-      const percent = Math.round(((product.originalPrice - product.price) / product.originalPrice) * 100);
-      return Math.max(max, percent);
-    }, 0);
-  }, [discountedProducts]);
-  const totalSavings = useMemo(() => {
-    const totals = new Map<string, number>();
-    for (const { currency, originalPrice, price } of discountedProducts) {
-      if (originalPrice)
-        totals.set(
-          currency,
-          (totals.get(currency) ?? 0) + originalPrice - price,
-        );
-    }
-    return Array.from(totals, ([currency, amount]) =>
-      formatCatalogPrice(amount, currency, locale),
-    ).join(' · ');
-  }, [discountedProducts, locale]);
+  const tProduct = useMemo(
+    () => createTranslator(translations.product),
+    [translations.product],
+  );
+  const { t } = useStaticTranslations('home');
+  const products = useMemo(
+    () =>
+      initialProducts
+        .filter(p => p.originalPrice != null && p.originalPrice > p.price)
+        .sort(
+          (a, b) => a.price / a.originalPrice! - b.price / b.originalPrice!,
+        ),
+    [initialProducts],
+  );
 
   const { data: session } = useSession();
   const { openModal } = useAuthModal();
   const wishlistStore = useWishlistStore();
-  const [wishlistLoadingId, setWishlistLoadingId] = useState<string | null>(null);
+  const [wishlistLoadingId, setWishlistLoadingId] = useState<string | null>(
+    null,
+  );
   const [cartLoadingId, setCartLoadingId] = useState<string | null>(null);
 
   const handleAddToCart = async (product: HomepageProduct) => {
@@ -96,7 +80,9 @@ export function DealsPageClient({
       return;
     }
 
-    const existingItem = wishlistStore.items.find(item => item.productId === productId);
+    const existingItem = wishlistStore.items.find(
+      item => item.productId === productId,
+    );
 
     try {
       setWishlistLoadingId(productId);
@@ -134,7 +120,7 @@ export function DealsPageClient({
               price: product.price,
               image:
                 product.images?.[0]?.url ||
-                (product as any).image ||
+                product.image ||
                 wishlistItem?.product?.images?.[0]?.url ||
                 'https://next-static-oss.oss-cn-shanghai.aliyuncs.com/placeholder.png',
               addedAt: wishlistItem?.createdAt
@@ -144,7 +130,9 @@ export function DealsPageClient({
           }
           toast.success(tProduct('toast.wishlistAdded'));
         } else {
-          toast.error(data.message || data.error || tProduct('toast.wishlistFailed'));
+          toast.error(
+            data.message || data.error || tProduct('toast.wishlistFailed'),
+          );
         }
       }
     } catch (error) {
@@ -156,136 +144,48 @@ export function DealsPageClient({
   };
 
   return (
-    <div className="min-h-screen bg-gray-50">
-      <div className="container mx-auto px-4 py-8">
-        <div className="mb-8 rounded-lg bg-gradient-to-r from-red-600 to-pink-600 p-8 text-white">
-          <div className="flex items-center justify-between">
-            <div>
-              <div className="mb-2 flex items-center gap-2">
-                <TrendingDown className="h-8 w-8" />
-                <h1 className="text-3xl font-bold">
-                  {tCommon('deals')}
-                </h1>
-              </div>
-              <p className="text-lg text-red-100">
-                {tCommon('dealsDescription')}
-              </p>
-            </div>
-            <div className="hidden md:block">
-              <Badge variant="secondary" className="bg-white px-6 py-3 text-2xl font-bold text-red-600">
-                <Percent className="mr-2 h-6 w-6" />
-                {tCommon('dealsLimitedOffer')}
-              </Badge>
-            </div>
-          </div>
-        </div>
-
-        <div className="mb-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          <Card>
-            <CardHeader className="pb-3">
-              <CardTitle className="text-sm font-medium text-gray-600">
-                {tCommon('dealsStats.totalDeals')}
-              </CardTitle>
-            </CardHeader>
-            <CardContent>
-              <div className="text-2xl font-bold text-gray-900">{products.length}</div>
-              <p className="text-xs text-gray-600">
-                {tCommon('dealsStats.totalDealsDesc', { count: products.length })}
-              </p>
-            </CardContent>
-          </Card>
-          <Card>
-            <CardHeader className="pb-3">
-              <CardTitle className="text-sm font-medium text-gray-600">
-                {tCommon('dealsStats.averageDiscount')}
-              </CardTitle>
-            </CardHeader>
-            <CardContent>
-              <div className="text-2xl font-bold text-red-600">
-                {averageDiscount}%
-              </div>
-              <p className="text-xs text-gray-600">{tCommon('dealsStats.offLabel')}</p>
-            </CardContent>
-          </Card>
-          <Card>
-            <CardHeader className="pb-3">
-              <CardTitle className="text-sm font-medium text-gray-600">
-                {tCommon('dealsStats.maxDiscount')}
-              </CardTitle>
-            </CardHeader>
-            <CardContent>
-              <div className="text-2xl font-bold text-red-600">
-                {maxDiscount}%
-              </div>
-              <p className="text-xs text-gray-600">{tCommon('dealsStats.offLabel')}</p>
-            </CardContent>
-          </Card>
-          <Card>
-            <CardHeader className="pb-3">
-              <CardTitle className="text-sm font-medium text-gray-600">
-                {tCommon('dealsStats.savings')}
-              </CardTitle>
-            </CardHeader>
-            <CardContent>
-              <div className="text-2xl font-bold text-green-600">
-                {totalSavings}
-              </div>
-              <p className="text-xs text-gray-600">{tCommon('dealsStats.savingsDesc')}</p>
-            </CardContent>
-          </Card>
-        </div>
-
-        {products.length > 0 ? (
-          <div className="space-y-8">
-            <Card className="bg-white p-6 shadow-lg">
-              <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
-                <div>
-                  <div className="mb-2 flex items-center gap-2">
-                    <Sparkles className="h-6 w-6 text-yellow-500" />
-                    <h2 className="text-2xl font-semibold text-gray-900">
-                      {tCommon('hotDealsTitle') || tCommon('deals')}
-                    </h2>
-                  </div>
-                  <p className="text-gray-600">
-                    {tCommon('dealsDescription')}
-                  </p>
-                </div>
-                <Link href="/products?sort=discount">
-                  <Button variant="outline" className="gap-2">
-                    {tCommon('viewAll')}
-                    <Star className="h-4 w-4" />
-                  </Button>
-                </Link>
-              </div>
-              <div className="mt-8 grid gap-4 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
-                {products.map((product) => (
-                  <ProductCard
-                    key={product.id}
-                    product={product}
-                    onAddToCart={() => handleAddToCart(product)}
-                    onAddToWishlist={() => handleToggleWishlist(product.id)}
-                    isWishlisted={wishlistStore.items.some(item => item.productId === product.id)}
-                    wishlistLoading={wishlistLoadingId === product.id}
-                    addToCartLoading={cartLoadingId === product.id}
-                  />
-                ))}
-              </div>
-            </Card>
-          </div>
-        ) : (
-          <div className="py-16 text-center">
-            <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-slate-100 text-slate-400">
-              <Gift className="h-8 w-8" aria-hidden="true" />
-            </div>
-            <h3 className="mb-2 text-lg font-semibold text-gray-900">
-              {tCommon('dealsEmptyTitle')}
-            </h3>
-            <p className="text-gray-600">
-              {tCommon('dealsEmptyDescription')}
-            </p>
-          </div>
-        )}
+    <section className="mt-4 sm:mt-7">
+      <div className="mb-3 flex items-center justify-between gap-3">
+        <h2 className="text-lg font-semibold sm:text-2xl">
+          {t('biggestDiscounts')}
+        </h2>
+        <Link
+          href={catalogPath(locale, 'products')}
+          className="text-primary flex items-center gap-1 py-2 text-sm font-medium hover:underline"
+        >
+          {tCommon('viewAll')} <ChevronRight aria-hidden className="size-4" />
+        </Link>
       </div>
-    </div>
+      {products.length ? (
+        <div className="grid grid-cols-2 gap-x-3 gap-y-5 sm:grid-cols-3 sm:gap-5 lg:grid-cols-4">
+          {products.map(product => (
+            <ProductCard
+              key={product.id}
+              product={product}
+              onAddToCart={() => handleAddToCart(product)}
+              onAddToWishlist={() => handleToggleWishlist(product.id)}
+              isWishlisted={wishlistStore.items.some(
+                item => item.productId === product.id,
+              )}
+              wishlistLoading={wishlistLoadingId === product.id}
+              addToCartLoading={cartLoadingId === product.id}
+            />
+          ))}
+        </div>
+      ) : (
+        <div className="py-16 text-center">
+          <Gift
+            className="text-muted-foreground mx-auto mb-4 size-8"
+            aria-hidden
+          />
+          <h3 className="mb-2 text-lg font-semibold">
+            {tCommon('dealsEmptyTitle')}
+          </h3>
+          <p className="text-muted-foreground">
+            {tCommon('dealsEmptyDescription')}
+          </p>
+        </div>
+      )}
+    </section>
   );
 }

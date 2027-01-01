@@ -1,3 +1,4 @@
+const { openSearch } = require('./storefront-search.cjs');
 const assert = require('node:assert/strict');
 const { randomUUID } = require('node:crypto');
 // Continue the existing guest session and catalog; never seed the order being tested.
@@ -69,7 +70,7 @@ module.exports = async function purchase({
   await go(shared);
   await main.getByRole('heading', { name: 'Birch Bookcase' }).first().waitFor();
   await go('/products');
-  const box = main.getByRole('textbox');
+  const box = await openSearch(p);
   await box.fill('bookcase');
   await box.press('Enter');
   await p.waitForURL(/search=bookcase/);

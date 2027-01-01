@@ -1,5 +1,5 @@
 import { createElement } from 'react';
-import { render, screen } from '@testing-library/react';
+import { render, screen, within, fireEvent } from '@testing-library/react';
 import { StorefrontContext } from '@/hooks/use-i18n';
 import common from '../../../public/locales/zh-CN/common.json';
 import navigation from '../../../public/locales/zh-CN/navigation.json';
@@ -9,8 +9,11 @@ let mockSession: {
   status: 'loading' | 'authenticated' | 'unauthenticated';
 } = { data: null, status: 'unauthenticated' };
 
+let mockPathname = '/zh-CN';
+const mockOpenModal = jest.fn();
+
 jest.mock('next/navigation', () => ({
-  usePathname: () => '/zh-CN',
+  usePathname: () => mockPathname,
   useRouter: () => ({ push: jest.fn() }),
 }));
 jest.mock('next/image', () => ({
@@ -20,8 +23,8 @@ jest.mock('next/image', () => ({
 }));
 jest.mock('next/link', () => ({
   __esModule: true,
-  default: ({ href, children }: { href: string; children: React.ReactNode }) =>
-    createElement('a', { href }, children),
+  default: (props: React.ComponentProps<'a'> & {prefetch?: boolean}) =>
+    createElement('a', { ...props, prefetch: undefined }),
 }));
 jest.mock('next-auth/react', () => ({
   useSession: () => mockSession,
@@ -31,7 +34,7 @@ jest.mock('@/hooks/use-auth-modal', () => ({
   useAuthModal: () => ({
     isOpen: false,
     defaultTab: 'login',
-    openModal: jest.fn(),
+    openModal: mockOpenModal,
     closeModal: jest.fn(),
   }),
 }));
@@ -93,5 +96,27 @@ describe('ShadcnHeader account state', () => {
     mount();
     expect(screen.getByRole('button', { name: /系统管理员/ })).toBeTruthy();
     expect(screen.queryByRole('button', { name: '登录' })).toBeNull();
+  });
+});
+
+describe('mobile shopping navigation', () => {
+  it('links to localized destinations, indicates the active section and preserves guest login', () => {
+    mockSession = {data: null, status:'unauthenticated'};
+    mockPathname = '/zh-CN/products';
+    mount();
+    const nav = within(screen.getByRole('navigation', {name: navigation.menu}));
+    expect(nav.getByRole('link',{name:navigation.home}).getAttribute('href')).toBe('/zh-CN');
+    expect(nav.getByRole('link',{name:navigation.products}).getAttribute('aria-current')).toBe('page');
+    expect(nav.getByRole('link',{name:navigation.categories}).getAttribute('href')).toBe('/zh-CN/categories');
+    expect(nav.getByRole('link',{name:navigation.deals}).getAttribute('href')).toBe('/zh-CN/deals');
+    fireEvent.click(nav.getByRole('button',{name:navigation.wishlist}));
+    expect(mockOpenModal).toHaveBeenCalledWith('login');
+  });
+
+  it.each(['/zh-CN/products/bag','/cart','/checkout'])('keeps purchase controls clear on %s',path=>{
+    mockPathname = path;
+    mount();
+    expect(screen.queryByRole('navigation',{name:navigation.menu})).toBeNull();
+    expect(document.getElementById('header-wishlist-target')).toBeTruthy();
   });
 });

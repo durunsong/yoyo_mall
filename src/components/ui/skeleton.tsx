@@ -136,12 +136,12 @@ export function ProductCardSkeleton({
   return (
     <div
       className={cn(
-        'bg-card min-w-0 overflow-hidden border',
-        wishlist ? 'rounded-lg' : 'rounded-2xl',
+        'min-w-0 overflow-hidden',
+        wishlist && 'bg-card rounded-lg border',
       )}
     >
       <div className="relative">
-        <Skeleton className="aspect-square w-full rounded-none" />
+        <Skeleton className={cn('aspect-square w-full', wishlist ? 'rounded-none' : 'rounded-xl')} />
         <div className="bg-card absolute top-2 right-2 size-9 rounded-full" />
       </div>
       {wishlist ? (
@@ -153,18 +153,21 @@ export function ProductCardSkeleton({
           <Skeleton className="mt-4 h-10 w-full" />
         </div>
       ) : (
-        <div className="flex flex-col gap-1.5 p-3 sm:p-4">
+        <div className="mt-2.5 flex flex-col gap-1">
           <Skeleton className="h-5 w-4/5 sm:h-6" />
           <Skeleton className="h-4 w-2/5" />
           <div className="flex items-center justify-between gap-1 pt-1">
             <Skeleton className="h-7 w-1/2" />
-            <Skeleton className="size-10 shrink-0 rounded-full" />
+            <Skeleton className="size-8 shrink-0 rounded-full lg:size-10" />
           </div>
         </div>
       )}
     </div>
   );
 }
+
+export const productGridClassName =
+  'grid grid-cols-2 gap-x-3 gap-y-[22px] sm:grid-cols-3 sm:gap-x-[18px] sm:gap-y-6 lg:grid-cols-4 lg:gap-x-[22px] lg:gap-y-8 min-[1150px]:grid-cols-5';
 
 export function ProductGridSkeleton({
   count = 10,
@@ -178,10 +181,7 @@ export function ProductGridSkeleton({
   return (
     <div
       aria-hidden="true"
-      className={
-        className ??
-        'grid gap-4 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5'
-      }
+      className={className ?? productGridClassName}
     >
       {Array.from({ length: Math.min(count, 10) }, (_, i) => (
         <ProductCardSkeleton key={i} wishlist={wishlist} />

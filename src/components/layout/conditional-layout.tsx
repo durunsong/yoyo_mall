@@ -27,10 +27,10 @@ export function ConditionalLayout({ children, brand, introduction }: Conditional
   
   // 如果是前台路径，使用完整的前台布局
   return (
-    <div className="relative flex min-h-screen flex-col overflow-x-hidden">
+    <div className="storefront relative flex min-h-screen flex-col overflow-x-clip">
       <FooterConfigProvider path={currentPath}>
         <ShadcnHeader brand={brand} />
-        <main className="flex-1 w-full overflow-x-hidden">{children}</main>
+        <main className={currentPath.startsWith('/checkout') ? 'flex-1' : 'flex-1 md:px-12'}>{children}</main>
         <Footer brand={brand} introduction={introduction} />
       </FooterConfigProvider>
       {/* 浮动工具栏 */}

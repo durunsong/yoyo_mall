@@ -1,37 +1,24 @@
-import { Card } from '@/components/ui/card';
 import {
   LoadingRegion,
-  ListSearchSkeleton,
-  TabsSkeleton,
   ProductGridSkeleton,
   Skeleton,
 } from '@/components/ui/skeleton';
 
 export default function Loading() {
   return (
-    <LoadingRegion className="container mx-auto px-4 py-8">
-      <Skeleton className="mb-2 h-9 w-44" />
-      <Skeleton className="mb-6 h-6 w-72" />
-      <Card className="mb-6 space-y-4 p-6">
-        <div className="flex flex-wrap items-end gap-3">
-          <ListSearchSkeleton />
-          {[0, 1].map(i => (
-            <div key={i} className="w-28 space-y-1">
-              <Skeleton className="h-4 w-16" />
-              <Skeleton className="h-10" />
-            </div>
-          ))}
-          <Skeleton className="h-10 w-24" />
-          <Skeleton className="h-10 w-24" />
-          <Skeleton className="h-10 w-56" />
-        </div>
-        <div className="bg-border h-px" />
-        <div className="flex min-w-0 items-center gap-2">
-          <Skeleton className="size-4 shrink-0" />
-          <TabsSkeleton count={6} className="min-w-0" />
-        </div>
-      </Card>
-      <Skeleton className="mb-4 h-5 w-32" />
+    <LoadingRegion className="mx-auto max-w-7xl px-4 pt-3.5 pb-8 sm:px-6 lg:px-8 lg:pt-10">
+      <div className="mb-2.5 flex h-10 items-center justify-between gap-3 lg:mb-5">
+        <Skeleton className="h-6 w-32" />
+        <Skeleton className="h-5 w-28" />
+      </div>
+      <div className="mb-4 flex gap-2 overflow-hidden lg:mb-[22px]">
+        {Array.from({ length: 14 }, (_, i) => (
+          <Skeleton
+            key={i}
+            className="h-[33px] w-20 shrink-0 rounded-full lg:h-9"
+          />
+        ))}
+      </div>
       <ProductGridSkeleton />
     </LoadingRegion>
   );

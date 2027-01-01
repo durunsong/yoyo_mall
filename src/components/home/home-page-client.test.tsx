@@ -1,6 +1,7 @@
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { StorefrontContext } from '@/hooks/use-i18n';
 import { StorefrontSpotlight } from './storefront-spotlight';
+import { RecordProductView } from './recently-viewed';
 import { HomePageClient } from './home-page-client';
 import home from '../../../public/locales/en-US/home.json';
 import common from '../../../public/locales/en-US/common.json';
@@ -30,6 +31,7 @@ function mount(...heroes: { title: string; image: string; href: string }[]) {
       value={{ locale: 'en-US', dictionaries: { home, common } }}
     >
       <HomePageClient
+        storefront
         blocks={[
           {
             id: 'banner',
@@ -175,4 +177,66 @@ it('pauses timed banner changes on request and respects reduced motion', () => {
     window.matchMedia = matchMedia;
     jest.useRealTimers();
   }
+});
+
+it('matches recent IDs to the current shelf, most recent first, and clears the history', () => {
+  const detail = render(<RecordProductView productId="1" />);
+  for (const id of ['0', 'missing', '1']) {
+    detail.rerender(<RecordProductView productId={id} />);
+  }
+  detail.unmount();
+  mount();
+  const region = screen.getByRole('region', { name: 'Recently viewed' });
+  const links = within(region).getAllByRole('link');
+  expect([...new Set(links.map(link => link.getAttribute('href')))]).toEqual([
+    '/en-US/products/Shoes',
+    '/en-US/products/Headphones',
+  ]);
+  fireEvent.click(within(region).getByRole('button', { name: 'Clear' }));
+  expect(screen.queryByRole('region', { name: 'Recently viewed' })).toBeNull();
+});
+
+it('does not show expired views or break browsing when storage is blocked', () => {
+  const clock = jest.spyOn(Date, 'now').mockReturnValue(Date.now() - 86400001);
+  render(<RecordProductView productId="1" />).unmount();
+  clock.mockRestore();
+  mount();
+  expect(screen.queryByRole('region', { name: 'Recently viewed' })).toBeNull();
+  const blocked = jest
+    .spyOn(Storage.prototype, 'getItem')
+    .mockImplementation(() => {
+      throw new Error('blocked');
+    });
+  try {
+    render(<RecordProductView productId="0" />).unmount();
+    expect(screen.getByRole('link', { name: 'Sport' })).toBeTruthy();
+  } finally {
+    blocked.mockRestore();
+  }
+});
+
+it('separates current discounts from new arrivals and links to localized deals', () => {
+  render(
+    <StorefrontContext.Provider
+      value={{ locale: 'en-US', dictionaries: { home, common } }}
+    >
+      <HomePageClient
+        storefront
+        blocks={[]}
+        sections={[]}
+        categories={[]}
+        catalog={[{ ...products[0], originalPrice: 200 }, products[1]]}
+      />
+    </StorefrontContext.Provider>,
+  );
+  const deals = screen.getByRole('region', { name: home.topDeals });
+  expect(
+    within(deals)
+      .getByRole('link', { name: home.moreDeals })
+      .getAttribute('href'),
+  ).toBe('/en-US/deals');
+  expect(deals.textContent).toContain('Headphones');
+  expect(
+    screen.getByRole('region', { name: home.newArrivals }).textContent,
+  ).not.toContain('Headphones');
 });

@@ -1,3 +1,4 @@
+const { openSearch } = require('./storefront-search.cjs');
 const assert = require('node:assert/strict');
 const adminSession = require('./admin-session.cjs');
 module.exports = async (db, base) =>
@@ -76,8 +77,8 @@ module.exports = async (db, base) =>
         ]);
       await choose('IE', 'en-US');
       await page.goto('/products');
-      const input = page.getByRole('main').getByRole('textbox');
-      async function submit(term, record = true, field = input) {
+      async function submit(term, record = true, field) {
+        field ??= await openSearch(page);
         await field.fill(term);
         const done = record ? wait('search') : null;
         await field.press('Enter');
@@ -111,7 +112,7 @@ module.exports = async (db, base) =>
         .getByRole('button', { name: /Allow anonymous shopping/ })
         .click();
       await page.getByRole('button', { name: /Stop analytics/ }).waitFor();
-      await input.fill('cob');
+      await (await openSearch(page)).fill('cob');
       await page.getByRole('option', { name: 'Cobalt Bowl' }).waitFor();
       assert.equal(observed.length, 0);
       await submit(
@@ -166,6 +167,7 @@ module.exports = async (db, base) =>
       await db.$transaction(
         async tx => {
           await tx.$executeRaw`LOCK TABLE catalog_translations IN ACCESS EXCLUSIVE MODE`;
+          const input = await openSearch(page);
           await input.fill('failedquery');
           await input.press('Enter');
           await page

@@ -5,7 +5,7 @@ import { reportShopping } from '@/lib/performance';
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { StorefrontImage } from '@/components/ui/storefront-image';
-import { Heart, Loader2, ShoppingCart, Star } from 'lucide-react';
+import { Heart, Loader2, Plus, Star } from 'lucide-react';
 
 import { useStaticTranslations } from '@/hooks/use-i18n';
 import { formatCatalogPrice } from '@/lib/currency';
@@ -91,7 +91,7 @@ export default function ProductCard({
   return (
     <Card
       ref={card}
-      className={`group relative min-w-0 overflow-hidden rounded-2xl transition-[transform,box-shadow] duration-200 hover:shadow-md motion-safe:hover:-translate-y-0.5 ${className}`}
+      className={`group relative min-w-0 rounded-xl border-0 bg-transparent shadow-none motion-safe:transition-transform motion-safe:duration-200 motion-safe:hover:-translate-y-0.5 ${className}`}
     >
       <CardContent
         className={`flex h-full p-0 ${list ? 'items-center' : 'flex-col'}`}
@@ -100,10 +100,10 @@ export default function ProductCard({
           <Link
             onClick={onResultClick}
             href={href}
-            className="block"
+            className="block rounded-xl"
             aria-label={product.name}
           >
-            <div className="bg-muted relative aspect-square overflow-hidden">
+            <div className="bg-muted relative aspect-square overflow-hidden rounded-xl">
               {primaryImage && primaryImage !== brokenImage ? (
                 <StorefrontImage
                   src={primaryImage}
@@ -114,7 +114,7 @@ export default function ProductCard({
                   }}
                   onError={() => setBrokenImage(primaryImage)}
                   alt={product.name}
-                  className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
+                  className="h-full w-full object-cover motion-safe:transition-transform motion-safe:duration-300 motion-safe:group-hover:scale-[1.03]"
                   loading="lazy"
                   sizes={
                     list
@@ -137,13 +137,14 @@ export default function ProductCard({
               )}
 
               {product.featured && !onSale && (
-                <Badge className="absolute top-2 left-2 rounded-full bg-emerald-900 py-1 text-white">
+                <Badge className="absolute top-2 left-2 max-w-[calc(100%-4rem)] rounded-lg bg-emerald-900 px-2 py-1 text-[11px] text-white [overflow-wrap:anywhere]">
                   {t('featured')}
                 </Badge>
               )}
-              {onSale && (
-                <Badge className="absolute top-2 left-2 rounded-full bg-rose-700 px-2 py-1 text-[11px] text-white">
-                  {t('specialOffer')}
+              {onSale && product.originalPrice != null && (
+                <Badge variant="outline" className="absolute top-2 left-2 rounded-lg bg-orange-50 px-2 py-1 text-[11px] text-red-700">
+                  <span className="sr-only">{t('specialOffer')}</span>
+                  -{Math.round((1 - product.price / product.originalPrice) * 100)}%
                 </Badge>
               )}
             </div>
@@ -158,7 +159,7 @@ export default function ProductCard({
             }
             aria-pressed={isWishlisted}
             disabled={wishlistLoading}
-            className={`absolute top-2 right-2 size-9 rounded-full bg-white/95 shadow-sm hover:bg-white hover:text-rose-600 ${
+            className={`absolute top-1.5 right-1.5 size-9 motion-safe:active:scale-90 rounded-full bg-white/95 shadow-sm hover:bg-white hover:text-rose-600 ${
               isWishlisted ? 'text-rose-600' : 'text-neutral-800'
             }`}
             onClick={event => {
@@ -173,11 +174,11 @@ export default function ProductCard({
           </Button>
         </div>
 
-        <div className="flex min-w-0 flex-1 flex-col gap-1.5 p-3 sm:p-4">
+        <div className={`flex min-w-0 flex-1 flex-col gap-1 ${list ? 'p-3 sm:p-4' : 'pt-2.5'}`}>
           <Link
             onClick={onResultClick}
             href={href}
-            className="text-foreground line-clamp-2 text-sm font-medium [overflow-wrap:anywhere] hover:underline sm:text-base"
+            className="text-foreground line-clamp-2 text-sm font-semibold [overflow-wrap:anywhere] hover:underline sm:text-[15px]"
           >
             {product.name}
           </Link>
@@ -194,25 +195,16 @@ export default function ProductCard({
               <span>({reviewCount})</span>
             </div>
           )}
-          <div className="mt-auto flex flex-wrap items-center justify-between gap-1 pt-1">
+          <div className="mt-auto flex flex-wrap items-center justify-between gap-1">
             {showPrice && (
-              <div className="min-w-0 [overflow-wrap:anywhere]">
-                <span className="text-lg font-semibold tabular-nums sm:text-xl">
+              <div className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-1.5 [overflow-wrap:anywhere]">
+                <span className="text-base font-bold tabular-nums sm:text-lg">
                   {formatCatalogPrice(product.price, product.currency, locale)}
                 </span>
                 {onSale && product.originalPrice != null && (
-                  <div className="flex flex-wrap gap-x-2 text-xs">
-                    <span className="text-muted-foreground tabular-nums line-through">
-                      {formatCatalogPrice(product.originalPrice, product.currency, locale)}
-                    </span>
-                    <span className="font-medium text-rose-600">
-                      -
-                      {Math.round(
-                        (1 - product.price / product.originalPrice) * 100,
-                      )}
-                      %
-                    </span>
-                  </div>
+                  <del className="text-muted-foreground text-xs tabular-nums">
+                    {formatCatalogPrice(product.originalPrice, product.currency, locale)}
+                  </del>
                 )}
               </div>
             )}
@@ -230,7 +222,7 @@ export default function ProductCard({
                 type="button"
                 size="icon"
                 title={t('addToCart')}
-                className="shrink-0 rounded-full bg-emerald-950 text-white hover:bg-emerald-800 dark:bg-emerald-200 dark:text-emerald-950"
+                className="size-9 shrink-0 rounded-full hover:bg-emerald-800 hover:text-white motion-safe:transition-transform motion-safe:active:scale-90 sm:size-10"
                 disabled={!inStock || addToCartLoading}
                 onClick={event => {
                   void flyToCart(event.currentTarget, primaryImage);
@@ -246,7 +238,7 @@ export default function ProductCard({
                 {addToCartLoading ? (
                   <Loader2 className="size-[17px] animate-spin" />
                 ) : (
-                  <ShoppingCart className="size-[17px]" />
+                  <Plus className="size-5" aria-hidden />
                 )}
                 <span className="sr-only">
                   {addToCartLoading ? t('addingToCart') : t('addToCart')}

@@ -1,3 +1,4 @@
+const { openSearch } = require('./storefront-search.cjs');
 const assert = require('node:assert/strict');
 module.exports = async (db, base, browser, login) => {
   const defaults = { defaultCountry: 'US', defaultLanguage: 'en-US' };
@@ -95,8 +96,9 @@ module.exports = async (db, base, browser, login) => {
     await page.locator('header a[href="/en-US/products"]:visible').first().press('Enter');
     await page.waitForURL(base + '/en-US/products');
     const list = '/products?category=office&search=Slate';
-    await page.getByRole('main').getByRole('textbox').fill('Slate');
-    await page.getByRole('main').getByRole('textbox').press('Enter');
+    const field = await openSearch(page);
+    await field.fill('Slate');
+    await field.press('Enter');
     await page.waitForURL(base + '/en-US/products?search=Slate');
     await page
       .locator(`main a[href="/en-US/products/${p.slug}"]`)

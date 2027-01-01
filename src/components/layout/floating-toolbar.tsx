@@ -13,16 +13,12 @@ import {
   ShoppingCart,
   Heart,
   ArrowUp,
-  Minus,
-  Plus,
-  Trash2,
   MessageCircle,
   LifeBuoy,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import {
   CartStatus,
-  useCartLine,
   useCartStatus,
 } from '@/components/cart/cart-sync';
 import { useCartStore } from '@/store/cart-store';
@@ -38,35 +34,29 @@ import {
 } from '@/components/ui/hover-card';
 import { CountBadge } from '@/components/ui/count-badge';
 import { Button } from '@/components/ui/button';
-import Image from 'next/image';
+import { CartLines } from '@/components/cart/cart-lines';
+import { cartCurrency, formatCatalogPrice } from '@/lib/currency';
 import { Separator } from '@/components/ui/separator';
-import {
-  useSystemSettings,
-  getCurrencySymbol,
-} from '@/hooks/use-system-settings';
 import { SUPPORT_HREF } from '@/lib/navigation/support';
 
 const toolbarShellClass =
-  'fixed right-3 top-1/2 z-40 hidden -translate-y-1/2 flex-col items-center rounded-2xl bg-background py-1 shadow-[0_8px_32px_rgba(16,40,36,0.10)] ring-1 ring-border md:right-4 md:flex';
+  'fixed right-3 top-1/2 z-40 hidden -translate-y-1/2 flex-col items-center rounded-2xl bg-background py-1 shadow-[0_8px_32px_rgba(16,40,36,0.10)] ring-1 ring-border md:right-2 md:flex 2xl:right-5';
 const toolbarButtonClass =
-  'relative mx-auto flex size-12 items-center justify-center rounded-xl transition-colors';
+  'relative mx-auto flex size-11 items-center justify-center rounded-xl transition-colors';
 
 export function FloatingToolbar() {
   const router = useRouter();
   const { data: session, status } = useSession();
   const { openModal } = useAuthModal();
-  const { t } = useStaticTranslations('layout');
+  const { t, locale } = useStaticTranslations('layout');
   const [showScrollTop, setShowScrollTop] = useState(false); // 是否显示返回顶部
 
   // 使用Zustand store - 确保在客户端正确读取
   const { items } = useCartStore();
   const wishlistItems = useWishlistStore(state => state.items);
 
-  // 获取系统设置的货币符号
-  const { settings } = useSystemSettings();
-  const currencySymbol = getCurrencySymbol(settings.defaultCurrency);
-
-  // 购物车数量 - 只在客户端水合完成后计算
+  const currency = cartCurrency(items);
+  const subtotal = items.reduce((sum, item) => sum + item.price * item.quantity, 0);
   const syncStatus = useCartStatus();
   const cartCount = items.reduce((total, item) => total + item.quantity, 0);
 
@@ -105,13 +95,12 @@ export function FloatingToolbar() {
     router.push('/account/wishlist');
   };
 
-  const changeLine = useCartLine();
 
   // 返回顶部
   const scrollToTop = () => {
     window.scrollTo({
       top: 0,
-      behavior: 'smooth',
+      behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
     });
   };
 
@@ -120,13 +109,14 @@ export function FloatingToolbar() {
       {/* 购物车按钮 - 带悬停卡片 */}
       <HoverCard openDelay={200}>
         <HoverCardTrigger asChild>
-          <div className="relative w-16">
+          <div className="relative w-13">
             <button
               id="toolbar-cart-target"
               onClick={handleCartClick}
               className={cn(toolbarButtonClass, 'hover:bg-muted')}
               aria-describedby={cartCount ? 'toolbar-cart-count' : undefined}
               aria-label={t('toolbar.viewCart')}
+              title={t('toolbar.viewCart')}
             >
               <CountBadge id="toolbar-cart-count" count={cartCount}>
                 <ShoppingCart className="size-5" />
@@ -137,7 +127,7 @@ export function FloatingToolbar() {
         <HoverCardContent
           side="left"
           align="start"
-          className="w-80 p-0"
+          className="w-96 p-0"
           sideOffset={8}
         >
           <div className="p-4">
@@ -165,89 +155,7 @@ export function FloatingToolbar() {
             ) : (
               <>
                 <div className="scrollbar-thin max-h-80 divide-y overflow-y-auto">
-                  {items.slice(0, 5).map(item => (
-                    <div
-                      key={item.id}
-                      className="relative flex gap-3 py-3 first:pt-0 last:pb-0"
-                    >
-                      <button
-                        onClick={() => changeLine(item.id, 0)}
-                        className="text-muted-foreground absolute right-0 grid size-7 place-items-center rounded-full transition-colors hover:bg-rose-500/10 hover:text-rose-600"
-                        title={t('toolbar.tooltip.remove')}
-                      >
-                        <Trash2 className="h-3 w-3" />
-                      </button>
-
-                      <div className="bg-muted text-muted-foreground relative grid size-20 shrink-0 place-items-center overflow-hidden rounded-xl">
-                        {item.image ? (
-                          <Image
-                            src={item.image}
-                            alt={item.name}
-                            fill
-                            className="object-cover"
-                            sizes="80px"
-                          />
-                        ) : (
-                          <ShoppingCart aria-hidden className="size-6" />
-                        )}
-                      </div>
-
-                      <div className="flex min-w-0 flex-1 flex-col justify-between">
-                        <div>
-                          <p className="line-clamp-2 pr-8 text-sm leading-snug font-medium [overflow-wrap:anywhere]">
-                            {item.name}
-                          </p>
-                        </div>
-
-                        <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
-                          {/* 数量加减按钮 */}
-                          <div className="flex items-center gap-1">
-                            <button
-                              onClick={() =>
-                                changeLine(
-                                  item.id,
-                                  Math.max(1, item.quantity - 1),
-                                )
-                              }
-                              disabled={item.quantity <= 1}
-                              className="bg-muted grid size-7 place-items-center rounded-full transition-colors hover:bg-emerald-500/15 disabled:cursor-not-allowed disabled:opacity-50"
-                              title={t('toolbar.tooltip.decrease')}
-                            >
-                              <Minus className="h-3 w-3" />
-                            </button>
-
-                            <span className="min-w-6 text-center text-sm font-medium tabular-nums">
-                              {item.quantity}
-                            </span>
-
-                            <button
-                              onClick={() =>
-                                changeLine(item.id, item.quantity + 1)
-                              }
-                              className="bg-muted grid size-7 place-items-center rounded-full transition-colors hover:bg-emerald-500/15 disabled:cursor-not-allowed disabled:opacity-50"
-                              title={t('toolbar.tooltip.increase')}
-                            >
-                              <Plus className="h-3 w-3" />
-                            </button>
-                          </div>
-
-                          {/* 价格 */}
-                          <div className="ml-auto min-w-0 text-right [overflow-wrap:anywhere] tabular-nums">
-                            <div className="text-muted-foreground text-xs">
-                              {currencySymbol}
-                              {Number(item.price || 0).toFixed(2)}
-                            </div>
-                            <div className="text-sm font-semibold">
-                              {currencySymbol}
-                              {(
-                                Number(item.price || 0) * item.quantity
-                              ).toFixed(2)}
-                            </div>
-                          </div>
-                        </div>
-                      </div>
-                    </div>
-                  ))}
+                  <CartLines items={items.slice(0, 5)} format={locale} />
                   {items.length > 5 && (
                     <p className="text-muted-foreground text-center text-xs font-medium">
                       {t('toolbar.cartMore', { count: items.length - 5 })}
@@ -271,20 +179,13 @@ export function FloatingToolbar() {
                       {t('toolbar.cartTotalLabel')}:
                     </span>
                     <span className="text-xl font-semibold">
-                      {currencySymbol}
-                      {items
-                        .reduce(
-                          (sum, item) =>
-                            sum + Number(item.price || 0) * item.quantity,
-                          0,
-                        )
-                        .toFixed(2)}
+                      {currency ? formatCatalogPrice(subtotal, currency, locale) : '—'}
                     </span>
                   </div>
                 </div>
 
                 <Button
-                  className="mt-4 w-full rounded-full bg-emerald-950 text-white hover:bg-emerald-800 dark:bg-emerald-200 dark:text-emerald-950"
+                  className="mt-4 w-full rounded-full hover:bg-emerald-800 hover:text-white"
                   onClick={handleCartClick}
                 >
                   {t('toolbar.viewCart')}
@@ -295,12 +196,13 @@ export function FloatingToolbar() {
         </HoverCardContent>
       </HoverCard>
 
-      <div className="w-16">
+      <div className="w-13">
         <button
           id="toolbar-wishlist-target"
           onClick={handleWishlistClick}
           className={cn(toolbarButtonClass, 'hover:bg-rose-500/10')}
           aria-label={t('wishlistLabel')}
+          title={t('wishlistLabel')}
           aria-describedby={
             wishlistCount ? 'toolbar-wishlist-count' : undefined
           }
@@ -317,7 +219,7 @@ export function FloatingToolbar() {
       </div>
 
       {/* 在线客服按钮 */}
-      <div className="relative w-16">
+      <div className="relative w-13">
         <button
           onClick={() => TawkToAPI.maximize()}
           className={cn(toolbarButtonClass, 'hover:bg-emerald-500/10')}
@@ -335,7 +237,7 @@ export function FloatingToolbar() {
 
       {/* 返回顶部按钮 - 仅在滚动时显示 */}
       {showScrollTop && (
-        <div className="w-16">
+        <div className="w-13">
           <button
             onClick={scrollToTop}
             className={cn(toolbarButtonClass, 'animate-fade-in hover:bg-muted')}
@@ -348,7 +250,7 @@ export function FloatingToolbar() {
       )}
 
       {/* 帮助与客服入口 - 底部 */}
-      <div className="w-16">
+      <div className="w-13">
         <button
           onClick={() => router.push(SUPPORT_HREF)}
           aria-label={t('toolbar.support')}

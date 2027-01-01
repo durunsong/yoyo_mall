@@ -29,5 +29,10 @@
   "search": "搜索",
   "popularSearches": "热门搜索",
   "searchSuggestions": "搜索建议",
-  "searchPlaceholder": "搜索商品..."
+  "searchPlaceholder": "搜索商品、品牌或分类",
+  "recentSearches": "最近搜索",
+  "clearRecentSearches": "清空最近搜索",
+  "recommendedProducts": "推荐商品",
+  "didYouMean": "你想找的是「{{term}}」吗？",
+  "allProducts": "全部商品"
 }

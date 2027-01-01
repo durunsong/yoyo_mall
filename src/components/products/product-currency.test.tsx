@@ -1,3 +1,4 @@
+import * as flights from '@/lib/cart/fly-to-cart';
 import { fireEvent, render, screen } from '@testing-library/react';
 import ProductCard from './product-card';
 import { formatCatalogPrice, formatCurrency } from '@/lib/currency';
@@ -37,4 +38,38 @@ it('distinguishes yuan and yen in both supported languages', () => {
     expect(formatCatalogPrice(500, 'JPY', locale)).toMatch(/^JPY\s*500$/);
     expect(formatCatalogPrice(500, 'CNY', locale)).toMatch(/^CNY\s*500\.00$/);
   }
+});
+
+jest.mock('@/lib/cart/fly-to-cart', () => ({ flyToCart: jest.fn(), flyToWishlist: jest.fn() }));
+
+it('shows the computed saving on the photo only when discounts are enabled', () => {
+  const product = { id: 'bag', name: 'Bag', currency: 'USD', price: 60, originalPrice: 80 };
+  const view = render(<ProductCard product={product} />);
+  const offer = screen.getByText('specialOffer');
+  expect(offer.closest('a')?.textContent).toContain('-25%');
+  view.rerender(<ProductCard product={product} showDiscount={false} />);
+  expect(screen.queryByText('specialOffer')).toBeNull();
+  expect(screen.queryByText(/25%/)).toBeNull();
+});
+
+it('keeps quick add and wishlist flights without animating removals or variant selection', () => {
+  const { flyToCart: cart, flyToWishlist: wish } = flights;
+  jest.clearAllMocks();
+  const props = {
+    product: { id: 'bag', name: 'Bag', currency: 'USD', price: 60, image: '/bag.jpg' },
+    onAddToCart: jest.fn(),
+    onAddToWishlist: jest.fn(),
+  };
+  const view = render(<ProductCard {...props} />);
+  fireEvent.click(screen.getByRole('button', { name: 'addToCart' }));
+  fireEvent.click(screen.getByRole('button', { name: 'addToWishlist' }));
+  expect(cart).toHaveBeenCalledWith(expect.any(HTMLElement), '/bag.jpg');
+  expect(wish).toHaveBeenCalledWith(expect.any(HTMLElement), '/bag.jpg');
+  expect(props.onAddToWishlist).toHaveBeenCalledWith('bag');
+  view.rerender(<ProductCard {...props} isWishlisted product={{ ...props.product, requiresVariant: true }} />);
+  fireEvent.click(screen.getByRole('button', { name: 'removeFromWishlist' }));
+  expect(wish).toHaveBeenCalledTimes(1);
+  expect(screen.queryByRole('button', { name: 'addToCart' })).toBeNull();
+  expect(screen.getByRole('link', { name: 'chooseVariant' }).getAttribute('href')).toMatch(/#options$/);
+
 });

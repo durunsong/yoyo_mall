@@ -21,7 +21,7 @@ import { useSession } from 'next-auth/react';
 import {
   CreditCard,
   MapPin,
-  Check,
+  ShoppingBag,
   ChevronRight,
   Lock,
   Loader2,
@@ -99,6 +99,7 @@ function Checkout({ resumeOrderId }: { resumeOrderId: string | null }) {
   const format = preferences?.markets.find(m => m.country === preferences.country)?.format;
   const { openModal } = useAuthModal();
   const { t, locale } = useStaticTranslations('checkout');
+  const { t: common } = useStaticTranslations('common');
   const { data: session, status } = useSession();
   const {
     items: cartItems,
@@ -258,6 +259,10 @@ function Checkout({ resumeOrderId }: { resumeOrderId: string | null }) {
   const quote = !pendingOrderId && review?.selection === selection ? review.quote : undefined;
   const displayedTotals = serverTotals ?? quote ?? calculateCheckoutTotals({ subtotal, shipping: 0, tax: 0 });
   const { discount, total } = displayedTotals;
+  const quotePanel = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (quote) quotePanel.current?.scrollIntoView?.({ block: 'nearest' });
+  }, [quote]);
 
   // 进入支付步骤
   const handleProceedToPayment = async () => {
@@ -374,7 +379,24 @@ function Checkout({ resumeOrderId }: { resumeOrderId: string | null }) {
     }
   }, [cartReady, items, pendingOrderId, resumeLoading, resumeOrderId, router]);
 
-  if (status === 'unauthenticated') return <Button onClick={() => openModal('login')}>{t('result.login')}</Button>;
+  if (status === 'unauthenticated') return (
+    <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
+      <div className="mx-auto max-w-md space-y-5">
+        <h1 className="text-center text-xl font-bold">{t('steps.review')}</h1>
+        <div className="flex items-center gap-2 text-xs text-muted-foreground">
+          <button onClick={() => router.push('/cart')} className="hover:underline">{common('cart')}</button>
+          <span className="h-px flex-1 bg-border" />
+          <strong aria-current="step" className="text-primary">{common('login')}</strong>
+          <span className="h-px flex-1 bg-border" />
+          <span>{t('steps.review')}</span>
+        </div>
+        <p className="rounded-2xl bg-primary/5 p-4 text-sm font-medium text-primary">{t('toast.loginRequired')}</p>
+        <Button className="min-h-12 w-full rounded-xl" onClick={() => openModal('login')}>
+          {t('result.login')} <ChevronRight className="ml-2 size-4" />
+        </Button>
+      </div>
+    </div>
+  );
   if (resumeOrderId && (resumeLoading || !pendingOrderId)) return <CartSkeleton checkout="resume" />;
   if (!resumeOrderId && !pendingOrderId && !cartReady) return <CartStatus view="checkout" />;
   if (!pendingOrderId && items.length && !currency) return (
@@ -385,76 +407,36 @@ function Checkout({ resumeOrderId }: { resumeOrderId: string | null }) {
   );
 
   return (
-    <div className="min-h-screen bg-gray-50">
-      <div className="container mx-auto px-4 py-8">
-        {/* 标题和步骤指示器 */}
-        <div className="mb-8">
-          <h1 className="mb-4 text-3xl font-bold text-gray-900">
-            {t('pageTitle')}
-          </h1>
-          
-          {/* 步骤指示器 */}
-          <div className="flex items-center justify-between">
-            <div className="flex items-center">
-              <div
-                className={`flex h-10 w-10 items-center justify-center rounded-full ${
-                  currentStep === CheckoutStep.SHIPPING
-                    ? 'bg-blue-600 text-white'
-                    : 'bg-green-600 text-white'
-                }`}
-              >
-                {currentStep === CheckoutStep.SHIPPING ? '1' : <Check className="h-5 w-5" />}
-              </div>
-              <span className="ml-2 font-medium">{t('steps.shipping')}</span>
-            </div>
-            <ChevronRight className="h-5 w-5 text-gray-400" />
-            <div className="flex items-center">
-              <div
-                className={`flex h-10 w-10 items-center justify-center rounded-full ${
-                  currentStep === CheckoutStep.PAYMENT
-                    ? 'bg-blue-600 text-white'
-                    : currentStep === CheckoutStep.REVIEW
-                    ? 'bg-green-600 text-white'
-                    : 'bg-gray-200 text-gray-600'
-                }`}
-              >
-                {currentStep === CheckoutStep.REVIEW ? <Check className="h-5 w-5" /> : '2'}
-              </div>
-              <span className={`ml-2 ${currentStep === CheckoutStep.SHIPPING ? 'text-gray-400' : 'font-medium'}`}>
-                {t('steps.payment')}
-              </span>
-            </div>
-            <ChevronRight className="h-5 w-5 text-gray-400" />
-            <div className="flex items-center">
-              <div
-                className={`flex h-10 w-10 items-center justify-center rounded-full ${
-                  currentStep === CheckoutStep.REVIEW
-                    ? 'bg-blue-600 text-white'
-                    : 'bg-gray-200 text-gray-600'
-                }`}
-              >
-                3
-              </div>
-              <span className={`ml-2 ${currentStep === CheckoutStep.REVIEW ? 'font-medium' : 'text-gray-400'}`}>
-                {t('steps.review')}
-              </span>
-            </div>
-          </div>
+    <div className="min-h-screen bg-white">
+      <div className="mx-auto max-w-7xl px-4 pt-4 pb-[calc(7rem+env(safe-area-inset-bottom))] sm:px-6 lg:px-8 lg:py-8">
+        <div className="mb-6 space-y-5">
+          <h1 className="text-center text-xl font-bold lg:text-left lg:text-3xl">{t('pageTitle')}</h1>
+          <ol className="flex items-center gap-2 text-center text-xs text-muted-foreground sm:text-sm">
+            {[
+              { step: CheckoutStep.SHIPPING, label: t('steps.shipping') },
+              { step: CheckoutStep.PAYMENT, label: t('steps.payment') },
+              { step: CheckoutStep.REVIEW, label: t('steps.review') },
+            ].map(({ step, label }) => (
+              <li key={step} aria-current={currentStep === step ? 'step' : undefined}
+                className="flex items-center gap-2 not-last:flex-1 not-last:after:h-px not-last:after:flex-1 not-last:after:bg-border aria-[current=step]:font-semibold aria-[current=step]:text-primary">
+                {label}
+              </li>
+            ))}
+          </ol>
         </div>
 
-        <div className="grid gap-8 lg:grid-cols-3">
-          {/* 左侧：表单区域 */}
-          <div className="lg:col-span-2">
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-3 lg:gap-10">
+          <div className="min-w-0 lg:col-span-2">
             {/* 配送信息 */}
             {currentStep === CheckoutStep.SHIPPING && (
-              <Card>
-                <CardHeader>
-                  <CardTitle className="flex items-center gap-2">
+              <Card className="border-0 shadow-none">
+                <CardHeader className="px-0 pt-0">
+                  <CardTitle className="flex items-center gap-2 text-lg text-primary">
                     <MapPin className="h-5 w-5" />
                     {t('shipping.title')}
                   </CardTitle>
                 </CardHeader>
-                <CardContent className="space-y-4">
+                <CardContent className="space-y-4 px-0">
                   {pendingOrderId ? (
                     <div className="space-y-2 break-words">
                       <p>{t('shipping.fixed')}</p>
@@ -475,7 +457,7 @@ function Checkout({ resumeOrderId }: { resumeOrderId: string | null }) {
                       </Button>
                     </div>
                   ) : loadStatus === 'loading' ? <LoadingRegion><ShippingFieldsSkeleton /></LoadingRegion> : (
-                    <fieldset disabled={creatingCheckout} className="grid min-w-0 max-w-4xl gap-4 sm:grid-cols-2">
+                    <fieldset disabled={creatingCheckout} className="grid min-w-0 max-w-4xl grid-cols-1 gap-4 sm:grid-cols-2 [&_input]:scroll-mb-28 [&_select]:scroll-mb-28">
                       <div className="min-w-0 sm:col-span-2">
                         <Label htmlFor="savedAddress">{t('shipping.saved')}</Label>
                         <select id="savedAddress" className="h-10 w-full rounded-md border px-2"
@@ -522,43 +504,49 @@ function Checkout({ resumeOrderId }: { resumeOrderId: string | null }) {
                     </fieldset>
                   )}
 
-                  {quote && <div role="status" className="space-y-1 rounded-lg border p-4">
+                  {quote && <div ref={quotePanel} role="status" className="scroll-mt-24 scroll-mb-28 space-y-2 rounded-2xl bg-primary/5 p-4 text-sm [overflow-wrap:anywhere]">
                     {review?.previous !== undefined && <p className="font-medium">{t('quote.changed', { amount: money(review.previous) })}</p>}
                     <p>{quote.delivery} · {t('quote.expires', { time: format ? new Date(quote.expiresAt).toLocaleString(format) : new Date(quote.expiresAt).toLocaleTimeString() })}</p>
                     <QuoteBreakdown totals={quote} />
                   </div>}
-                  <Button
-                    className="w-full"
-                    size="lg"
-                    onClick={handleProceedToPayment}
-                    disabled={creatingCheckout || (!pendingOrderId && loadStatus !== 'ready') || source === 'missing'}
-                  >
-                    {creatingCheckout ? (
-                      <>
-                        <Loader2 className="mr-2 h-5 w-5 animate-spin" />
-                        {t('actions.processing')}
-                      </>
-                    ) : (
-                      <>
-                        {pendingOrderId ? t('shipping.resume') : quote ? t('quote.confirm') : t('quote.review')}
-                        <ChevronRight className="ml-2 h-5 w-5" />
-                      </>
-                    )}
-                  </Button>
+                  <div className="fixed inset-x-0 bottom-0 z-30 flex items-center gap-3 border-t bg-white px-4 pt-3 pb-[max(12px,env(safe-area-inset-bottom))] sm:px-6 lg:static lg:border-0 lg:p-0">
+                    <div className="max-w-[42%] [overflow-wrap:anywhere] lg:hidden">
+                      <span className="block text-xs text-muted-foreground">{t(quote || serverTotals ? 'summary.total' : 'summary.subtotal')}</span>
+                      <strong className="text-lg tabular-nums">{money(quote || serverTotals ? total : displayedTotals.subtotal)}</strong>
+                    </div>
+                    <Button
+                      className="h-auto min-h-12 min-w-0 flex-1 rounded-xl px-3 font-semibold whitespace-normal"
+                      size="lg"
+                      onClick={handleProceedToPayment}
+                      disabled={creatingCheckout || (!pendingOrderId && loadStatus !== 'ready') || source === 'missing'}
+                    >
+                      {creatingCheckout ? (
+                        <>
+                          <Loader2 className="mr-2 h-5 w-5 animate-spin" />
+                          {t('actions.processing')}
+                        </>
+                      ) : (
+                        <>
+                          {pendingOrderId ? t('shipping.resume') : quote ? t('quote.confirm') : t('quote.review')}
+                          <ChevronRight className="ml-2 h-5 w-5" />
+                        </>
+                      )}
+                    </Button>
+                  </div>
                 </CardContent>
               </Card>
             )}
 
             {/* 支付方式 */}
             {currentStep === CheckoutStep.PAYMENT && clientSecret && pendingOrderId && (
-              <Card>
-                <CardHeader>
-                  <CardTitle className="flex items-center gap-2">
+              <Card className="border-0 shadow-none">
+                <CardHeader className="px-0 pt-0">
+                  <CardTitle className="flex items-center gap-2 text-lg text-primary">
                     <CreditCard className="h-5 w-5" />
                     {t('payment.title')}
                   </CardTitle>
                 </CardHeader>
-                <CardContent>
+                <CardContent className="px-0">
                   <Elements stripe={stripePromise} options={{ clientSecret }}>
                     <PaymentForm
                       orderId={pendingOrderId}
@@ -572,38 +560,35 @@ function Checkout({ resumeOrderId }: { resumeOrderId: string | null }) {
           </div>
 
           {/* 右侧：订单摘要 */}
-          <div className="lg:col-span-1">
-            <div className="sticky top-4">
-              <Card>
-                <CardHeader>
-                  <CardTitle>{t('summary.title')}</CardTitle>
+          <div className="min-w-0 lg:col-span-1">
+            <div className="sticky top-24">
+              <Card className="border-0 shadow-none">
+                <CardHeader className="px-0 pt-0">
+                  <CardTitle className="text-lg">{t('summary.title')}</CardTitle>
                   <p className="text-sm text-muted-foreground">
-                    {t('summary.itemsCount', { count: items.length })}
+                    {t('summary.itemsCount', { count: items.reduce((sum, item) => sum + item.quantity, 0) })}
                   </p>
                 </CardHeader>
-                <CardContent className="space-y-4">
+                <CardContent className="space-y-4 px-0">
                   {/* 商品列表 */}
-                  <div className="max-h-64 space-y-3 overflow-y-auto">
+                  <div className="max-h-72 divide-y overflow-y-auto">
                     {items.map((item, index) => (
-                      <div key={item.id} className="flex gap-3">
-                        <div className="relative h-16 w-16 overflow-hidden rounded-md bg-gray-100">
-                          <Image
-                            src={item.image || 'https://via.placeholder.com/64'}
-                            alt={item.name}
-                            fill
-                            className="object-cover"
-                          />
+                      <div key={item.id} className="flex gap-3 py-4 first:pt-0 last:pb-0">
+                        <div className="relative grid h-22 w-21 shrink-0 place-items-center overflow-hidden rounded-xl bg-muted">
+                          {item.image ? <Image src={item.image} alt="" fill sizes="84px" className="object-cover" />
+                            : <ShoppingBag aria-hidden className="size-5 text-muted-foreground" />}
                         </div>
-                        <div className="flex-1">
-                          <p className="text-sm font-medium text-gray-900 line-clamp-1">
-                            {item.name}
-                          </p>
-                          <p className="text-sm text-gray-600">
-                            {t('summary.quantityLabel', { count: item.quantity })}
-                          </p>
-                          <p className="text-sm font-medium">
-                            {item.currency ? formatCurrency((quote?.prices[index]?.unitPrice ?? item.price) * item.quantity, item.currency, {}, format) : '—'}
-                          </p>
+                        <div className="flex min-w-0 flex-1 flex-col justify-between gap-2 text-sm [overflow-wrap:anywhere]">
+                          <p className="font-semibold">{item.name}</p>
+                          {!resumeOrderId && !!item.attributes?.length && (
+                            <p className="text-xs text-muted-foreground">{item.attributes.map(a => `${a.name}: ${a.value}`).join(', ')}</p>
+                          )}
+                          <div className="flex flex-wrap justify-between gap-2">
+                            <span className="text-muted-foreground">{t('summary.quantityLabel', { count: item.quantity })}</span>
+                            <span className="font-semibold tabular-nums">
+                              {item.currency ? formatCurrency((quote?.prices[index]?.unitPrice ?? item.price) * item.quantity, item.currency, {}, format) : '—'}
+                            </span>
+                          </div>
                         </div>
                       </div>
                     ))}
@@ -660,7 +645,7 @@ function Checkout({ resumeOrderId }: { resumeOrderId: string | null }) {
                   </div>
 
                   {/* 安全提示 */}
-                  <div className="rounded-lg bg-blue-50 p-3 text-sm text-blue-800">
+                  <div className="rounded-xl bg-primary/5 p-3 text-sm text-primary">
                     <div className="flex items-center gap-2">
                       <Lock className="h-4 w-4" />
                       <span>{t('summary.securePayment')}</span>
@@ -723,7 +708,7 @@ function PaymentForm({
       <PaymentElement />
       <Button
         type="submit"
-        className="w-full"
+        className="h-auto min-h-12 w-full rounded-xl whitespace-normal"
         size="lg"
         disabled={!stripe || processing}
       >

@@ -1,3 +1,4 @@
+const { openSearch } = require('./storefront-search.cjs');
 const assert = require('node:assert/strict');
 const { randomUUID } = require('node:crypto');
 const { createPrisma } = require('../../prisma/client.cjs');
@@ -71,7 +72,7 @@ require('./admin-session.cjs')(db, base, async ({ a, id, email, ctx }) => {
   await a.locator('#options').waitFor({ state: 'attached' });
   const search = async term => {
     await go('/products');
-    const box = a.getByRole('main').getByRole('textbox');
+    const box = await openSearch(a);
     const done = a.waitForResponse(
       r =>
         r.url().endsWith('/api/shopping-events') &&

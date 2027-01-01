@@ -161,7 +161,7 @@ export function AnnouncementBar() {
   }
 
   const height = currentAnnouncement?.height ?? 40;
-  const background = currentAnnouncement?.backgroundColor || '#1D4ED8';
+  const background = currentAnnouncement?.backgroundColor || '#073f35';
   const textColor = currentAnnouncement?.textColor || '#FFFFFF';
   const nextAnnouncement = announcements.length > 1
     ? announcements[(currentIndex + 1) % announcements.length]
@@ -196,7 +196,7 @@ export function AnnouncementBar() {
     return (
       <div 
         key={key}
-        className="mx-auto flex w-full max-w-6xl items-center justify-center gap-3 px-4 text-center text-sm md:text-base"
+        className="mx-auto flex w-full max-w-6xl items-center justify-center gap-3 px-4 text-center text-xs sm:text-sm"
         style={getAnnouncementContentStyle(height)}
       >
         {announcement.imageUrl ? (
@@ -206,7 +206,7 @@ export function AnnouncementBar() {
             className="max-h-10 w-auto object-contain"
           />
         ) : null}
-        <div className="flex flex-col items-center justify-center gap-1">
+        <div className="flex flex-wrap items-center justify-center gap-x-2 gap-y-0.5">
           {announcement.title ? (
             <span className="font-semibold leading-tight">{announcement.title}</span>
           ) : null}
