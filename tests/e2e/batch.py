@@ -68,8 +68,8 @@ def check_schema(container, env):
     if 'UNIQUE INDEX' not in index or '("userId", "productId") WHERE ("variantId" IS NULL)' not in index:
         raise RuntimeError('Missing unique cart index for items without variants')
     schema = 'prisma/schema.prisma'
-    diff = sp.check_output(['pnpm', 'exec', 'prisma', 'migrate', 'diff', '--from-schema-datasource', schema,
-                            '--to-schema-datamodel', schema, '--script'], env=env, text=True)
+    diff = sp.check_output(['pnpm', 'exec', 'prisma', 'migrate', 'diff', '--from-config-datasource',
+                            '--to-schema', schema, '--script'], env=env, text=True)
     # Compare only. Never execute cleanup SQL for retired objects retained by main.
     retained = {
         'ALTER TABLE "products" DROP CONSTRAINT "products_brandId_fkey";',

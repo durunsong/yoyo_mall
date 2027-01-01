@@ -263,7 +263,7 @@ async function handlePOST(request: NextRequest) {
           success: false,
           error: 'VALIDATION_ERROR',
           message: '请求数据无效',
-          details: error.errors,
+          details: error.issues,
         },
         { status: 400 },
       );

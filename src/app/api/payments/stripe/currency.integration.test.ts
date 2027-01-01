@@ -11,7 +11,7 @@ import { POST as webhook } from './webhook/route';
 import { POST as refund } from '@/app/api/admin/orders/[id]/refund/route';
 
 jest.mock('@/lib/auth', () => ({ auth: jest.fn() }));
-jest.mock('next/headers', () => ({ headers: async () => new Headers({ 'stripe-signature': 'test' }) }));
+jest.mock('next/headers', () => ({ headers: async () => new Headers({ 'stripe-signature': 'test' }), cookies: async () => new Map() }));
 jest.mock('stripe', () => {
   process.env.STRIPE_SECRET_KEY = 'unit-test-only';
   process.env.STRIPE_WEBHOOK_SECRET = 'unit-test-only';

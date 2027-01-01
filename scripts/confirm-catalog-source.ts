@@ -1,8 +1,8 @@
+import { createPrisma } from '../prisma/client.cjs';
 // Confirm one reviewed entity and its owned fields, never infer language from settings.
-import { PrismaClient } from '@prisma/client';
 import { isLocale } from '../src/lib/i18n/locale';
 import { editableFields, version } from '../src/lib/server/catalog-content';
-const db = new PrismaClient();
+const db = createPrisma();
 async function run() {
   const [kind, id, locale, mode, ...extra] = process.argv.slice(2);
   if (

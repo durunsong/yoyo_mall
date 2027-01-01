@@ -156,7 +156,7 @@ export async function GET(request: NextRequest) {
           success: false,
           error: 'VALIDATION_ERROR',
           message: '请求参数无效',
-          details: error.errors,
+          details: error.issues,
         },
         { status: 400 },
       );

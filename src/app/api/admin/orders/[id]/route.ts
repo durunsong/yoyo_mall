@@ -180,7 +180,7 @@ async function handlePUT(request: NextRequest, { params }: RouteParams) {
           success: false,
           error: 'VALIDATION_ERROR',
           message: '请求参数无效',
-          details: error.errors,
+          details: error.issues,
         },
         { status: 400 },
       );

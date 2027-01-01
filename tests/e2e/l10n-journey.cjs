@@ -1,7 +1,7 @@
 const assert = require('node:assert/strict');
 const { randomUUID, createHash } = require('node:crypto');
 const { execFileSync } = require('node:child_process');
-const { PrismaClient } = require('@prisma/client');
+const { createPrisma } = require('../../prisma/client.cjs');
 const base = process.env.AUTH_URL,
   uri = new URL(process.env.DATABASE_URL);
 assert.equal(base, 'http://127.0.0.1:35058');
@@ -21,7 +21,7 @@ const {
   write,
 } = require('./l10n-admin.cjs');
 const { sample } = require('./l10n-copy.cjs');
-const db = new PrismaClient(),
+const db = createPrisma(),
   en = 'en-US',
   ja = 'ja-JP',
   fr = 'fr-FR';

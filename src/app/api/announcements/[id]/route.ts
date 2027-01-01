@@ -63,7 +63,7 @@ export async function GET(
   } catch (error) {
     if (error instanceof z.ZodError) {
       return NextResponse.json(
-        { success: false, error: 'VALIDATION_ERROR', message: '请求参数无效', details: error.errors },
+        { success: false, error: 'VALIDATION_ERROR', message: '请求参数无效', details: error.issues },
         { status: 400 },
       );
     }
@@ -133,7 +133,7 @@ export async function PATCH(
           success: false,
           error: 'VALIDATION_ERROR',
           message: '请求数据无效',
-          details: error.errors,
+          details: error.issues,
         },
         { status: 400 },
       );
@@ -161,7 +161,7 @@ export async function DELETE(
   } catch (error) {
     if (error instanceof z.ZodError) {
       return NextResponse.json(
-        { success: false, error: 'VALIDATION_ERROR', message: '请求参数无效', details: error.errors },
+        { success: false, error: 'VALIDATION_ERROR', message: '请求参数无效', details: error.issues },
         { status: 400 },
       );
     }

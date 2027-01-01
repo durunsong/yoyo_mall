@@ -15,11 +15,8 @@ import {
   Mail,
   Phone,
   MapPin,
-  Facebook,
-  Twitter,
-  Instagram,
-  Youtube,
 } from 'lucide-react';
+import { Facebook, Twitter, Instagram, Youtube } from '@/components/ui/social-icons';
 import { useStaticTranslations } from '@/hooks/use-i18n';
 import { serviceNavigation, footerName, footerTitle, footerPagesWithoutServices } from '@/lib/navigation/support';
 import { filterUsableSocialLinks } from '@/lib/footer/social';

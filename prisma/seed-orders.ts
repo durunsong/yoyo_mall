@@ -1,6 +1,7 @@
-import { PrismaClient, OrderStatus, PaymentMethod, PaymentStatus, ShipmentStatus, Prisma } from '@prisma/client';
+import { createPrisma } from './client.cjs';
+import { OrderStatus, PaymentMethod, PaymentStatus, ShipmentStatus, Prisma } from '@prisma/client';
 
-const prisma = new PrismaClient();
+const prisma = createPrisma();
 
 function decimal(value: number) {
   return new Prisma.Decimal(value.toFixed(2));

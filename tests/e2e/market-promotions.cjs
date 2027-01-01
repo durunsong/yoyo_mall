@@ -1,11 +1,11 @@
 const assert = require('node:assert/strict');
 const { randomUUID } = require('node:crypto');
-const { PrismaClient } = require('@prisma/client');
+const { createPrisma } = require('../../prisma/client.cjs');
 const uri = new URL(process.env.DATABASE_URL);
 assert.equal(uri.hostname, '127.0.0.1');
 assert.equal(uri.pathname, '/yoyo_promotions_test');
 assert.equal(process.env.YOYO_PROMOTIONS_TEST, '1');
-const db = new PrismaClient();
+const db = createPrisma();
 const base = 'http://127.0.0.1:35026';
 require('./admin-session.cjs')(
   db,

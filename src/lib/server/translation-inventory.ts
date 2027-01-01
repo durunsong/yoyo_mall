@@ -27,7 +27,7 @@ const moduleSchema = z.object({
   id: z.string().min(1),
   enabled: z.literal(true),
   type: z.string(),
-  config: z.record(z.unknown()),
+  config: z.record(z.string(), z.unknown()),
   translations: translationsSchema.optional(),
 });
 const productEditor = '/admin/products';

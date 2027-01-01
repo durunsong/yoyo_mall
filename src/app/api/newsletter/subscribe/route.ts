@@ -155,7 +155,7 @@ export async function POST(request: NextRequest) {
           success: false,
           error: 'VALIDATION_ERROR',
           message: '请输入有效的邮箱地址',
-          details: error.errors,
+          details: error.issues,
         },
         { status: 400 },
       );

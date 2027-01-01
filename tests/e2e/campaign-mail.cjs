@@ -1,13 +1,13 @@
 const assert = require('node:assert/strict');
 const { randomUUID } = require('node:crypto');
 const http = require('node:http');
-const { PrismaClient } = require('@prisma/client');
+const { createPrisma } = require('../../prisma/client.cjs');
 const uri = new URL(process.env.DATABASE_URL);
 assert.equal(uri.hostname, '127.0.0.1');
 assert.equal(uri.pathname, '/yoyo_mail_test');
 assert.equal(process.env.YOYO_MAIL_TEST, '1');
 assert.ok(!process.env.RESEND_API_KEY);
-const db = new PrismaClient(),
+const db = createPrisma(),
   base = 'http://127.0.0.1:35028';
 const inbox = new Map(),
   calls = [];

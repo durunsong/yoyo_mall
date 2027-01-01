@@ -46,10 +46,10 @@ module.exports = async function adminSession(prisma, base, run) {
           where: { email },
           data: { role: admin === 'SUPER_ADMIN' ? 'SUPER_ADMIN' : 'ADMIN' },
         });
-      // The SSR login button is visible before its dialog handler is attached.
+      // The session is server-rendered. The product refresh starts after hydration.
       await Promise.all([
         page.waitForResponse(
-          r => r.url() === base + '/api/auth/session' && r.ok(),
+          r => r.url() === `${base}/api/products/${id}/realtime` && r.ok(),
         ),
         page.goto(product, { waitUntil: 'domcontentloaded' }),
       ]);

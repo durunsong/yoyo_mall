@@ -3,12 +3,12 @@ const { chromium } = require('playwright');
 const submitLogin = require('./submit-login.cjs');
 const assert = require('node:assert/strict');
 const { randomUUID } = require('node:crypto');
-const { PrismaClient } = require('@prisma/client');
+const { createPrisma } = require('../../prisma/client.cjs');
 const db = new URL(process.env.DATABASE_URL);
 assert.equal(db.hostname, '127.0.0.1');
 assert.match(db.pathname, /^\/yoyo_home_test(?:_\d+)?$/);
 assert.equal(process.env.YOYO_HOME_TEST, '1');
-const prisma = new PrismaClient();
+const prisma = createPrisma();
 const base = 'http://127.0.0.1:35008';
 const png = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',

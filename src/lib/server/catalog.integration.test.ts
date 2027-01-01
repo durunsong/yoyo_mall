@@ -401,7 +401,8 @@ suite('catalog filters on disposable PostgreSQL', () => {
           sku: key + price,
           slug: key + price,
           price,
-          currency: 'GBP',
+          // The rate publication suite in this database creates a GBP/EUR rate.
+          currency: 'JPY',
           categoryId: category.id,
           status: 'PUBLISHED',
           inventory: { create: { quantity: 3 } },

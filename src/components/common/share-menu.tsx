@@ -10,8 +10,6 @@ import { Popover, PopoverTrigger, PopoverContent, PopoverArrow } from '@/compone
 import { Button } from '@/components/ui/button';
 import {
   Share2,
-  Facebook,
-  Twitter,
   Mail,
   Link as LinkIcon,
   MessageCircle,
@@ -20,6 +18,7 @@ import {
   Pin,
   Copy,
 } from 'lucide-react';
+import { Facebook, Twitter } from '@/components/ui/social-icons';
 import { cn } from '@/lib/utils';
 
 // 分享渠道与图标组件的映射，方便后台通过 icon 字段控制前端展示

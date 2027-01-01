@@ -132,7 +132,7 @@ const command = z.object({
     .string()
     .regex(/^(store|[A-Z]{2})$/)
     .optional(),
-  modules: z.unknown(),
+  modules: z.unknown().optional(),
 });
 async function requireMarket(db: Db, scope: string) {
   if (scope === 'store') return;

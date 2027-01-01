@@ -2,12 +2,12 @@
 const { chromium } = require('playwright');
 const { randomUUID } = require('node:crypto');
 const assert = require('node:assert/strict');
-const { PrismaClient } = require('@prisma/client');
+const { createPrisma } = require('../../prisma/client.cjs');
 const db = new URL(process.env.DATABASE_URL);
 assert.equal(db.hostname, '127.0.0.1');
 assert.equal(db.pathname, '/yoyo_indexing_test');
 assert.equal(process.env.YOYO_INDEXING_TEST, '1');
-const prisma = new PrismaClient();
+const prisma = createPrisma();
 const base = 'http://127.0.0.1:35016';
 (async () => {
   const browser = await chromium.launch({ channel: 'chrome' });

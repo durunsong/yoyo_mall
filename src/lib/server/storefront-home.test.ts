@@ -1,3 +1,4 @@
+/** @jest-environment node */
 import { copyFor, translationsSchema } from '@/lib/i18n/campaign';
 import { homePlan, shelves, safeHomeUrl } from './storefront-home';
 import type { HomepageProduct } from '@/types/product';

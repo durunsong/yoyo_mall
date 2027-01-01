@@ -11,7 +11,7 @@ import { revalidatePath } from 'next/cache';
 
 const command = z.discriminatedUnion('action', [
   z
-    .object({ action: z.literal('import'), content: z.record(z.unknown()) })
+    .object({ action: z.literal('import'), content: z.record(z.string(), z.unknown()) })
     .strict(),
   z
     .object({

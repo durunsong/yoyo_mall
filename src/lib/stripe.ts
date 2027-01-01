@@ -10,6 +10,7 @@ import { fromStripeMinorUnits, isCheckoutAmount, isStripeAmount, toStripeMinorUn
 // 配置缺失时延迟到支付动作返回错误，避免构建阶段加载 API 路由就失败。
 export const stripe = process.env.STRIPE_SECRET_KEY
   ? new Stripe(process.env.STRIPE_SECRET_KEY, {
+      // @ts-expect-error Stripe types only expose the SDK default; keep the deployed API contract.
       apiVersion: '2025-02-24.acacia',
       typescript: true,
     })

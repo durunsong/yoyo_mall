@@ -1,5 +1,6 @@
 // Explicit operator check, never part of the production build or a public route.
 const { spawnSync } = require('node:child_process');
+const { dirname, resolve } = require('node:path');
 const { createHash } = require('node:crypto');
 const { existsSync, readdirSync, readFileSync } = require('node:fs');
 
@@ -28,12 +29,13 @@ const retained = new Set([
 ]);
 function inspectModel(url) {
   const schema = 'prisma/schema.prisma';
-  const run = (...args) => spawnSync(process.execPath, [require.resolve('prisma'), 'migrate', ...args], {
+  const cli = resolve(dirname(require.resolve('prisma/package.json')), require('prisma/package.json').bin.prisma);
+  const run = (...args) => spawnSync(process.execPath, [cli, 'migrate', ...args], {
     env: { PATH: process.env.PATH, DATABASE_URL: url.href, CHECKPOINT_DISABLE: '1' },
     encoding: 'utf8', timeout: 45000,
   });
   const status = run('status', '--schema', schema);
-  const diff = run('diff', '--from-schema-datasource', schema, '--to-schema-datamodel', schema, '--script');
+  const diff = run('diff', '--from-config-datasource', '--to-schema', schema, '--script');
   if (diff.status !== 0) throw new Error('diff');
   const changes = diff.stdout.split(/\r?\n/).filter(line => line && !line.startsWith('--'));
   return { migrationStatus: status.status === 0, unexpectedDiffLines: changes.filter(line => !retained.has(line)).length };
@@ -79,8 +81,8 @@ async function main() {
     return 2;
   }
   process.env.DATABASE_URL = url.href;
-  const { PrismaClient } = require('@prisma/client');
-  const db = new PrismaClient({ datasourceUrl: url.href, log: [] });
+  const { createPrisma } = require('../prisma/client.cjs');
+  const db = createPrisma({ log: [] });
   try {
     const history = await db.$transaction(tx => inspect(tx, url), { timeout: 30000 });
     const model = inspectModel(url);

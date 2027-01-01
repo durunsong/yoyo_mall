@@ -7,6 +7,7 @@ import { getProductDetail, getProductList } from './products';
 import { GET, POST } from '@/app/api/products/[id]/reviews/route';
 import { GET as orders } from '@/app/api/orders/route';
 jest.mock('@/lib/auth', () => ({ auth: jest.fn() }));
+jest.mock('next/headers', () => ({ headers: async () => new Headers(), cookies: async () => new Map() }));
 jest.mock('./shopping-preferences', () => ({ storedMarket: async () => '' }));
 const suite = process.env.YOYO_REVIEWS_TEST === '1' ? describe : describe.skip;
 suite('published reviews on isolated PostgreSQL', () => {

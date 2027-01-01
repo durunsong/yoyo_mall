@@ -1,3 +1,4 @@
+import { rawQueryCode } from './raw-query-error';
 import { publicRead } from '@/lib/server/public-cache';
 import { audit } from '@/lib/server/admin-audit';
 import 'server-only';
@@ -122,8 +123,7 @@ export const readPages = publicRead(
     } catch (e) {
       if (
         e instanceof Prisma.PrismaClientKnownRequestError &&
-        e.code === 'P2010' &&
-        e.meta?.code === '42P01'
+        rawQueryCode(e) === '42P01'
       )
         return [];
       throw e;

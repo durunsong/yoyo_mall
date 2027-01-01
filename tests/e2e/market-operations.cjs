@@ -1,5 +1,5 @@
 const assert = require('node:assert/strict');
-const { PrismaClient } = require('@prisma/client');
+const { createPrisma } = require('../../prisma/client.cjs');
 const uri = new URL(process.env.DATABASE_URL);
 const segment = uri.pathname.match(
   /^\/yoyo_market_(locale|price|admin|translation|growth|fulfillment|currency|journey)_test$/,
@@ -9,7 +9,7 @@ assert.equal(process.env[`YOYO_MARKET_${segment.toUpperCase()}_TEST`], '1');
 const base = process.env.AUTH_URL;
 assert.match(base, /^http:\/\/127\.0\.0\.1:35\d{3}$/);
 assert(!process.env.STRIPE_SECRET_KEY);
-const db = new PrismaClient();
+const db = createPrisma();
 require('tsx/cjs');
 const today = new Date();
 const windowDates = {

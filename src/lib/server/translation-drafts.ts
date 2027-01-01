@@ -1,3 +1,4 @@
+import { rawQueryCode } from './raw-query-error';
 import { serviceKind } from './service-copy';
 import { merchandisingKind } from './merchandising';
 import { automaticAlt } from '../i18n/review';
@@ -410,12 +411,7 @@ async function generate(task: TranslationTask) {
 // Prisma exposes a PostgreSQL serialization conflict from raw audit SQL as P2010.
 function isWriteConflict(e: unknown) {
   if (!(e instanceof Error) || !('code' in e)) return false;
-  return (
-    e.code === 'P2034' ||
-    (e.code === 'P2010' &&
-      'meta' in e &&
-      (e.meta as { code?: string } | null)?.code === '40001')
-  );
+  return e.code === 'P2034' || rawQueryCode(e) === '40001';
 }
 export async function executeDraft(task: TranslationTask) {
   const { batch, key, operator } = task;

@@ -1,3 +1,5 @@
+import pkg from './package.json' with { type: 'json' };
+
 // nextConfig.env is bundled into browser code. Never forward a secret or a free-form value.
 const legacyKey = process.env.STRIPE_PUBLIC_KEY ?? '';
 const useLegacyKey =
@@ -9,6 +11,12 @@ const useLegacyKey =
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  // Keep urllib’s optional proxy transport lazy, as it is in the Node OSS client.
+  serverExternalPackages: ['ali-oss'],
+  // next/jest must transform sanitize-html's ESM parser in CommonJS test suites.
+  ...(process.env.NODE_ENV === 'test' && {
+    transpilePackages: ['htmlparser2', 'domhandler', 'domutils', 'domelementtype', 'dom-serializer', 'entities'],
+  }),
   // 图片优化配置
   images: {
     // 支持的图片域名
@@ -120,7 +128,7 @@ const nextConfig = {
   env: {
     ...(useLegacyKey ? { NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY: legacyKey } : {}),
     NEXT_PUBLIC_APP_NAME: 'Yobuy',
-    NEXT_PUBLIC_APP_VERSION: '1.5.0',
+    NEXT_PUBLIC_APP_VERSION: pkg.version,
   },
 
   // 实验性功能

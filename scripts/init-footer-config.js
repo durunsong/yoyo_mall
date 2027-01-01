@@ -2,8 +2,8 @@
  * Footer配置初始化脚本
  */
 
-const { PrismaClient } = require('@prisma/client');
-const prisma = new PrismaClient();
+const { createPrisma } = require('../prisma/client.cjs');
+const prisma = createPrisma();
 
 async function main() {
   console.log('🌱 开始创建Footer配置初始数据...');

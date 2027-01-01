@@ -1,3 +1,4 @@
+import { createPrisma } from '../prisma/client.cjs';
 import { readFileSync } from 'node:fs';
 import {
   DemoError,
@@ -7,10 +8,9 @@ import {
   type CopyBook,
 } from './storefront-copy';
 import { parseArgs } from 'node:util';
-import { PrismaClient } from '@prisma/client';
 import { demoPlan, polish } from './storefront-demo';
 
-const db = new PrismaClient();
+const db = createPrisma();
 const rollback = new Error('preview');
 async function run() {
   const { values } = parseArgs({

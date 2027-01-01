@@ -3,12 +3,12 @@ const { chromium } = require('playwright');
 const submitLogin = require('./submit-login.cjs');
 const { randomUUID } = require('node:crypto');
 const assert = require('node:assert/strict');
-const { PrismaClient } = require('@prisma/client');
+const { createPrisma } = require('../../prisma/client.cjs');
 const db = new URL(process.env.DATABASE_URL);
 assert.equal(db.hostname, '127.0.0.1');
 assert.equal(db.pathname, '/yoyo_reviews_test');
 assert.equal(process.env.YOYO_REVIEWS_TEST, '1');
-const prisma = new PrismaClient();
+const prisma = createPrisma();
 const base = 'http://127.0.0.1:35015';
 async function toggle(enabled) {
   const productDetailConfig = { reviews: { enabled } };

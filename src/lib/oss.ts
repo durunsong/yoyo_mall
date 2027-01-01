@@ -1,5 +1,5 @@
 import OSS from 'ali-oss';
-import sharp from 'sharp';
+import sharp, { type Metadata } from 'sharp';
 import { v4 as uuidv4 } from 'uuid';
 
 type UploadSource = Buffer | File;
@@ -226,7 +226,7 @@ class OSSService {
       maxWidth?: number;
       maxHeight?: number;
     },
-  ): Promise<{ buffer: Buffer; metadata?: sharp.Metadata }> {
+  ): Promise<{ buffer: Buffer; metadata?: Metadata }> {
     const {
       quality = 85,
       format,
@@ -339,7 +339,7 @@ class OSSService {
       const isGif = mimeType === 'image/gif' || filename.toLowerCase().endsWith('.gif');
 
       let processed = buffer;
-      let metadata: sharp.Metadata | undefined;
+      let metadata: Metadata | undefined;
 
       if (options.compress && isImage && !isGif) {
         try {

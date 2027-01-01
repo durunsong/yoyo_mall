@@ -3,13 +3,13 @@ const assert = require('node:assert/strict');
 const { randomUUID } = require('node:crypto');
 const { chromium } = require('playwright');
 const submitLogin = require('./submit-login.cjs');
-const { PrismaClient } = require('@prisma/client');
+const { createPrisma } = require('../../prisma/client.cjs');
 
 const url = new URL(process.env.DATABASE_URL);
 assert.equal(url.hostname, '127.0.0.1');
 assert.equal(url.pathname, '/yoyo_visibility_test');
 assert.equal(process.env.YOYO_VISIBILITY_TEST, '1');
-const prisma = new PrismaClient();
+const prisma = createPrisma();
 const baseURL = 'http://127.0.0.1:35055';
 const list = '/api/products';
 const management = `${list}?limit=100&scope=admin`;

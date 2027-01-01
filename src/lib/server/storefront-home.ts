@@ -10,11 +10,11 @@ import prisma from '@/lib/prisma';
 
 const moduleSchema = z.object({
   id: z.string().optional(),
-  translations: z.unknown(),
+  translations: z.unknown().optional(),
   type: z.string(),
   enabled: z.boolean(),
   order: z.number().optional().default(0),
-  config: z.unknown(),
+  config: z.unknown().optional(),
 });
 const selection = z.object({
   title: z.string().trim().catch(''),

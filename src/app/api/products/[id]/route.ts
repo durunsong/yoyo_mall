@@ -178,7 +178,7 @@ async function updateProduct(
           success: false, 
           error: 'VALIDATION_ERROR', 
           message: '数据验证失败',
-          details: validationResult.error.errors.map(err => ({
+          details: validationResult.error.issues.map(err => ({
             path: err.path.join('.'),
             message: err.message,
           })),
@@ -359,7 +359,7 @@ async function updateProduct(
           success: false,
           error: 'VALIDATION_ERROR',
           message: '请求数据无效',
-          details: error.errors,
+          details: error.issues,
         },
         { status: 400 },
       );

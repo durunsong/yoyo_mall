@@ -10,12 +10,12 @@ const ACTION_TYPES = ['NONE', 'URL', 'OPEN_LOGIN_MODAL', 'OPEN_REGISTER_MODAL'] 
 
 const announcementSchema = z.object({
   title: z
-    .string({ required_error: '标题长度需在 0-120 字符内' })
+    .string({ error: '标题长度需在 0-120 字符内' })
     .max(120, '标题过长')
     .optional()
     .nullable(),
   content: z
-    .string({ required_error: '内容最长 500 字符' })
+    .string({ error: '内容最长 500 字符' })
     .max(500, '内容过长')
     .optional()
     .nullable(),
@@ -155,7 +155,7 @@ export async function GET(request: NextRequest) {
           success: false,
           error: 'VALIDATION_ERROR',
           message: '请求参数无效',
-          details: error.errors,
+          details: error.issues,
         },
         { status: 400 },
       );
@@ -207,7 +207,7 @@ export async function POST(request: NextRequest) {
           success: false,
           error: 'VALIDATION_ERROR',
           message: '请求数据无效',
-          details: error.errors,
+          details: error.issues,
         },
         { status: 400 },
       );

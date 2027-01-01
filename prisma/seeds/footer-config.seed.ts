@@ -1,11 +1,11 @@
+import { createPrisma } from '../client.cjs';
 /**
  * Footer配置初始数据种子
  * 为Footer区块、链接、联系信息和社交媒体创建默认数据
  */
 
-import { PrismaClient } from '@prisma/client';
 
-const prisma = new PrismaClient();
+const prisma = createPrisma();
 
 export async function seedFooterConfig() {
   console.log('🌱 开始创建Footer配置初始数据...');

@@ -1,12 +1,12 @@
 const { chromium } = require('playwright');
 const assert = require('node:assert/strict');
 const { randomUUID } = require('node:crypto');
-const { PrismaClient } = require('@prisma/client');
+const { createPrisma } = require('../../prisma/client.cjs');
 const db = new URL(process.env.DATABASE_URL);
 assert.equal(db.hostname, '127.0.0.1');
 assert.match(db.pathname, /^\/yoyo_support_test(?:_\d+)?$/);
 assert.equal(process.env.YOYO_SUPPORT_TEST, '1');
-const prisma = new PrismaClient();
+const prisma = createPrisma();
 const base = 'http://127.0.0.1:35009';
 async function login(page, context) {
   const email = `${randomUUID()}@example.invalid`;

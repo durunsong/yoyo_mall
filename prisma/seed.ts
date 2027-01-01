@@ -5,10 +5,10 @@
  * 用于初始化基础数据
  */
 
-import { PrismaClient } from '@prisma/client';
+import { createPrisma } from './client.cjs';
 import bcrypt from 'bcryptjs';
 
-const prisma = new PrismaClient();
+const prisma = createPrisma();
 
 async function main() {
   console.log('🌱 开始数据库种子...');

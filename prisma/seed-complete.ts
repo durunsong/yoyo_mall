@@ -6,7 +6,8 @@
  * 所有图片使用阿里云OSS
  */
 
-import { PrismaClient, OrderStatus, PaymentMethod, PaymentStatus, AddressType } from '@prisma/client';
+import { createPrisma } from './client.cjs';
+import { OrderStatus, PaymentMethod, PaymentStatus, AddressType } from '@prisma/client';
 import bcrypt from 'bcryptjs';
 import {
   ELECTRONICS_IMAGES,
@@ -17,7 +18,7 @@ import {
   getImage,
 } from '../src/lib/oss-images';
 
-const prisma = new PrismaClient();
+const prisma = createPrisma();
 
 async function main() {
   console.log('🌱 开始完整数据库种子...\n');

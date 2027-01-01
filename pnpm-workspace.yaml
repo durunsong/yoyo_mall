@@ -1,0 +1,14 @@
+allowBuilds:
+  '@parcel/watcher': false
+  unrs-resolver: false
+  '@prisma/client': true
+  '@prisma/engines': true
+  esbuild: true
+  prisma: true
+  sharp: true
+minimumReleaseAgeExclude:
+  - '@hookform/resolvers@7.1.2'
+  - framer-motion@15.1.0
+  - lucide-react@1.98.0
+  - react-hook-form@7.95.0
+  - motion-dom@15.1.0

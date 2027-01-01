@@ -1,3 +1,4 @@
+/** @jest-environment node */
 const mockChoice = jest.fn();
 jest.mock('next/headers', () => ({
   cookies: async () => ({ get: mockChoice }),

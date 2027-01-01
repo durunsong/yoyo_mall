@@ -47,7 +47,7 @@ export const fields = {
 export type Copy = Partial<Record<CopyKey, string>>;
 export type Translations = Partial<Record<Locale, Copy>>;
 const values = z
-  .record(z.string().trim().max(1000))
+  .record(z.string(), z.string().trim().max(1000))
   .refine(
     record =>
       Object.keys(record).every(k => Object.hasOwn(labels, k)) &&
