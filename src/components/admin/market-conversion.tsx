@@ -1,5 +1,6 @@
 'use client';
-import { QuerySkeleton } from '@/components/ui/skeleton';
+import { FormFields } from '@/components/admin/admin-skeleton';
+import { LoadingRegion, Skeleton } from '@/components/ui/skeleton';
 import { useEffect, useState } from 'react';
 import { usePageRead } from './page-refresh';
 import { ArrowUpRight, ChartNoAxesColumn } from 'lucide-react';
@@ -108,7 +109,17 @@ export function MarketConversion({ from, to }: { from: string; to: string }) {
               'Offers indicate consented clicks in this tab, not ad attribution. Product filters count selected units but show whole matching orders and refunds. Unknown sources are separate. Prices and lanes are current; pending returns use request time.',
             )}
           </p>
-          {busy && <QuerySkeleton />}
+          {busy && (
+            <LoadingRegion className="space-y-3">
+              {!report && (
+                <FormFields
+                  count={9}
+                  className="grid max-w-5xl gap-3 sm:grid-cols-3"
+                />
+              )}
+              <Skeleton className="h-10 w-44" />
+            </LoadingRegion>
+          )}
           {error && (
             <Button onClick={() => remember(new URLSearchParams(request))}>
               {t('重试分析', 'Retry analysis')}

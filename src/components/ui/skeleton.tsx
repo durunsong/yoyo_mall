@@ -95,23 +95,73 @@ export function LoadingRegion({
   );
 }
 
+export function ShopPageSkeleton({ children }: React.PropsWithChildren) {
+  return (
+    <LoadingRegion className="min-h-screen bg-gray-50">
+      <div className="container mx-auto px-4 py-8">{children}</div>
+    </LoadingRegion>
+  );
+}
+
+export function TabsSkeleton({
+  count,
+  className,
+}: {
+  count: number;
+  className?: string;
+}) {
+  return (
+    <div
+      className={cn(
+        'bg-muted/70 flex w-fit max-w-full gap-1 overflow-hidden rounded-lg border p-1',
+        className,
+      )}
+    >
+      {Array.from({ length: count }, (_, i) => (
+        <Skeleton key={i} className="h-9 w-20 flex-none" />
+      ))}
+    </div>
+  );
+}
+
+export function ListSearchSkeleton() {
+  return <Skeleton className="h-10 max-w-md min-w-0 flex-[1_1_18rem]" />;
+}
+
 export function ProductCardSkeleton({
   wishlist = false,
 }: {
   wishlist?: boolean;
 }) {
   return (
-    <div className="bg-card min-w-0 overflow-hidden rounded-2xl border">
-      <Skeleton className="aspect-square w-full rounded-none" />
-      <div className="flex flex-col gap-1.5 p-3 sm:p-4">
-        <Skeleton className="h-5 w-4/5 sm:h-6" />
-        <Skeleton className="h-4 w-2/5" />
-        <div className="flex items-center justify-between gap-2 pt-1">
-          <Skeleton className="h-7 w-1/2" />
-          {!wishlist && <Skeleton className="size-10 shrink-0 rounded-full" />}
-        </div>
-        {wishlist && <Skeleton className="mt-2 h-10 w-full" />}
+    <div
+      className={cn(
+        'bg-card min-w-0 overflow-hidden border',
+        wishlist ? 'rounded-lg' : 'rounded-2xl',
+      )}
+    >
+      <div className="relative">
+        <Skeleton className="aspect-square w-full rounded-none" />
+        <div className="bg-card absolute top-2 right-2 size-9 rounded-full" />
       </div>
+      {wishlist ? (
+        <div className="p-4">
+          <Skeleton className="h-6 w-4/5" />
+          <Skeleton className="mt-1 h-5 w-2/5" />
+          <Skeleton className="mt-2 h-7 w-1/2" />
+          <Skeleton className="mt-2 h-6 w-16 rounded-full" />
+          <Skeleton className="mt-4 h-10 w-full" />
+        </div>
+      ) : (
+        <div className="flex flex-col gap-1.5 p-3 sm:p-4">
+          <Skeleton className="h-5 w-4/5 sm:h-6" />
+          <Skeleton className="h-4 w-2/5" />
+          <div className="flex items-center justify-between gap-1 pt-1">
+            <Skeleton className="h-7 w-1/2" />
+            <Skeleton className="size-10 shrink-0 rounded-full" />
+          </div>
+        </div>
+      )}
     </div>
   );
 }
@@ -233,10 +283,9 @@ export function NotificationsPageSkeleton({ items = 5 }: { items?: number }) {
       <div className="bg-card rounded-lg border">
         <div className="flex flex-wrap items-center justify-between gap-3 p-4">
           <Skeleton className="h-6 w-36" />
-          <div className="flex gap-2">
-            <Skeleton className="h-9 w-14" />
-            <Skeleton className="h-9 w-14" />
-            <Skeleton className="h-9 w-20" />
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
+            <TabsSkeleton count={2} className="[&>*]:w-14" />
+            <Skeleton className="h-9 w-24" />
           </div>
         </div>
         {Array.from({ length: items }, (_, i) => (

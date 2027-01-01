@@ -1,6 +1,8 @@
 import { Card } from '@/components/ui/card';
 import {
   LoadingRegion,
+  ListSearchSkeleton,
+  TabsSkeleton,
   ProductGridSkeleton,
   Skeleton,
 } from '@/components/ui/skeleton';
@@ -12,7 +14,7 @@ export default function Loading() {
       <Skeleton className="mb-6 h-6 w-72" />
       <Card className="mb-6 space-y-4 p-6">
         <div className="flex flex-wrap items-end gap-3">
-          <Skeleton className="h-10 w-full md:max-w-md" />
+          <ListSearchSkeleton />
           {[0, 1].map(i => (
             <div key={i} className="w-28 space-y-1">
               <Skeleton className="h-4 w-16" />
@@ -23,12 +25,10 @@ export default function Loading() {
           <Skeleton className="h-10 w-24" />
           <Skeleton className="h-10 w-56" />
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <Skeleton className="size-4" />
-          <Skeleton className="h-9 w-14 rounded-full" />
-          {[0, 1, 2, 3].map(i => (
-            <Skeleton key={i} className="h-9 w-24 rounded-full sm:w-28" />
-          ))}
+        <div className="bg-border h-px" />
+        <div className="flex min-w-0 items-center gap-2">
+          <Skeleton className="size-4 shrink-0" />
+          <TabsSkeleton count={6} className="min-w-0" />
         </div>
       </Card>
       <Skeleton className="mb-4 h-5 w-32" />

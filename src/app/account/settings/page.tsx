@@ -6,7 +6,7 @@
 'use client';
 
 import { ShoppingPreferenceButton } from '@/components/layout/shopping-preference-button';
-import { LoadingRegion, Skeleton } from '@/components/ui/skeleton';
+import { LoadingRegion, Skeleton, TabsSkeleton } from '@/components/ui/skeleton';
 
 import { useState, useEffect } from 'react';
 import { useSession } from 'next-auth/react';
@@ -88,11 +88,13 @@ export default function AccountSettingsPage() {
       <div className="mx-auto max-w-4xl">
         <Skeleton className="mb-2 h-9 w-40" />
         <Skeleton className="mb-8 h-6 w-64" />
-        <Skeleton className="mb-6 h-10" />
-        <Card className="p-6">
-          <Skeleton className="mb-2 h-6 w-28" />
-          <Skeleton className="mb-5 h-4 w-52" />
-          <ProfileSkeleton />
+        <TabsSkeleton count={4} className="mb-6 w-full [&>*]:min-w-0 [&>*]:flex-1" />
+        <Card>
+          <CardHeader>
+            <Skeleton className="h-5 w-28" />
+            <Skeleton className="h-5 w-52" />
+          </CardHeader>
+          <CardContent><ProfileSkeleton /></CardContent>
         </Card>
       </div>
     </LoadingRegion>

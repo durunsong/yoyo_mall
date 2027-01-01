@@ -46,7 +46,7 @@ import {
 } from '@/components/ui/table';
 import { toast } from 'sonner';
 import { Badge } from '@/components/ui/badge';
-import { QuerySkeleton } from '@/components/ui/skeleton';
+import { LoadingRegion, Skeleton } from '@/components/ui/skeleton';
 import { FooterConfigSkeleton } from '@/components/admin/admin-skeleton';
 
 // 类型定义
@@ -425,7 +425,7 @@ export default function FooterConfigPage() {
 
       <section className="rounded-lg border p-4" aria-label="服务资料发布核对">
         <h2 className="font-semibold">服务资料发布核对</h2>
-        {refreshing ? <QuerySkeleton /> : !blockers ? <Button onClick={() => loadData('contacts')}>资料读取失败，重新核对</Button> : blockers.length ? (
+        {refreshing ? <LoadingRegion><Skeleton className="mt-2 h-6 w-3/4" /></LoadingRegion> : !blockers ? <Button onClick={() => loadData('contacts')}>资料读取失败，重新核对</Button> : blockers.length ? (
           <>
             <p className="my-2">发布验收阻断：请核对中英文政策及有效联系方式，联系信息更新后需重新确认。</p>
             <ul className="list-disc pl-6">{blockers.map(reason => <li key={reason}>{reason}</li>)}</ul>

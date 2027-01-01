@@ -6,7 +6,7 @@
 
 'use client';
 import { usePageRead } from '@/components/admin/page-refresh';
-import { QuerySkeleton } from '@/components/ui/skeleton';
+import { LoadingRegion } from '@/components/ui/skeleton';
 import { AdminReadError } from '@/components/admin/read-error';
 
 import { useSearchParams } from 'next/navigation';
@@ -73,7 +73,7 @@ import { ImageUpload } from '@/components/admin/image-upload';
 import { CatalogTransfer } from './catalog-transfer';
 import { BulkActions } from '@/components/admin/bulk-actions';
 import { PaginationControls } from '@/components/ui/pagination-controls';
-import { ProductsPageSkeleton } from '@/components/admin/admin-skeleton';
+import { CategoryTreeSkeleton, ProductsPageSkeleton, ProductsTableSkeleton } from '@/components/admin/admin-skeleton';
 
 const OSS_BASE_URL = process.env.NEXT_PUBLIC_OSS_BASE_URL || process.env.BASE_OSS_URL;
 const OSS_FOLDER = process.env.OSS_FOLDER && process.env.OSS_FOLDER !== 'root' ? process.env.OSS_FOLDER : undefined;
@@ -191,7 +191,7 @@ function ProductList({ id }: { id: string }) {
   const [categories, setCategories] = useState<Category[]>([]);
   const [productsFailed, setProductsFailed] = useState(false);
   const [categoryState, setCategoryState] = useState<'loading' | 'ready' | 'failed'>('loading');
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState<'initial' | 'table' | 'ready'>('initial');
   const [searchTerm, setSearchTerm] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('all');
   const [statusFilter, setStatusFilter] = useState('all');
@@ -298,7 +298,7 @@ function ProductList({ id }: { id: string }) {
     const { signal } = controller;
     const reads = [fetchProducts(true, signal), fetchCategories(signal)];
     track(Promise.allSettled(reads).then(() => {
-      if (!signal.aborted) setLoading(false);
+      if (!signal.aborted) setLoading(state => state === 'initial' ? 'ready' : state);
     }));
     return () => controller.abort();
   }, [track]);
@@ -306,7 +306,7 @@ function ProductList({ id }: { id: string }) {
   // 获取商品列表
   const fetchProducts = async (background = false, signal?: AbortSignal) => {
     try {
-      if (!background) setLoading(true);
+      if (!background) setLoading('table');
       const payload = await requestJson<ApiResponse<Product[]>>(
         `/api/products?limit=100&scope=admin${id ? `&id=${encodeURIComponent(id)}` : ''}`,
         { cache: 'no-store', signal },
@@ -322,7 +322,7 @@ function ProductList({ id }: { id: string }) {
       setProductsFailed(true);
       setSelectedProducts([]);
     } finally {
-      if (!background) setLoading(false);
+      if (!background) setLoading('ready');
     }
   };
 
@@ -1389,12 +1389,8 @@ function ProductList({ id }: { id: string }) {
     }
   };
 
-  if (loading) {
-    return (
-      <>
-        <ProductsPageSkeleton />
-      </>
-    );
+  if (loading === 'initial') {
+    return <ProductsPageSkeleton />;
   }
 
   return (
@@ -1408,7 +1404,7 @@ function ProductList({ id }: { id: string }) {
           {/* 调整高度与滚动：固定卡片高度，内部内容独立滚动，避免分类过多时被裁切 */}
           {categoryState === 'failed' ? (
             <AdminReadError title={['商品分类加载失败', 'Could not load categories']} retry={fetchCategories} />
-          ) : categoryState === 'loading' ? <QuerySkeleton /> : (
+          ) : categoryState === 'loading' ? <LoadingRegion><CategoryTreeSkeleton /></LoadingRegion> : (
           <Card className="flex flex-col lg:sticky lg:h-[calc(100vh-95px)]">
             <CardHeader className="pb-3">
               <div className="flex items-center justify-between">
@@ -1457,7 +1453,7 @@ function ProductList({ id }: { id: string }) {
                 管理所有商品信息,包括添加、编辑和删除商品
               </p>
             </div>
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2" inert={loading === 'table'}>
               <CatalogTransfer ids={selectedProducts} reload={() => fetchProducts(true)} />
               <Button disabled={categoryState !== 'ready'} variant="outline" onClick={handleOpenCreateCategory}>
                 <Plus className="mr-2 h-4 w-4" />
@@ -1565,7 +1561,7 @@ function ProductList({ id }: { id: string }) {
                     { label: '批量下架', value: 'unpublish', icon: XCircle },
                     { label: '批量删除', value: 'delete', icon: Trash2, variant: 'destructive' },
                   ]}
-                      disabled={bulkProcessing}
+                  disabled={bulkProcessing || loading === 'table'}
                   onAction={handleBulkAction}
                   onClearSelection={() => setSelectedProducts([])}
                 />
@@ -1573,7 +1569,9 @@ function ProductList({ id }: { id: string }) {
             )}
 
             {/* 商品表格 */}
-            {productsFailed ? (
+            {loading === 'table' ? (
+              <LoadingRegion><ProductsTableSkeleton /></LoadingRegion>
+            ) : productsFailed ? (
               <AdminReadError title={['商品列表加载失败', 'Could not load products']} retry={fetchProducts} />
             ) : filteredProducts.length === 0 ? (
               <div className="py-12 text-center text-gray-500">
@@ -1718,7 +1716,7 @@ function ProductList({ id }: { id: string }) {
             )}
 
             {/* 新增：分页控件（同一行显示） */}
-            {!productsFailed && filteredProducts.length > 0 && (
+            {loading === 'ready' && !productsFailed && filteredProducts.length > 0 && (
               <div className="mt-4 flex w-full items-center justify-between gap-4">
                 <PaginationControls
                   currentPage={currentPage}

@@ -1,6 +1,6 @@
 'use client';
 import { usePageRead } from '@/components/admin/page-refresh';
-import { AdminFormSkeleton } from '@/components/admin/admin-skeleton';
+import { LoadingRegion, Skeleton } from '@/components/ui/skeleton';
 import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
@@ -299,7 +299,12 @@ export function ServiceEditor({ refresh }: { refresh: () => void }) {
             </Button>
           </p>
         )}
-        {!data && !error && <AdminFormSkeleton />}
+        {!data && !error && (
+          <LoadingRegion className="space-y-3">
+            <Skeleton className="h-24" />
+            <Skeleton className="h-10 max-w-md" />
+          </LoadingRegion>
+        )}
       </fieldset>
     </section>
   );

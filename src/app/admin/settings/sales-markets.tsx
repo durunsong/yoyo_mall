@@ -2,7 +2,8 @@
 import type { Activation } from '@/lib/server/market-activation';
 import { RegionalEditor } from './regional-editor';
 import { usePageRead } from '@/components/admin/page-refresh';
-import { AdminFormSkeleton } from '@/components/admin/admin-skeleton';
+import { SettingsSectionSkeleton } from '@/components/admin/admin-skeleton';
+import { Skeleton } from '@/components/ui/skeleton';
 
 import { useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
@@ -121,7 +122,16 @@ export function SalesMarkets() {
       'Check languages, delivery and pricing.',
     ),
   };
-  if (busy && !data) return <AdminFormSkeleton />;
+  if (busy && !data)
+    return (
+      <SettingsSectionSkeleton>
+        <div className="flex flex-wrap items-end gap-2">
+          <Skeleton className="h-10 max-w-md flex-[1_1_16rem]" />
+          <Skeleton className="h-10 w-28" />
+        </div>
+        <Skeleton className="h-10 w-52" />
+      </SettingsSectionSkeleton>
+    );
   return (
     <section
       className="space-y-4 border-t pt-6 text-sm"

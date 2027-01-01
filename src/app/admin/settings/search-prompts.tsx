@@ -1,7 +1,8 @@
 'use client';
 import { ResourceTranslations } from '../translations/resource-translations';
 import { usePageRead } from '@/components/admin/page-refresh';
-import { AdminFormSkeleton } from '@/components/admin/admin-skeleton';
+import { FormFields } from '@/components/admin/admin-skeleton';
+import { LoadingRegion, Skeleton } from '@/components/ui/skeleton';
 
 import { useSearchParams } from 'next/navigation';
 import { publicTerm } from '@/lib/products/search-outcomes';
@@ -76,7 +77,17 @@ export function SearchPrompts() {
       </div>
     ) : (
       <div id="search-prompts" className="mt-6">
-        <AdminFormSkeleton />
+        <LoadingRegion>
+          <Card className="space-y-4 p-5">
+            <Skeleton className="h-7 w-40" />
+            <Skeleton className="h-5 w-2/3" />
+            <Skeleton className="h-5 w-28" />
+            <FormFields
+              count={2}
+              className="grid max-w-4xl gap-4 md:grid-cols-2"
+            />
+          </Card>
+        </LoadingRegion>
       </div>
     );
   const { config, revision, targets, countries = [] } = data;

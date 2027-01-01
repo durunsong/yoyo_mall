@@ -50,7 +50,7 @@ export function useCartStatus() {
   return status === 'loading' ? 'loading' : current;
 }
 
-export function CartStatus({ view = 'compact' }: { view?: 'cart' | 'checkout' | 'compact' }) {
+export function CartStatus({ view = 'compact' }: { view?: 'cart' | 'checkout' | 'compact' | 'preview' }) {
   const status = useCartStatus();
   const { t } = useStaticTranslations('cart');
   if (status === 'ready') return null;
@@ -61,7 +61,8 @@ export function CartStatus({ view = 'compact' }: { view?: 'cart' | 'checkout' | 
       <Button type="button" onClick={() => void refreshCart()}>{t('retry')}</Button>
     </div>
   );
-  return view === 'compact' ? <CartItemsSkeleton /> : <CartSkeleton checkout={view === 'checkout'} />;
+  if (view === 'compact' || view === 'preview') return <CartItemsSkeleton preview={view === 'preview'} />;
+  return <CartSkeleton checkout={view === 'checkout'} />;
 }
 
 export function useCartLine() {

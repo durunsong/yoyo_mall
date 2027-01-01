@@ -126,27 +126,49 @@ export default function OrderDetailPage() {
         <div className="mb-6 flex items-center justify-between gap-3">
           <Skeleton className="h-10 w-24" /><Skeleton className="h-5 w-28" />
         </div>
-        <Skeleton className="h-5 w-52" />
-        <Skeleton className="mt-1 mb-2 h-9 w-40" />
-        <Skeleton className="mb-8 h-5 w-60" />
-        <div className="grid gap-6 lg:grid-cols-[1fr_320px]">
+        <div className="mb-8 flex flex-wrap items-start justify-between gap-4">
+          <div className="min-w-0">
+            <Skeleton className="h-5 w-52" />
+            <Skeleton className="mt-1 mb-2 h-9 w-40" />
+            <Skeleton className="h-5 w-60" />
+          </div>
+          <Skeleton className="h-9 w-24 rounded-full" />
+        </div>
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-[1fr_320px]">
           <div className="space-y-6">
-            <Card className="space-y-4 p-5">
-              <Skeleton className="h-6 w-28" />
-              {[0, 1].map(i => (
-                <div key={i} className="flex items-center gap-3">
-                  <Skeleton className="size-16 shrink-0" />
-                  <div className="flex-1 space-y-2"><Skeleton className="h-5 w-3/4" /><Skeleton className="h-4 w-1/3" /></div>
-                </div>
-              ))}
+            <Card>
+              <CardHeader><Skeleton className="h-5 w-28" /></CardHeader>
+              <CardContent className="space-y-4">
+                {[0, 1].map(i => (
+                  <div key={i} className="flex gap-4">
+                    <Skeleton className="size-20 shrink-0" />
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <Skeleton className="h-6 w-3/4" />
+                      <Skeleton className="h-5 w-1/3" />
+                    </div>
+                    <Skeleton className="h-6 w-16" />
+                  </div>
+                ))}
+              </CardContent>
             </Card>
-            <Card className="space-y-3 p-5">
-              <Skeleton className="h-6 w-28" /><Skeleton className="h-5 w-2/3" /><Skeleton className="h-5 w-1/2" />
+            <Card>
+              <CardHeader><Skeleton className="h-5 w-28" /></CardHeader>
+              <CardContent className="space-y-1">
+                <Skeleton className="h-5 w-1/3" />
+                <Skeleton className="h-5 w-2/3" />
+                <Skeleton className="h-5 w-1/2" />
+              </CardContent>
             </Card>
           </div>
-          <Card className="h-fit space-y-4 p-5">
-            <Skeleton className="h-6 w-32" />
-            {[0, 1, 2, 3].map(i => <Skeleton key={i} className="h-5" />)}
+          <Card className="h-fit">
+            <CardHeader><Skeleton className="h-5 w-32" /></CardHeader>
+            <CardContent className="space-y-3">
+              {[0, 1, 2, 3].map(i => (
+                <div key={i} className="flex justify-between gap-2">
+                  <Skeleton className="h-5 w-20" /><Skeleton className="h-5 w-16" />
+                </div>
+              ))}
+            </CardContent>
           </Card>
         </div>
       </LoadingRegion>

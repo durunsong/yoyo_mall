@@ -19,7 +19,7 @@ import { CampaignEditor } from '@/components/admin/campaign-editor';
 import { Languages } from './languages';
 import { directory } from '@/lib/i18n/publication';
 import { useEffect, useMemo, useState } from 'react';
-import { LoadingRegion } from '@/components/ui/skeleton';
+import { LoadingRegion, Skeleton } from '@/components/ui/skeleton';
 import { SettingsSkeleton } from '@/components/admin/admin-skeleton';
 import {
   Card,
@@ -1691,7 +1691,18 @@ export default function SettingsPage() {
                     {announcementLoading ? (
                       <LoadingRegion className="space-y-3">
                         {[1, 2].map((item) => (
-                          <div key={item} className="skeleton-wave h-24 rounded-md" />
+                          <Card key={item}>
+                            <CardContent className="flex flex-col gap-4 pt-4 md:flex-row md:justify-between">
+                              <div className="min-w-0 space-y-2">
+                                <Skeleton className="h-5 w-48" />
+                                <Skeleton className="h-7 w-24" />
+                                <Skeleton className="h-4 w-32" />
+                              </div>
+                              <div className="flex gap-2">
+                                {[0, 1, 2].map(i => <Skeleton key={i} className="h-9 w-20" />)}
+                              </div>
+                            </CardContent>
+                          </Card>
                         ))}
                       </LoadingRegion>
                     ) : announcements.length === 0 ? (

@@ -1,5 +1,5 @@
 'use client';
-import { QuerySkeleton } from '@/components/ui/skeleton';
+import { LoadingRegion, Skeleton } from '@/components/ui/skeleton';
 import { useEffect, useEffectEvent, useState } from 'react';
 import { usePageRead } from './page-refresh';
 import { ArrowLeftRight } from 'lucide-react';
@@ -219,7 +219,13 @@ export function ReportingCurrency({
       {url && result?.url === url && !data && (
         <p role="alert">请刷新核对报表范围、时区和汇率记录</p>
       )}
-      {busy && !view && <QuerySkeleton />}
+      {busy && !view && (
+        <LoadingRegion className="space-y-3">
+          <Skeleton className="h-10 w-60" />
+          <Skeleton className="h-5 w-2/3" />
+          <Skeleton className="h-10 w-36" />
+        </LoadingRegion>
+      )}
       {view && (
         <div className="space-y-3">
           <label>

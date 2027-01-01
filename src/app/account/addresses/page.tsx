@@ -300,12 +300,20 @@ export default function AddressesPage() {
       {loading ? (
         <LoadingRegion className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
           {[0, 1, 2].map(i => (
-            <Card key={i} className="space-y-3 p-5">
-              <Skeleton className="mb-5 h-6 w-28" />
-              <Skeleton className="h-5 w-2/3" />
-              <Skeleton className="h-4 w-4/5" />
-              <Skeleton className="h-4 w-1/2" />
-              <Skeleton className="mt-6 h-9 w-36" />
+            <Card key={i}>
+              <CardHeader><Skeleton className="h-6 w-28" /></CardHeader>
+              <CardContent>
+                <div className="space-y-2">
+                  <Skeleton className="h-5 w-2/3" />
+                  <Skeleton className="h-5 w-4/5" />
+                  <Skeleton className="h-5 w-1/2" />
+                  <Skeleton className="h-5 w-1/3" />
+                </div>
+                <div className="mt-4 flex gap-2">
+                  <Skeleton className="h-9 w-20" />
+                  <Skeleton className="h-9 w-20" />
+                </div>
+              </CardContent>
             </Card>
           ))}
         </LoadingRegion>

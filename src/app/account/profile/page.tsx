@@ -5,7 +5,7 @@
 
 'use client';
 
-import { LoadingRegion } from '@/components/ui/skeleton';
+import { LoadingRegion, TabsSkeleton } from '@/components/ui/skeleton';
 
 import { useEffect, useState } from 'react';
 import { useSession } from 'next-auth/react';
@@ -214,13 +214,13 @@ export default function ProfilePage() {
     return (
       <LoadingRegion className="container mx-auto max-w-4xl px-4 py-8">
         <div className="mb-8">
-          <div className="skeleton-wave mb-2 h-9 w-32 rounded" />
-          <div className="skeleton-wave h-5 w-64 rounded" />
+          <div className="skeleton-wave mb-1 h-9 w-32 rounded" />
+          <div className="skeleton-wave h-6 w-64 rounded" />
         </div>
 
         {/* 标签页骨架 */}
         <div className="space-y-6">
-          <div className="skeleton-wave h-10 w-64 rounded" />
+          <TabsSkeleton count={2} />
 
           {/* 头像卡片骨架 */}
           <Card>

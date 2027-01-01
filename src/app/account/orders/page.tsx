@@ -5,7 +5,7 @@
 
 'use client';
 
-import { LoadingRegion } from '@/components/ui/skeleton';
+import { LoadingRegion, TabsSkeleton } from '@/components/ui/skeleton';
 
 import { formatCurrency } from '@/lib/currency';
 
@@ -192,7 +192,7 @@ export default function OrdersPage() {
           {/* 标题骨架 */}
           <div className="mb-8">
             <div className="skeleton-wave mb-2 h-9 w-32 rounded" />
-            <div className="skeleton-wave h-5 w-64 rounded" />
+            <div className="skeleton-wave h-6 w-64 rounded" />
           </div>
 
           {/* 搜索栏骨架 */}
@@ -204,7 +204,7 @@ export default function OrdersPage() {
           </div>
 
           {/* 标签页骨架 */}
-          <div className="skeleton-wave mb-6 h-10 w-full max-w-2xl rounded" />
+          <TabsSkeleton count={8} className="mb-6 [&>*]:w-24" />
 
           {/* 订单列表骨架 */}
           <OrderListSkeleton />

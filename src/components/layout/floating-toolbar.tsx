@@ -184,7 +184,7 @@ export function FloatingToolbar() {
             </h3>
 
             {(syncStatus === 'loading' && !items.length) || syncStatus === 'error' || syncStatus === 'review' ? (
-              <CartStatus />
+              <CartStatus view="preview" />
             ) : items.length === 0 ? (
               <div className="py-8 text-center">
                 <div className="bg-muted text-muted-foreground mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-full">

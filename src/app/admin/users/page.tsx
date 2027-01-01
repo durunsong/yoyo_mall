@@ -436,7 +436,7 @@ function UserList({ id }: { id: string }) {
                 {/* 用户表格 */}
                 {loading ? (
                   <LoadingRegion>
-                    <TableRowsSkeleton cols={5} />
+                    <TableRowsSkeleton cols={5} media="avatar" />
                   </LoadingRegion>
                 ) : failed ? (
                   <AdminReadError title={['用户列表加载失败', 'Could not load users']} retry={fetchUsers} />

@@ -1,6 +1,10 @@
 'use client';
 import { usePageRead } from '@/components/admin/page-refresh';
-import { AdminFormSkeleton } from '@/components/admin/admin-skeleton';
+import { LoadingRegion } from '@/components/ui/skeleton';
+import {
+  AudienceSkeleton,
+  FormFields,
+} from '@/components/admin/admin-skeleton';
 import { useContext, useState, useEffect, type FormEvent } from 'react';
 import { StorefrontContext } from '@/hooks/use-i18n';
 import { Button } from '@/components/ui/button';
@@ -199,7 +203,16 @@ export function AudienceEditor({ userId }: { userId?: string }) {
         {text('重试', 'Retry')}
       </Button>
     ) : (
-      <AdminFormSkeleton />
+      <LoadingRegion>
+        {userId ? (
+          <FormFields
+            count={3}
+            className="grid max-w-4xl gap-3 sm:grid-cols-2"
+          />
+        ) : (
+          <AudienceSkeleton />
+        )}
+      </LoadingRegion>
     );
   const country = profile?.country ?? group?.filter.country ?? '';
   return (

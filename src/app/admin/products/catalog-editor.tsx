@@ -1,7 +1,7 @@
 'use client';
 import { usePageRead } from '@/components/admin/page-refresh';
 import { MemoryPreview } from './memory-preview';
-import { AdminFormSkeleton } from '@/components/admin/admin-skeleton';
+import { LoadingRegion, Skeleton } from '@/components/ui/skeleton';
 import { DraftActions } from '../translations/draft-actions';
 import { useInventory } from '../translations/workbench';
 import { InlineCandidates } from '../translations/inline-candidates';
@@ -204,7 +204,13 @@ export function CatalogEditor({
       className="space-y-3 rounded-lg border p-3"
       aria-label="多语言内容"
     >
-      {busy && !snapshot && <AdminFormSkeleton />}
+      {busy && !snapshot && (
+        <LoadingRegion className="space-y-3">
+          <Skeleton className="h-10 w-56" />
+          <Skeleton className="h-5 w-3/4" />
+          <Skeleton className="h-20" />
+        </LoadingRegion>
+      )}
       {!snapshot ? (
         <Button
           type="button"

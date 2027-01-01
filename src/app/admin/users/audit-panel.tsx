@@ -1,5 +1,5 @@
 'use client';
-import { QuerySkeleton } from '@/components/ui/skeleton';
+import { LoadingRegion, Skeleton } from '@/components/ui/skeleton';
 
 import { useEffect, useState } from 'react';
 import { usePageRead } from '@/components/admin/page-refresh';
@@ -77,7 +77,18 @@ export function AuditPanel() {
           {zh ? '查询记录' : 'Find events'}
         </Button>
       </form>
-      {state === 'loading' && <QuerySkeleton />}
+      {state === 'loading' && (
+        <LoadingRegion className="divide-y">
+          {[0, 1].map(i => (
+            <div key={i} className="grid gap-1 py-3 md:grid-cols-2">
+              <Skeleton className="h-5 w-3/4" />
+              <Skeleton className="h-5 w-40" />
+              <Skeleton className="h-5 w-2/3" />
+              <Skeleton className="h-5 w-1/2" />
+            </div>
+          ))}
+        </LoadingRegion>
+      )}
       {state === 'failed' && (
         <p role="alert">
           {zh ? '查询失败，请检查权限或重试。' : 'Check access and retry.'}

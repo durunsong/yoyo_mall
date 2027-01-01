@@ -1,9 +1,9 @@
 import { Card } from '@/components/ui/card';
-import { LoadingRegion, Skeleton } from '@/components/ui/skeleton';
+import { ShopPageSkeleton, Skeleton } from '@/components/ui/skeleton';
 
 export default function Loading() {
   return (
-    <LoadingRegion className="container mx-auto min-h-screen px-4 py-8">
+    <ShopPageSkeleton>
       <Skeleton className="mb-2 h-3 w-24" />
       <div className="mb-3 space-y-2 py-1">
         <Skeleton className="h-7 w-full sm:w-2/3" />
@@ -15,11 +15,11 @@ export default function Loading() {
           <Card key={i} className="p-6">
             <Skeleton className="mb-4 size-16 rounded-lg" />
             <Skeleton className="mb-2 h-7 w-2/3" />
-            <Skeleton className="mb-4 h-4" />
+            <Skeleton className="mb-4 h-5" />
             <Skeleton className="h-5 w-20 rounded-full" />
           </Card>
         ))}
       </div>
-    </LoadingRegion>
+    </ShopPageSkeleton>
   );
 }

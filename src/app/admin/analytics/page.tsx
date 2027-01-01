@@ -166,41 +166,45 @@ export default function AnalyticsPage() {
     );
   };
 
-  if (!loading && !data) return <AdminReadError title={['统计数据加载失败', 'Could not load statistics']} retry={() => reload(n => n + 1)} />;
+  const header = (
+    <div className="flex flex-wrap items-center justify-between gap-4">
+      <div>
+        <h1 className="text-3xl font-bold text-foreground">数据分析</h1>
+        <p className="mt-1 text-muted-foreground">查看销售数据和分析报表</p>
+      </div>
+      <Select value={period} onValueChange={value => {
+        if (value === period) return;
+        setLoading(true);
+        setData(null);
+        setPeriod(value);
+      }}>
+        <SelectTrigger aria-label="统计周期" className="w-full sm:w-[180px]">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          <SelectItem value="7">最近 7 天</SelectItem>
+          <SelectItem value="30">最近 30 天</SelectItem>
+          <SelectItem value="90">最近 90 天</SelectItem>
+        </SelectContent>
+      </Select>
+    </div>
+  );
+
   if (!data) {
     return (
-      <>
-        <AnalyticsSkeleton />
-      </>
+      <div className="space-y-6">
+        {header}
+        {loading ? <AnalyticsSkeleton resultsOnly /> : (
+          <AdminReadError title={['统计数据加载失败', 'Could not load statistics']} retry={() => reload(n => n + 1)} />
+        )}
+      </div>
     );
   }
 
   return (
     <>
       <div className="space-y-6">
-        {/* 页面标题 */}
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <div>
-            <h1 className="text-3xl font-bold text-foreground">数据分析</h1>
-            <p className="mt-1 text-muted-foreground">查看销售数据和分析报表</p>
-          </div>
-          <Select value={period} onValueChange={value => {
-            if (value === period) return;
-            setLoading(true);
-            setData(null);
-            setPeriod(value);
-          }}>
-            <SelectTrigger aria-label="统计周期" className="w-full sm:w-[180px]">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="7">最近 7 天</SelectItem>
-              <SelectItem value="30">最近 30 天</SelectItem>
-              <SelectItem value="90">最近 90 天</SelectItem>
-            </SelectContent>
-          </Select>
-        </div>
-
+        {header}
         <CommercePanel report={data.commerce} />
         <SearchSummary key={period} report={data.search} />
         {/* 核心指标卡片 */}

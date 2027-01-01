@@ -1,6 +1,7 @@
 'use client';
 import { usePageRead } from '@/components/admin/page-refresh';
-import { AdminFormSkeleton } from '@/components/admin/admin-skeleton';
+import { StorePageSkeleton } from '@/components/admin/admin-skeleton';
+import { LoadingRegion } from '@/components/ui/skeleton';
 import { ArrowUpRight } from 'lucide-react';
 import { useState, useEffect } from 'react';
 import { Button } from '@/components/ui/button';
@@ -127,7 +128,9 @@ export function StorePageEditor() {
   if (!library && !message) {
     return (
       <div id="store-pages" className="scroll-mt-20">
-        <AdminFormSkeleton />
+        <LoadingRegion>
+          <StorePageSkeleton />
+        </LoadingRegion>
       </div>
     );
   }

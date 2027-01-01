@@ -5,7 +5,7 @@
 
 'use client';
 
-import { LoadingRegion } from '@/components/ui/skeleton';
+import { LoadingRegion, Skeleton } from '@/components/ui/skeleton';
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
@@ -37,6 +37,25 @@ interface RecentOrder {
   totalAmount: string;
   currency: string;
   createdAt: string;
+}
+
+function RecentOrdersSkeleton() {
+  return (
+    <div className="divide-y">
+      {[0, 1, 2].map(i => (
+        <div key={i} className="flex items-center justify-between gap-4 py-3">
+          <div className="min-w-0 space-y-1">
+            <Skeleton className="h-5 w-40" />
+            <Skeleton className="h-5 w-24" />
+          </div>
+          <div className="shrink-0 space-y-1">
+            <Skeleton className="h-5 w-16" />
+            <Skeleton className="h-5 w-16 rounded-full" />
+          </div>
+        </div>
+      ))}
+    </div>
+  );
 }
 
 export default function AccountPage() {
@@ -138,12 +157,17 @@ export default function AccountPage() {
               <Card key={i}>
                 <CardContent className="p-6">
                   <div className="skeleton-wave mb-4 h-12 w-12 rounded-lg" />
-                  <div className="skeleton-wave mb-1 h-5 w-24 rounded" />
-                  <div className="skeleton-wave h-4 w-32 rounded" />
+                  <Skeleton className="mb-1 h-6 w-24" />
+                  <Skeleton className="h-5 w-32" />
+                  <Skeleton className="mt-2 size-5" />
                 </CardContent>
               </Card>
             ))}
           </div>
+          <Card className="mt-8">
+            <CardHeader><Skeleton className="h-9 w-28" /></CardHeader>
+            <CardContent><RecentOrdersSkeleton /></CardContent>
+          </Card>
         </div>
       </LoadingRegion>
     );
@@ -322,11 +346,7 @@ export default function AccountPage() {
           </CardHeader>
           <CardContent>
             {statsLoading ? (
-              <LoadingRegion className="space-y-3">
-                {Array.from({ length: 3 }).map((_, index) => (
-                  <div key={index} className="skeleton-wave h-14 rounded" />
-                ))}
-              </LoadingRegion>
+              <LoadingRegion><RecentOrdersSkeleton /></LoadingRegion>
             ) : statsError ? (
               <div className="py-8 text-center text-gray-500">
                 <p>{t('dashboard.loadFailed')}</p>

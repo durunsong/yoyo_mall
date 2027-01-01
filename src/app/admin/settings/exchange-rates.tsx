@@ -1,6 +1,9 @@
 'use client';
 import { usePageRead } from '@/components/admin/page-refresh';
-import { AdminFormSkeleton } from '@/components/admin/admin-skeleton';
+import {
+  FormFields,
+  SettingsSectionSkeleton,
+} from '@/components/admin/admin-skeleton';
 
 import { UtcTime } from '@/components/ui/utc-time';
 import { useEffect, useState } from 'react';
@@ -222,7 +225,12 @@ export function ExchangeRates() {
       setBusy(false);
     }
   }
-  if (busy && !loaded) return <AdminFormSkeleton />;
+  if (busy && !loaded)
+    return (
+      <SettingsSectionSkeleton>
+        <FormFields count={6} className="grid max-w-3xl gap-3 sm:grid-cols-2" />
+      </SettingsSectionSkeleton>
+    );
   return (
     <section
       aria-labelledby="rate-heading"

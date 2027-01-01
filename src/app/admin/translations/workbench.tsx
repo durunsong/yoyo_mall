@@ -1,7 +1,7 @@
 'use client';
 import Link from 'next/link';
 import { usePageRead } from '@/components/admin/page-refresh';
-import { AdminFormSkeleton } from '@/components/admin/admin-skeleton';
+import { LoadingRegion, Skeleton } from '@/components/ui/skeleton';
 import { DraftActions } from '../translations/draft-actions';
 import { useCallback, useEffect, useState } from 'react';
 import { useI18n } from '@/hooks/use-i18n';
@@ -239,7 +239,16 @@ export function Workbench({ id, locale }: { id: string; locale: Locale }) {
           </div>
         </>
       ) : (
-        <AdminFormSkeleton />
+        <LoadingRegion className="space-y-3">
+          <Skeleton className="h-5 w-52" />
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Skeleton className="h-5 w-3/4" />
+            <Skeleton className="h-5 w-3/4" />
+          </div>
+          <Skeleton className="h-5 w-24" />
+          <Skeleton className="h-22" />
+          <Skeleton className="h-10 w-36" />
+        </LoadingRegion>
       )}
       <p role="status">{message}</p>
     </section>

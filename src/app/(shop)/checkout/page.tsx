@@ -375,7 +375,7 @@ function Checkout({ resumeOrderId }: { resumeOrderId: string | null }) {
   }, [cartReady, items, pendingOrderId, resumeLoading, resumeOrderId, router]);
 
   if (status === 'unauthenticated') return <Button onClick={() => openModal('login')}>{t('result.login')}</Button>;
-  if (resumeOrderId && (resumeLoading || !pendingOrderId)) return <CartSkeleton checkout />;
+  if (resumeOrderId && (resumeLoading || !pendingOrderId)) return <CartSkeleton checkout="resume" />;
   if (!resumeOrderId && !pendingOrderId && !cartReady) return <CartStatus view="checkout" />;
   if (!pendingOrderId && items.length && !currency) return (
     <div role="alert" className="mx-auto max-w-lg p-8">

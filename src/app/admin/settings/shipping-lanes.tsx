@@ -1,8 +1,12 @@
 'use client';
 import { usePageRead } from '@/components/admin/page-refresh';
-import { AdminFormSkeleton } from '@/components/admin/admin-skeleton';
+import {
+  FieldSkeleton,
+  SettingsSectionSkeleton,
+} from '@/components/admin/admin-skeleton';
 import { useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
+import { Skeleton } from '@/components/ui/skeleton';
 import { Input } from '@/components/ui/input';
 import {
   QuoteBreakdown,
@@ -124,7 +128,25 @@ export function ShippingLanes() {
       wait(false);
     }
   }
-  if (!data && !notice) return <AdminFormSkeleton />;
+  if (!data && !notice)
+    return (
+      <SettingsSectionSkeleton>
+        <div className="grid max-w-5xl gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          {[0, 1, 2].map(i => <FieldSkeleton key={i} />)}
+          {Object.keys(fields).map(key => <FieldSkeleton key={key} />)}
+          <div className="space-y-1">
+            <Skeleton className="h-5 w-24" />
+            <Skeleton className="h-24" />
+          </div>
+          <Skeleton className="h-6 w-24" />
+          <Skeleton className="h-6 w-24" />
+          <Skeleton className="h-10" />
+          <div className="col-start-1"><FieldSkeleton /></div>
+          {[0, 1, 2].map(i => <FieldSkeleton key={i} />)}
+          <Skeleton className="h-10" />
+        </div>
+      </SettingsSectionSkeleton>
+    );
   return (
     <section aria-label="国际配送" className="space-y-3 border-t pt-5">
       <h3 className="font-semibold">国际配送</h3>

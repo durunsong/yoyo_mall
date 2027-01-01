@@ -1,6 +1,10 @@
 'use client';
 import { usePageRead } from '@/components/admin/page-refresh';
-import { AdminFormSkeleton } from '@/components/admin/admin-skeleton';
+import {
+  FormFields,
+  SettingsSectionSkeleton,
+} from '@/components/admin/admin-skeleton';
+import { Skeleton } from '@/components/ui/skeleton';
 import { useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -49,7 +53,13 @@ export function LandedCost() {
     track(read);
     return () => ac.abort();
   }, [version, track]);
-  if (!list && !notice) return <AdminFormSkeleton />;
+  if (!list && !notice)
+    return (
+      <SettingsSectionSkeleton>
+        <Skeleton className="h-10 w-48" />
+        <FormFields count={6} className="grid max-w-3xl gap-2 sm:grid-cols-3" />
+      </SettingsSectionSkeleton>
+    );
   const row = list?.find(r => r.id === id) ?? list?.[0];
   const draft = row?.policyDraft;
   async function save(form?: FormData) {

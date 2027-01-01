@@ -1,7 +1,8 @@
 'use client';
 import { MerchTranslations } from '../translations/resource-translations';
 import { usePageRead } from '@/components/admin/page-refresh';
-import { AdminFormSkeleton } from '@/components/admin/admin-skeleton';
+import { FormFields } from '@/components/admin/admin-skeleton';
+import { LoadingRegion, Skeleton } from '@/components/ui/skeleton';
 import { UtcTime } from '@/components/ui/utc-time';
 import { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
@@ -189,7 +190,15 @@ export function ReleasePanel({
       setBusy(false);
     }
   }
-  if (scheduled && !markets) return <AdminFormSkeleton />;
+  if (scheduled && !markets)
+    return (
+      <LoadingRegion className="space-y-4 rounded-lg border p-4">
+        <Skeleton className="h-5 w-32" />
+        <FormFields count={3} className="grid max-w-5xl gap-3 sm:grid-cols-3" />
+        <Skeleton className="h-10 w-64" />
+        <FormFields count={3} className="grid max-w-5xl gap-3 sm:grid-cols-3" />
+      </LoadingRegion>
+    );
   const choices = (
     <>
       <option value="store">通用</option>
