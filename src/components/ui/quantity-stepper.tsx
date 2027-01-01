@@ -22,7 +22,7 @@ export function QuantityStepper({
   const [pending, setPending] = useState<number | null>(null);
   const locked = disabled || max < 1 || pending !== null;
   const amount = Math.min(max, Number(draft) || value);
-  const size = compact ? 'size-8' : 'size-9';
+  const buttonClass = `${compact ? 'size-8' : 'size-9'} focus-visible:-outline-offset-4! focus-visible:ring-0 focus-visible:ring-offset-0`;
 
   // Keep partial numbers local. In the cart a write of zero means deletion.
   function commit(next: number) {
@@ -39,13 +39,13 @@ export function QuantityStepper({
     <div
       role="group"
       aria-label={label}
-      className="flex shrink-0 items-center rounded-xl border focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/15"
+      className="flex shrink-0 items-center rounded-xl border has-[input:focus]:border-primary has-[input:focus]:ring-2 has-[input:focus]:ring-primary/15 forced-colors:has-[input:focus]:outline-2"
     >
       <Button
         type="button"
         variant="ghost"
         size="icon"
-        className={size}
+        className={buttonClass}
         aria-label={decrease}
         disabled={locked || amount <= 1}
         onPointerDown={event => event.preventDefault()}
@@ -66,7 +66,7 @@ export function QuantityStepper({
         data-quantity-draft={draft !== null || undefined}
         disabled={locked}
         value={draft ?? pending ?? value}
-        className="h-8 w-9 min-w-0 rounded-md bg-transparent text-center text-base font-medium tabular-nums focus:bg-primary/5 focus-visible:outline-none md:text-sm"
+        className="h-8 w-9 min-w-0 rounded-md bg-transparent text-center text-base font-medium tabular-nums selection:bg-primary/15! focus-visible:outline-none! md:text-sm"
         onFocus={event => event.currentTarget.select()}
         onChange={event => {
           const text = event.target.value;
@@ -98,7 +98,7 @@ export function QuantityStepper({
         type="button"
         variant="ghost"
         size="icon"
-        className={size}
+        className={buttonClass}
         aria-label={increase}
         disabled={locked || amount >= max}
         onPointerDown={event => event.preventDefault()}

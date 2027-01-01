@@ -104,6 +104,23 @@ const base = 'http://localhost:35012';
     await go('/cart');
     await main.locator('[role=spinbutton][aria-valuenow="3"]:enabled').waitFor();
     const quantity = main.getByRole('spinbutton');
+    const focusStyle = () => quantity.evaluate(input => ({
+      outline: getComputedStyle(input).outlineStyle,
+      border: getComputedStyle(input.parentElement).borderColor,
+    }));
+    const idle = await focusStyle();
+    await quantity.click();
+    const focused = await focusStyle();
+    assert.equal(focused.outline, 'none', 'Quantity must not draw a second outline');
+    assert.notEqual(focused.border, idle.border, 'Keep the group focus indicator');
+    await quantity.press('Tab');
+    const increase = main.getByRole('button', { name: 'Increase quantity' });
+    assert.ok(await increase.evaluate(button => {
+      const style = getComputedStyle(button);
+      const width = parseFloat(style.outlineWidth);
+      return button.matches(':focus-visible') && style.outlineStyle !== 'none' &&
+        width > 0 && parseFloat(style.outlineOffset) <= -width;
+    }), 'Keyboard focus should stay inside the quantity button');
     await quantity.fill('4');
     await quantity.blur();
     await main.locator('[role=spinbutton][aria-valuenow="4"]:enabled').waitFor();
