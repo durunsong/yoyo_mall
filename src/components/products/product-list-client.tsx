@@ -6,12 +6,13 @@ import { EmptyPicks, useSearchPrompts } from './search-prompts';
 import { productGridClassName, ProductGridSkeleton } from '@/components/ui/skeleton';
 
 import { completedSearch, submittedSearch } from '@/lib/products/search-tracking';
-import { useEffect, useRef, useMemo, useOptimistic, useState, useTransition } from 'react';
+import { useEffect, useRef, useMemo, useOptimistic, useState, useSyncExternalStore, useTransition } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useStaticTranslations } from '@/hooks/use-i18n';
 import { useSession } from 'next-auth/react';
-import { ArrowUpDown, Search, SlidersHorizontal, X } from 'lucide-react';
+import { ArrowUpDown, ChevronLeft, ChevronRight, Search, SlidersHorizontal, X } from 'lucide-react';
 import { toast } from 'sonner';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
 import { Button } from '@/components/ui/button';
 import { Input, ListSearch } from '@/components/ui/input';
@@ -38,6 +39,87 @@ interface ProductsPageClientProps {
 }
 
 const DEFAULT_LIMIT = 10;
+const desktopQuery = '(min-width: 48rem)';
+
+function watchDesktop(update: () => void) {
+  const media = window.matchMedia?.(desktopQuery);
+  media?.addEventListener('change', update);
+  return () => media?.removeEventListener('change', update);
+}
+
+function CategoryTabs({ categories, t }: {
+  categories: CategorySummary[];
+  t: ReturnType<typeof createTranslator>;
+}) {
+  const strip = useRef<HTMLDivElement>(null);
+  const [position, setPosition] = useState<'fits' | 'start' | 'middle' | 'end'>('fits');
+
+  function measure() {
+    const list = strip.current;
+    if (!list?.parentElement) return;
+    // Compare with the full row, not the space left after inserting the arrows.
+    if (list.scrollWidth <= list.parentElement.clientWidth + 1) setPosition('fits');
+    else if (list.scrollLeft <= 1) setPosition('start');
+    else if (list.scrollLeft + list.clientWidth >= list.scrollWidth - 1) setPosition('end');
+    else setPosition('middle');
+  }
+
+  useEffect(() => {
+    const list = strip.current!;
+    measure();
+    if (typeof ResizeObserver === 'undefined') return;
+    const sizes = new ResizeObserver(measure);
+    sizes.observe(list.parentElement!);
+    sizes.observe(list);
+    list.querySelectorAll('[role="tab"]').forEach(tab => sizes.observe(tab));
+    return () => sizes.disconnect();
+  }, [categories]);
+
+  function move(direction: number) {
+    const list = strip.current!;
+    list.scrollBy({
+      left: direction * Math.round(list.clientWidth * 0.8),
+      behavior: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
+    });
+  }
+
+  const fade = {
+    fits: undefined,
+    start: 'linear-gradient(to left, transparent, black 14px)',
+    end: 'linear-gradient(to right, transparent, black 14px)',
+    middle: 'linear-gradient(to right, transparent, black 14px, black calc(100% - 14px), transparent)',
+  };
+  const arrow = 'size-8 rounded-full border-primary/20 text-primary shadow-none hover:bg-primary/10 disabled:opacity-40 md:size-9';
+  const tabClass = 'min-h-[33px] rounded-full border-0 px-[15px] text-[13px] focus-visible:ring-inset focus-visible:ring-offset-0 data-[state=inactive]:bg-[#f3f5f4] data-[state=inactive]:hover:bg-primary/10 data-[state=active]:font-semibold data-[state=active]:text-white lg:min-h-9 lg:px-[18px] lg:text-sm';
+  return (
+    <div className="flex min-w-0 items-center gap-2">
+      <TabsList
+        ref={strip}
+        onScroll={measure}
+        style={{ maskImage: fade[position] }}
+        aria-label={t('categoryTitle')}
+        className="flex min-h-0 min-w-0 flex-1 gap-2 rounded-none border-0 bg-transparent p-0 shadow-none [scrollbar-width:none] [&>span]:rounded-full [&>span]:border-0 [&>span]:bg-primary [&>span]:shadow-none [&:not([data-positioned])>[data-state=active]]:bg-primary [&:not([data-positioned])>[data-state=active]]:shadow-none"
+      >
+        <TabsTrigger className={tabClass} value="all">{t('allCategories')}</TabsTrigger>
+        {categories.map(item => (
+          <TabsTrigger className={tabClass} key={item.id} value={item.slug}>{item.name}</TabsTrigger>
+        ))}
+      </TabsList>
+      {position !== 'fits' && (
+        <div className="flex shrink-0 items-center gap-1 md:gap-2">
+          <Button type="button" variant="outline" size="icon" aria-label={t('previousCategories')}
+            className={arrow} disabled={position === 'start'} onClick={() => move(-1)}>
+            <ChevronLeft className="size-4" aria-hidden />
+          </Button>
+          <Button type="button" variant="outline" size="icon" aria-label={t('moreCategories')}
+            className={arrow} disabled={position === 'end'} onClick={() => move(1)}>
+            <ChevronRight className="size-4" aria-hidden />
+          </Button>
+        </div>
+      )}
+    </div>
+  );
+}
 
 export function ProductsPageClient({
   initialProducts, status,
@@ -72,9 +154,20 @@ export function ProductsPageClient({
   const wishlistStore = useWishlistStore();
   const { openModal } = useAuthModal();
 
+  const desktop = useSyncExternalStore(
+    watchDesktop,
+    () => window.matchMedia?.(desktopQuery).matches ?? false,
+    () => false,
+  );
+  const FilterRoot = desktop ? Popover : Sheet;
+  const FilterTrigger = desktop ? PopoverTrigger : SheetTrigger;
+  const FilterContent = desktop ? PopoverContent : SheetContent;
+  const FilterTitle = desktop ? 'h2' : SheetTitle;
+  const [stockOnly, setStockOnly] = useState(false);
+  const [prices, setPrices] = useState({ minPrice: '', maxPrice: '' });
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [invalidRange, setInvalidRange] = useState(false);
-  const sheetTitle = useRef<HTMLHeadingElement>(null);
+  const filterTitle = useRef<HTMLHeadingElement>(null);
   const [keyword, setKeyword] = useState(initialQuery.search ?? '');
   const prompts = useSearchPrompts(keyword, t('searchPlaceholder'), () => setFiltersOpen(false));
   const [activeCategory, setActiveCategory] = useOptimistic(initialQuery.category ?? 'all');
@@ -239,7 +332,6 @@ export function ProductsPageClient({
   const categoryTab = category?.slug ?? activeCategory;
   const filtered = initialQuery.inStock || initialQuery.minPrice != null || initialQuery.maxPrice != null;
   const sorted = sort !== 'default' && sort !== 'createdAt-desc';
-  const tabClass = 'min-h-[33px] rounded-full border-0 px-[15px] text-[13px] focus-visible:ring-inset focus-visible:ring-offset-0 data-[state=inactive]:bg-[#f3f5f4] data-[state=inactive]:hover:bg-primary/10 data-[state=active]:font-semibold data-[state=active]:text-white lg:min-h-9 lg:px-[18px] lg:text-sm';
   const effectiveLimit = initialPagination.limit ?? initialQuery.limit ?? DEFAULT_LIMIT;
   const effectiveTotalPages = Math.max(1, Math.ceil((initialPagination.total ?? 0) / effectiveLimit));
 
@@ -258,9 +350,9 @@ export function ProductsPageClient({
             </span>
           )}
         </div>
-        <div className="ml-auto flex shrink-0 items-center gap-1">
+        <div className="ml-auto flex shrink-0 items-center gap-1 md:gap-2">
           <Select value={sort} onValueChange={handleSortChange}>
-            <SelectTrigger aria-label={t('sort')} className="w-auto gap-1 border-0 px-2 text-[13px] shadow-none lg:text-sm [&>svg:last-child]:hidden">
+            <SelectTrigger aria-label={t('sort')} className="w-auto gap-1 border-0 px-2 text-[13px] shadow-none md:gap-2 md:rounded-full md:border md:border-input md:px-4 md:text-sm [&>svg:last-child]:hidden">
               <ArrowUpDown className="size-4" aria-hidden="true" />
               {t('sortShort')}
               <span className="sr-only"><SelectValue /></span>
@@ -271,35 +363,50 @@ export function ProductsPageClient({
               ))}
             </SelectContent>
           </Select>
-          <span className="bg-border h-7 w-px" aria-hidden="true" />
-          <Sheet open={filtersOpen} onOpenChange={open => {
+          <span className="bg-border h-7 w-px md:hidden" aria-hidden="true" />
+          <FilterRoot open={filtersOpen} onOpenChange={open => {
             if (open) {
               setKeyword(initialQuery.search ?? '');
+              setStockOnly(!!initialQuery.inStock);
+              setPrices({
+                minPrice: String(initialQuery.minPrice ?? ''),
+                maxPrice: String(initialQuery.maxPrice ?? ''),
+              });
               setInvalidRange(false);
             }
             setFiltersOpen(open);
           }}>
-            <SheetTrigger asChild>
-              <Button variant="ghost" className="gap-1 px-2 text-[13px] lg:text-sm">
+            <FilterTrigger asChild>
+              <Button variant="ghost" className="gap-1 px-2 text-[13px] data-[state=open]:bg-primary data-[state=open]:text-primary-foreground md:gap-2 md:rounded-full md:border md:border-input md:px-4 md:text-sm">
                 <SlidersHorizontal className="size-4" aria-hidden="true" />
                 {t('filterButton')}
+                {filtered && <span className="size-1.5 rounded-full bg-current" aria-hidden />}
               </Button>
-            </SheetTrigger>
-            <SheetContent
+            </FilterTrigger>
+            <FilterContent
               side="bottom"
               aria-describedby={undefined}
-              className="mx-auto max-h-[90dvh] max-w-md overflow-y-auto rounded-t-2xl px-5 pb-[max(1.5rem,env(safe-area-inset-bottom))]"
+              {...(desktop && { align: 'end' as const, sideOffset: 10, collisionPadding: 16, 'aria-label': t('filterButton') })}
+              className={desktop
+                ? 'w-[24rem] max-h-[var(--radix-popover-content-available-height)] overflow-y-auto overscroll-contain rounded-2xl p-5'
+                : 'mx-auto max-h-[90dvh] max-w-md overflow-y-auto rounded-t-2xl px-5 pb-[max(1.5rem,env(safe-area-inset-bottom))]'}
               onOpenAutoFocus={event => {
                 event.preventDefault();
-                sheetTitle.current?.focus();
+                filterTitle.current?.focus();
               }}
               onEscapeKeyDown={event => {
                 if (prompts.list) event.preventDefault();
               }}
             >
-              <SheetTitle ref={sheetTitle} tabIndex={-1} className="mb-4 outline-none">
+              <FilterTitle ref={filterTitle} tabIndex={-1} className="mb-4 text-base font-semibold outline-none">
                 {t('filterButton')}
-              </SheetTitle>
+              </FilterTitle>
+              {desktop && (
+                <Button variant="ghost" size="icon" className="absolute top-4 right-4 size-8 rounded-full"
+                  aria-label={fallback('close')} onClick={() => setFiltersOpen(false)}>
+                  <X className="size-4" aria-hidden />
+                </Button>
+              )}
               <form key={currentSearch} onSubmit={handleSearchSubmit} className="space-y-4">
                 <ListSearch
                   name="search"
@@ -323,12 +430,15 @@ export function ProductsPageClient({
                         type="number"
                         aria-invalid={invalidRange}
                         aria-describedby={invalidRange ? 'price-error' : undefined}
-                        onChange={() => setInvalidRange(false)}
+                        onChange={event => {
+                          setPrices({ ...prices, [field]: event.target.value });
+                          setInvalidRange(false);
+                        }}
                         inputMode="decimal"
                         min="0"
                         max="99999999.99"
                         step="0.01"
-                        defaultValue={initialQuery[field] ?? ''}
+                        value={prices[field]}
                       />
                     </label>
                   ))}
@@ -341,13 +451,10 @@ export function ProductsPageClient({
                       type="button"
                       variant="secondary"
                       size="sm"
-                      className="rounded-full"
-                      onClick={event => {
-                        const fields = event.currentTarget.form?.elements;
-                        const min = fields?.namedItem('minPrice');
-                        const max = fields?.namedItem('maxPrice');
-                        if (min instanceof HTMLInputElement) min.value = '';
-                        if (max instanceof HTMLInputElement) max.value = String(limit);
+                      aria-pressed={prices.minPrice === '' && prices.maxPrice === String(limit)}
+                      className="h-8 flex-1 rounded-lg bg-muted/70 text-xs hover:bg-primary/10 aria-pressed:bg-primary/10 aria-pressed:text-primary aria-pressed:ring-1 aria-pressed:ring-primary/40"
+                      onClick={() => {
+                        setPrices({ minPrice: '', maxPrice: String(limit) });
                         setInvalidRange(false);
                       }}
                     >
@@ -355,11 +462,11 @@ export function ProductsPageClient({
                     </Button>
                   ))}
                 </div>
-                <label className="flex min-h-10 items-center gap-2 text-sm">
-                  <input name="inStock" type="checkbox" className="accent-primary size-4" defaultChecked={initialQuery.inStock} />
+                <label className="flex min-h-8 cursor-pointer items-center gap-2 text-sm">
+                  <input name="inStock" type="checkbox" className="accent-primary size-4" checked={stockOnly} onChange={event => setStockOnly(event.target.checked)} />
                   {t('inStockOnly')}
                 </label>
-                <div className="flex flex-wrap gap-3">
+                <div className="flex flex-wrap gap-3 border-t pt-4">
                   <Button type="button" variant="outline" className="flex-1 rounded-full" onClick={handleResetFilters} disabled={isPending}>
                     {t('resetFilters')}
                   </Button>
@@ -368,19 +475,11 @@ export function ProductsPageClient({
                   </Button>
                 </div>
               </form>
-            </SheetContent>
-          </Sheet>
+            </FilterContent>
+          </FilterRoot>
         </div>
       </div>
-      <TabsList
-        aria-label={t('categoryTitle')}
-        className="-mr-4 flex min-h-0 max-w-none gap-2 rounded-none border-0 bg-transparent p-0 pr-4 shadow-none [scrollbar-width:none] sm:mr-0 sm:pr-0 [&>span]:rounded-full [&>span]:border-0 [&>span]:bg-primary [&>span]:shadow-none [&:not([data-positioned])>[data-state=active]]:bg-primary [&:not([data-positioned])>[data-state=active]]:shadow-none"
-      >
-        <TabsTrigger className={tabClass} value="all">{t('allCategories')}</TabsTrigger>
-        {categories.map(item => (
-          <TabsTrigger className={tabClass} key={item.id} value={item.slug}>{item.name}</TabsTrigger>
-        ))}
-      </TabsList>
+      <CategoryTabs categories={categories} t={t} />
       {(initialQuery.search || activeCategory !== 'all' || sorted || filtered) && (
         <div className="mt-3 flex flex-wrap items-center gap-2 text-sm">
           {initialQuery.search && (

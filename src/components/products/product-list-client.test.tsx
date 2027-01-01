@@ -152,3 +152,54 @@ it('sets a quick price ceiling and prevents submitting a reversed range', () => 
   expect(mockPush).not.toHaveBeenCalled();
   expect(sheet.getByRole('alert').textContent).toMatch(/maximum/i);
 });
+
+it('opens desktop filters without blocking the catalog and highlights the selected ceiling', () => {
+  const original = window.matchMedia;
+  window.matchMedia = jest.fn().mockImplementation(query => ({
+    matches: query.includes('min-width'),
+    addEventListener: jest.fn(),
+    removeEventListener: jest.fn(),
+  }));
+  try {
+    renderList();
+    fireEvent.click(screen.getByRole('button', { name: 'Filter' }));
+    const panel = within(screen.getByRole('dialog', { name: 'Filter' }));
+    expect(screen.getByRole('tab', { name: 'Travel' })).toBeTruthy();
+    const quick = panel.getByRole('button', { name: '≤ 100' });
+    fireEvent.click(quick);
+    expect(quick.getAttribute('aria-pressed')).toBe('true');
+    fireEvent.change(panel.getByLabelText('Max Price'), { target: { value: '90' } });
+    expect(quick.getAttribute('aria-pressed')).toBe('false');
+    fireEvent.click(panel.getByRole('button', { name: 'Close' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(mockPush).not.toHaveBeenCalled();
+  } finally {
+    window.matchMedia = original;
+  }
+});
+
+it('only offers category scrolling when needed, without changing the selected category', () => {
+  renderList();
+  const strip = screen.getByRole('tablist');
+  const next = () => screen.queryByRole('button', { name: 'More categories' });
+  expect(next()).toBeNull();
+  Object.defineProperties(strip, {
+    clientWidth: { value: 240 },
+    scrollWidth: { value: 560 },
+    scrollBy: { value: jest.fn() },
+  });
+  Object.defineProperty(strip.parentElement, 'clientWidth', { value: 320, configurable: true });
+  fireEvent.scroll(strip);
+  fireEvent.click(next()!);
+  expect(strip.scrollBy).toHaveBeenCalledWith(expect.objectContaining({ left: expect.any(Number) }));
+  expect(strip.scrollBy).toHaveBeenCalledTimes(1);
+  strip.scrollLeft = 320;
+  fireEvent.scroll(strip);
+  expect(next()?.hasAttribute('disabled') ?? true).toBe(true);
+  fireEvent.click(screen.getByRole('button', { name: 'Previous categories' }));
+  expect(strip.scrollBy).toHaveBeenCalledTimes(2);
+  expect(mockPush).not.toHaveBeenCalled();
+  Object.defineProperty(strip.parentElement, 'clientWidth', { value: 600 });
+  fireEvent.scroll(strip);
+  expect(next()).toBeNull();
+});

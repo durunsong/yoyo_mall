@@ -31,6 +31,14 @@ describe.each([
         <ProductSearch />
       </StorefrontContext.Provider>,
     );
+  it('shows a single search icon on the submit button', () => {
+    search();
+    const form = screen.getByRole('search');
+    const submit = screen.getByRole('button', { name: navigation.search });
+    expect(form.querySelectorAll('svg')).toHaveLength(1);
+    expect(submit.querySelector('svg')).toBeTruthy();
+  });
+
   it('labels the hot list and keeps configured choices in order', () => {
     const onSearch = jest.fn();
     render(
