@@ -1,16 +1,17 @@
 import { render, screen } from '@testing-library/react';
 import { CountBadge } from './count-badge';
 
-it('pins the count to the icon corner so the glyph stays visible', () => {
+it.each([4, 12, 100])('pins count %i to the same icon corner', count => {
   render(
-    <CountBadge count={12}>
+    <CountBadge count={count}>
       <svg data-testid="cart-icon" />
     </CountBadge>,
   );
-  const badge = screen.getByRole('img', { name: '12' });
+  const badge = screen.getByRole('img', { name: String(count) });
   expect(badge.className).toMatch(/\btop-0\b/);
   expect(badge.className).toMatch(/\bright-0\b/);
-  expect(badge.className).toMatch(/translate-x-\[calc\(50%\+3px\)\]/);
-  expect(badge.className).toMatch(/-translate-y-1\/2/);
+  expect(badge.textContent).toBe(count > 99 ? '99+' : String(count));
+  expect(badge.className).toContain('translate-x-[12px]');
+  expect(badge.className).toContain('-translate-y-3/4');
   expect(badge.className).not.toMatch(/-right-1|-top-1|-right-3|-top-3/);
 });

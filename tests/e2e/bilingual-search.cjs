@@ -78,7 +78,7 @@ module.exports = async (db, base, browser) => {
     const main = page.locator('main');
     const go = async path => {
       // Match variant-selection: don't fill the SSR textbox before hydration.
-      const ready = page.waitForResponse(r => r.url().endsWith('/api/auth/session'));
+      const ready = page.waitForResponse(r => r.url().includes('/api/announcements?'));
       await page.goto(path, { waitUntil: 'domcontentloaded' });
       await ready;
     };

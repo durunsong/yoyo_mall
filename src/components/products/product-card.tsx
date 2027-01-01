@@ -137,14 +137,20 @@ export default function ProductCard({
               )}
 
               {product.featured && !onSale && (
-                <Badge className="absolute top-2 left-2 max-w-[calc(100%-4rem)] rounded-lg bg-emerald-900 px-2 py-1 text-[11px] text-white [overflow-wrap:anywhere]">
+                <Badge className="absolute top-2 left-2 max-w-[calc(100%-4rem)] rounded-lg bg-emerald-900 px-2 py-1 text-[11px] [overflow-wrap:anywhere] text-white">
                   {t('featured')}
                 </Badge>
               )}
               {onSale && product.originalPrice != null && (
-                <Badge variant="outline" className="absolute top-2 left-2 rounded-lg bg-orange-50 px-2 py-1 text-[11px] text-red-700">
-                  <span className="sr-only">{t('specialOffer')}</span>
-                  -{Math.round((1 - product.price / product.originalPrice) * 100)}%
+                <Badge
+                  variant="outline"
+                  className="absolute top-2 left-2 rounded-lg bg-orange-50 px-2 py-1 text-[11px] text-red-700"
+                >
+                  <span className="sr-only">{t('specialOffer')}</span>-
+                  {Math.round(
+                    (1 - product.price / product.originalPrice) * 100,
+                  )}
+                  %
                 </Badge>
               )}
             </div>
@@ -159,7 +165,7 @@ export default function ProductCard({
             }
             aria-pressed={isWishlisted}
             disabled={wishlistLoading}
-            className={`absolute top-1.5 right-1.5 size-9 motion-safe:active:scale-90 rounded-full bg-white/95 shadow-sm hover:bg-white hover:text-rose-600 ${
+            className={`absolute top-1.5 right-1.5 size-9 rounded-full bg-white/95 shadow-sm hover:bg-white hover:text-rose-600 motion-safe:active:scale-90 ${
               isWishlisted ? 'text-rose-600' : 'text-neutral-800'
             }`}
             onClick={event => {
@@ -174,7 +180,9 @@ export default function ProductCard({
           </Button>
         </div>
 
-        <div className={`flex min-w-0 flex-1 flex-col gap-1 ${list ? 'p-3 sm:p-4' : 'pt-2.5'}`}>
+        <div
+          className={`flex min-w-0 flex-1 flex-col gap-1 ${list ? 'p-3 sm:p-4' : 'pt-2.5'}`}
+        >
           <Link
             onClick={onResultClick}
             href={href}
@@ -203,7 +211,11 @@ export default function ProductCard({
                 </span>
                 {onSale && product.originalPrice != null && (
                   <del className="text-muted-foreground text-xs tabular-nums">
-                    {formatCatalogPrice(product.originalPrice, product.currency, locale)}
+                    {formatCatalogPrice(
+                      product.originalPrice,
+                      product.currency,
+                      locale,
+                    )}
                   </del>
                 )}
               </div>

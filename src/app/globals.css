@@ -124,6 +124,11 @@ body:has(.storefront) {
   --ring: #13826a;
 }
 
+/* Keep cart and wishlist flight destinations visible above shopping feedback. */
+body:has(.storefront) [data-sonner-toaster][data-y-position='top'] {
+  top: calc(8rem + env(safe-area-inset-top));
+}
+
 .dark body:has(.storefront) {
   --primary: #9ce4ce;
   --primary-foreground: #073f35;

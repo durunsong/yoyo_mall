@@ -13,9 +13,7 @@ const base = 'http://127.0.0.1:35014';
 (async () => {
   const browser = await chromium.launch({ channel: 'chrome' });
   try {
-    await require('./market-catalog.cjs')(prisma,base);
-    await require('./search-prompts.cjs')(prisma, base, browser);
-    await require('./bilingual-search.cjs')(prisma, base, browser);
+    // Seed before the first storefront read populates the public category cache.
     const code = 'SKU' + randomUUID().slice(0, 8);
     const parent = await prisma.category.create({
       data: { name: code + 'Parent', slug: code },
@@ -40,6 +38,9 @@ const base = 'http://127.0.0.1:35014';
         },
       });
     }
+    await require('./market-catalog.cjs')(prisma,base);
+    await require('./search-prompts.cjs')(prisma, base, browser);
+    await require('./bilingual-search.cjs')(prisma, base, browser);
     for (const mobile of [false, true]) {
       const ctx = await browser.newContext({
         baseURL: base,

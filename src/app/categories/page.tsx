@@ -25,9 +25,7 @@ export async function generateMetadata({
 }: {
   searchParams: Promise<Record<string, unknown>>;
 }) {
-  const { locale, dictionaries, categories: active } = await load();
-  const categories =
-    active && (await categoryCovers(active).catch(() => active));
+  const { locale, dictionaries, categories } = await load();
   const t = createTranslator(dictionaries.common);
   return localizedSEO({
     locale,

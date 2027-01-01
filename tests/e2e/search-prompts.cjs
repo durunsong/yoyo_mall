@@ -168,7 +168,7 @@ module.exports = async (db, base, browser) => {
         assert.equal(page.url(), base + '/' + locale + path);
         await page
           .locator('main')
-          .getByText('Studio Pods', { exact: true })
+          .getByText('Studio Pods', { exact: true }).filter({ visible: true })
           .first()
           .waitFor();
       }

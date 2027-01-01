@@ -501,7 +501,7 @@ export function ShadcnHeader({ brand = 'Yobuy' }: { brand?: string }) {
                 autoFocus
                 placeholder={tNav('searchPlaceholder')} 
                 onSearch={() => setMobileSearchOpen(false)} 
-                className="max-w-md flex-1"
+                className="max-w-md flex-1 max-sm:[&>div:has(>[role=listbox])]:-left-12"
               />
             </div>
           )}

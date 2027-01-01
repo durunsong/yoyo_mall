@@ -53,7 +53,7 @@ module.exports = async function purchase({
   await coupon('ORIGINAL', 'USD');
   await coupon('REPRICE', 'EUR');
   await Promise.all([
-    p.waitForResponse(r => r.url() === base + '/api/auth/session' && r.ok()),
+    p.waitForResponse(r => r.url().includes('/api/announcements?') && r.ok()),
     go('/en-US/deals'),
   ]);
   const [consent] = await Promise.all([
@@ -77,6 +77,7 @@ module.exports = async function purchase({
   await main.locator('a[href$="/products/birch-shelf"]').first().click();
   await p.getByRole('button', { name: /White/ }).first().click();
   await click(p, 'Add to Cart');
+  await p.locator('#header-cart-target').click();
   await p
     .getByRole('dialog')
     .getByText(/Birch Bookcase/)

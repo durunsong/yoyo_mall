@@ -39,15 +39,14 @@ module.exports = async (db, base) =>
           },
         },
       });
-    await db.searchPromptConfig.upsert({
-      where: { id: 'global' },
-      update: { config: { items: [], en: '', zh: '', suggestions: true } },
-      create: {
-        id: 'global',
-        config: { items: [], en: '', zh: '', suggestions: true },
-        revision: 1,
-      },
-    });
+    // Use the normal save path to invalidate cached prompts from prior cases.
+    const prompts = '/api/admin/search-prompts';
+    const { revision } = await (await ctx.request.get(prompts)).json();
+    const config = { items: [], en: '', zh: '', suggestions: true };
+    assert.equal(
+      (await ctx.request.put(prompts, { data: { revision, config } })).status(),
+      200,
+    );
     const guest = await a
       .context()
       .browser()

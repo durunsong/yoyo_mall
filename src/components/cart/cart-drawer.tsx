@@ -63,6 +63,9 @@ export function CartDrawer() {
         ) : (
           <>
             <div className="min-h-0 flex-1 overflow-y-auto px-4">
+              {(syncStatus === 'syncing' || syncStatus === 'loading') && (
+                <span role="status" className="sr-only">{t('loading')}</span>
+              )}
               <CartLines items={items} format={format} onNavigate={closeCart} />
               <Button asChild variant="link" className="px-0 text-[#073f35]">
                 <Link href="/cart" onClick={closeCart}>{t('shoppingCart')} <ArrowRight className="ml-2 size-4" /></Link>

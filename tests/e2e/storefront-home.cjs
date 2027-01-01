@@ -350,6 +350,16 @@ async function checkHeader(admin) {
           if (width === 390) {
             await featured.getByText(labels[i], { exact: true }).click();
             await page.waitForURL(base + `/${locale}/products/home-test-${i}`);
+            await page
+              .getByRole('main')
+              .getByRole('heading', { name: labels[i] })
+              .first()
+              .waitFor();
+            await page.goto('/' + locale);
+            const recent = page.getByRole('region', { name: t.recentlyViewed });
+            await recent.getByText(labels[i], { exact: true }).waitFor();
+            await recent.getByRole('button', { name: t.clearRecent }).click();
+            await recent.waitFor({ state: 'hidden' });
           }
         }
         console.log('published', i, locale, 'desktop + 320/390/430');

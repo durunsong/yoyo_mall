@@ -73,6 +73,7 @@ export function ProductsPageClient({
   const { openModal } = useAuthModal();
 
   const [filtersOpen, setFiltersOpen] = useState(false);
+  const [invalidRange, setInvalidRange] = useState(false);
   const sheetTitle = useRef<HTMLHeadingElement>(null);
   const [keyword, setKeyword] = useState(initialQuery.search ?? '');
   const prompts = useSearchPrompts(keyword, t('searchPlaceholder'), () => setFiltersOpen(false));
@@ -115,7 +116,13 @@ export function ProductsPageClient({
     const fields = new FormData(event.currentTarget);
     const price = (key: string) => fields.get(key) === '' ? null : Number(fields.get(key));
     const search = String(fields.get('search') ?? '').trim();
-    const overrides = { search, minPrice: price('minPrice'), maxPrice: price('maxPrice'), inStock: fields.has('inStock'), page: 1 };
+    const minPrice = price('minPrice');
+    const maxPrice = price('maxPrice');
+    if (minPrice != null && maxPrice != null && minPrice > maxPrice) {
+      setInvalidRange(true);
+      return;
+    }
+    const overrides = { search, minPrice, maxPrice, inStock: fields.has('inStock'), page: 1 };
     const href = buildProductQueryString({ pathname, currentSearch, overrides });
     prompts.submit(search);
     submittedSearch(search, href);
@@ -266,7 +273,10 @@ export function ProductsPageClient({
           </Select>
           <span className="bg-border h-7 w-px" aria-hidden="true" />
           <Sheet open={filtersOpen} onOpenChange={open => {
-            if (open) setKeyword(initialQuery.search ?? '');
+            if (open) {
+              setKeyword(initialQuery.search ?? '');
+              setInvalidRange(false);
+            }
             setFiltersOpen(open);
           }}>
             <SheetTrigger asChild>
@@ -311,6 +321,9 @@ export function ProductsPageClient({
                         name={field}
                         className="mt-1"
                         type="number"
+                        aria-invalid={invalidRange}
+                        aria-describedby={invalidRange ? 'price-error' : undefined}
+                        onChange={() => setInvalidRange(false)}
                         inputMode="decimal"
                         min="0"
                         max="99999999.99"
@@ -318,6 +331,28 @@ export function ProductsPageClient({
                         defaultValue={initialQuery[field] ?? ''}
                       />
                     </label>
+                  ))}
+                </div>
+                {invalidRange && <p role="alert" id="price-error" className="text-sm text-destructive">{t('invalidRange')}</p>}
+                <div className="flex flex-wrap gap-2" role="group" aria-label={t('priceRange')}>
+                  {[50, 100, 200].map(limit => (
+                    <Button
+                      key={limit}
+                      type="button"
+                      variant="secondary"
+                      size="sm"
+                      className="rounded-full"
+                      onClick={event => {
+                        const fields = event.currentTarget.form?.elements;
+                        const min = fields?.namedItem('minPrice');
+                        const max = fields?.namedItem('maxPrice');
+                        if (min instanceof HTMLInputElement) min.value = '';
+                        if (max instanceof HTMLInputElement) max.value = String(limit);
+                        setInvalidRange(false);
+                      }}
+                    >
+                      ≤ {limit}
+                    </Button>
                   ))}
                 </div>
                 <label className="flex min-h-10 items-center gap-2 text-sm">

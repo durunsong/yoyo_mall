@@ -151,6 +151,7 @@
   "clothingAccessories": "服装配饰",
   "homeLiving": "家居生活",
   "priceRange": "价格区间",
+  "invalidRange": "最低价不能高于最高价。",
   "minPrice": "最低价",
   "maxPrice": "最高价",
   "applyFilter": "应用",

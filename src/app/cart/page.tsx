@@ -180,6 +180,9 @@ export default function CartPage() {
         {syncStatus === 'error' || syncStatus === 'review' ? <CartStatus view="cart" /> : (
           <div className="grid grid-cols-1 gap-5 lg:grid-cols-3 lg:gap-10 lg:pt-5">
             <div className="min-w-0 lg:col-span-2">
+              {(syncStatus === 'syncing' || syncStatus === 'loading') && (
+                <span role="status" className="sr-only">{t('loading')}</span>
+              )}
               <CartLines items={items} format={format} />
               <Link href={catalogPath(locale, 'products')} className="flex items-center gap-2 border-t pt-4 text-sm font-medium text-primary hover:underline">
                 <ArrowRight className="size-4 rotate-180" />

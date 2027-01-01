@@ -95,8 +95,9 @@ const png = Buffer.from(
     const detail = `/en-US/products/${product.slug}`;
     const btn = (p, name) => p.getByRole('button', { name }).first();
     const go = async (p, path) => {
+      if (path.startsWith('/admin/')) return p.goto(path);
       const ready = p.waitForResponse(r =>
-        r.url().endsWith('/api/auth/session'),
+        r.url().includes('/api/announcements?'),
       );
       await p.goto(path, { waitUntil: 'domcontentloaded' });
       await ready;
@@ -144,12 +145,14 @@ const png = Buffer.from(
       assert(funnel);
       await btn(page, /Ocean/).press('Enter');
       await add.press('Enter');
+      await page.locator('#header-cart-target').click();
       await page
         .getByRole('dialog')
         .getByText(name + ' · Ocean', { exact: true })
         .first()
         .waitFor();
       await page.keyboard.press('Escape');
+      await page.getByRole('dialog').waitFor({state:'hidden'});
       await go(page, '/cart');
       await require('./cart-language.cjs')(
         prisma,
@@ -207,7 +210,9 @@ const png = Buffer.from(
     }
     await go(page, detail);
     for (const [i, v] of variants.entries()) {
-      await btn(page, new RegExp(v.name)).press('Enter');
+      const choice = page.locator('#options').getByRole('button', { name: new RegExp(v.name) });
+      await choice.focus();
+      await choice.press('Enter');
       await page
         .getByRole('button', { name: `View image ${i + 1}`, pressed: true })
         .first()
@@ -233,12 +238,14 @@ const png = Buffer.from(
         );
       }
       await add.press('Enter');
+      await page.locator('#header-cart-target').click();
       await page
         .getByRole('dialog')
         .getByText(new RegExp(v.sku))
         .first()
         .waitFor();
       await page.keyboard.press('Escape');
+      await page.getByRole('dialog').waitFor({state:'hidden'});
     }
     await go(page, '/cart');
     for (const v of variants)

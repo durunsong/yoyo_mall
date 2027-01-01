@@ -35,7 +35,7 @@ import {
 import { CountBadge } from '@/components/ui/count-badge';
 import { Button } from '@/components/ui/button';
 import { CartLines } from '@/components/cart/cart-lines';
-import { cartCurrency, formatCatalogPrice } from '@/lib/currency';
+import { cartCurrency, formatCurrency } from '@/lib/currency';
 import { Separator } from '@/components/ui/separator';
 import { SUPPORT_HREF } from '@/lib/navigation/support';
 
@@ -48,7 +48,8 @@ export function FloatingToolbar() {
   const router = useRouter();
   const { data: session, status } = useSession();
   const { openModal } = useAuthModal();
-  const { t, locale } = useStaticTranslations('layout');
+  const { t, preferences } = useStaticTranslations('layout');
+  const format = preferences?.markets.find(m => m.country === preferences.country)?.format;
   const [showScrollTop, setShowScrollTop] = useState(false); // 是否显示返回顶部
 
   // 使用Zustand store - 确保在客户端正确读取
@@ -155,7 +156,7 @@ export function FloatingToolbar() {
             ) : (
               <>
                 <div className="scrollbar-thin max-h-80 divide-y overflow-y-auto">
-                  <CartLines items={items.slice(0, 5)} format={locale} />
+                  <CartLines items={items.slice(0, 5)} format={format} />
                   {items.length > 5 && (
                     <p className="text-muted-foreground text-center text-xs font-medium">
                       {t('toolbar.cartMore', { count: items.length - 5 })}
@@ -179,7 +180,7 @@ export function FloatingToolbar() {
                       {t('toolbar.cartTotalLabel')}:
                     </span>
                     <span className="text-xl font-semibold">
-                      {currency ? formatCatalogPrice(subtotal, currency, locale) : '—'}
+                      {currency ? formatCurrency(subtotal, currency, {}, format) : '—'}
                     </span>
                   </div>
                 </div>

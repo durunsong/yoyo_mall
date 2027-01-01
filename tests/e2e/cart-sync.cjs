@@ -70,8 +70,9 @@ const base = 'http://127.0.0.1:35005';
     await ready;
     await Promise.all([add(a).click(), add(c).click()]);
     for (const p of [a, c]) {
-      await drawer(p).getByText('2', { exact: true }).waitFor();
       await badge(p, 2);
+      await p.locator('#header-cart-target').click();
+      await drawer(p).getByText('2', { exact: true }).waitFor();
     }
     console.log(
       'two product pages → concurrent adds → both badges and drawers = 2',

@@ -63,11 +63,11 @@ const base = 'http://localhost:35012';
       `/products/${product.id}`,
     ].entries()) {
       console.log('entry', i);
-      const session = page.waitForResponse(r =>
-        r.url().endsWith('/api/auth/session'),
+      const hydrated = page.waitForResponse(r =>
+        r.url().includes('/api/announcements?'),
       );
       await go(path);
-      await session;
+      await hydrated;
       const scope =
         i === 2
           ? main
@@ -80,6 +80,20 @@ const base = 'http://localhost:35012';
         .getByRole('button', { name: 'Add to Cart', exact: true })
         .first();
       await add.press('Enter');
+      const flyer = page.locator('[data-fly-to-cart]');
+      await flyer.waitFor({ state: 'attached' });
+      await page
+        .locator('#header-cart-count')
+        .filter({ hasText: String(i + 1) })
+        .waitFor();
+      const cart = page.locator('#header-cart-target');
+      if (i === 0) {
+        await flyer.waitFor({ state: 'detached' });
+        const toast = await page.locator('[data-sonner-toast]').first().boundingBox();
+        const icon = await cart.boundingBox();
+        assert(toast.y > icon.y + icon.height, 'Shopping feedback covers the cart');
+      }
+      await cart.click();
       await page
         .getByRole('dialog')
         .getByText(name, { exact: true })
@@ -188,7 +202,7 @@ const base = 'http://localhost:35012';
     );
     await page.getByRole('menuitem', { name: 'Logout' }).click();
     assert.equal((await logout).ok(), true);
-    await page.waitForURL(base + '/', { waitUntil: 'commit' });
+    await page.waitForURL(base + '/en-US');
     assert.equal(
       (await preference({ notificationLocale: null })).status(),
       401,

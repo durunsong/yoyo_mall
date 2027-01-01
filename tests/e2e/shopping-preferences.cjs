@@ -108,6 +108,7 @@ module.exports = async (db, base, browser, login) => {
     const link = page.url();
     assert.equal(link,base + `/en-US/products/slate?variant=${p.variants[0].id}`);
     await button('Add to Cart').press('Enter');
+    await page.locator('#header-cart-target').click();
     await page
       .getByRole('dialog')
       .getByText(/Slate.*Sky/)

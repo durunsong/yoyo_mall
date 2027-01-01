@@ -136,3 +136,19 @@ it('discards unapplied edits when closing the sheet', () => {
   expect(screen.getByDisplayValue('bag')).toBeTruthy();
   expect(mockPush).not.toHaveBeenCalled();
 });
+
+it('sets a quick price ceiling and prevents submitting a reversed range', () => {
+  renderList();
+  fireEvent.click(screen.getByRole('button', { name: 'Filter' }));
+  const sheet = within(screen.getByRole('dialog'));
+  fireEvent.click(sheet.getByRole('button', { name: '≤ 50' }));
+  expect((sheet.getByLabelText('Max Price') as HTMLInputElement).value).toBe(
+    '50',
+  );
+  fireEvent.change(sheet.getByLabelText('Min Price'), {
+    target: { value: '51' },
+  });
+  fireEvent.click(sheet.getByRole('button', { name: 'Apply filters' }));
+  expect(mockPush).not.toHaveBeenCalled();
+  expect(sheet.getByRole('alert').textContent).toMatch(/maximum/i);
+});

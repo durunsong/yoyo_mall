@@ -23,7 +23,7 @@ jest.mock('next/image', () => ({
 }));
 jest.mock('next/link', () => ({
   __esModule: true,
-  default: (props: React.ComponentProps<'a'> & {prefetch?: boolean}) =>
+  default: (props: React.ComponentProps<'a'> & { prefetch?: boolean }) =>
     createElement('a', { ...props, prefetch: undefined }),
 }));
 jest.mock('next-auth/react', () => ({
@@ -101,22 +101,41 @@ describe('ShadcnHeader account state', () => {
 
 describe('mobile shopping navigation', () => {
   it('links to localized destinations, indicates the active section and preserves guest login', () => {
-    mockSession = {data: null, status:'unauthenticated'};
+    mockSession = { data: null, status: 'unauthenticated' };
     mockPathname = '/zh-CN/products';
     mount();
-    const nav = within(screen.getByRole('navigation', {name: navigation.menu}));
-    expect(nav.getByRole('link',{name:navigation.home}).getAttribute('href')).toBe('/zh-CN');
-    expect(nav.getByRole('link',{name:navigation.products}).getAttribute('aria-current')).toBe('page');
-    expect(nav.getByRole('link',{name:navigation.categories}).getAttribute('href')).toBe('/zh-CN/categories');
-    expect(nav.getByRole('link',{name:navigation.deals}).getAttribute('href')).toBe('/zh-CN/deals');
-    fireEvent.click(nav.getByRole('button',{name:navigation.wishlist}));
+    const nav = within(
+      screen.getByRole('navigation', { name: navigation.menu }),
+    );
+    expect(
+      nav.getByRole('link', { name: navigation.home }).getAttribute('href'),
+    ).toBe('/zh-CN');
+    expect(
+      nav
+        .getByRole('link', { name: navigation.products })
+        .getAttribute('aria-current'),
+    ).toBe('page');
+    expect(
+      nav
+        .getByRole('link', { name: navigation.categories })
+        .getAttribute('href'),
+    ).toBe('/zh-CN/categories');
+    expect(
+      nav.getByRole('link', { name: navigation.deals }).getAttribute('href'),
+    ).toBe('/zh-CN/deals');
+    fireEvent.click(nav.getByRole('button', { name: navigation.wishlist }));
     expect(mockOpenModal).toHaveBeenCalledWith('login');
   });
 
-  it.each(['/zh-CN/products/bag','/cart','/checkout'])('keeps purchase controls clear on %s',path=>{
-    mockPathname = path;
-    mount();
-    expect(screen.queryByRole('navigation',{name:navigation.menu})).toBeNull();
-    expect(document.getElementById('header-wishlist-target')).toBeTruthy();
-  });
+  it.each(['/zh-CN/products/bag', '/cart', '/checkout'])(
+    'keeps purchase controls clear on %s',
+    path => {
+      mockPathname = path;
+      mount();
+      expect(
+        screen.queryByRole('navigation', { name: navigation.menu }),
+      ).toBeNull();
+      expect(document.getElementById('header-wishlist-target')).toBeTruthy();
+    },
+  );
 });
