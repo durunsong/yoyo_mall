@@ -14,6 +14,13 @@ module.exports = async function checkListFilters(
   if (orders) {
     const status = page.getByRole('combobox', { name: '订单状态' });
     const download = page.getByRole('button', { name: '导出数据' });
+    await status.click();
+    const options = page.getByRole('listbox').getByRole('option');
+    const checkHighlight = require('./dropdown-highlight.cjs');
+    await checkHighlight(options, options.first());
+    await checkHighlight(options, options.nth(1));
+    assert.equal(await options.first().getAttribute('data-state'), 'checked');
+    await page.keyboard.press('Escape');
     for (const item of [status, download]) {
       await item.waitFor();
       const rect = await item.boundingBox();

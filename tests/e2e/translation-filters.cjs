@@ -16,6 +16,20 @@ module.exports = async function checkFilters(page) {
   await status.scrollIntoViewIfNeeded();
   const initial = await boxes();
   const original = await status.inputValue();
+  if (
+    await status.evaluate(
+      el => getComputedStyle(el).appearance === 'base-select',
+    )
+  ) {
+    await status.press('Space');
+    const options = status.locator('option');
+    await require('./dropdown-highlight.cjs')(
+      options,
+      status.locator('option:not(:checked)').first(),
+    );
+    await page.keyboard.press('Escape');
+    assert.equal(await status.inputValue(), original);
+  }
   for (const value of ['', 'pending']) {
     await status.selectOption(value);
     for (const select of [language, status]) {

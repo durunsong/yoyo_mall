@@ -91,6 +91,7 @@ export function useSearchPrompts(
   const { locale } = useI18n();
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(-1);
+  const [keyboardHighlight, setKeyboardHighlight] = useState(false);
   const term = value.trim();
   const prefix = useDiscovery(
     open && term && suggestions ? 'q=' + encodeURIComponent(term) : '',
@@ -124,6 +125,7 @@ export function useSearchPrompts(
         : active <= 0
           ? items.length - 1
           : active - 1;
+    setKeyboardHighlight(true);
     setActive(index);
     requestAnimationFrame(() =>
       document
@@ -150,6 +152,7 @@ export function useSearchPrompts(
       <ul
         id={id}
         role="listbox"
+        onMouseMove={() => setKeyboardHighlight(false)}
         aria-label={placeholder || fallback}
         className="bg-popover text-popover-foreground absolute inset-x-0 top-full z-50 mt-1 max-h-64 overflow-auto rounded-lg border p-1 text-sm shadow-lg"
       >
@@ -161,7 +164,11 @@ export function useSearchPrompts(
             aria-selected={active === i}
             onMouseDown={e => e.preventDefault()}
             onClick={() => choose(i)}
-            className="hover:bg-accent aria-selected:bg-accent cursor-pointer rounded-md px-3 py-3 break-words"
+            className={`cursor-pointer rounded-md px-3 py-3 break-words ${
+              keyboardHighlight && items[active]
+                ? 'aria-selected:bg-accent'
+                : 'hover:bg-accent'
+            }`}
           >
             {item.label}
           </li>

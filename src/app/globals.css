@@ -319,11 +319,11 @@ textarea:focus-visible {
       }
 
       & option:checked {
-        background: rgb(16 185 129 / 12%);
         font-weight: 500;
       }
 
-      & option:is(:hover, :focus-visible) {
+      & option:hover,
+      &:not(:has(option:hover)) option:focus-visible {
         background: var(--muted);
       }
     }

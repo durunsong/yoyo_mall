@@ -1,6 +1,7 @@
 'use client';
 
 import { useI18n } from '@/hooks/use-i18n';
+import { cn } from '@/lib/utils';
 import { useState, useEffect, useRef } from 'react';
 import {
   SearchX,
@@ -56,6 +57,9 @@ export function AdminSearch() {
   const [loading, setLoading] = useState(false);
   const [showResults, setShowResults] = useState(false);
   const [selectedIndex, setSelectedIndex] = useState(-1);
+  const [highlight, setHighlight] = useState<'hover' | 'arrow' | 'focus'>(
+    'hover',
+  );
   const searchRef = useRef<HTMLDivElement>(null);
   const selectedRef = useRef<HTMLButtonElement>(null);
 
@@ -118,10 +122,12 @@ export function AdminSearch() {
 
     switch (e.key) {
       case 'ArrowDown':
+        setHighlight('arrow');
         e.preventDefault();
         setSelectedIndex(prev => (prev < results.length - 1 ? prev + 1 : prev));
         break;
       case 'ArrowUp':
+        setHighlight('arrow');
         e.preventDefault();
         setSelectedIndex(prev => (prev > 0 ? prev - 1 : -1));
         break;
@@ -274,6 +280,7 @@ export function AdminSearch() {
         onChange={e => {
           const value = e.target.value;
           setQuery(value);
+          setHighlight('hover');
           setFailed(false);
           setLoading(Boolean(value.trim()));
           setResults([]);
@@ -289,7 +296,10 @@ export function AdminSearch() {
             <span className="sr-only" aria-live="polite">
               {results[selectedIndex]?.title}
             </span>
-            <div className="max-h-[32rem] min-h-0 overflow-y-auto overscroll-contain">
+            <div
+              onMouseMove={() => setHighlight('hover')}
+              className="max-h-[32rem] min-h-0 overflow-y-auto overscroll-contain"
+            >
               {loading ? (
                 <QuerySkeleton />
               ) : failed ? (
@@ -303,7 +313,15 @@ export function AdminSearch() {
                     ref={index === selectedIndex ? selectedRef : undefined}
                     type="button"
                     onClick={() => handleResultClick(result)}
-                    className={`hover:bg-muted/70 focus-visible:bg-muted flex w-full items-start gap-3 px-4 py-3 text-left transition-colors focus-visible:-outline-offset-2 ${index === selectedIndex ? 'bg-emerald-600/10' : ''}`}
+                    onFocus={() => setHighlight('focus')}
+                    className={cn(
+                      'flex w-full items-start gap-3 px-4 py-3 text-left focus-visible:-outline-offset-2',
+                      highlight === 'hover' && 'hover:bg-muted/70',
+                      highlight === 'focus' && 'focus-visible:bg-muted',
+                      highlight === 'arrow' &&
+                        index === selectedIndex &&
+                        'bg-emerald-600/10',
+                    )}
                   >
                     <span className="mt-0.5 shrink-0">{getIcon(result)}</span>
                     <span className="min-w-0 flex-1">

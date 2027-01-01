@@ -67,7 +67,6 @@ export default function LanguageSwitcher({
           <DropdownMenuItem
             key={lang.code}
             onSelect={() => changeLocale(lang.code)}
-            className={locale === lang.code ? 'bg-accent' : ''}
           >
             <span>{lang.name}</span>
             {locale === lang.code && <Check className="ml-auto size-4" />}

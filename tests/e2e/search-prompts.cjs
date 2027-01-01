@@ -1,5 +1,6 @@
 const assert = require('node:assert/strict');
 const adminSession = require('./admin-session.cjs');
+const checkHighlight = require('./dropdown-highlight.cjs');
 
 module.exports = async (db, base, browser) => {
   const item = await db.product.create({
@@ -43,6 +44,15 @@ module.exports = async (db, base, browser) => {
   await adminSession(db, base, async ({ a, ctx }) => {
     await a.goto('/admin/settings');
     await a.getByRole('heading', { name: '搜索提示与热搜' }).waitFor();
+    const search = a.getByRole('textbox', { name: /后台搜索|Admin search/ });
+    await search.fill('设置');
+    const settings = a
+      .locator('header')
+      .getByRole('button', { name: /设置|settings/i });
+    await settings.nth(1).waitFor();
+    await search.press('ArrowDown');
+    await checkHighlight(settings, settings.nth(1));
+    await search.press('Escape');
     await a.getByLabel('中文搜索提示').fill('搜耳机');
     await a.getByLabel('英文搜索提示').fill('Find headphones');
     const add = async (kind, target, zh, en, alias, order) => {
@@ -152,6 +162,8 @@ module.exports = async (db, base, browser) => {
         assert.deepEqual(await options.allTextContents(), labels);
         if (mobile) await options.nth(i).tap();
         else {
+          await input.press('ArrowDown');
+          await checkHighlight(options, options.nth(1));
           await input.press('Escape');
           await page.getByRole('listbox').waitFor({ state: 'hidden' });
           for (let n = 0; n <= i; n++) await input.press('ArrowDown');
@@ -175,7 +187,9 @@ module.exports = async (db, base, browser) => {
           await page
             .getByRole('button', { name: current, exact: true })
             .press('Enter');
-          await page.getByRole('menuitem', { name: next }).press('Enter');
+          const target = page.getByRole('menuitem', { name: next });
+          await checkHighlight(page.getByRole('menuitem'), target);
+          await target.press('Enter');
           await page.locator('[role=menu]').waitFor({ state: 'detached' });
           const field = page.locator('main').getByPlaceholder(prompt);
           await field.click();
