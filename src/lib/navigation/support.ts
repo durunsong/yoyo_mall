@@ -3,23 +3,23 @@ export const SUPPORT_HREF = '/support';
 export const policySlugs = ['shipping', 'returns', 'privacy', 'terms'] as const;
 export type PolicySlug = (typeof policySlugs)[number];
 const titles = {
-  shipping: ['Shipping', '配送说明'],
-  returns: ['Returns and exchanges', '退换货政策'],
-  contact: ['Contact us', '联系我们'],
-  privacy: ['Privacy policy', '隐私政策'],
-  terms: ['Terms of service', '服务条款'],
-  support: ['Customer support', '服务保障'],
-  help: ['Help center', '帮助中心'],
-  about: ['About Yobuy', '关于 Yobuy'],
-  careers: ['Careers', '加入我们'],
-  news: ['Yobuy news', 'Yobuy 动态'],
-  faq: ['FAQ', '常见问题'],
-  cookies: ['Cookie policy', 'Cookie 政策'],
-  disclaimer: ['Disclaimer', '免责声明'],
+  shipping: ['Shipping', '配送说明', '配送について'],
+  returns: ['Returns and exchanges', '退换货政策', '返品・交換'],
+  contact: ['Contact us', '联系我们', 'お問い合わせ'],
+  privacy: ['Privacy policy', '隐私政策', 'プライバシーポリシー'],
+  terms: ['Terms of service', '服务条款', '利用規約'],
+  support: ['Customer support', '服务保障', 'カスタマーサポート'],
+  help: ['Help center', '帮助中心', 'ヘルプセンター'],
+  about: ['About Yobuy', '关于 Yobuy', 'Yobuyについて'],
+  careers: ['Careers', '加入我们', '採用情報'],
+  news: ['Yobuy news', 'Yobuy 动态', 'Yobuyニュース'],
+  faq: ['FAQ', '常见问题', 'よくある質問'],
+  cookies: ['Cookie policy', 'Cookie 政策', 'Cookieポリシー'],
+  disclaimer: ['Disclaimer', '免责声明', '免責事項'],
 };
 export type StoreInfoSlug = keyof typeof titles;
 export function serviceTitle(slug: StoreInfoSlug, locale: Locale) {
-  return titles[slug][locale === 'zh-CN' ? 1 : 0];
+  return titles[slug][locale === 'zh-CN' ? 1 : locale === 'ja-JP' ? 2 : 0];
 }
 export function serviceLinks(locale: Locale) {
   return (['shipping', 'returns', 'contact', 'privacy', 'terms'] as const).map(

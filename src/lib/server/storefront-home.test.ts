@@ -194,5 +194,5 @@ test('published Japanese buttons override only their module, never another local
     buttonText: '今すぐ見る',
   });
   expect(copyFor(translations, 'en-US', 'en-US').buttonText).toBe('View');
-  expect(translationsSchema.safeParse(translations).success).toBe(false);
+  expect(translationsSchema.safeParse(translations).success).toBe(true);
 });

@@ -151,7 +151,7 @@ export function Footer({ brand = 'Yobuy', introduction }: { brand?: string; intr
                     autoComplete="email"
                     data-lpignore="true"
                     data-form-type="other"
-                    className="min-w-0 flex-1 rounded-l-lg border-2 border-white bg-white px-4 py-3 text-gray-900 placeholder:text-gray-500 focus:border-white focus:outline-none focus:ring-2 focus:ring-white/50 disabled:bg-gray-100 disabled:cursor-not-allowed md:w-80"
+                    className="min-w-0 flex-1 rounded-l-lg border border-slate-300 bg-white px-4 py-3 text-gray-900 placeholder:text-gray-500 focus:border-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900/20 disabled:bg-gray-100 disabled:cursor-not-allowed md:w-80"
                   />
                   <button
                     type="submit"
@@ -164,7 +164,7 @@ export function Footer({ brand = 'Yobuy', introduction }: { brand?: string; intr
                   </button>
                 </div>
                 {message && (
-                  <p className={`text-sm font-medium ${message.type === 'success' ? 'text-green-200' : 'text-yellow-200'}`}>
+                  <p className={`text-sm font-medium ${message.type === 'success' ? 'text-green-700' : 'text-amber-800'}`}>
                     {message.text}
                   </p>
                 )}
@@ -176,7 +176,7 @@ export function Footer({ brand = 'Yobuy', introduction }: { brand?: string; intr
 
       {/* Main Footer Content */}
       <div className="container mx-auto px-4 py-12">
-        <div className="grid grid-cols-1 gap-8 md:grid-cols-2 lg:grid-cols-5">
+        <div className="grid grid-cols-1 gap-10 sm:grid-cols-2 lg:grid-cols-5">
           {/* Company Info */}
           <div className="lg:col-span-1">
             <div className="mb-4">
@@ -191,47 +191,88 @@ export function Footer({ brand = 'Yobuy', introduction }: { brand?: string; intr
                 <span className="sr-only">{brand}</span>
               </Link>
             </div>
-            <p className="mb-4 text-sm text-gray-300">
+            <p className="mb-5 max-w-xs text-sm leading-6 text-slate-300">
               {introduction || t('footer.companyDescription')}
             </p>
 
             {/* Contact Info - 从数据库加载 */}
-            <div className="space-y-2 text-sm text-gray-300">
+            <div className="space-y-2.5 text-sm text-slate-300">
               {failed && <button className="underline" onClick={retry}>
-                {locale === 'zh-CN' ? '页脚加载失败，重试' : 'Retry loading footer'}
+                {locale === 'zh-CN' ? '页脚加载失败，重试' : locale === 'ja-JP' ? 'フッターを再読み込み' : 'Retry loading footer'}
               </button>}
               {footerConfig?.contacts.map((contact) => {
-                  const IconComponent = contact.icon && iconMap[contact.icon] ? iconMap[contact.icon] : Mail;
+                  const IconComponent = contact.icon && iconMap[contact.icon] ? iconMap[contact.icon] : contact.type === 'phone' ? Phone : contact.type === 'address' ? MapPin : Mail;
+                  const href = contact.type === 'email' ? `mailto:${contact.value}` : contact.type === 'phone' ? `tel:${contact.value.replace(/[^+\d]/g, '')}` : null;
                   return (
-                    <div key={contact.id} className="flex items-center space-x-2">
-                      <IconComponent className="h-4 w-4" />
-                      <span className="break-all">{contact.value}</span>
+                    <div key={contact.id} className="flex items-start gap-2">
+                      <IconComponent className="mt-0.5 h-4 w-4 shrink-0" />
+                      {href ? <a className="break-all hover:text-white" href={href}>{contact.value}</a> : <span className="break-all">{contact.value}</span>}
                     </div>
                   );
                 })}
             </div>
           </div>
-          <nav aria-label={title('support')}>
-            <ul className="space-y-2">
-              {footerPagesWithoutServices(footerConfig?.pages?.filter(page => page.footer) ?? []).map(page => (
-                <li key={page.id}>
-                  <Link className="text-sm text-gray-300 hover:underline" href={page.href}>{page.name}</Link>
+          <nav aria-label={locale === 'zh-CN' ? '选购' : locale === 'ja-JP' ? 'ショッピング' : 'Shop'}>
+            <h4 className="mb-4 text-sm font-semibold tracking-wide text-white">{locale === 'zh-CN' ? '选购' : locale === 'ja-JP' ? 'ショッピング' : 'Shop'}</h4>
+            <ul className="space-y-2.5">
+              {[
+                { href: '/products', name: locale === 'zh-CN' ? '全部商品' : locale === 'ja-JP' ? 'すべての商品' : 'All products' },
+                { href: '/categories', name: locale === 'zh-CN' ? '商品分类' : locale === 'ja-JP' ? 'カテゴリー' : 'Categories' },
+                { href: '/deals', name: locale === 'zh-CN' ? '优惠活动' : locale === 'ja-JP' ? 'セール' : 'Deals' },
+              ].map(link => (
+                <li key={link.href}>
+                  <Link className="text-sm text-slate-300 transition-colors hover:text-white" href={localLink(locale, link.href)}>{link.name}</Link>
                 </li>
               ))}
-              {services.map(link => <li key={link.href}><Link className="text-sm text-gray-300 hover:underline" href={localLink(locale,link.href)}>{link.name}</Link></li>)}
+            </ul>
+          </nav>
+          <nav aria-label={title('support')}>
+            <h4 className="mb-4 text-sm font-semibold tracking-wide text-white">{t('footer.sections.customer.title')}</h4>
+            <ul className="space-y-2.5">
+              {footerPagesWithoutServices(footerConfig?.pages?.filter(page => page.footer) ?? []).map(page => (
+                <li key={page.id}>
+                  <Link className="text-sm text-slate-300 transition-colors hover:text-white" href={page.href}>{page.name}</Link>
+                </li>
+              ))}
+              {services.filter(link => !['/privacy', '/terms'].includes(link.href)).map(link => (
+                <li key={link.href}><Link className="text-sm text-slate-300 transition-colors hover:text-white" href={localLink(locale,link.href)}>{link.name}</Link></li>
+              ))}
+            </ul>
+          </nav>
+          <nav aria-label={t('footer.sections.account.title')}>
+            <h4 className="mb-4 text-sm font-semibold tracking-wide text-white">{t('footer.sections.account.title')}</h4>
+            <ul className="space-y-2.5">
+              {[
+                { href: '/account/orders', name: t('footer.sections.account.links.orders') },
+                { href: '/account/wishlist', name: t('footer.sections.account.links.wishlist') },
+                { href: '/account/addresses', name: t('footer.sections.account.links.addresses') },
+                { href: '/account/settings', name: t('footer.sections.account.links.settings') },
+              ].map(link => (
+                <li key={link.href}>
+                  <Link className="text-sm text-slate-300 transition-colors hover:text-white" href={link.href}>{link.name}</Link>
+                </li>
+              ))}
+            </ul>
+          </nav>
+          <nav aria-label={t('footer.sections.legal.title')}>
+            <h4 className="mb-4 text-sm font-semibold tracking-wide text-white">{t('footer.sections.legal.title')}</h4>
+            <ul className="space-y-2.5">
+              {services.filter(link => ['/privacy', '/terms'].includes(link.href)).map(link => (
+                <li key={link.href}><Link className="text-sm text-slate-300 transition-colors hover:text-white" href={localLink(locale,link.href)}>{link.name}</Link></li>
+              ))}
             </ul>
           </nav>
           {sections.map((section) => (
               <div key={section.id}>
-                <h4 className="mb-4 font-semibold">{section.title}</h4>
-                <ul className="space-y-2">
+                <h4 className="mb-4 text-sm font-semibold tracking-wide text-white">{section.title}</h4>
+                <ul className="space-y-2.5">
                   {section.links.map((link) => (
                     <li key={link.id}>
                       <Link
                         href={localLink(locale,link.href)}
                         target={link.openInNew ? '_blank' : undefined}
                         rel={link.openInNew ? 'noopener noreferrer' : undefined}
-                        className="text-sm text-gray-300 transition-colors hover:text-white"
+                        className="text-sm text-slate-300 transition-colors hover:text-white"
                       >
                         {footerName(link, locale)}
                       </Link>
@@ -244,10 +285,10 @@ export function Footer({ brand = 'Yobuy', introduction }: { brand?: string; intr
       </div>
 
       {/* Bottom Footer */}
-      <div className="shadow-sm">
+      <div className="border-t border-white/10">
         <div className="container mx-auto px-4 py-6">
           <div className="flex flex-col items-center justify-between md:flex-row">
-            <div className="mb-4 text-sm text-gray-300 md:mb-0">
+            <div className="mb-4 text-sm text-slate-300 md:mb-0">
               © {new Date().getUTCFullYear()} {brand}. {t('footer.allRightsReserved')}
             </div>
 

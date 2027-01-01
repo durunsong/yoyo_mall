@@ -53,9 +53,10 @@ const values = z
       Object.keys(record).every(k => Object.hasOwn(labels, k)) &&
       (!record.imageUrl || !!safeHomeUrl(record.imageUrl)),
   );
-export const translationsSchema = z
-  .object({ 'en-US': values.optional(), 'zh-CN': values.optional() })
-  .strict();
+export const translationsSchema = z.record(
+  z.string().regex(/^[a-z]{2,3}(?:-[A-Z]{2})?$/),
+  values,
+);
 
 export function copyFor(
   translations: Translations,

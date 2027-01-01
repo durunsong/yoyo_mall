@@ -66,7 +66,7 @@ export function catalogPath(
 
 export function localLink(locale: Locale, href: string) {
   if (href === '/') return `/${locale}`;
-  return /^\/(products|categories|pages|deals)(?:[/?#]|$)/.test(href)
+  return /^\/(products|categories|pages|deals|help|support|shipping|returns|contact|privacy|terms|faq)(?:[/?#]|$)/.test(href)
     ? `/${locale}${href}`
     : href;
 }
