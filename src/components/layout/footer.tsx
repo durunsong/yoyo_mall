@@ -173,9 +173,9 @@ export function Footer({ brand = 'Yobuy', introduction }: { brand?: string; intr
 
       {/* Main Footer Content */}
       <div className="container mx-auto px-4 py-12">
-        <div className="grid grid-cols-1 gap-10 sm:grid-cols-2 lg:grid-cols-5">
+        <div className="grid grid-cols-1 gap-10 sm:grid-cols-2 lg:grid-cols-6">
           {/* Company Info */}
-          <div className="lg:col-span-1">
+          <div className="lg:col-span-2">
             <div className="mb-4">
               <Link href={`/${locale}`} prefetch={false} className="flex items-center">
                 <Image
@@ -203,7 +203,7 @@ export function Footer({ brand = 'Yobuy', introduction }: { brand?: string; intr
                   return (
                     <div key={contact.id} className="flex items-start gap-2">
                       <IconComponent className="mt-0.5 h-4 w-4 shrink-0" />
-                      {href ? <a className="break-all hover:text-white" href={href}>{contact.value}</a> : <span className="break-all">{contact.value}</span>}
+                      {href ? <a className="wrap-anywhere hover:text-white" href={href}>{contact.value}</a> : <span className="text-balance wrap-anywhere">{contact.value}</span>}
                     </div>
                   );
                 })}
