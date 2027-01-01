@@ -27,5 +27,7 @@
   "support": "Support",
   "menu": "Menu",
   "search": "Search",
+  "popularSearches": "Popular searches",
+  "searchSuggestions": "Search suggestions",
   "searchPlaceholder": "Search products..."
 }

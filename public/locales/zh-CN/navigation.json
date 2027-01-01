@@ -27,5 +27,7 @@
   "support": "客服",
   "menu": "菜单",
   "search": "搜索",
+  "popularSearches": "热门搜索",
+  "searchSuggestions": "搜索建议",
   "searchPlaceholder": "搜索商品..."
 }

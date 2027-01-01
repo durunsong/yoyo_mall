@@ -18,15 +18,17 @@ import { Button } from '@/components/ui/button';
 import { buildProductSearchHref } from '@/lib/products/query';
 
 interface ProductSearchProps {
+  autoFocus?: boolean;
   placeholder?: string;
   onSearch?: (value: string) => void;
   className?: string;
 }
 
-export default function ProductSearch({ 
+export default function ProductSearch({
+  autoFocus,
   placeholder,
   onSearch,
-  className = '', 
+  className = '',
 }: ProductSearchProps) {
   const { t, locale } = useStaticTranslations('navigation');
   const pathname = catalogPath(locale, 'products');
@@ -35,7 +37,11 @@ export default function ProductSearch({
   const input = useRef<HTMLInputElement>(null);
   const [searchValue, setSearchValue] = useState('');
 
-  const prompts = useSearchPrompts(searchValue, placeholder ?? t('searchPlaceholder'), onSearch);
+  const prompts = useSearchPrompts(
+    searchValue,
+    placeholder ?? t('searchPlaceholder'),
+    onSearch,
+  );
 
   return (
     <form
@@ -43,9 +49,11 @@ export default function ProductSearch({
       role="search"
       action={pathname}
       method="get"
-      onSubmit={(event) => {
+      onSubmit={event => {
         event.preventDefault();
-        const term = String(new FormData(event.currentTarget).get('search') ?? '');
+        const term = String(
+          new FormData(event.currentTarget).get('search') ?? '',
+        );
         const href = buildProductSearchHref(term, pathname);
         submittedSearch(term, href);
         router.push(href);
@@ -58,9 +66,10 @@ export default function ProductSearch({
         {...prompts.input}
         aria-label={placeholder ?? t('searchPlaceholder')}
         autoComplete="off"
+        autoFocus={autoFocus}
         ref={input}
-        onChange={(e) => setSearchValue(e.target.value)}
-        className="rounded-full bg-muted/60 pr-20 pl-4"
+        onChange={e => setSearchValue(e.target.value)}
+        className={`bg-muted/60 rounded-full pl-4 text-ellipsis placeholder:text-slate-600 ${searchValue ? 'pr-20' : 'pr-12'}`}
       />
 
       {prompts.list}
@@ -73,7 +82,7 @@ export default function ProductSearch({
             onSearch?.('');
             router.push(pathname);
           }}
-          className="absolute right-11 top-1/2 inline-flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:ring-ring absolute top-1/2 right-11 inline-flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-md transition-colors focus-visible:ring-2 focus-visible:outline-none"
           aria-label={t('clearSearch')}
         >
           <X className="h-4 w-4" aria-hidden="true" />
@@ -82,9 +91,8 @@ export default function ProductSearch({
 
       <Button
         type="submit"
-        variant="ghost"
         size="icon"
-        className="absolute right-1 top-1/2 h-8 w-8 -translate-y-1/2 hover:bg-accent"
+        className="absolute top-1/2 right-1 h-8 w-8 -translate-y-1/2 rounded-full bg-emerald-700 text-white hover:bg-emerald-800"
         aria-label={t('search')}
       >
         <Search className="h-4 w-4" aria-hidden="true" />
