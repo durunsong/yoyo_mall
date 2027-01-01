@@ -153,7 +153,11 @@ export function generateProductSEO(product: {
   const price = hidden ? null : product.price;
   const title =
     product.metaTitle ||
-    (locale === 'zh-CN' ? `${name} · 商品详情` : `${name} · Product details`);
+    (locale === 'zh-CN'
+      ? `${name} · 商品详情`
+      : locale === 'ja-JP'
+        ? `${name} · 商品詳細`
+        : `${name} · Product details`);
   const base = localizedSEO({
     title,
     locale,

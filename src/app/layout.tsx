@@ -26,12 +26,20 @@ export async function generateMetadata(): Promise<Metadata> {
   const { descriptions, names, siteName } = await storefrontSettings();
   const privatePage = (await headers()).has('x-private-page');
   const brand = names?.[locale] || siteName;
-  const title = `${brand} - ${locale === 'zh-CN' ? '跨境电商购物平台' : 'Online Store'}`;
-  const description = descriptions
-    ? descriptions[locale]
-    : locale === 'zh-CN'
+  const tagline =
+    locale === 'zh-CN'
+      ? '跨境电商购物平台'
+      : locale === 'ja-JP'
+        ? 'オンラインストア'
+        : 'Online Store';
+  const title = `${brand} - ${tagline}`;
+  const description =
+    descriptions?.[locale] ||
+    (locale === 'zh-CN'
       ? '浏览商品，查看购物车和订单。'
-      : 'Browse products, review your cart and track orders.';
+      : locale === 'ja-JP'
+        ? '商品を探して、カートや注文を確認できます。'
+        : 'Browse products, review your cart and track orders.');
   return {
     title: {
       default: title,

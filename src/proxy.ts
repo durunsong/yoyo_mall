@@ -26,7 +26,7 @@ export async function proxy(request: NextRequest) {
   const route =
     privatePage || pathname.startsWith('/api/')
       ? null
-      : /^\/(?:((?!(?:products|categories|pages|deals)\/)[^/]+)\/)?(products|categories|pages|deals)(?:\/([^/]+))?$/.exec(
+      : /^\/(?:((?!(?:products|categories|pages|deals|help|support|shipping|returns|contact|privacy|terms|faq)(?:\/|$))[^/]+)\/)?(products|categories|pages|deals|help|support|shipping|returns|contact|privacy|terms|faq)(?:\/([^/]+))?$/.exec(
           pathname,
         );
   const home = pathname.slice(1);
@@ -93,7 +93,7 @@ export async function proxy(request: NextRequest) {
       if (isLocale(requested, settings.availableLanguages))
         forwarded.set('x-storefront-home', effective);
       const init = { request: { headers: forwarded } };
-      if (route?.[2] === 'pages' || route?.[2] === 'deals')
+      if (route?.[2] && route[2] !== 'products' && route[2] !== 'categories')
         return NextResponse.next(init);
       if (route) {
         const kind = route[2] === 'products' ? 'products' : 'categories';

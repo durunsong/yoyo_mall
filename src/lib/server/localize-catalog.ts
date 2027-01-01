@@ -4,7 +4,7 @@ import type { Prisma } from '@prisma/client';
 import type { Locale } from '@/lib/i18n/locale';
 import { prisma } from '@/lib/prisma';
 import { applyTranslations, collectFields, type Root } from './catalog-content';
-import { localizeTags } from '@/lib/catalog-tags';
+import { localizeMaterials, localizeTags } from '@/lib/catalog-tags';
 import { storefrontFields } from './storefront-fields';
 import {
   requestLanguage,
@@ -47,6 +47,9 @@ export async function localizeCatalog(
   if (translations.length)
     applyTranslations(fields, translations, target, fallback);
   if (kind === 'product')
-    for (const row of rows as Array<{ tags?: string[] }>)
+    for (const row of rows as Array<{ tags?: string[]; materials?: string[] }>) {
       if (row.tags) row.tags = localizeTags(row.tags, target);
+      if (row.materials)
+        row.materials = localizeMaterials(row.materials, target);
+    }
 }

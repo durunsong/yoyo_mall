@@ -85,8 +85,9 @@ export function LoadingRegion({
 }: React.PropsWithChildren<{ className?: string }>) {
   return (
     <div role="status" className="min-w-0">
-      <span className="sr-only [&:lang(en)]:hidden">正在加载</span>
+      <span className="sr-only [&:lang(en)]:hidden [&:lang(ja)]:hidden">正在加载</span>
       <span className="sr-only hidden [&:lang(en)]:block">Loading</span>
+      <span className="sr-only hidden [&:lang(ja)]:block">読み込み中</span>
       <div aria-hidden="true" className={className}>
         {children}
       </div>

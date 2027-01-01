@@ -324,7 +324,11 @@ export function ProductDetailClient({
   const derivedAvailableQuantity = selected?.availableQuantity ?? (requiresOption ? 0 : realtimeData?.availableQuantity ?? fallbackAvailableQuantity);
   const unavailable = realtimeData?.priceUnavailable ?? product.priceUnavailable;
   const displayPrice = unavailable
-    ? (locale === 'zh-CN' ? '当前地区暂无报价' : 'No price available for this market')
+    ? (locale === 'zh-CN'
+        ? '当前地区暂无报价'
+        : locale === 'ja-JP'
+          ? 'この地域では現在価格設定がありません'
+          : 'No price available for this market')
     : formatCatalogPrice(derivedPrice, product.currency, locale);
   const derivedInStock = !unavailable && !realtimeError && (requiresOption ? !!selected?.inStock : (realtimeData?.inStock ?? product.inStock));
   const derivedLowStock = selected?.isLowStock ?? (!requiresOption && (realtimeData?.isLowStock ?? product.isLowStock));
